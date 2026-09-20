@@ -23,6 +23,9 @@ This file contains stable execution rules so the controller can reference one ve
 
 ## Full execution acceptance output
 
+- Return `outcome=completed` only when the authorized delivery is implemented, with an empty `blockers` list. Return `blocked` or `partial` with concrete blockers when implementation remains incomplete; Review passing does not override implementation blockers.
+- Respect the approved Plan's `delivery_kind`. An `implementation` task requires real task-owned code, configuration, or resource changes; updating a Plan, report, or log alone is not implementation. `documentation` is reserved for a user-requested documentation deliverable.
+- The controller checks actual net changes and matching task ownership fingerprints. Agent-reported filenames, unrelated pre-existing changes, and a successful process exit are not delivery evidence.
 - Provide a 3–5 minute minimum manual verification path with 2–5 concrete steps.
 - Provide 3–6 detailed manual cases using P0/P1/P2. Set P0 cases to `required=true`; optional regression coverage may be false.
 - Each step and case must state the action, observable result, precise log filters, expected logs, and failure signals.

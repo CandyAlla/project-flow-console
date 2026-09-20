@@ -153,6 +153,8 @@ class ControllerTests(unittest.TestCase):
 
     def quick_result(self) -> dict[str, object]:
         return {
+            "outcome": "completed",
+            "blockers": [],
             "summary": "快速修改与自检完成",
             "changed_files": ["feature.cs"],
             "verification": [{"check": "静态检查", "result": "通过", "status": "passed"}],
@@ -1287,7 +1289,7 @@ class ControllerTests(unittest.TestCase):
 
     def test_discussion_forward_choices_require_second_confirmation(self) -> None:
         app_js = (SERVER_PATH.parent / "app.js").read_text(encoding="utf-8")
-        plan_confirmation = 'if (generatePlan && !window.confirm("确认进入 Plan 验收？'
+        plan_confirmation = 'if (generatePlan && !window.confirm("确认生成 Plan 草案？'
         direct_confirmation = 'if (!window.confirm("确认直接执行这个简单需求？'
         plan_request = 'post(`/api/tasks/${task.id}/${generatePlan ? "plan" : "discussion"}`'
         direct_request = 'post(`/api/tasks/${task.id}/plan/direct`'
@@ -1295,7 +1297,7 @@ class ControllerTests(unittest.TestCase):
         self.assertIn(direct_confirmation, app_js)
         self.assertLess(app_js.index(plan_confirmation), app_js.index(plan_request))
         self.assertLess(app_js.index(direct_confirmation), app_js.index(direct_request))
-        self.assertIn("将提交当前回答和补充说明，启动 Plan 生成", app_js)
+        self.assertIn("方案中新发现的实施阻塞仍需关闭，才能批准执行", app_js)
         self.assertIn("将跳过完整 Plan Agent 和逻辑 HTML", app_js)
 
     def test_commit_ui_supports_per_file_selection(self) -> None:
@@ -2050,6 +2052,7 @@ class ControllerTests(unittest.TestCase):
     def test_flow_stage_guard_preserves_retries_and_acceptance_fixes(self) -> None:
         plan_retry = {
             "stage": "plan", "plan": {"status": "error", "approved": False},
+            "discussion": {"status": "ready", "result": {"ready_for_plan": True, "questions": []}},
             "git": {"committed": False}, "bugfix": {"status": "idle"},
         }
         server.ensure_flow_action_allowed(plan_retry, "plan")
@@ -2581,10 +2584,14 @@ class ControllerTests(unittest.TestCase):
             "git": {"committed": False},
             "events": [],
         }
-        implementation = {"summary": "恢复后完成", "changed_files": [], "verification": [], "manual_cases": []}
+        implementation = {"outcome": "completed", "blockers": [], "summary": "恢复后完成", "changed_files": ["feature.cs"], "verification": [], "manual_cases": []}
         clean_status = {"entries": [], "digest": "clean", "branch": "main", "head": "abc", "diffStat": "", "refreshedAt": "now"}
 
-        with mock.patch.object(server, "run_implementation", return_value=(implementation, None)) as run_implementation, \
+        def implement(*_args, **_kwargs):
+            (self.repo / "feature.cs").write_text("class Feature {}\n", encoding="utf-8")
+            return implementation, None
+
+        with mock.patch.object(server, "run_implementation", side_effect=implement) as run_implementation, \
                 mock.patch.object(server, "run_review", return_value={"verdict": "pass", "summary": "通过", "findings": []}), \
                 mock.patch.object(server, "git_status", return_value=clean_status):
             server.execution_job(task_id, "继续")
@@ -2596,7 +2603,9 @@ class ControllerTests(unittest.TestCase):
 
     def test_execution_job_retries_failed_review_without_rerunning_implementation(self) -> None:
         task_id = "00000000-0000-0000-0000-000000000035"
-        implementation = {"summary": "实施已完成", "changed_files": [], "verification": [], "manual_cases": []}
+        implementation = {"outcome": "completed", "blockers": [], "summary": "实施已完成", "changed_files": ["feature.cs"], "verification": [], "manual_cases": []}
+        (self.repo / "feature.cs").write_text("class Feature {}\n", encoding="utf-8")
+        completed_snapshot = server.worktree_change_snapshot(self.repo)
         server.TASKS[task_id] = {
             "id": task_id,
             "title": "Review 断点恢复",
@@ -2613,6 +2622,7 @@ class ControllerTests(unittest.TestCase):
             "execution": {
                 "status": "error", "phase": "review", "threadId": "saved-execution-thread",
                 "result": implementation, "review": None, "logs": [], "error": "结构化结果为空",
+                "taskChangedFiles": ["feature.cs"], "taskChangedFileFingerprints": completed_snapshot,
             },
             "verification": {"approved": False},
             "git": {"committed": False},
@@ -2635,7 +2645,9 @@ class ControllerTests(unittest.TestCase):
 
     def test_execution_job_retries_review_with_saved_review_thread_when_git_digest_matches(self) -> None:
         task_id = "00000000-0000-0000-0000-000000000037"
-        implementation = {"summary": "实施已完成", "changed_files": ["feature.cs"], "verification": [], "manual_cases": []}
+        implementation = {"outcome": "completed", "blockers": [], "summary": "实施已完成", "changed_files": ["feature.cs"], "verification": [], "manual_cases": []}
+        (self.repo / "feature.cs").write_text("class Feature {}\n", encoding="utf-8")
+        completed_snapshot = server.worktree_change_snapshot(self.repo)
         server.TASKS[task_id] = {
             "id": task_id,
             "title": "Review 会话续接",
@@ -2652,6 +2664,7 @@ class ControllerTests(unittest.TestCase):
             "execution": {
                 "status": "error", "phase": "review", "threadId": "saved-execution-thread", "reviewThreadId": "saved-review-thread",
                 "reviewInputDigest": "same-digest", "result": implementation, "review": None, "logs": [], "error": "Review 超时",
+                "taskChangedFiles": ["feature.cs"], "taskChangedFileFingerprints": completed_snapshot,
             },
             "verification": {"approved": False},
             "git": {"committed": False},
@@ -2796,10 +2809,13 @@ class ControllerTests(unittest.TestCase):
     def test_acceptance_review_retry_keeps_round_file_scope(self) -> None:
         task_id = "00000000-0000-0000-0000-000000000039"
         result = {
+            "outcome": "completed", "blockers": [],
             "summary": "返修已完成",
             "changed_files": ["timer.cs", "old.cs"],
             "manual_cases": [{"title": "计时", "required": True}],
         }
+        (self.repo / "timer.cs").write_text("class Timer { bool Resumed = true; }\n", encoding="utf-8")
+        completed_snapshot = server.worktree_change_snapshot(self.repo)
         server.TASKS[task_id] = {
             "id": task_id,
             "title": "返修 Review 重试",
@@ -2817,6 +2833,7 @@ class ControllerTests(unittest.TestCase):
                 "status": "error", "phase": "review", "mode": "acceptance_fix",
                 "threadId": "fix-thread", "result": result, "review": None,
                 "roundChangedFiles": ["timer.cs"], "feedback": "计时不恢复", "logs": [], "error": "超时",
+                "taskChangedFiles": ["timer.cs"], "taskChangedFileFingerprints": completed_snapshot,
             },
             "verification": {"approved": False},
             "git": {"committed": False},
@@ -2957,7 +2974,9 @@ class ControllerTests(unittest.TestCase):
     def test_failed_new_review_does_not_display_the_previous_pass_as_current(self) -> None:
         task_id = "00000000-0000-0000-0000-000000000036"
         old_review = {"verdict": "pass", "summary": "上一轮通过", "findings": []}
-        implementation = {"summary": "本轮实施完成", "changed_files": ["feature.cs"], "verification": [], "manual_cases": []}
+        implementation = {"outcome": "completed", "blockers": [], "summary": "本轮实施完成", "changed_files": ["feature.cs"], "verification": [], "manual_cases": []}
+        (self.repo / "feature.cs").write_text("class Feature {}\n", encoding="utf-8")
+        completed_snapshot = server.worktree_change_snapshot(self.repo)
         server.TASKS[task_id] = {
             "id": task_id,
             "title": "Review 状态隔离",
@@ -2974,6 +2993,7 @@ class ControllerTests(unittest.TestCase):
             "execution": {
                 "status": "error", "phase": "review", "threadId": "execution-thread",
                 "result": implementation, "review": old_review, "logs": [], "error": "旧错误",
+                "taskChangedFiles": ["feature.cs"], "taskChangedFileFingerprints": completed_snapshot,
             },
             "verification": {"approved": False},
             "git": {"committed": False},
@@ -4020,6 +4040,8 @@ class ControllerTests(unittest.TestCase):
                 "flowMode": "fast",
                 "error": "上轮超时",
                 "checkpoint": {"attempt": 1, "changedFiles": ["feature.cs"], "lastActivity": "2026-08-11T17:17:57+08:00"},
+                "taskChangedFiles": ["feature.cs"],
+                "taskChangedFileFingerprints": {"feature.cs": "before"},
             })
         status = {"entries": [{"code": " M", "path": "feature.cs"}], "digest": "dirty", "branch": "main", "head": "abc", "diffStat": "1 file changed", "refreshedAt": "now"}
 
@@ -4043,6 +4065,8 @@ class ControllerTests(unittest.TestCase):
                 "status": "partial",
                 "flowMode": "fast",
                 "checkpoint": {"changedFiles": ["feature.cs"]},
+                "taskChangedFiles": ["feature.cs"],
+                "taskChangedFileFingerprints": {"feature.cs": "changed"},
             })
 
         server.prepare_execution_request(task_id, False, flow_mode="fast")
@@ -4055,7 +4079,11 @@ class ControllerTests(unittest.TestCase):
 
     def test_quick_mode_skips_independent_review_and_enters_manual_verification(self) -> None:
         task_id = self.seed_execution_task()
-        with mock.patch.object(server, "run_app_server_structured", return_value=(self.quick_result(), "app-thread-fast")), \
+        def implement(*_args, **_kwargs):
+            (self.repo / "feature.cs").write_text("class Feature {}\n", encoding="utf-8")
+            return self.quick_result(), "app-thread-fast"
+
+        with mock.patch.object(server, "run_app_server_structured", side_effect=implement), \
                 mock.patch.object(server, "run_review") as run_review:
             server.quick_execution_job(task_id, "")
 
@@ -4075,7 +4103,11 @@ class ControllerTests(unittest.TestCase):
             task["bugfix"] = {"status": "running", "description": "返回后计时未恢复", "attachments": [], "history": []}
             task["execution"]["result"] = self.quick_result()
             task["git"]["committed"] = False
-        with mock.patch.object(server, "run_app_server_structured", return_value=(self.quick_result(), "app-thread-bug")), \
+        def implement(*_args, **_kwargs):
+            (self.repo / "feature.cs").write_text("class Feature { bool TimerResumed = true; }\n", encoding="utf-8")
+            return self.quick_result(), "app-thread-bug"
+
+        with mock.patch.object(server, "run_app_server_structured", side_effect=implement), \
                 mock.patch.object(server, "run_review") as run_review:
             server.quick_execution_job(task_id, "bugfix prompt")
 
@@ -4107,7 +4139,11 @@ class ControllerTests(unittest.TestCase):
             })
             task["verification"] = {"approved": False, "checks": [False, True], "note": "", "revision": 8}
 
-        with mock.patch.object(server, "run_app_server_structured", return_value=(fix_result, "app-thread-fix")):
+        def implement(*_args, **_kwargs):
+            (self.repo / "feature.cs").write_text("class Feature { bool TimerResumed = true; }\n", encoding="utf-8")
+            return fix_result, "app-thread-fix"
+
+        with mock.patch.object(server, "run_app_server_structured", side_effect=implement):
             server.quick_execution_job(task_id, "返修项仍有问题", acceptance_fix=True)
 
         task = server.get_task_copy(task_id)

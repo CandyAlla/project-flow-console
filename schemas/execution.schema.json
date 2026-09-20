@@ -1,6 +1,8 @@
 {
   "type": "object",
   "properties": {
+    "outcome": { "type": "string", "enum": ["completed", "blocked", "partial"] },
+    "blockers": { "type": "array", "items": { "type": "string" } },
     "summary": { "type": "string" },
     "changed_files": {
       "type": "array",
@@ -110,6 +112,6 @@
       "items": { "type": "string" }
     }
   },
-  "required": ["summary", "changed_files", "verification", "minimum_manual_verification", "manual_cases", "acceptance_logs", "risks", "docs_backfill"],
+  "required": ["outcome", "blockers", "summary", "changed_files", "verification", "minimum_manual_verification", "manual_cases", "acceptance_logs", "risks", "docs_backfill"],
   "additionalProperties": false
 }

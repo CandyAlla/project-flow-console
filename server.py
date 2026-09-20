@@ -33,6 +33,7 @@ from urllib.parse import quote, unquote, urlparse
 
 import codex_connections
 import source_reading
+import workflow_gates
 import lark_source
 
 from memory_client import (
@@ -1349,7 +1350,47 @@ def get_task_copy(task_id: str) -> dict[str, Any]:
         task = TASKS.get(task_id)
         if not task:
             raise WorkflowError("任务不存在或本地状态已被清理。")
-        return copy.deepcopy(task)
+        result = copy.deepcopy(task)
+        if isinstance(result.get("plan"), dict):
+            result["plan"]["blockingIssues"] = task_plan_blocking_issues(result)
+        return result
+
+
+def require_discussion_ready(task: dict[str, Any]) -> None:
+    if not workflow_gates.discussion_ready(task.get("discussion") or {}):
+        raise WorkflowError("需求澄清尚未完成；请先提交回答并继续讨论，待全部高返工问题关闭后再生成 Plan 或直接执行。")
+
+
+def task_plan_blocking_issues(task: dict[str, Any]) -> list[str]:
+    plan = task.get("plan") or {}
+    cached = workflow_gates.plan_blocking_issues(plan)
+    final_path = plan.get("finalPath")
+    if not plan.get("approved") or not final_path:
+        return cached
+    try:
+        current = Path(final_path).read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        return cached
+    current_issues = workflow_gates.plan_blocking_issues({"markdown": current})
+    original = str(plan.get("markdown") or (plan.get("result") or {}).get("markdown") or "")
+    # A later explicitly closed execution contract supersedes the old analysis.
+    # Merely omitting the old blocker text does not close the gate.
+    if current.split("<!-- requirement-flow-binding -->", 1)[0].strip() != original.strip() and workflow_gates.explicit_plan_gate(current, "PASS|PASSED"):
+        return current_issues
+    return list(dict.fromkeys(cached + current_issues))
+
+
+def require_plan_unblocked(task: dict[str, Any]) -> None:
+    issues = task_plan_blocking_issues(task)
+    if issues:
+        raise WorkflowError("Plan 仍有实施阻塞，请退回讨论并重新生成方案：" + "；".join(issues))
+
+
+def requested_delivery_kind(payload: dict[str, Any]) -> str:
+    kind = str(payload.get("deliveryKind") or "implementation")
+    if kind not in {"implementation", "documentation"}:
+        raise WorkflowError("交付目标必须是功能实现或仅文档修改。")
+    return kind
 
 
 def task_state(task: dict[str, Any]) -> str:
@@ -1432,6 +1473,10 @@ def ensure_flow_action_allowed(task: dict[str, Any], action: str, *, acceptance_
             require_source_ready(task)
         if action in {"plan", "plan/direct", "plan/approve"}:
             require_source_applied(task)
+        if action in {"plan", "plan/direct"}:
+            require_discussion_ready(task)
+        if action in {"plan/approve", "worktree", "worktree/select-existing", "execute"}:
+            require_plan_unblocked(task)
         return
     current_label = {
         "input": "需求输入", "discuss": "讨论澄清", "plan": "Plan 验收", "worktree": "Worktree",
@@ -1473,6 +1518,12 @@ def return_plan_to_discussion(task_id: str) -> dict[str, Any]:
             raise WorkflowError(f"任务正在执行 {live['activeJob']}，请等待完成。")
         live["stage"] = "discuss"
         live["maxStageIndex"] = STAGE_INDEX["discuss"]
+        blockers = task_plan_blocking_issues(live)
+        if blockers:
+            discussion = live.setdefault("discussion", {})
+            result = copy.deepcopy(discussion.get("result") or {})
+            result.update({"ready_for_plan": False, "blocking_issues": blockers})
+            discussion["result"] = result
         add_event(live, "Plan 已退回 discussion；现有草案保留，可继续修改讨论内容。", "warning")
     return get_task_copy(task_id)
 
@@ -3852,6 +3903,9 @@ def continue_discussion_job(task_id: str, answers: dict[str, str], note: str) ->
 {shared_memory_context(task, 'discussion', f"{task.get('title', '')} {note} {json.dumps(answers, ensure_ascii=False)}")}
 </shared-memory>
 
+上一份 Plan 新发现的实施阻塞（必须逐项核对用户的新回答，不能沿用此前 ready_for_plan 结论）：
+{prompt_list(task_plan_blocking_issues(task))}
+
 结合已经读取的 {PROJECT_NAME} 项目事实更新结论。只追问仍会导致高返工的 1–3 个问题；已足够形成方案时 questions 可以为空并将 ready_for_plan 设为 true。仍然禁止写文件或改代码。只按 JSON Schema 输出。
 保留首次讨论中已经生成的 worktree_slug，不要因为措辞变化而改名。
 """.strip()
@@ -3872,6 +3926,7 @@ def plan_job(task_id: str, answers: dict[str, str], note: str) -> None:
     task = get_task_copy(task_id)
     require_source_ready(task)
     require_source_applied(task)
+    require_discussion_ready(task)
     thread_id = task["discussion"].get("threadId")
     if not thread_id:
         raise WorkflowError("找不到可恢复的 discussion Codex 会话。")
@@ -3892,6 +3947,9 @@ def plan_job(task_id: str, answers: dict[str, str], note: str) -> None:
 </shared-memory>
 
 使用 {skill_chain_text('plan')} 生成 {PROJECT_NAME} 的 Solution Plan 与同口径的自包含逻辑验收 HTML。{'读取 ' + PROJECT_PROFILE['planTemplate'] + '；' if PROJECT_PROFILE.get('planTemplate') else ''}此时只产出分析层，不直接实施。
+ready_for_plan 只代表可以分析方案，不代表已可实施。分析中新发现的实施阻塞必须全部写入 blocking_issues；与 Markdown Boundary Gate 和 risks 保持一致，不得把阻塞降级为普通风险。没有阻塞才返回空数组。
+delivery_kind 描述用户最终要交付的成果：功能、修复、配置或资源修改使用 implementation；只有用户需求本身仅为文档才使用 documentation。当前阶段仅生成 Plan 不代表文档任务。
+用户选择的交付目标：{(task.get('intake') or {}).get('deliveryKind', '按原始需求判断')}；不得将功能需求降级为仅文档交付。
 这是控制台草案阶段，当前 Codex 会话保持 read-only；不要自行写文件。服务端会在结构化结果返回后落地草案，并在用户批准、创建 Worktree 后把 Markdown 写入执行仓库。
 
 Markdown 最终目标：{paths['planRelative']}
@@ -3910,6 +3968,8 @@ HTML 预览的 Content-Security-Policy 禁止脚本：不要依赖 JavaScript、
         "-o", str(output), thread_id, prompt,
     ]
     payload, _ = run_codex_structured(task_id, "plan", command, REPO_ROOT, output, "discussion")
+    if (task.get("intake") or {}).get("deliveryKind"):
+        payload["delivery_kind"] = task["intake"]["deliveryKind"]
     markdown = payload.get("markdown", "").strip()
     html = normalize_generated_html(payload.get("html", ""))
     payload["html"] = html
@@ -4009,6 +4069,8 @@ workflow: clarified-direct-execution
         "mode": "direct",
         "result": {
             "summary": f"澄清完成后直接执行：{summary}",
+            "delivery_kind": (task.get("intake") or {}).get("deliveryKind", "implementation"),
+            "blocking_issues": [],
             "scope": scope,
             "non_scope": ["未在澄清结论中明确授权的扩展修改"],
             "acceptance": [
@@ -4142,6 +4204,7 @@ def worktree_job(task_id: str) -> None:
 
 def _worktree_job(task_id: str) -> None:
     task = get_task_copy(task_id)
+    require_plan_unblocked(task)
     worktree = task["worktree"]
     path = Path(worktree["path"])
     with mutate_task(task_id) as live:
@@ -4224,6 +4287,93 @@ def review_findings_prompt(review: Any) -> str:
     return safe_block(json.dumps(findings, ensure_ascii=False, separators=(",", ":")), 4000) or "无"
 
 
+def execution_delivery_kind(task: dict[str, Any]) -> str:
+    plan = task.get("plan") or {}
+    result = plan.get("result") or {}
+    return "documentation" if plan.get("approved") and result.get("delivery_kind") == "documentation" else "implementation"
+
+
+def execution_completion_instruction(task: dict[str, Any]) -> str:
+    return (
+        f"批准的交付类型：{execution_delivery_kind(task)}。"
+        "只有已授权交付全部完成时 outcome 才可为 completed，且 blockers 必须为空。"
+        "发现未解决需求、权限或实现阻塞时返回 blocked；只完成部分工作时返回 partial，逐项列出 blockers。"
+        "implementation 任务必须有真实代码、配置或资源变更，补充 Plan、日志或其他文档不能替代实现。"
+        "没有完成实现时保留实际改动并如实返回，不得以文档更新或待人工验证包装为完成。"
+        f"\n上一轮未完成原因：{prompt_list((task.get('execution') or {}).get('completionBlockers') or [])}"
+    )
+
+
+def execution_delivery_paths(task: dict[str, Any], snapshot: dict[str, str], round_paths: list[str]) -> list[str]:
+    """Use current writes or fingerprinted task ownership, never an Agent's file list."""
+    owned = set(task_changed_files(task)) - set(task_mixed_changed_files(task))
+    fingerprints = task_changed_file_fingerprints(task)
+    evidence = {
+        path for path in owned
+        if fingerprints.get(path) and snapshot.get(path) == fingerprints[path]
+    }
+    evidence.update(path for path in round_paths if path in snapshot)
+    return sorted(evidence)
+
+
+def execution_path_is_documentation(task: dict[str, Any], path: str) -> bool:
+    relative = Path(path)
+    worktree = Path(task.get("worktree", {}).get("path") or ".")
+    artifact_paths = [
+        (task.get("paths") or {}).get("planRelative"),
+        (task.get("paths") or {}).get("htmlRelative"),
+        (task.get("plan") or {}).get("finalPath"),
+        (task.get("plan") or {}).get("htmlPath"),
+    ]
+    for value in artifact_paths:
+        if value and (Path(value) if Path(value).is_absolute() else worktree / value).resolve() == (worktree / relative).resolve():
+            return True
+    if relative.suffix.lower() in {".md", ".markdown", ".mdx", ".rst", ".adoc", ".asciidoc", ".pdf", ".doc", ".docx", ".rtf", ".log"}:
+        return True
+    documentation_names = {"readme", "changelog", "license", "notice", "agents"}
+    if relative.name.lower() in documentation_names:
+        return True
+    if relative.suffix.lower() == ".txt" and re.fullmatch(
+        r"(?:readme|changelog|license|notice|agents|report|acceptance|verification|test[-_]results?|self[-_]check|audit|报告|验收报告|测试报告)(?:[._-].*)?",
+        relative.stem.lower(),
+    ):
+        return True
+    return bool(relative.parts and relative.parts[0].lower() in {"doc", "docs", "documentation"})
+
+
+def execution_completion_blockers(task: dict[str, Any], result: dict[str, Any], snapshot: dict[str, str], round_paths: list[str]) -> list[str]:
+    blockers = compact_strings(result.get("blockers"), 20, 1200)
+    outcome = result.get("outcome", "completed")
+    if outcome != "completed":
+        blockers.insert(0, "Agent 明确报告实施被阻塞。" if outcome == "blocked" else "Agent 尚未完成全部实施。")
+    for check in result.get("verification") or []:
+        if isinstance(check, dict) and check.get("status") == "failed":
+            blockers.append(f"自动检查未通过：{safe_log(check.get('check'), 300) or '未命名检查'}")
+    evidence = execution_delivery_paths(task, snapshot, round_paths)
+    if not evidence:
+        blockers.append("未检测到本任务的实际净改动；Agent 汇报或无关已有改动不能作为完成证据。")
+    elif execution_delivery_kind(task) == "implementation" and all(execution_path_is_documentation(task, path) for path in evidence):
+        blockers.append("当前仅有文档改动，尚无代码、配置或资源实现；不能标记为执行完成。")
+    return compact_strings(blockers, 24, 1200)
+
+
+def hold_incomplete_execution(task: dict[str, Any], result: dict[str, Any], snapshot: dict[str, str], round_paths: list[str], bugfix_active: bool) -> bool:
+    blockers = execution_completion_blockers(task, result, snapshot, round_paths)
+    execution = task.setdefault("execution", {})
+    execution["completionBlockers"] = blockers
+    if not blockers:
+        return False
+    execution.update({
+        "status": "needs_attention", "phase": "implementation", "review": None,
+        "error": "执行尚未完成：" + "；".join(blockers),
+    })
+    task["stage"] = "bugfix" if bugfix_active else "execute"
+    if bugfix_active:
+        task.setdefault("bugfix", {})["status"] = "running"
+    add_event(task, execution["error"], "warning")
+    return True
+
+
 def execution_prompt(task: dict[str, Any], feedback: str) -> str:
     review_context = task.get("execution", {}).get("review")
     direct_execution = task.get("plan", {}).get("mode") == "direct"
@@ -4253,6 +4403,7 @@ def execution_prompt(task: dict[str, Any], feedback: str) -> str:
 </static-contract-ref>
 
 以{contract_label}、当前代码和 Git 为事实源；遵循 Project Profile、项目 Skills 与静态执行契约。验证政策：{VERIFICATION_POLICY}
+{execution_completion_instruction(task)}
 只按已提供的 JSON Schema 汇报；不要 Commit、Push、Merge 或管理 Worktree。
 """.strip()
 
@@ -4290,6 +4441,7 @@ def acceptance_fix_prompt(task: dict[str, Any], feedback: str, attachments: Any 
 
 只处理本轮反馈及其直接回归，保留已通过范围；禁止重新扫描、重新实施或重新验证整份 Plan。changed_files 只能列出本轮实际写入的文件；manual_cases 只能列出受本轮修改影响、必须重新人工验证的用例。
 验证政策：{VERIFICATION_POLICY}
+{execution_completion_instruction(task)}
 只按已提供的人工验收返修 JSON Schema 输出；不要 Commit、Push、Merge 或修改 Worktree 外内容。
 """.strip()
 
@@ -4507,6 +4659,7 @@ def execution_job(
     attachments: Any = None,
 ) -> None:
     task = get_task_copy(task_id)
+    require_plan_unblocked(task)
     previous_execution = task.get("execution", {})
     previous_review = previous_execution.get("review") if isinstance(previous_execution.get("review"), dict) else None
     bugfix_cycle = task.get("bugfix") or {}
@@ -4517,7 +4670,10 @@ def execution_job(
     )
     continuing_acceptance_fix = bool(
         previous_execution.get("mode") == "acceptance_fix"
-        and (retry_review_only or (previous_review or {}).get("verdict") == "needs_fix")
+        and (
+            retry_review_only or (previous_review or {}).get("verdict") == "needs_fix"
+            or (previous_execution.get("phase") == "implementation" and previous_execution.get("completionBlockers"))
+        )
     )
     acceptance_fix = bool(acceptance_fix or continuing_acceptance_fix)
     acceptance_feedback = feedback or (str(previous_execution.get("feedback") or "") if acceptance_fix else "")
@@ -4568,6 +4724,7 @@ def execution_job(
     if retry_review_only:
         result = previous_execution["result"]
         round_changed_files = compact_strings(previous_execution.get("roundChangedFiles"), 80, 1200) if acceptance_fix or bugfix_active else None
+        after_snapshot = worktree_change_snapshot(Path(task["worktree"]["path"]))
     elif acceptance_fix:
         worktree = Path(task["worktree"]["path"])
         before_snapshot = worktree_change_snapshot(worktree)
@@ -4638,6 +4795,7 @@ def execution_job(
                 "warning",
             )
         result["changed_files"] = round_changed_files
+    review_input_status = git_status(Path(task["worktree"]["path"]))
     with mutate_task(task_id) as live:
         live["execution"]["result"] = result
         live["execution"]["phase"] = "review"
@@ -4659,7 +4817,9 @@ def execution_job(
         if isinstance(live["execution"].get("review"), dict):
             live["execution"]["previousReview"] = live["execution"]["review"]
         live["execution"]["review"] = None
-    review_input_status = git_status(Path(task["worktree"]["path"]))
+        live["git"] = {**decorate_git_status_for_task(live, review_input_status, after_snapshot), "committed": False, "commitId": ""}
+        if hold_incomplete_execution(live, result, after_snapshot, [] if retry_review_only else round_changed_files, bugfix_active):
+            return
     review_resume_thread = None
     if retry_review_only:
         previous_review_digest = str(previous_execution.get("reviewInputDigest") or "")
@@ -4669,10 +4829,17 @@ def execution_job(
             add_job_log(task_id, "execution", "Review 前 Git 状态已变化，放弃旧 Review 会话并重新开始。", "warning")
     with mutate_task(task_id) as live:
         live.setdefault("execution", {})["reviewInputDigest"] = review_input_status["digest"]
+    review_changed_files = round_changed_files
+    if not acceptance_fix and not bugfix_active:
+        # A resumed implementation may finish verification without new writes.
+        # Review the accumulated, still-present task delta before accepting it.
+        review_changed_files = execution_delivery_paths(
+            get_task_copy(task_id), after_snapshot, [] if retry_review_only else (round_changed_files or [])
+        )
     review = run_review(
         task_id,
         previous_review,
-        changed_files=round_changed_files,
+        changed_files=review_changed_files,
         acceptance_feedback=acceptance_feedback if acceptance_fix else str(bugfix_cycle.get("description") or "") if bugfix_active else "",
         timeout_seconds=ACCEPTANCE_FIX_REVIEW_TIMEOUT_SECONDS if acceptance_fix or bugfix_active else REVIEW_TIMEOUT_SECONDS,
         resume_thread=review_resume_thread,
@@ -4716,15 +4883,16 @@ def quick_mode_prompt(base_prompt: str) -> str:
 
 def quick_resume_files(task: dict[str, Any], current_snapshot: dict[str, str]) -> list[str]:
     execution = task.get("execution") if isinstance(task.get("execution"), dict) else {}
-    resumable_status = execution.get("status") in {"error", "interrupted", "partial"}
+    resumable_status = execution.get("status") in {"error", "interrupted", "partial", "needs_attention"}
     if execution.get("flowMode") != "fast" or not (execution.get("resumeFromCheckpoint") or resumable_status):
         return []
     checkpoint = execution.get("checkpoint") if isinstance(execution.get("checkpoint"), dict) else {}
     values = compact_strings(checkpoint.get("changedFiles"), 80, 1200)
     if not values:
-        values = sorted(current_snapshot)
+        values = execution_delivery_paths(task, current_snapshot, [])
     plan_relative = safe_log((task.get("paths") or {}).get("planRelative"), 1200)
-    return [path for path in values if path and path != plan_relative and path in current_snapshot]
+    trusted = set(execution_delivery_paths(task, current_snapshot, []))
+    return [path for path in values if path and path != plan_relative and path in trusted]
 
 
 def quick_resume_prompt(base_prompt: str, task: dict[str, Any], changed_files: list[str]) -> str:
@@ -4757,7 +4925,13 @@ def quick_execution_job(
     attachments: Any = None,
 ) -> None:
     task = get_task_copy(task_id)
+    require_plan_unblocked(task)
     previous_execution = task.get("execution", {})
+    acceptance_fix = bool(acceptance_fix or (
+        previous_execution.get("mode") == "acceptance_fix"
+        and previous_execution.get("phase") == "implementation"
+        and previous_execution.get("completionBlockers")
+    ))
     previous_result = previous_execution.get("result") if isinstance(previous_execution.get("result"), dict) else {}
     previous_verification = task.get("verification") if isinstance(task.get("verification"), dict) else {}
     bugfix_cycle = task.get("bugfix") or {}
@@ -4881,20 +5055,18 @@ def quick_execution_job(
     with mutate_task(task_id) as live:
         live.setdefault("sessions", {})["app"] = thread_id
         live["execution"].update({
-            "status": "complete",
-            "phase": "complete",
+            "status": "running",
+            "phase": "implementation",
             "mode": mode,
             "flowMode": "fast",
             "transport": "app-server",
             "result": result,
             "roundResult": payload,
             "roundChangedFiles": round_changed_files,
-            "review": review,
+            "review": None,
             "error": "",
         })
         record_task_change_delta(live, before_snapshot, after_snapshot)
-        live["execution"].pop("checkpoint", None)
-        live["execution"].pop("resumeFromCheckpoint", None)
         live["git"] = {**decorate_git_status_for_task(live, status, after_snapshot), "committed": False, "commitId": ""}
         if remapped_checks is not None:
             verification = live.setdefault("verification", {})
@@ -4904,6 +5076,16 @@ def quick_execution_job(
                 "note": "",
                 "revision": int(verification.get("revision") or 0) + 1,
             })
+        if hold_incomplete_execution(live, result, after_snapshot, attempt_changed_files, bugfix_active):
+            live["execution"]["checkpoint"] = {
+                "changedFiles": execution_delivery_paths(live, after_snapshot, attempt_changed_files),
+                "createdAt": now_iso(), "reason": live["execution"]["error"],
+            }
+            live["execution"]["resumeFromCheckpoint"] = True
+            return
+        live["execution"].update({"status": "complete", "phase": "complete", "review": review})
+        live["execution"].pop("checkpoint", None)
+        live["execution"].pop("resumeFromCheckpoint", None)
         if bugfix_active:
             live["bugfix"]["status"] = "verify"
             live["bugfix"]["executionMode"] = "fast"
@@ -4932,7 +5114,7 @@ def prepare_execution_request(
         resume_from_checkpoint = bool(
             flow_mode == "fast"
             and not reset_session
-            and execution.get("status") in {"error", "interrupted", "partial"}
+            and execution.get("status") in {"error", "interrupted", "partial", "needs_attention"}
         )
         if resume_from_checkpoint:
             execution["resumeFromCheckpoint"] = True
@@ -4945,6 +5127,7 @@ def prepare_execution_request(
             and (
                 review.get("verdict") == "needs_fix"
                 or (execution.get("status") in {"error", "interrupted"} and execution.get("phase") == "review")
+                or (execution.get("phase") == "implementation" and execution.get("completionBlockers"))
             )
         )
         cases = (task.get("execution", {}).get("result") or {}).get("manual_cases") or []
@@ -5187,6 +5370,7 @@ Bug 描述：
 {static_contract_reference()}
 </static-contract-ref>
 
+{execution_completion_instruction(task)}
 只按人工验收返修 JSON Schema 输出；不要 Commit、Push、Merge 或管理 Worktree。{pending_note}
 """.strip()
 
@@ -5760,6 +5944,7 @@ def unpublish_knowledge_candidate(task_id: str, candidate_id: str) -> dict[str, 
 
 
 def create_task(payload: dict[str, Any]) -> dict[str, Any]:
+    delivery_kind = requested_delivery_kind(payload)
     title = str(payload.get("title") or "").strip()
     source_type = str(payload.get("sourceType") or "")
     workflow_mode = str(payload.get("workflowMode") or "standard").strip()
@@ -5868,7 +6053,7 @@ workflow: quick-change
         "activeJob": None,
         "jobState": "idle",
         "sessions": {"discussion": None, "execution": None, "review": None, "ask": None, "app": None, "codexApp": None},
-        "intake": {"mode": "quick_change" if quick_mode else "new"},
+        "intake": {"mode": "quick_change" if quick_mode else "new", "deliveryKind": delivery_kind},
         "source": source,
         "paths": {
             "planRelative": plan_relative,
@@ -5889,6 +6074,8 @@ workflow: quick-change
             "status": "ready" if quick_mode else "idle", "approved": quick_mode,
             "result": {
                 "summary": "轻量执行单由用户粘贴内容直接生成，未运行独立 Plan Agent。",
+                "delivery_kind": delivery_kind,
+                "blocking_issues": [],
                 "scope": [source.get("text", "")[:4000]],
                 "non_scope": ["未在需求中明确授权的扩展修改"],
                 "acceptance": ["明确修改已实现", "完成直接相关的最小验证", "未执行项被标为待人工验证"],
@@ -5933,6 +6120,7 @@ workflow: quick-change
 
 
 def create_imported_task(payload: dict[str, Any]) -> dict[str, Any]:
+    delivery_kind = requested_delivery_kind(payload)
     title = str(payload.get("title") or "").strip()
     mode = str(payload.get("intakeMode") or "")
     if not title:
@@ -6014,10 +6202,13 @@ def create_imported_task(payload: dict[str, Any]) -> dict[str, Any]:
         }
         plan_result = {
             "summary": f"使用已有执行 Plan：{document_path.name}",
+            "delivery_kind": delivery_kind,
+            "blocking_issues": [],
             "scope": [], "non_scope": [],
             "risks": [f"接入时 Worktree 已有 {len(status['entries'])} 个改动；执行与 Commit 前必须核对完整 Git 摘要。"] if status["entries"] else [],
             "acceptance": [],
         }
+        require_plan_unblocked({"plan": {"markdown": markdown, "result": plan_result}})
     else:
         markdown = ""
         plan_reference = f"{PLAN_RELATIVE_DIR}/{plan_name}"
@@ -6037,6 +6228,7 @@ def create_imported_task(payload: dict[str, Any]) -> dict[str, Any]:
         "sessions": {"discussion": None, "execution": None, "review": None, "ask": None, "app": None, "codexApp": None},
         "intake": {
             "mode": mode,
+            "deliveryKind": delivery_kind,
             "documentPath": str(document_path),
             "worktreePath": str(worktree_path),
             "importedAt": now_iso(),

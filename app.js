@@ -43,6 +43,7 @@
     viewStage: "input",
     intakeMode: "new",
     workflowMode: "standard",
+    deliveryKind: "implementation",
     sourceType: "link",
     title: "",
     sourceUrl: "",
@@ -240,7 +241,7 @@
   document.querySelector("#saveProjectConfigButton")?.addEventListener("click", saveProjectConfig);
 
   const taskViewKeys = [
-    "module", "viewStage", "knowledgeFilter", "intakeMode", "workflowMode", "sourceType", "title", "sourceUrl", "sourceReader", "attachmentPolicy", "sourceText", "sourceFileName", "baseBranch",
+    "module", "viewStage", "knowledgeFilter", "intakeMode", "workflowMode", "deliveryKind", "sourceType", "title", "sourceUrl", "sourceReader", "attachmentPolicy", "sourceText", "sourceFileName", "baseBranch",
     "existingDocumentPath", "existingRequirementSource", "existingDocumentText", "existingWorktreePath", "worktreeSelectionPath", "existingPlanFileName",
     "answers", "customAnswers", "discussionNote", "planView", "agentMemoryOpen", "executionMode", "codexAppConnectionMode", "checks", "verificationRevision", "verificationNote", "commitMessage", "commitConfirmed", "commitSelectedPaths", "bugfixDescription", "askQuestion"
   ];
@@ -2261,6 +2262,7 @@
     return `<section class="section">${warning || callout(intro, "ok")}</section>
       <section class="section"><div class="field"><span>任务接入方式</span><div class="source-tabs" role="group" aria-label="选择任务接入方式">${intakeOptions.map((item) => `<button type="button" class="${ui.intakeMode === item.id ? "active" : ""}" data-intake-mode="${item.id}">${item.label}</button>`).join("")}</div></div>
       <div class="field"><label for="taskTitle">需求名称</label><input id="taskTitle" type="text" placeholder="例如：新手免费提示引导" value="${escapeHTML(ui.title)}"></div>
+      <div class="field"><label for="deliveryKind">交付目标</label><select id="deliveryKind"><option value="implementation" ${ui.deliveryKind === "documentation" ? "" : "selected"}>功能、配置或资源修改</option><option value="documentation" ${ui.deliveryKind === "documentation" ? "selected" : ""}>仅文档修改</option></select><span class="hint">功能需求不能只凭 Plan 或说明文档改动进入人工验收。</span></div>
       ${ui.intakeMode === "new" ? newFields : existingFields}</section>
       <div class="actions"><div class="actions-secondary"><span class="hint">${actionHint}</span></div><div class="actions-primary"><button class="primary" id="startDiscussion" type="button" ${health?.ok && !busy ? "" : "disabled"}>${actionLabel}</button></div></div>`;
   }
@@ -2404,15 +2406,15 @@
     const questions = result.questions || [];
     const messages = (section.messages || []).map((message) => `<div class="message user"><span class="message-role">你</span>${escapeHTML(message.note || Object.values(message.answers || {}).join("；") || "已提交回答")}</div>`).join("");
     const discussionActionLabel = questions.length ? "提交回答，继续讨论" : "发送补充，继续讨论";
-    const directExecutionReady = Boolean(result.ready_for_plan) && questions.length === 0;
+    const directExecutionReady = section.status === "ready" && result.ready_for_plan === true && questions.length === 0 && !(result.blocking_issues || []).length;
     const directExecutionHint = directExecutionReady
       ? "简单需求可跳过完整 Plan Agent 和逻辑 HTML；仍保留 Worktree、Review、人工验收与 Commit 门禁。"
       : "完成全部高返工问题的澄清后，才可以选择直接执行。";
     return `<section class="section"><div class="summary-grid"><div class="summary-item"><span>Codex 结论</span><strong>${escapeHTML(result.summary || "已完成事实扫描")}</strong></div><div class="summary-item"><span>Plan 就绪度</span><strong>${result.ready_for_plan ? "可以形成 Solution Plan" : "仍有高返工点待确认"}</strong></div></div></section>
       ${result.confirmed_facts?.length ? `<section class="section"><h3>已确认事实</h3><div class="checklist">${result.confirmed_facts.map((item) => staticCheck(item, "来自项目事实或当前需求材料")).join("")}</div></section>` : ""}
-      <section class="section"><h3>Ask-first：${questions.length ? `确认 ${questions.length} 个高返工问题` : "当前没有新的阻塞问题"}</h3><div class="question-list">${questions.map(questionFieldset).join("")}</div></section>
+      <section class="section"><h3>Ask-first：${questions.length ? `确认 ${questions.length} 个高返工问题` : (result.blocking_issues || []).length ? "请先关闭方案中新发现的实施阻塞" : "当前没有新的阻塞问题"}</h3>${(result.blocking_issues || []).length ? callout(`<ul>${result.blocking_issues.map(item => `<li>${escapeHTML(item)}</li>`).join("")}</ul>请补充这些问题的结论，再继续讨论。`, "danger") : ""}<div class="question-list">${questions.map(questionFieldset).join("")}</div></section>
       <section class="section"><h3>继续补充和讨论</h3><div class="conversation">${messages || '<div class="message"><span class="message-role">Codex · discussion-only</span>已读取需求和项目事实，等待你的回答。</div>'}</div><div class="field"><label for="discussionNote">补充说明</label><textarea id="discussionNote" placeholder="补充特殊口径，或在这里继续讨论……">${escapeHTML(ui.discussionNote)}</textarea></div></section>
-      <div class="actions"><div class="actions-secondary"><button id="backToInput" type="button">新建另一条需求</button><button id="sendDiscussionNote" type="button">${discussionActionLabel}</button><span class="hint">${directExecutionHint}</span></div><div class="actions-primary"><button id="directExecute" type="button" ${directExecutionReady ? "" : "disabled"}>直接执行（简单需求）</button><button class="primary" id="generatePlan" type="button">生成完整 Plan</button></div></div>${eventLogDetails()}`;
+      <div class="actions"><div class="actions-secondary"><button id="backToInput" type="button">新建另一条需求</button><button id="sendDiscussionNote" type="button">${discussionActionLabel}</button><span class="hint">${directExecutionHint}</span></div><div class="actions-primary"><button id="directExecute" type="button" ${directExecutionReady ? "" : "disabled"}>直接执行（简单需求）</button><button class="primary" id="generatePlan" type="button" ${directExecutionReady ? "" : "disabled"}>生成完整 Plan</button></div></div>${eventLogDetails()}`;
   }
 
   function questionFieldset(question, index) {
@@ -2466,10 +2468,13 @@
     const logic = `<div class="callout ok"><p><strong>HTML 验收页已落地。</strong> <a href="${escapeHTML(section.htmlUrl)}" target="_blank" rel="noopener">在新窗口打开逻辑验收页</a></p></div><iframe title="逻辑验收 HTML" src="${escapeHTML(section.htmlUrl)}" style="width:100%;height:620px;margin-top:16px;border:1px solid var(--line);background:#fff"></iframe>`;
     const md = `<div class="preview"><pre>${escapeHTML(section.markdown)}</pre></div>`;
     const importedWorktree = task.intake?.mode === "existing_requirement";
+    const blockers = section.blockingIssues || result.blocking_issues || [];
+    const blockedNotice = blockers.length ? callout(`<strong>方案仍有实施阻塞，不能批准执行。</strong><ul>${blockers.map(item => `<li>${escapeHTML(item)}</li>`).join("")}</ul>请退回讨论，关闭阻塞后重新生成 Plan。`, "danger") : "";
     return `<section class="section"><div class="summary-grid"><div class="summary-item"><span>方案摘要</span><strong>${escapeHTML(result.summary)}</strong></div><div class="summary-item"><span>草案状态</span><strong>${section.approved ? "已批准" : "等待逻辑验收"}</strong></div></div></section>
+      ${blockedNotice}<section class="section"><span>交付目标：${result.delivery_kind === "documentation" ? "仅文档" : "功能、配置或资源实现"}</span></section>
       <section class="section"><div class="view-tabs"><button data-plan-view="logic" class="${ui.planView === "logic" ? "active" : ""}">逻辑 HTML</button><button data-plan-view="md" class="${ui.planView === "md" ? "active" : ""}">Markdown</button></div>${ui.planView === "logic" ? logic : md}</section>
       <section class="section"><h3>验收口径</h3><div class="checklist">${(result.acceptance || []).map((item) => staticCheck(item, "Plan 中的完成标准")).join("")}</div></section>
-      <div class="actions"><div class="actions-secondary"><button id="returnToDiscuss" ${section.approved ? "disabled" : ""}>退回讨论</button></div><div class="actions-primary">${section.approved ? '<button class="primary" id="goCurrentStage">返回当前阶段</button>' : `<button class="primary" id="approvePlan">${importedWorktree ? "逻辑没问题，预检已有 Worktree" : "逻辑没问题，批准并预检 Worktree"}</button>`}</div></div>${eventLogDetails()}`;
+      <div class="actions"><div class="actions-secondary"><button id="returnToDiscuss" ${section.approved ? "disabled" : ""}>退回讨论</button></div><div class="actions-primary">${section.approved ? '<button class="primary" id="goCurrentStage">返回当前阶段</button>' : `<button class="primary" id="approvePlan" ${blockers.length ? "disabled" : ""}>${importedWorktree ? "逻辑没问题，预检已有 Worktree" : "逻辑没问题，批准并预检 Worktree"}</button>`}</div></div>${eventLogDetails()}`;
   }
 
   function renderWorktree() {
@@ -2535,7 +2540,9 @@
     const partial = section.status === "partial";
     const checkpoint = partial && section.checkpoint ? `<section class="section"><div class="summary-grid"><div class="summary-item"><span>已保存断点</span><strong>${Number(section.checkpoint.changedFiles?.length || 0)} 个执行文件</strong></div><div class="summary-item"><span>最后活动</span><strong>${escapeHTML(formatDateTime(section.checkpoint.lastActivity || section.checkpoint.createdAt))}</strong></div></div><p class="section-copy">继续时会先读取当前 Git Diff，只补齐未完成修改、自检和验收结果，不会重新执行整份 Plan。</p></section>` : "";
     const reviewInterrupted = interrupted && section.phase === "review" && Boolean(section.result);
-    const error = interrupted ? callout(`<strong>${reviewInterrupted ? "实现已完成，Code Review 中断" : partial ? "执行已部分完成" : "执行中断"}：</strong>${escapeHTML(section.error)}`, reviewInterrupted || partial ? "warning" : "danger") : "";
+    const error = section.status === "needs_attention" && section.error
+      ? callout(`<strong>执行尚未完成：</strong>${escapeHTML(section.error)}`, "danger")
+      : interrupted ? callout(`<strong>${reviewInterrupted ? "实现已完成，Code Review 中断" : partial ? "执行已部分完成" : "执行中断"}：</strong>${escapeHTML(section.error)}`, reviewInterrupted || partial ? "warning" : "danger") : "";
     const canAcceptPartial = partial && section.mode === "acceptance_fix" && Boolean(section.result?.manual_cases?.length);
     const needs = section.status === "needs_attention";
     const fast = ui.executionMode !== "standard";
@@ -2831,6 +2838,7 @@
   function captureVisibleFields() {
     const values = {
       title: document.querySelector("#taskTitle")?.value,
+      deliveryKind: document.querySelector("#deliveryKind")?.value,
       sourceUrl: document.querySelector("#sourceUrl")?.value,
       sourceText: document.querySelector("#sourceText")?.value,
       baseBranch: document.querySelector("#baseBranch")?.value,
@@ -3178,6 +3186,7 @@
         const body = {
           title: ui.title.trim(),
           intakeMode: ui.intakeMode,
+          deliveryKind: ui.deliveryKind || "implementation",
           documentPath: pasteExistingRequirement ? "" : ui.existingDocumentPath.trim(),
           worktreePath: ui.existingWorktreePath.trim()
         };
@@ -3203,7 +3212,7 @@
     if (ui.sourceType === "paste" && !ui.sourceText.trim()) return showToast("请粘贴需求内容。", true);
     if (ui.sourceType === "file" && !selectedFile) return showToast("请重新选择要上传的策划文档。", true);
     await withAction(async () => {
-      const body = { title: ui.title.trim(), workflowMode: ui.workflowMode, sourceType: ui.sourceType, sourceUrl: ui.sourceUrl.trim(), sourceText: ui.sourceText, baseBranch: ui.baseBranch.trim() || health?.project?.defaultBaseBranch || "main" };
+      const body = { title: ui.title.trim(), workflowMode: ui.workflowMode, deliveryKind: ui.deliveryKind || "implementation", sourceType: ui.sourceType, sourceUrl: ui.sourceUrl.trim(), sourceText: ui.sourceText, baseBranch: ui.baseBranch.trim() || health?.project?.defaultBaseBranch || "main" };
       if (ui.sourceType === "link") {
         const options = newSourceReadingOptions();
         body.sourceReader = options.reader;
@@ -3300,10 +3309,13 @@
     if (hasSourceReadStep() && !sourceReadyForDiscussion()) return showToast("请先完成文档读取与覆盖确认。", true);
     captureVisibleFields();
     const questions = task?.discussion?.result?.questions || [];
+    if (generatePlan && (task.discussion?.status !== "ready" || task.discussion?.result?.ready_for_plan !== true || questions.length || (task.discussion?.result?.blocking_issues || []).length)) {
+      return showToast("请先提交回答并继续讨论，待全部高返工问题关闭后再生成 Plan。", true);
+    }
     if (!generatePlan && !questions.length && !ui.discussionNote.trim()) {
       return showToast("请先填写要继续讨论的补充说明。", true);
     }
-    if (generatePlan && !window.confirm("确认进入 Plan 验收？\n\n将提交当前回答和补充说明，启动 Plan 生成；生成后会进入 Plan 验收阶段。")) return;
+    if (generatePlan && !window.confirm("确认生成 Plan 草案？\n\n方案中新发现的实施阻塞仍需关闭，才能批准执行。")) return;
     await withAction(async () => {
       const answers = collectAnswers();
       const result = await post(`/api/tasks/${task.id}/${generatePlan ? "plan" : "discussion"}`, { answers, note: ui.discussionNote.trim() });
@@ -3321,7 +3333,7 @@
     if (hasSourceReadStep() && !sourceReadyForDiscussion()) return showToast("请先完成文档读取与覆盖确认。", true);
     captureVisibleFields();
     const result = task?.discussion?.result || {};
-    if (!result.ready_for_plan || (result.questions || []).length) {
+    if (task.discussion?.status !== "ready" || result.ready_for_plan !== true || (result.questions || []).length || (result.blocking_issues || []).length) {
       return showToast("请先完成全部高返工问题的澄清。", true);
     }
     if (!window.confirm("确认直接执行这个简单需求？\n\n将跳过完整 Plan Agent 和逻辑 HTML，生成轻量执行单并进入 Worktree；后续仍保留 Review、人工验收和 Commit 门禁。")) return;
