@@ -13,7 +13,7 @@
     { id: "input", label: "需求输入", title: "选择需求接入方式", description: "可创建新需求，或填写已有需求文档、执行 Plan 与 Worktree；接入前先做只读校验。" },
     { id: "discuss", label: "讨论澄清", title: "先讨论，只问会导致返工的问题", description: "Codex 先读取当前 Project Profile 的项目事实，再把高返工决策压缩为 1–3 个问题。" },
     { id: "plan", label: "Plan 验收", title: "验收范围、流程和完成标准", description: "Solution Plan Markdown 是执行契约草案，HTML 是同口径的逻辑验收视图。" },
-    { id: "worktree", label: "Worktree", title: "准备隔离执行环境", description: "展示真实 dry-run、分支、基准和路径；只有点击后才创建 Worktree。" },
+    { id: "worktree", label: "Worktree", title: "准备隔离执行环境", description: "选择创建所基于的分支，查看预检和目标路径，再创建 Worktree。" },
     { id: "execute", label: "执行", title: "选择速度后执行 Plan", description: "快速模式复用后台执行 Thread；标准模式保留独立 Code Review。" },
     { id: "verify", label: "人工验收", title: "按测试案例完成最终验收", description: "自动验证和人工结果分开记录；全部必测项通过后才进入 Commit。" },
     { id: "commit", label: "Commit", title: "确认真实 Diff 后提交", description: "提交前重新读取 Git 状态；状态摘要变化时会拒绝 Commit。" },
@@ -1181,8 +1181,10 @@
   }
 
   async function refreshProjectBranches() {
+    const projectId = currentProjectId;
     try {
       const result = await api("/api/branches");
+      if (currentProjectId !== projectId) return null;
       projectBranches = Array.isArray(result.branches) ? result.branches : [];
       branchLoadError = "";
       const names = new Set(projectBranches.map((item) => item.name));
@@ -1195,6 +1197,7 @@
       }
       return result;
     } catch (error) {
+      if (currentProjectId !== projectId) return null;
       projectBranches = [];
       branchLoadError = error.message || "无法读取主仓库分支。";
       throw error;
@@ -2184,6 +2187,24 @@
     return `<section class="section"><details class="source-reading-configuration"><summary>读取方式与附件要求</summary><div class="field"><label for="sourceConfigReader">读取方式</label><select id="sourceConfigReader" ${locked ? "disabled" : ""}><option value="manual_import" ${reader === "manual_import" ? "selected" : ""}>手工导入正文</option><option value="lark_cli" ${reader === "lark_cli" ? "selected" : ""} ${larkAllowed ? "" : "disabled"}>官方 Lark CLI${larkReady ? "" : "（读取前需配置）"}</option></select>${direct ? '<span class="hint">当前使用 Codex 直接读取公开链接；保存设置后将进入独立材料读取步骤。</span>' : ""}</div><div class="field"><label for="sourceConfigAttachmentPolicy">附件要求</label><select id="sourceConfigAttachmentPolicy" ${locked ? "disabled" : ""}><option value="optional" ${required ? "" : "selected"}>附件可选</option><option value="required" ${required ? "selected" : ""}>附件必读</option></select></div><p class="hint">更换读取方式后，旧材料仅供回看，需重新保存或读取；只调整附件要求会重新判断现有材料。选择 Lark CLI 后需点击“重试 Lark CLI 读取”。</p><button id="configureSourceReading" type="button" ${locked ? "disabled" : ""}>保存读取设置</button></details></section>`;
   }
 
+  function renderBaseBranchField(selectedBranch, selectId, refreshId, disabled = false, hint = "") {
+    const knownBranches = new Set(projectBranches.map((item) => item.name));
+    const branchOption = (item) => {
+      const markers = [item.current ? "主仓库当前" : "", item.default ? "Profile 默认" : ""].filter(Boolean);
+      return `<option value="${escapeHTML(item.name)}" ${item.name === selectedBranch ? "selected" : ""}>${escapeHTML(item.name)}${markers.length ? `（${escapeHTML(markers.join(" / "))}）` : ""}</option>`;
+    };
+    const localBranches = projectBranches.filter((item) => item.kind === "local");
+    const remoteBranches = projectBranches.filter((item) => item.kind === "remote");
+    const savedBranchOption = selectedBranch && !knownBranches.has(selectedBranch)
+      ? `<option value="${escapeHTML(selectedBranch)}" selected>${escapeHTML(selectedBranch)}（当前保存值）</option>`
+      : "";
+    const branchOptions = `${savedBranchOption}${localBranches.length ? `<optgroup label="本地分支">${localBranches.map(branchOption).join("")}</optgroup>` : ""}${remoteBranches.length ? `<optgroup label="远端跟踪分支（未 Fetch）">${remoteBranches.map(branchOption).join("")}</optgroup>` : ""}`;
+    const branchHint = branchLoadError
+      ? `读取主仓库分支失败：${escapeHTML(branchLoadError)} 当前保留已选基准分支；可点击刷新重试。`
+      : `来自主仓库 ${escapeHTML(health?.paths?.repo || "repoRoot")}：${localBranches.length} 个本地分支、${remoteBranches.length} 个远端跟踪分支；不自动 Fetch，创建前会执行真实 dry-run。`;
+    return `<div class="field"><div class="field-label-row"><label for="${selectId}">Worktree 基准分支</label><button class="small" id="${refreshId}" type="button" ${disabled ? "disabled" : ""}>刷新分支</button></div><select id="${selectId}" class="mono" ${disabled ? "disabled" : ""}>${branchOptions}</select><span class="hint">${branchHint}</span>${hint ? `<span class="hint">${escapeHTML(hint)}</span>` : ""}</div>`;
+  }
+
   function renderInput() {
     const warning = !health?.ok
       ? callout(`<strong>本地服务不可用。</strong> ${(health?.warnings || []).map(escapeHTML).join(" ")}`, "danger")
@@ -2201,28 +2222,13 @@
       { id: "existing_requirement", label: "已有需求文档" },
       { id: "existing_plan", label: "已有执行 Plan" }
     ];
-    const selectedBranch = ui.baseBranch || health?.project?.defaultBaseBranch || "main";
-    const knownBranches = new Set(projectBranches.map((item) => item.name));
-    const branchOption = (item) => {
-      const markers = [item.current ? "主仓库当前" : "", item.default ? "Profile 默认" : ""].filter(Boolean);
-      return `<option value="${escapeHTML(item.name)}" ${item.name === selectedBranch ? "selected" : ""}>${escapeHTML(item.name)}${markers.length ? `（${escapeHTML(markers.join(" / "))}）` : ""}</option>`;
-    };
-    const localBranches = projectBranches.filter((item) => item.kind === "local");
-    const remoteBranches = projectBranches.filter((item) => item.kind === "remote");
-    const savedBranchOption = selectedBranch && !knownBranches.has(selectedBranch)
-      ? `<option value="${escapeHTML(selectedBranch)}" selected>${escapeHTML(selectedBranch)}（当前保存值）</option>`
-      : "";
-    const branchOptions = `${savedBranchOption}${localBranches.length ? `<optgroup label="本地分支">${localBranches.map(branchOption).join("")}</optgroup>` : ""}${remoteBranches.length ? `<optgroup label="远端跟踪分支（未 Fetch）">${remoteBranches.map(branchOption).join("")}</optgroup>` : ""}`;
-    const branchHint = branchLoadError
-      ? `读取主仓库分支失败：${escapeHTML(branchLoadError)} 当前保留 Profile 默认值；可点击刷新重试。`
-      : `来自主仓库 ${escapeHTML(health?.paths?.repo || "repoRoot")}：${localBranches.length} 个本地分支、${remoteBranches.length} 个远端跟踪分支；不自动 Fetch，创建前会执行真实 dry-run。`;
     const workflowSelector = `<div class="field"><div class="field-label-row"><span>处理方式</span><span class="hint">按需求风险选择</span></div><div class="execution-mode-grid" role="radiogroup" aria-label="选择需求处理方式">
       <label class="execution-mode-card ${quickWorkflow ? "" : "selected"}"><input type="radio" name="workflowMode" value="standard" data-workflow-mode="standard" ${quickWorkflow ? "" : "checked"}><span class="mode-card-head"><strong>标准需求</strong><em>默认</em></span><span>保留需求澄清、Solution Plan、逻辑 HTML 和可选独立 Review。</span><small>适合链接/文档、规则不明确、跨模块或高风险改动</small></label>
       <label class="execution-mode-card ${quickWorkflow ? "selected" : ""}"><input type="radio" name="workflowMode" value="quick" data-workflow-mode="quick" ${quickWorkflow ? "checked" : ""}><span class="mode-card-head"><strong>轻量直改</strong><em>可选</em></span><span>粘贴明确修改，跳过 discussion、完整 Plan Agent 和 HTML，直接准备 Worktree。</span><small>执行时复用持久 Thread，一轮完成修改与自检</small></label>
     </div></div>`;
     const quickSource = `<div class="field"><label for="sourceText">明确修改内容</label><textarea id="sourceText" maxlength="12000" placeholder="例如：把弹幕停留时间从 2 秒改为 1 秒；只改现有配置与直接相关测试，不调整动画路径。">${escapeHTML(ui.sourceText)}</textarea><span class="hint">最多 12000 字符。提交后本地生成最小执行单，不先调用 Codex；链接、长文档或存在方案分歧时请选标准需求。</span></div>`;
     const standardSource = `<div class="field"><span>需求来源</span><div class="source-tabs" role="group" aria-label="选择需求来源">${["link", "file", "paste"].map((id) => `<button type="button" class="${ui.sourceType === id ? "active" : ""}" data-source-type="${id}">${({ link: "粘贴链接", file: "上传文档", paste: "粘贴内容" })[id]}</button>`).join("")}</div><div class="source-panel">${panels[ui.sourceType]}</div></div>`;
-    const newFields = `${workflowSelector}<div class="field"><div class="field-label-row"><label for="baseBranch">Worktree 基准</label><button class="small" id="refreshBranches" type="button" ${busy ? "disabled" : ""}>刷新分支</button></div><select id="baseBranch" class="mono">${branchOptions}</select><span class="hint">${branchHint}</span></div>
+    const newFields = `${workflowSelector}${renderBaseBranchField(ui.baseBranch || health?.project?.defaultBaseBranch || "main", "baseBranch", "refreshBranches", busy)}
       ${quickWorkflow ? quickSource : standardSource}`;
     const isPlan = ui.intakeMode === "existing_plan";
     const selectedExistingWorktree = ui.existingWorktreePath;
@@ -2499,14 +2505,22 @@
       : projectWorktrees.length
         ? `来自当前 Profile 主仓库：${projectWorktrees.length} 个可用 linked Worktree；选择后不会创建新目录。`
         : "当前主仓库没有可用 linked Worktree。";
+    const canChangeBase = task.stage === "worktree" && task.plan?.approved
+      && !task.archivedAt && ["idle", "validated", "error", "interrupted"].includes(section.status);
+    const baseSelection = !imported
+      ? `<section class="section">${renderBaseBranchField(section.base, "worktreeBaseBranch", "refreshWorktreeBranches", busy || Boolean(task.activeJob) || !canChangeBase, canChangeBase
+        ? "切换后自动保存并重新预检；预检成功后，按所选分支创建 Worktree。"
+        : "Worktree 已开始创建或已创建，基准分支不可更改。")}</section>`
+      : "";
     const existingSelection = !imported
       ? `<section class="section"><div class="field"><div class="field-label-row"><label for="worktreeSelect">或选择已有 Worktree</label><button class="small" id="refreshStageWorktrees" type="button" ${busy ? "disabled" : ""}>刷新 Worktree</button></div><select id="worktreeSelect" class="mono"><option value="">继续使用自动创建</option>${worktreeOptions}</select><span class="hint">${selectionHint}</span></div><div class="actions"><div class="actions-secondary"><span class="hint">已有 Worktree 会先做 linked、分支和 Git 状态校验。</span></div><div class="actions-primary"><button id="selectExistingWorktree" class="primary" type="button" ${busy || !selectedPath ? "disabled" : ""}>使用选中的 Worktree</button></div></div></section>`
       : "";
     return `<section class="section">${error || callout(intro, "warning")}</section>
+      ${baseSelection}
       ${existingSelection}
       <section class="section"><div class="path-list"><div class="path-row"><span>主仓库</span><strong class="mono">${escapeHTML(health?.paths?.repo)}</strong></div>${imported ? "" : `<div class="path-row"><span>基准</span><strong class="mono">${escapeHTML(section.base)}</strong></div>`}<div class="path-row"><span>分支</span><strong class="mono">${escapeHTML(section.branch)}</strong></div><div class="path-row"><span>Worktree</span><strong class="mono">${escapeHTML(section.path)}</strong></div><div class="path-row"><span>${direct ? "轻量执行单" : "Plan 目标"}</span><strong class="mono">${escapeHTML(direct ? task.plan.finalPath : task.paths.planRelative)}</strong></div></div></section>
       <section class="section"><h3>${imported ? "已有 Worktree 校验" : "真实 dry-run"}</h3><div class="preview"><pre>${escapeHTML(section.preview || "等待预检输出")}</pre></div></section>
-      <div class="actions"><div class="actions-secondary"><button id="backToPlan">返回 Plan</button></div><div class="actions-primary"><button class="primary" id="createWorktree">${imported ? "绑定 Plan 到已有 Worktree" : section.status === "error" ? "重试创建 Worktree" : "创建 Worktree"}</button></div></div>${eventLogDetails()}`;
+      <div class="actions"><div class="actions-secondary"><button id="backToPlan">返回 Plan</button></div><div class="actions-primary"><button class="primary" id="createWorktree" ${busy || task.activeJob ? "disabled" : ""}>${imported ? "绑定 Plan 到已有 Worktree" : section.status === "error" ? "重试创建 Worktree" : "创建 Worktree"}</button></div></div>${eventLogDetails()}`;
   }
 
   function reviewPanel(review) {
@@ -3010,6 +3024,13 @@
     on("generatePlan", "click", () => submitDiscussion(true));
     on("retryPlan", "click", () => submitDiscussion(true));
     on("approvePlan", "click", approvePlan);
+    on("worktreeBaseBranch", "change", (event) => selectWorktreeBaseBranch(event.target.value));
+    on("refreshWorktreeBranches", "click", () => {
+      withAction(async () => {
+        if (!await refreshProjectBranches()) return;
+        showToast(`已从主仓库刷新 ${projectBranches.length} 个分支。`);
+      });
+    });
     on("worktreeSelect", "change", (event) => {
       ui.worktreeSelectionPath = event.target.value || "";
       saveUi();
@@ -3126,7 +3147,7 @@
     on("refreshBranches", "click", () => {
       captureVisibleFields();
       withAction(async () => {
-        await refreshProjectBranches();
+        if (!await refreshProjectBranches()) return;
         showToast(`已从主仓库刷新 ${projectBranches.length} 个分支。`);
       });
     });
@@ -3370,6 +3391,19 @@
       const result = await post(`/api/tasks/${task.id}/plan/return-discussion`);
       setTask(result.task, true);
       showToast("已退回需求讨论；可修改回答或补充说明。");
+    });
+  }
+
+  async function selectWorktreeBaseBranch(value) {
+    const baseBranch = String(value || "").trim();
+    if (!baseBranch || baseBranch === task.worktree.base) return;
+    const taskId = task.id;
+    const projectId = currentProjectId;
+    await withAction(async () => {
+      const result = await post(`/api/tasks/${taskId}/worktree/base-branch`, { baseBranch });
+      if (task?.id !== taskId || currentProjectId !== projectId) return;
+      setTask(result.task, false);
+      showToast(`基准分支已切换为 ${result.task.worktree.base}，创建前预检已更新。`);
     });
   }
 

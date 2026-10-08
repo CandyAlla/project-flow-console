@@ -786,7 +786,8 @@ class ControllerTests(unittest.TestCase):
     def test_worktree_base_branch_uses_read_only_dropdown_data(self) -> None:
         app_js = (SERVER_PATH.parent / "app.js").read_text(encoding="utf-8")
         self.assertIn('api("/api/branches")', app_js)
-        self.assertIn('<select id="baseBranch"', app_js)
+        self.assertIn('"baseBranch", "refreshBranches", busy)', app_js)
+        self.assertIn('<select id="${selectId}"', app_js)
         self.assertIn('optgroup label="本地分支"', app_js)
         self.assertIn('optgroup label="远端跟踪分支（未 Fetch）"', app_js)
         self.assertNotIn('<input id="baseBranch"', app_js)

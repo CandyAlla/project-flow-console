@@ -1445,7 +1445,7 @@ def ensure_flow_action_allowed(task: dict[str, Any], action: str, *, acceptance_
         )
     elif action == "worktree":
         allowed = stage == "worktree"
-    elif action == "worktree/select-existing":
+    elif action in {"worktree/select-existing", "worktree/base-branch"}:
         allowed = stage == "worktree" and bool(plan.get("approved"))
     elif action == "execute":
         bugfix_continue = bool(
@@ -1475,7 +1475,7 @@ def ensure_flow_action_allowed(task: dict[str, Any], action: str, *, acceptance_
             require_source_applied(task)
         if action in {"plan", "plan/direct"}:
             require_discussion_ready(task)
-        if action in {"plan/approve", "worktree", "worktree/select-existing", "execute"}:
+        if action in {"plan/approve", "worktree", "worktree/select-existing", "worktree/base-branch", "execute"}:
             require_plan_unblocked(task)
         return
     current_label = {
@@ -2558,6 +2558,64 @@ def validate_existing_worktree(path_value: str, expected_branch: str = "") -> di
     if operation := unfinished_git_operation(path):
         raise WorkflowError(f"已有 Worktree 存在未完成的 Git 操作：{operation}。")
     return {"path": str(path), "branch": branch, "head": command_ok(["git", "rev-parse", "HEAD"], path)}
+
+
+def _require_worktree_base_editable(task: dict[str, Any]) -> None:
+    ensure_flow_action_allowed(task, "worktree/base-branch")
+    if task.get("archivedAt"):
+        raise WorkflowError("任务已归档，请先恢复后再继续执行。")
+    if task.get("activeJob"):
+        raise WorkflowError(f"任务正在执行 {task['activeJob']}，请等待完成。")
+    worktree = task.get("worktree") or {}
+    if worktree.get("imported"):
+        raise WorkflowError("已有 Worktree 的基准分支不能在此修改。")
+    if worktree.get("status", "idle") not in {"idle", "validated", "error", "interrupted"}:
+        raise WorkflowError("Worktree 已开始创建或已准备完成，不能修改基准分支。")
+    path_value = str(worktree.get("path") or "")
+    if not path_value or Path(path_value).exists() or Path(path_value).is_symlink():
+        raise WorkflowError("Worktree 目标路径已存在或无效，不能修改基准分支。")
+
+
+def _require_new_worktree_branch(task: dict[str, Any]) -> None:
+    branch = str((task.get("worktree") or {}).get("branch") or "")
+    if not branch:
+        raise WorkflowError("Worktree 目标分支未配置。")
+    result = run_command(["git", "show-ref", "--verify", "--quiet", f"refs/heads/{branch}"], REPO_ROOT)
+    if result.returncode == 0:
+        raise WorkflowError("Worktree 目标分支已存在，不能修改其创建基准分支。")
+    if result.returncode != 1:
+        raise WorkflowError(safe_log(result.stderr or result.stdout or "无法检查 Worktree 目标分支。", 2000))
+
+
+def update_worktree_base_branch(task_id: str, base_branch: str) -> dict[str, Any]:
+    """Revalidate a new Worktree's selected branch without creating Git assets."""
+    base_branch = base_branch.strip()
+    _require_worktree_base_editable(get_task_copy(task_id))
+    # Keep the same Git-before-task lock order as Worktree creation and cleanup.
+    with GIT_WRITE_LOCK:
+        task = get_task_copy(task_id)
+        _require_worktree_base_editable(task)
+        if not base_branch or base_branch not in {item["name"] for item in project_branches_payload()["branches"]}:
+            raise WorkflowError("请选择主仓库当前可用的本地分支或远端跟踪分支。")
+        _require_new_worktree_branch(task)
+        candidate = copy.deepcopy(task)
+        candidate["worktree"]["base"] = base_branch
+        preview = worktree_preview(candidate)
+        _require_new_worktree_branch(task)
+        with mutate_task(task_id) as live:
+            _require_worktree_base_editable(live)
+            if live.get("worktree") != task.get("worktree"):
+                raise WorkflowError("Worktree 配置已变化，请刷新后重新选择基准分支。")
+            live["worktree"].update({
+                "base": base_branch,
+                "status": "validated",
+                "preview": safe_block(preview, 12000),
+                "output": "",
+                "error": "",
+                "logs": [],
+            })
+            add_event(live, f"已更新 Worktree 基准分支：{base_branch}；创建预检通过。", "ok")
+    return get_task_copy(task_id)
 
 
 def select_existing_worktree(task_id: str, path_value: str) -> dict[str, Any]:
@@ -6614,7 +6672,7 @@ class WorkflowHandler(BaseHTTPRequestHandler):
                 task_id, candidate_id = knowledge_unpublish.groups()
                 self.send_json({"ok": True, "task": unpublish_knowledge_candidate(task_id, candidate_id)})
                 return
-            match = re.fullmatch(r"/api/tasks/([0-9a-f-]+)/(source/configure|source/import|source/retry|source/continue|discussion/retry|discussion|plan|plan/direct|plan/approve|plan/return-discussion|worktree/select-existing|worktree|execute/accept-partial|execute|cancel|verification|stage|commit/confirm-manual|commit|bugfix|knowledge|ask|app/open|app/disconnect|app/new)", path)
+            match = re.fullmatch(r"/api/tasks/([0-9a-f-]+)/(source/configure|source/import|source/retry|source/continue|discussion/retry|discussion|plan|plan/direct|plan/approve|plan/return-discussion|worktree/select-existing|worktree/base-branch|worktree|execute/accept-partial|execute|cancel|verification|stage|commit/confirm-manual|commit|bugfix|knowledge|ask|app/open|app/disconnect|app/new)", path)
             if not match:
                 self.send_error_json("未知 API。", HTTPStatus.NOT_FOUND)
                 return
@@ -6718,6 +6776,12 @@ class WorkflowHandler(BaseHTTPRequestHandler):
                 self.send_json({
                     "ok": True,
                     "task": select_existing_worktree(task_id, str(payload.get("path") or "")),
+                })
+                return
+            if action == "worktree/base-branch":
+                self.send_json({
+                    "ok": True,
+                    "task": update_worktree_base_branch(task_id, str(payload.get("baseBranch") or "")),
                 })
                 return
             if action == "execute/accept-partial":

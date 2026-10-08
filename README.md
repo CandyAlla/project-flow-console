@@ -619,6 +619,8 @@ npx skills add larksuite/cli -y -g
 
 ## Git 安全边界
 
+Worktree 阶段可在创建前重新选择基准分支，支持主仓库的本地分支和远端跟踪分支。切换后先重新执行 dry-run，成功才保存选择与预检结果；失败保留原基准。分支列表可刷新，不自动 Fetch。已有 Worktree、已存在的目标目录或目标分支不允许更改创建基准。
+
 内置 Worktree provider 会：
 
 - 校验 Git 根目录、当前分支、基准 ref 和未完成 Git 操作。
