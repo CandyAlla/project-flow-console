@@ -4,6 +4,8 @@
 
 > [本机部署指南与目录选择策略](docs/local-deployment.md) · [Codex 连接配置](docs/codex-connections.md) · [共享 Memory Hub 与 Codex Plugin](docs/memory-hub.md) · [更新日志](CHANGELOG.md)
 
+当前已发布版本：[v2.7.0](https://github.com/CandyAlla/project-flow-console/tree/v2.7.0)（2026-10-08）。文中标注“未发布”的内容为开发中的功能说明，不包含在该版本中。
+
 DevConductor 是一个运行在本机的、多项目 AI 开发指挥台。
 
 它通过 Project Profile 适配不同 Git 项目，把下面这些原本散落在对话、终端和文档里的步骤，收拢成一条可恢复、可人工审批的工作流：
@@ -40,10 +42,12 @@ DevConductor 是一个运行在本机的、多项目 AI 开发指挥台。
 
 - 输入网页链接、上传文档或直接粘贴需求内容。
 - 链接需求可使用通用正文导入或官方 Lark CLI，先保存原文和章节覆盖再进入讨论；读取方式和附件策略可按项目及任务设置，读取失败可单独重试。
-- 新需求的 Worktree 基准从 Profile 主仓库实时读取，以分组下拉框展示本地分支和已有远端跟踪分支；不会自动 Fetch。
+- **未发布：多文档读取。** 同一需求最多可添加 10 个文档链接，每行一个，也支持空格和逗号、分号分隔。Lark CLI 逐份读取并保留来源及失败原因，全部正文完整后才能讨论；失败时保留已读材料，旧任务中拼接的多个链接可直接重试。多文档手工导入需确认全部来源的正文覆盖。
+- 新需求的 Worktree 基准从 Profile 主仓库读取，以分组下拉框展示本地分支和已有远端跟踪分支；进入 Worktree 阶段后，创建前仍可重新选择基准，切换成功后自动保存并更新预检，不自动 Fetch。
 - 明确的小改动可选“轻量直改”，本地生成最小执行单并跳过 discussion、完整 Plan Agent 和逻辑 HTML。
 - 模糊、跨模块或高风险需求保留只读 discussion / ask-first，再生成完整执行 Plan。
 - 讨论尚有高返工问题时不能生成 Plan；方案分析中新发现的实施阻塞必须关闭后才能批准、创建 Worktree 或执行，退回讨论后需重新确认结论。
+- **未发布：技术核实记录与入口。** 技术核实单独记录已确认事实、实施前阻塞与实现后待验证项；可点击“核实阻塞”继续只读调查。常规编译、真机与后台验收按项目政策保留在验收阶段，不能用重复生成相同 Plan 代替技术核实。
 - 同时输出 Markdown Plan 和自包含的逻辑验收 HTML；HTML 自动绘制节点连线蓝图，展示需求主流程、判断条件与异常/回退分支，并与验收项对应。
 - 创建 Worktree 前先展示真实 dry-run；也可以接入已有 Worktree。
 - 任务顶部持续显示 Worktree 名称、状态、分支和路径，并支持复制路径；非当前流程阶段只允许回看。
@@ -58,7 +62,9 @@ DevConductor 是一个运行在本机的、多项目 AI 开发指挥台。
 - Commit 前逐项选择本次要提交的文件，并重新校验真实 Git 状态；可先只 Stage 当前选择的文件，未选文件保留在 Worktree。
 - Commit 后发现问题时，复用当前 Worktree 和任务记忆，在 Bug 修复模块内完成定向修改、Review、复验和新 Commit，不重新执行 Plan。
 - Commit 与 Bug 修复闭环后，可只读生成最多 5 条 AI 沉淀候选；候选按稳定事实、决策、手册、踩坑、验收规律、Skill 或自动化分类，并保留直接证据。
-- 任务级“沉淀”阶段和跨任务“沉淀中心”支持保留、忽略、二次确认发布和取消共享；候选审核只更新 `.runtime`，只有单独点击“发布到共享记忆”才写入 Memory Hub。
+- 任务级“沉淀”阶段和跨任务“沉淀中心”支持保留、忽略、单独发布和取消共享；候选审核只更新 `.runtime`，单独点击“发布到共享记忆”才写入 Memory Hub。
+- **未发布：沉淀分层与归档管理。** 沉淀按使用范围分为“当前项目”和“跨项目通用”；首页“沉淀中心”按“跨项目沉淀”和每个已接入项目分别展示分类页签。任务级“沉淀”和项目“沉淀中心”支持范围筛选、调整范围、保留、忽略、单独发布和取消共享。使用范围、审核结果与共享状态相互独立，已归档任务的沉淀仍可管理和导出。
+- **未发布：知识包导入导出。** 已保留条目可选择导出为通用知识包，ZIP 内含可直接阅读或交给 AI 的 `knowledge.md`，以及可导入其他 DevConductor 的 `knowledge.json`；导出不依赖 Memory Hub。接收方导入 ZIP 或 JSON 后，条目进入所选项目的独立本地知识清单，全部重新待审且未共享。
 - 已共享候选可以随时取消共享：远端记忆会转为 `deprecated` 并停止召回，本地保留原 Memory ID 与取消时间，之后仍可重新发布。
 - 内置轻量 SQLite Memory Hub；DevConductor 工作流和可独立安装的 Codex Plugin 共用同一后端，按 Git `origin` 识别项目并支持手动覆盖，不使用本机路径作为共享身份。
 - 每个任务提供独立 Ask 只读问答，可询问当前实现、状态来源、相关文件和修改影响范围，不改变任务阶段。
@@ -119,6 +125,7 @@ DevConductor/
 ```text
 .runtime/<project-id>/tasks/
 .runtime/<project-id>/tasks/<task-id>/source/  # 正文版本快照与 Lark 原始读取结果
+.runtime/<project-id>/knowledge-library.json  # 未发布：导入知识清单，与开发任务独立
 .runtime/hub/projects.json         # 工具目录外 Profile 的本机路径引用
 .runtime/hub/logs/                 # 各项目 Worker 日志
 .runtime/hub/job-slots/            # 跨项目并发锁
@@ -134,10 +141,14 @@ DevConductor/
 
 ### 1. 获取代码
 
+安装已发布的固定版本：
+
 ```bash
-git clone https://github.com/CandyAlla/project-flow-console.git dev-conductor
+git clone --branch v2.7.0 --single-branch https://github.com/CandyAlla/project-flow-console.git dev-conductor
 cd dev-conductor
 ```
+
+按 Tag 安装时会处于 detached HEAD，代码固定在该版本。如需跟随 `main` 开发分支，将上面的 clone 命令替换为 `git clone --branch main https://github.com/CandyAlla/project-flow-console.git dev-conductor`。
 
 兼容说明：产品品牌已更新为 DevConductor；GitHub 仓库地址、`$project-flow-setup` Skill 名称和 `PROJECT_FLOW_*` 环境变量暂时保留旧技术标识，现有安装目录和任务数据不需要迁移。
 
@@ -215,7 +226,13 @@ python3 skills/project-flow-setup/scripts/configure_project.py --help
 
 ### 4. 启动多项目控制台
 
-macOS 推荐直接运行：
+macOS 的 `start.command` 固定使用 `/usr/bin/python3`，不会自动采用 PATH 中另行安装的 Python。先检查该解释器是否满足 Python 3.10+：
+
+```bash
+/usr/bin/python3 --version
+```
+
+满足版本要求时，可以运行以下入口，默认同时启动本机 Memory Hub：
 
 ```bash
 ./start.command
@@ -227,11 +244,14 @@ macOS 推荐直接运行：
 
 如果 4318 上已经有旧的单项目服务在运行，`start.command` 会直接打开它，不会为了切换 Hub 而中断正在执行的任务；等任务完成并正常停止旧服务后，再次启动即可进入 Hub。
 
-也可以直接运行：
+也可以使用 PATH 中的 Python；系统解释器不满足要求时，使用此方式，并先确认 `python3 --version` 为 3.10 或更高版本：
 
 ```bash
+python3 --version
 python3 hub.py --port 4318
 ```
+
+直接运行 `hub.py` 或 `server.py` 不会自动启动 Memory Hub。需要使用本机共享记忆时，在工具目录的另一个终端运行 `python3 memory_hub.py --port 4328`；已连接其他 Memory Hub 时沿用现有配置。启动与连接方式见 [Memory Hub 部署说明](docs/memory-hub.md)。
 
 打开 `http://127.0.0.1:4318/` 后：
 
@@ -259,7 +279,7 @@ PROJECT_FLOW_PROFILE="$PWD/profiles/my-project.json" \
 python3 server.py --port 4320
 ```
 
-macOS 可以使用：
+macOS 在 `/usr/bin/python3` 满足上述版本要求时，也可以使用：
 
 ```bash
 PROJECT_FLOW_PROFILE="$PWD/profiles/my-project.json" ./start.command
@@ -274,6 +294,12 @@ My Project · DevConductor: http://127.0.0.1:4318/
 在浏览器打开该地址即可。
 
 单项目模式与已有任务数据保持兼容，但不会显示项目轨道和所有项目首页。
+
+### 6. 更新已有安装
+
+先保存页面中尚未提交的表单草稿，等待后台任务结束，再正常停止 Hub 或单项目服务。`main` 安装可在处理完本地改动后执行 `git pull --ff-only`；按 Tag 安装的版本不会自动跟随 `main`，应切换到选定的新版本 Tag。
+
+更新代码后重新启动服务，再刷新浏览器页面。重复运行 `start.command` 会打开已有服务，不会为该进程加载新代码。任务数据、Profile 和共享记忆的备份方法见 [更新与备份](docs/local-deployment.md#十更新与备份)。
 
 ## 多项目架构与并发
 
@@ -313,7 +339,7 @@ python3 hub.py
 | 文档读取（讨论前置） | 选择导入或 Lark CLI 的链接先准备原文，核对正文覆盖和附件策略；保存后单独开始讨论 | 正文、覆盖记录和原始接口结果仅保存到本地任务目录 |
 | 讨论澄清 | 标准需求由 Codex 读取项目事实并提出 1–3 个高返工问题；轻量直改跳过 | 严格只读 |
 | Plan 验收 | 标准需求生成 Markdown Plan 和逻辑 HTML；轻量直改本地生成最小执行单 | 服务落地草案，不实施代码 |
-| Worktree | 先预览，再创建或绑定隔离 Worktree | 需要单独点击批准 |
+| Worktree | 选择基准分支、查看预检，再创建或绑定已有 Worktree | 切换基准只保存选择与预检；创建或绑定需单独点击 |
 | 执行 | 在 Worktree 内执行 Plan 和项目 Skill 链 | 不自动 Commit、Push、Merge |
 | 人工验收 | 展示最小验证步骤、详细用例和验收日志；问题反馈可填写文字或附截图 | 用户逐项确认 P0 / 必测项；截图仅进入任务运行目录 |
 | Commit | 刷新 Git 摘要、逐项选择文件并校验状态指纹；可单独 Stage | Stage 只暂存选中文件；Commit 需要单独确认，只提交选中项，未选文件保留 |
@@ -324,6 +350,8 @@ python3 hub.py
 任务在后台运行时可以切换查看其他需求。服务重启后，进行中的操作会标记为中断，已有文档和 Worktree 改动会保留，可从对应阶段重试。
 
 左侧导航区分“当前”阶段与只读回看。回看非当前阶段时，输入和执行入口会锁定，可点击“返回当前阶段”继续处理；返修使流程退回执行时，页面会跟随实际阶段。任务顶部的 Worktree 信息栏可用于确认本次执行目录和分支，路径生成后即可复制。
+
+**未发布：归档任务的沉淀管理。** 沉淀条目的审核、范围调整、共享管理与导出独立于任务阶段和归档状态，不需要恢复任务。
 
 任务队列顶部的“开启任务通知”会请求浏览器系统通知权限。通知默认关闭；只有用户授权后才启用。控制台页面需要保持打开，系统通知才会持续工作；页面处于前台时只显示 Toast，后台时才弹系统通知，多标签页会通过本地租约避免重复提醒。
 
@@ -543,6 +571,25 @@ python3 server.py
 
 为避免每轮反复发送完整上下文，DevConductor 使用增量 Prompt：稳定执行规则保存在工具 Skill 的版本化契约中；持久任务事实写入任务目录下的 `task-memory.json`，Prompt 只传绝对路径和 SHA-256；每轮只补充新增要求、Review findings、受影响文件和需要重新确认的验收项。旧任务会在服务启动时自动生成记忆引用，不需要迁移。
 
+## 沉淀分层与知识包
+
+**未发布。** 本节描述开发中的沉淀分层、归档管理及知识包能力；`v2.7.0` 尚不包含这些扩展。
+
+沉淀有两个使用范围：
+
+| 使用范围 | 适合内容 | 发布后的召回范围 |
+|---|---|---|
+| 当前项目（`project`） | 项目事实、架构决策、配置约定和验收规则 | 同一 Git 项目 |
+| 跨项目通用（`cross-project`） | 已有证据支持、明确适用环境的通用方法或经验 | 同一 Team 的所有项目 |
+
+两个范围都先生成待审候选。可以调整范围，再保留或忽略；“保留”只保存本地审核结果，需要单独发布才进入共享召回。已经共享的条目应先取消共享，再调整范围。旧的 `global-candidate` 候选兼容为“跨项目通用”，不因名称转换而自动保留或发布。
+
+项目沉淀中心支持按范围筛选；首页沉淀中心用分类页签区分跨项目通用知识与各项目专属知识，支持跨页签选择已保留条目并合并导出。包内 `knowledge.md` 用于直接阅读或交给 AI，`knowledge.json` 用于导入其他 DevConductor；两者保留知识正文、来源、证据、适用与不适用范围，不携带发布 ID、连接凭证或本机绝对路径。即使项目没有 Git origin 或未启用 Memory Hub，仍可导出和导入。
+
+接收方选择目标项目并导入 ZIP 或 JSON。导入条目保存在该项目的独立本地知识清单，不创建开发任务；所有条目重新标记为待审、未共享。当前项目条目绑定接收方选择的项目，并保留原始来源。完全重复的条目跳过，内容有变化时保留为新的待审版本。先核对依赖、版本与适用环境，再决定保留及发布；原项目证据不代表接收方项目已经验收。
+
+完整使用方式见 [沉淀分层、知识包与共享 Memory Hub](docs/memory-hub.md)。
+
 ## 共享 Memory Hub
 
 `start.command` 默认在 `127.0.0.1:4328` 启动本机 Memory Hub。各工作流阶段会限量召回当前 Task、Project、Team 与已批准全局记忆；后端不可用时自动退化到当前代码、Plan、Git 和本地 `task-memory.json`，不会卡住任务。
@@ -620,6 +667,14 @@ npx skills add larksuite/cli -y -g
 ## Git 安全边界
 
 Worktree 阶段可在创建前重新选择基准分支，支持主仓库的本地分支和远端跟踪分支。切换后先重新执行 dry-run，成功才保存选择与预检结果；失败保留原基准。分支列表可刷新，不自动 Fetch。已有 Worktree、已存在的目标目录或目标分支不允许更改创建基准。
+
+创建步骤：
+
+1. 在 Worktree 阶段选择“Worktree 基准分支”；需要重新读取仓库中的分支列表时点击“刷新分支”。
+2. 等待切换成功提示，核对下方基准、目标分支、目录和真实 dry-run 输出。
+3. 点击“创建 Worktree”。如需复用已有目录，改用“或选择已有 Worktree”，校验后再绑定 Plan。
+
+远端跟踪分支反映本地已获取的提交，刷新列表不会更新远端代码。新 Worktree 基于所选分支的已提交内容，主仓库未提交的修改不会随之复制。
 
 内置 Worktree provider 会：
 
