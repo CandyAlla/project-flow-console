@@ -19,6 +19,10 @@ class ExecutionCompletionGateTests(unittest.TestCase):
 
     def execute(self, task_id, mode, payload=None, writes=None, **kwargs):
         payload = copy.deepcopy(payload if payload is not None else self.quick_result())
+        if writes is not None:
+            # A real agent must declare its own writes in changed_files; the
+            # ownership gate only attributes declared or receipted deltas.
+            payload["changed_files"] = list(writes)
 
         def implementation(*_args, **_kwargs):
             for path, content in (writes or {}).items():
@@ -172,7 +176,7 @@ class ExecutionCompletionGateTests(unittest.TestCase):
 
         def delete(*_args, **_kwargs):
             (self.repo / "obsolete.cs").unlink()
-            return self.quick_result(), "delete-thread"
+            return {**self.quick_result(), "changed_files": ["obsolete.cs"]}, "delete-thread"
 
         with mock.patch.object(server, "run_app_server_structured", side_effect=delete):
             server.quick_execution_job(task_id, "")
@@ -180,22 +184,26 @@ class ExecutionCompletionGateTests(unittest.TestCase):
 
     def test_logs_and_named_text_reports_cannot_replace_implementation(self):
         task_id = self.seed_execution_task()
-        task = server.get_task_copy(task_id)
         for path in (
             "acceptance.log", "README.txt", "CHANGELOG.txt", "LICENSE", "NOTICE.txt", "AGENTS.txt",
             "report-2026-09-20.txt", "test_results.txt", "验收报告.txt",
         ):
             with self.subTest(path=path):
+                task = server.get_task_copy(task_id)
+                task["execution"].update(taskChangedFiles=[path], taskChangedFileFingerprints={path: "changed"})
                 blockers = server.execution_completion_blockers(task, self.quick_result(), {path: "changed"}, [path])
                 self.assertTrue(any("仅有文档改动" in item for item in blockers))
 
     def test_text_configuration_and_application_html_remain_implementation(self):
         task_id = self.seed_execution_task()
-        task = server.get_task_copy(task_id)
-        task["paths"]["htmlRelative"] = "plan-preview.html"
         for path in ("ProjectSettings/ProjectVersion.txt", "Assets/Resources/levels.txt", "index.html", "pages/feature.html"):
             with self.subTest(path=path):
+                task = server.get_task_copy(task_id)
+                task["paths"]["htmlRelative"] = "plan-preview.html"
+                task["execution"].update(taskChangedFiles=[path], taskChangedFileFingerprints={path: "changed"})
                 self.assertEqual(server.execution_completion_blockers(task, self.quick_result(), {path: "changed"}, [path]), [])
+        task = server.get_task_copy(task_id)
+        task["paths"]["htmlRelative"] = "plan-preview.html"
         for path in ("plan-preview.html", "docs/guide.html"):
             with self.subTest(path=path):
                 self.assertTrue(server.execution_path_is_documentation(task, path))
