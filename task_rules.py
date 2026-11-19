@@ -1,0 +1,592 @@
+"""Versioned task rules and check intent, separate from execution evidence.
+
+Models may propose rules. Only the controller's explicit Plan/direct approval
+calls ``confirm``. A rule binding never passes, waives or rewrites a check.
+"""
+from __future__ import annotations
+
+import copy
+import hashlib
+import html
+import json
+import re
+from typing import Any
+
+from codex_output import parse_structured_output
+import check_dependencies
+
+
+_ID = {"type": "string", "pattern": r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"}
+_TEXT = {"type": "string", "minLength": 1, "maxLength": 4000}
+_STRINGS = {"type": "array", "maxItems": 32, "items": _TEXT}
+_RULE_FIELDS = {"id", "statement", "applies_to", "excludes", "expected_behavior", "source"}
+_CHECK_FIELDS = {"check_id", "rule_ids", "scope", "phase", "required", "pass_criteria"}
+
+
+class RuleChangeNeedsSource(ValueError):
+    """A valid proposal changes existing rules without explaining the change."""
+
+    def __init__(self, conflicts: list[dict]):
+        self.conflicts = copy.deepcopy(conflicts)
+        identities = "、".join(item["rule_id"] for item in self.conflicts)
+        super().__init__("规则内容有变化，但缺少本次调整依据：" + identities)
+
+
+def _rule_comparison(rule: dict) -> dict:
+    """Normalize only outer whitespace and already unordered rule conditions.
+
+    Keep stored text and the historical digest algorithm unchanged. Identifiers
+    still pass the strict schema before this comparison; wording is not inferred
+    to be equivalent merely because it looks similar.
+    """
+    value = {key: rule[key].strip() for key in ("id", "statement", "expected_behavior", "source")}
+    for key in ("applies_to", "excludes", "supersedes"):
+        value[key] = sorted(item.strip() for item in rule.get(key, []))
+    return value
+
+
+def proposal_schema() -> dict:
+    """Stored-output schema; status, digest and approval are server-owned."""
+    return copy.deepcopy({
+        "type": "object", "additionalProperties": False, "required": ["rules", "checks"],
+        "description": "Proposed cumulative task rules and check intent, never confirmation or execution evidence. Preserve previous IDs; omitted rules/checks carry forward. Replacing a rule requires supersedes and a source explanation; changing the same ID requires an updated source explanation.",
+        "properties": {
+            "rules": {"type": "array", "maxItems": 100, "items": {
+                "type": "object", "additionalProperties": False, "required": sorted(_RULE_FIELDS),
+                "properties": {"id": _ID, "statement": _TEXT, "applies_to": _STRINGS,
+                    "excludes": _STRINGS, "expected_behavior": _TEXT,
+                    "source": {**_TEXT, "description": "User wording or code/source reference and any change explanation. This is provenance, not server-observed verification evidence."},
+                    "supersedes": {"type": "array", "maxItems": 100, "items": _ID}},
+            }},
+            "checks": {"type": "array", "maxItems": 200, "items": {
+                "type": "object", "additionalProperties": False, "required": sorted(_CHECK_FIELDS),
+                "properties": {"check_id": _ID,
+                    "rule_ids": {"type": "array", "minItems": 1, "maxItems": 100, "items": _ID},
+                    "scope": _TEXT, "phase": {"type": "string", "enum": ["implementation", "acceptance"]},
+                    "required": {"type": "boolean"}, "pass_criteria": _TEXT,
+                    "input_dependencies": {"anyOf": [{
+                        "type": "object", "additionalProperties": False,
+                        "required": ["paths", "complete"],
+                        "properties": {
+                            "paths": {"type": "array", "minItems": 1, "maxItems": 128,
+                                      "items": {"type": "string", "minLength": 1, "maxLength": 1024}},
+                            "complete": {"type": "boolean"}}}, {"type": "null"}],
+                        "description": "Complete approved file/directory dependencies of this check, including its checker, configuration, resources and consumers. Paths are exact repository-relative paths; directories include ignored and new files recursively. null or complete=false keeps whole-worktree freshness. Never narrow inputs merely to avoid a failing/stale result."},
+                    "baseline_policy": {"type": "string", "enum": ["block", "record_if_unchanged"],
+                        "description": "Default block. record_if_unchanged applies only to optional deterministic local checks with complete approved input_dependencies, including the checker and every input. Server comparison against the fixed pre-implementation baseline may record unchanged failures separately, never as passed. Required implementation and acceptance checks cannot use this exclusion; external/runtime inputs are not covered."}},
+            }},
+        },
+    })
+
+
+def schema_for_rules(schema: dict, *, enabled: bool, discussion: bool = False,
+                     digest: str = "") -> dict:
+    """Make new request fields native-strict without changing stored schemas."""
+    result = copy.deepcopy(schema)
+    properties = result.get("properties", {})
+    required = list(result.get("required", []))
+    for field in ("rule_contract", "rule_contract_digest"):
+        include = (discussion or enabled) and field == ("rule_contract" if discussion else "rule_contract_digest")
+        if include and field in properties:
+            if field not in required:
+                required.append(field)
+        else:
+            properties.pop(field, None)
+            required = [name for name in required if name != field]
+    result["required"] = required
+    if enabled and not discussion and digest and "rule_contract_digest" in properties:
+        if not re.fullmatch(r"[a-f0-9]{64}", digest):
+            raise ValueError("服务端规则摘要无效，不能绑定本次输出。")
+        # This is a request constraint, never a repair of model output or approval.
+        # Native structured generation can choose only the supplied current value;
+        # prompt-mode output must still pass the same exact local validation.
+        properties["rule_contract_digest"]["enum"] = [digest]
+        properties["rule_contract_digest"]["description"] = (
+            "Copy the exact current server-provided rule digest from the only allowed enum value. "
+            "Do not abbreviate, regenerate or use a digest from an earlier report. "
+            "This echo is not approval or verification evidence."
+        )
+    rule = properties.get("rule_contract", {}).get("properties", {}).get("rules", {}).get("items", {})
+    if rule:
+        rule["required"] = list(rule["properties"])
+    check = properties.get("rule_contract", {}).get("properties", {}).get("checks", {}).get("items", {})
+    if check:
+        check["required"] = list(check["properties"])
+    cases = properties.get("manual_cases", {}).get("items", {})
+    if "rule_ids" in cases.get("properties", {}):
+        if enabled:
+            cases["required"] = list(dict.fromkeys([*cases.get("required", []), "rule_ids"]))
+        else:
+            cases["properties"].pop("rule_ids")
+            cases["required"] = [key for key in cases.get("required", []) if key != "rule_ids"]
+    return result
+
+
+def _proposal(value: Any) -> dict:
+    try:
+        parsed = parse_structured_output(json.dumps(value, ensure_ascii=False), proposal_schema())[0]
+    except (TypeError, ValueError) as exc:
+        raise ValueError("规则契约字段无效，请保留规定字段与明确的规则、检查内容。") from exc
+    rule_ids, check_ids = set(), set()
+    for rule in parsed["rules"]:
+        if rule["id"] in rule_ids:
+            raise ValueError("规则 ID 重复：" + rule["id"])
+        rule_ids.add(rule["id"])
+        for field in ("statement", "expected_behavior", "source"):
+            if not rule[field].strip():
+                raise ValueError("规则内容及来源不得为空。")
+        for field in ("applies_to", "excludes", "supersedes"):
+            values = rule.get(field, [])
+            if len(set(values)) != len(values) or any(not value.strip() for value in values):
+                raise ValueError("规则条件或替代 ID 不得重复或为空。")
+    for check in parsed["checks"]:
+        key = (check["check_id"], check["scope"])
+        if key in check_ids:
+            raise ValueError("检查 ID 与范围组合重复：" + check["check_id"])
+        check_ids.add(key)
+        if not check["scope"].strip() or not check["pass_criteria"].strip():
+            raise ValueError("检查范围及通过标准不得为空。")
+        if len(set(check["rule_ids"])) != len(check["rule_ids"]):
+            raise ValueError("检查关联的规则 ID 不得重复。")
+        inputs = check.get("input_dependencies")
+        if inputs is not None:
+            inputs["paths"] = check_dependencies.normalize_paths(inputs["paths"])
+        if check.get("baseline_policy") == "record_if_unchanged" and not check_dependencies.declaration(check):
+            raise ValueError("历史失败保留策略必须有完整且待批准的检查输入依赖。")
+    return parsed
+
+
+def _content_digest(rules: list, checks: list) -> str:
+    rules = copy.deepcopy(rules)
+    checks = copy.deepcopy(checks)
+    for rule in rules:
+        for field in ("applies_to", "excludes", "supersedes"):
+            if field in rule:
+                rule[field] = sorted(rule[field])
+        if not rule.get("supersedes"):
+            rule.pop("supersedes", None)
+    for check in checks:
+        check["rule_ids"] = sorted(check["rule_ids"])
+        if check.get("input_dependencies") is None:
+            check.pop("input_dependencies", None)
+        else:
+            check["input_dependencies"]["paths"] = sorted(check["input_dependencies"]["paths"])
+        if check.get("baseline_policy", "block") == "block":
+            check.pop("baseline_policy", None)
+    content = {"schema_version": 1, "rules": sorted(rules, key=lambda item: item["id"]),
+               "checks": sorted(checks, key=lambda item: (item["check_id"], item["scope"]))}
+    return hashlib.sha256(json.dumps(content, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def _rule_lineage(contract: dict) -> dict[str, str]:
+    snapshots = [*contract["history"], contract]
+    known = {rule["id"] for snapshot in snapshots for rule in snapshot["rules"]}
+    current = {rule["id"] for rule in contract["rules"]}
+    links = {}
+    for snapshot in snapshots:
+        for rule in snapshot["rules"]:
+            for previous in rule.get("supersedes", []):
+                if previous == rule["id"]:
+                    continue
+                if previous not in known or previous in links and links[previous] != rule["id"]:
+                    raise ValueError("规则替代历史存在未知来源或冲突。")
+                links[previous] = rule["id"]
+    if current & set(links):
+        raise ValueError("已退役的规则 ID 不得重新启用。")
+    for identity in known:
+        seen = set()
+        while identity in links:
+            if identity in seen:
+                raise ValueError("规则替代关系存在循环。")
+            seen.add(identity)
+            identity = links[identity]
+        if identity not in current:
+            raise ValueError("旧规则缺少明确的当前替代关系。")
+    return links
+
+
+def _load(task: dict, *, lineage: bool = True) -> dict | None:
+    if "ruleContract" not in task:
+        return None
+    contract = task["ruleContract"]
+    allowed = {"schema_version", "revision", "digest", "status", "rules", "checks", "history", "updated_at", "confirmed_at"}
+    mandatory = allowed - {"updated_at", "confirmed_at"}
+    if (not isinstance(contract, dict) or set(contract) - allowed or not mandatory <= set(contract)
+            or type(contract["schema_version"]) is not int or contract["schema_version"] != 1
+            or type(contract["revision"]) is not int or contract["revision"] < 1
+            or not isinstance(contract["status"], str) or contract["status"] not in {"draft", "confirmed"}
+            or not isinstance(contract["history"], list)):
+        raise ValueError("规则契约记录无效，需重新核对。")
+    proposal = _proposal({"rules": contract["rules"], "checks": contract["checks"]})
+    ids = {rule["id"] for rule in proposal["rules"]}
+    if any(not set(check["rule_ids"]) <= ids for check in proposal["checks"]):
+        raise ValueError("检查引用了不存在的规则。")
+    if contract["digest"] != _content_digest(proposal["rules"], proposal["checks"]):
+        raise ValueError("规则契约内容与版本摘要不一致。")
+    previous_revision = 0
+    for snapshot in contract["history"]:
+        if not isinstance(snapshot, dict) or "history" in snapshot:
+            raise ValueError("规则历史快照无效。")
+        previous = _load({"ruleContract": {**snapshot, "history": []}}, lineage=False)
+        if not previous_revision < previous["revision"] < contract["revision"]:
+            raise ValueError("规则历史版本顺序无效。")
+        previous_revision = previous["revision"]
+    if any(not isinstance(contract[key], str) or not contract[key].strip()
+           for key in ("updated_at", "confirmed_at") if key in contract):
+        raise ValueError("规则记录时间无效。")
+    if lineage:
+        _rule_lineage(contract)
+    return contract
+
+
+def update_from_discussion(task: dict, payload: dict, at: str) -> dict | None:
+    """Merge a model proposal atomically, retaining omissions and old versions."""
+    if not isinstance(payload, dict):
+        raise ValueError("讨论规则提案必须来自结构化结果。")
+    old = _load(task)
+    if "rule_contract" not in payload:
+        return copy.deepcopy(old)
+    proposal = _proposal(payload["rule_contract"])
+    if not old and not proposal["rules"] and not proposal["checks"]:
+        return None
+    rules = {rule["id"]: copy.deepcopy(rule) for rule in (old or {}).get("rules", [])}
+    incoming = {rule["id"]: copy.deepcopy(rule) for rule in proposal["rules"]}
+    retired = set(_rule_lineage(old)) if old else set()
+    if retired & set(incoming):
+        raise ValueError("已退役的规则 ID 不得重新启用。")
+    replacements = {}
+    conflicts = []
+    for identity, rule in incoming.items():
+        for previous in rule.get("supersedes", []):
+            if previous not in rules and previous in rules.get(identity, {}).get("supersedes", []):
+                # A repeated current proposal may retain its original lineage.
+                continue
+            if previous not in rules or previous in replacements or previous in incoming and previous != identity:
+                raise ValueError("替代规则必须唯一指向现有旧规则，不能指向未知或冲突提案。")
+            replacements[previous] = identity
+        previous = rules.get(identity)
+        if previous:
+            if "supersedes" not in rule and previous.get("supersedes"):
+                rule["supersedes"] = copy.deepcopy(previous["supersedes"])
+            current_content = _rule_comparison(rule)
+            previous_content = _rule_comparison(previous)
+            if current_content == previous_content:
+                # Formatting alone is not a new proposal or a new approval.
+                incoming[identity] = copy.deepcopy(previous)
+                continue
+            changed_fields = {key: {"old": copy.deepcopy(previous[key]), "new": copy.deepcopy(rule[key])}
+                              for key in sorted(_RULE_FIELDS)
+                              if current_content[key] != previous_content[key]}
+            if changed_fields and current_content["source"] == previous_content["source"]:
+                conflicts.append({"rule_id": identity, "fields": changed_fields})
+    if conflicts:
+        raise RuleChangeNeedsSource(conflicts)
+    for previous, identity in replacements.items():
+        if previous != identity:
+            rules.pop(previous)
+    rules.update(incoming)
+    checks = {}
+    for previous in (old or {}).get("checks", []):
+        check = copy.deepcopy(previous)
+        check["rule_ids"] = list(dict.fromkeys(replacements.get(identity, identity) for identity in check["rule_ids"]))
+        checks[(check["check_id"], check["scope"])] = check
+    checks.update({(check["check_id"], check["scope"]): copy.deepcopy(check) for check in proposal["checks"]})
+    if any(not set(check["rule_ids"]) <= set(rules) for check in checks.values()):
+        raise ValueError("检查引用了不存在或已被替代的规则。")
+    digest = _content_digest(list(rules.values()), list(checks.values()))
+    if old and old["digest"] == digest:
+        return copy.deepcopy(old)
+    history = copy.deepcopy((old or {}).get("history", []))
+    if old:
+        history.append({key: copy.deepcopy(value) for key, value in old.items() if key != "history"})
+    contract = {"schema_version": 1, "revision": (old or {}).get("revision", 0) + 1,
+                "digest": digest, "status": "draft", "rules": list(rules.values()),
+                "checks": list(checks.values()), "history": history, "updated_at": at}
+    _load({"ruleContract": contract})
+    task["ruleContract"] = contract
+    return copy.deepcopy(contract)
+
+
+def provenance_conflicts(task: dict, payload: dict) -> list[dict]:
+    """Inspect the same merge without publishing it or hiding other failures."""
+    try:
+        update_from_discussion(copy.deepcopy(task), payload, "provenance-check")
+    except RuleChangeNeedsSource as exc:
+        return copy.deepcopy(exc.conflicts)
+    return []
+
+
+def confirm(task: dict, at: str) -> dict | None:
+    """Controller-only confirmation during an explicit approval action."""
+    contract = _load(task)
+    if contract is None:
+        return None
+    if contract["status"] != "confirmed":
+        candidate = {**copy.deepcopy(contract), "status": "confirmed", "confirmed_at": at}
+        _load({"ruleContract": candidate})
+        task["ruleContract"] = candidate
+    return copy.deepcopy(task["ruleContract"])
+
+
+def current_digest(task: dict) -> str:
+    try:
+        return (_load(task) or {}).get("digest", "")
+    except ValueError:
+        return ""
+
+
+def plan_binding(task: dict) -> str:
+    return (_load(task) or {}).get("digest", "")
+
+
+def validate_binding(task: dict) -> list[str]:
+    try:
+        contract = _load(task)
+    except ValueError as exc:
+        return [str(exc)]
+    if contract is None:
+        return []
+    issues = []
+    if contract["status"] != "confirmed":
+        issues.append("需求规则尚未确认，请核对并批准当前 Plan 或直接执行规则。")
+    if (task.get("plan") or {}).get("ruleContractDigest") != contract["digest"]:
+        issues.append("Plan 绑定的需求规则版本已过期，请按当前规则更新并批准。")
+    return issues
+
+
+def review_binding(task: dict, review: dict | None = None) -> list[str]:
+    """Check Review's rule version without altering its original verdict/report."""
+    errors = validate_binding(task)
+    digest = current_digest(task)
+    if errors or not digest:
+        return errors
+    execution = task.get("execution") or {}
+    report = review if review is not None else execution.get("review") or {}
+    # Fast mode explicitly does not run independent Review. Its implementation
+    # evidence is still checked by check_results; never invent a Review pass.
+    if execution.get("flowMode") == "fast" and report.get("verdict") == "skipped":
+        return []
+    if report.get("rule_contract_digest") != digest:
+        return ["Code Review 未核对当前已确认的需求规则；原报告保留，请按当前规则重新审查。"]
+    return []
+
+
+def _effective_checks(task: dict, contract: dict) -> list[dict]:
+    """Apply explicit, task-local timing decisions without rewriting evidence.
+
+    Amendments are controller-owned user authorizations, never model proposals.
+    The confirmed requirement, criteria and digest stay intact. A new contract
+    or acceptance mode must be authorized again; a failed result still blocks.
+    """
+    checks = copy.deepcopy(contract.get("checks", []))
+    if (not task.get("id") or contract.get("status") != "confirmed"
+            or (task.get("plan") or {}).get("ruleContractDigest") != contract.get("digest")
+            or task.get("acceptanceMode") != "device_after_commit"):
+        return checks
+    amendments = task.get("checkTimingAmendments")
+    if not isinstance(amendments, list):
+        return checks
+    for check in checks:
+        if check.get("phase") != "implementation" or check.get("required") is not True:
+            continue
+        for amendment in reversed(amendments):
+            if not isinstance(amendment, dict):
+                continue
+            expected = {"schema_version": 1, "task_id": task["id"],
+                        "check_id": check["check_id"], "scope": check["scope"],
+                        "rule_contract_digest": contract["digest"],
+                        "pass_criteria": check["pass_criteria"],
+                        "from_phase": "implementation", "to_phase": "acceptance",
+                        "acceptance_mode": "device_after_commit", "authorized_by": "user"}
+            if (type(amendment.get("schema_version")) is not int
+                    or any(amendment.get(key) != value for key, value in expected.items())
+                    or any(not isinstance(amendment.get(key), str) or not amendment[key].strip()
+                           for key in ("authorized_at", "instruction"))):
+                continue
+            check.update(phase="acceptance", original_phase="implementation",
+                         timing_amendment=copy.deepcopy(amendment))
+            break
+    return checks
+
+
+def check_binding(task: dict, check_id: str, scope: str) -> dict | None:
+    """Return exact confirmed intent; this never changes a check's outcome."""
+    if validate_binding(task):
+        return None
+    contract = _load(task)
+    for check in _effective_checks(task, contract or {}):
+        if check["check_id"] == check_id and check["scope"] == scope:
+            return {**copy.deepcopy(check), "rule_contract_digest": contract["digest"],
+                    "rule_contract_revision": contract["revision"]}
+    return None
+
+
+def resolve_rule_ids(task: dict, refs: Any) -> list[str]:
+    """Resolve historical case references without editing the original case."""
+    if not isinstance(refs, list) or any(not isinstance(ref, str) or not ref for ref in refs):
+        raise ValueError("规则引用必须是明确的 ID 数组。")
+    contract = _load(task)
+    if contract is None:
+        if refs:
+            raise ValueError("规则引用没有对应契约。")
+        return []
+    current = {rule["id"] for rule in contract["rules"]}
+    links = _rule_lineage(contract)
+    resolved = []
+    for identity in refs:
+        while identity in links:
+            identity = links[identity]
+        if identity not in current:
+            raise ValueError("规则引用不存在：" + identity)
+        if identity not in resolved:
+            resolved.append(identity)
+    return resolved
+
+
+def view(task: dict) -> dict | None:
+    """Read-only display projection. Each historical status stays historical."""
+    try:
+        contract = _load(task)
+    except ValueError as exc:
+        return {"schema_version": 1, "status": "invalid", "error": str(exc), "rules": [], "checks": [], "history": []}
+    if contract is None:
+        return None
+    result = copy.deepcopy(contract)
+    result["checks"] = _effective_checks(task, contract)
+    result["history"] = [{key: copy.deepcopy(item.get(key)) for key in (
+        "revision", "digest", "status", "updated_at", "confirmed_at")} |
+        {"rule_count": len(item.get("rules") or []), "check_count": len(item.get("checks") or [])}
+        for item in contract["history"] if isinstance(item, dict)]
+    return result
+
+
+class ReadSnapshot:
+    """Validate/index one read projection, without a cross-request cache.
+
+    A projection can contain hundreds of checks and cases. Their bindings all
+    refer to this same rule version, so validate its complete history once.
+    Keep a private copy: later task edits cannot change the validated snapshot.
+    Construct a new snapshot for every new projection or workflow decision.
+    """
+
+    def __init__(self, task: dict):
+        self._error = ""
+        self._contract = None
+        try:
+            self._contract = copy.deepcopy(_load(task))
+        except ValueError as exc:
+            self._error = str(exc)
+        contract = self._contract or {}
+        self.digest = contract.get("digest", "")
+        self._binding_errors = [self._error] if self._error else []
+        if self._contract is not None:
+            if contract["status"] != "confirmed":
+                self._binding_errors.append("需求规则尚未确认，请核对并批准当前 Plan 或直接执行规则。")
+            if (task.get("plan") or {}).get("ruleContractDigest") != self.digest:
+                self._binding_errors.append("Plan 绑定的需求规则版本已过期，请按当前规则更新并批准。")
+        self._checks = {(item["check_id"], item["scope"]): item
+                        for item in _effective_checks(task, contract)}
+        self._current_ids = {rule["id"] for rule in contract.get("rules", [])}
+        self._links = _rule_lineage(contract) if self._contract is not None else {}
+
+    def binding_errors(self) -> list[str]:
+        return list(self._binding_errors)
+
+    def check_binding(self, check_id: Any, scope: Any) -> dict | None:
+        if self._binding_errors or not isinstance(check_id, str) or not isinstance(scope, str):
+            return None
+        check = self._checks.get((check_id, scope))
+        if check is None:
+            return None
+        return {**copy.deepcopy(check), "rule_contract_digest": self.digest,
+                "rule_contract_revision": self._contract["revision"]}
+
+    def resolve_rule_ids(self, refs: Any) -> list[str]:
+        if not isinstance(refs, list) or any(not isinstance(ref, str) or not ref for ref in refs):
+            raise ValueError("规则引用必须是明确的 ID 数组。")
+        if self._error:
+            raise ValueError(self._error)
+        if self._contract is None:
+            if refs:
+                raise ValueError("规则引用没有对应契约。")
+            return []
+        resolved = []
+        for identity in refs:
+            while identity in self._links:
+                identity = self._links[identity]
+            if identity not in self._current_ids:
+                raise ValueError("规则引用不存在：" + identity)
+            if identity not in resolved:
+                resolved.append(identity)
+        return resolved
+
+    def view(self) -> dict | None:
+        if self._error:
+            return {"schema_version": 1, "status": "invalid", "error": self._error,
+                    "rules": [], "checks": [], "history": []}
+        if self._contract is None:
+            return None
+        result = copy.deepcopy(self._contract)
+        result["checks"] = copy.deepcopy(list(self._checks.values()))
+        result["history"] = [{key: copy.deepcopy(item.get(key)) for key in (
+            "revision", "digest", "status", "updated_at", "confirmed_at")} |
+            {"rule_count": len(item.get("rules") or []), "check_count": len(item.get("checks") or [])}
+            for item in self._contract["history"]]
+        return result
+
+
+def prompt(task: dict) -> str:
+    value = view(task)
+    if value is None:
+        return ""
+    return ("持久需求规则（来源文字不是验证证据）：\n"
+            "规则遗漏不会删除旧规则；替换需明确 supersedes，更改同 ID 需补充 source。\n"
+            "没有实质变化的规则逐字复用已有规则，不为润色重写；条件列表顺序和首尾空白不构成规则变更。"
+            "纯措辞调整沿用原规则即可，无需让用户重新确认。数值、否定、条件或代码标识等真实变化，"
+            "须依据已有用户输入、原始材料或核实证据说明本次调整；不得只补空白或空泛确认来充当依据。\n"
+            "implementation 检查用于实施自检；acceptance 检查安排到人工/设备验收。"
+            "规划确定性本地检查时先核对输入，在 input_dependencies 中列出可确认完整的仓库相对文件/目录依赖，包括检查器、配置、资源和消费者；"
+            "仅在可明确完整覆盖时 complete=true，目录包含递归新增及忽略文件。无法完整界定时填 null，沿用全库依据。"
+            "该依赖须随 Plan 获批；执行报告不得临时缩小范围。baseline_policy 默认 block；"
+            "只有明确可选且完全依赖本地确定性输入的检查，才可批准 record_if_unchanged；服务端须核对其与首次实施前基线一致。必需实施和验收检查、外部环境与运行失败不适用。"
+            "verification 结果以批准契约中的 (check_id, scope) 完整组合作为身份；两个字段必须逐字原样填写，"
+            "不得概括、缩写或改写 scope。相同 check_id 的不同 scope 是不同检查，必须分别核对对应 pass_criteria 后报告。"
+            "同一实际命令可覆盖多项检查，但须逐项确认其证据覆盖该范围及通过标准，不得仅因 ID 相同就复制 passed。"
+            "缺少精确绑定结果时保留待补证据项，由实施实际核实并提交新结果；不得改写旧账本或删除已批准检查。\n"
+            "未运行不等于失败或通过；已记录的真实 failed 必须保留，不得因阶段、excludes 或 required=false 自动降级。"
+            "draft 只是提案，只有服务端在用户批准时确认；返回的摘要不得自证确认。\n"
+            + json.dumps(value, ensure_ascii=False, indent=2))
+
+
+def markdown(task: dict) -> str:
+    value = view(task)
+    if value is None:
+        return ""
+    if value["status"] == "invalid":
+        return "## 需求规则\n\n规则契约无效，请核对原始记录。"
+
+    def cell(item):
+        if isinstance(item, list):
+            item = "；".join(item) or "无"
+        return html.escape(str(item)).replace("|", "\\|").replace("\n", "<br>").replace("\r", "")
+
+    lines = ["## 持久需求规则", "", f"版本：{value['revision']}；状态：{value['status']}；摘要：`{value['digest']}`", "",
+             "| ID | 规则 | 适用对象 | 排除条件 | 预期行为 | 来源 |", "| --- | --- | --- | --- | --- | --- |"]
+    for rule in value["rules"]:
+        lines.append("| " + " | ".join(cell(rule[key]) for key in (
+            "id", "statement", "applies_to", "excludes", "expected_behavior", "source")) + " |")
+    lines.extend(["", "### 检查安排", "", "| 检查 ID | 关联规则 | 范围 | 阶段 | 必需 | 通过标准 |",
+                  "| --- | --- | --- | --- | --- | --- |"])
+    for check in value["checks"]:
+        lines.append("| " + " | ".join(cell(item) for item in (
+            check["check_id"], check["rule_ids"], check["scope"],
+            "实施自检" if check["phase"] == "implementation" else "人工/设备验收",
+            "是" if check["required"] else "否", check["pass_criteria"])) + " |")
+    for check in value["checks"]:
+        if check.get("input_dependencies") is not None:
+            inputs = check["input_dependencies"]
+            lines.append("\n检查 " + cell(check["check_id"]) + " 的输入声明：" + cell(inputs["paths"])
+                         + "；完整声明：" + ("是" if inputs["complete"] else "否（沿用全库依据）")
+                         + "；历史失败策略：" + cell(check.get("baseline_policy", "block")) + "。\n")
+    lines.extend(["", "检查安排不代表检查已执行或通过；排除条件及非必需项不会自动清除真实失败。"])
+    return "\n".join(lines)
