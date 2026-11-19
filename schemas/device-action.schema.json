@@ -1,0 +1,46 @@
+{
+  "type": "object",
+  "description": "One bounded device action. Use zero, empty strings or empty arrays for fields irrelevant to the action. Coordinates use viewport points, not screenshot pixels. A finish result is evidence for review, never workflow approval.",
+  "properties": {
+    "action": {"type": "string", "enum": ["tap", "swipe", "text", "back", "launch", "wait", "finish"]},
+    "reason": {"type": "string"},
+    "x": {"type": "integer"},
+    "y": {"type": "integer"},
+    "end_x": {"type": "integer"},
+    "end_y": {"type": "integer"},
+    "duration_ms": {"type": "integer"},
+    "text": {"type": "string"},
+    "status": {"type": "string", "enum": ["", "passed", "failed", "blocked", "needs_review"]},
+    "observed": {"type": "string", "description": "Required nonempty factual description of the CURRENT screenshot, for every action including wait and finish. Historical observation facts persist for later decisions; do not describe an expected future outcome as already seen."},
+    "evidence": {"type": "array", "items": {"type": "string"}},
+    "completed_steps": {"type": "array", "items": {"type": "integer"}, "description": "Zero-based indexes of case.steps actually executed, required when finishing passed."},
+    "preconditions_met": {"type": "boolean", "description": "True only when the actual test preconditions were established. Missing login, inaccessible features or missing test data are not passes."},
+    "expected_result_met": {"type": "boolean", "description": "True only when the actual expected result is visible/supported; reaching a login or error screen is not success."},
+    "step_assertions": {
+      "type": "array",
+      "description": "One evidence assertion for every case.steps item, referencing actual zero-based actions and their subsequent screenshot observation indexes. Initial screenshot is observation 0; after action 0 is observation 1.",
+      "items": {"type": "object", "properties": {
+        "step_index": {"type": "integer"},
+        "action_indexes": {"type": "array", "items": {"type": "integer"}},
+        "observation_indexes": {"type": "array", "items": {"type": "integer"}},
+        "observed": {"type": "string"}
+      }, "required": ["step_index", "action_indexes", "observation_indexes", "observed"], "additionalProperties": false}
+    },
+    "target_assertions": {
+      "type": "array",
+      "description": "When case.automation.target is present, passed and failed both need an assertion for the CURRENT screenshot identifying the declared target. The first requiredTexts entry identifies the target. Copy only its visible text into visible_texts. observed must quote a contiguous target-specific passage from the action's observed field, including that identity. For failed, reason must quote a sentence from this passage containing the target identity and the actual discrepancy. Other cards on the same screen are not evidence of a target defect. Use [] when the target is not yet visible or no target is configured.",
+      "items": {"type": "object", "properties": {
+        "observation_index": {"type": "integer"},
+        "visible_texts": {"type": "array", "items": {"type": "string"}},
+        "observed": {"type": "string"}
+      }, "required": ["observation_index", "visible_texts", "observed"], "additionalProperties": false}
+    },
+    "log_assertions": {
+      "type": "array",
+      "description": "For each expected_logs item, copy its exact expectation and quote one complete actual log line from this case, at least 16 characters. Short generic fragments do not prove an assertion. Never invent log text.",
+      "items": {"type": "object", "properties": {"expectation": {"type": "string"}, "quote": {"type": "string"}}, "required": ["expectation", "quote"], "additionalProperties": false}
+    }
+  },
+  "required": ["action", "reason", "x", "y", "end_x", "end_y", "duration_ms", "text", "status", "observed", "evidence", "completed_steps", "log_assertions", "preconditions_met", "expected_result_met", "step_assertions", "target_assertions"],
+  "additionalProperties": false
+}
