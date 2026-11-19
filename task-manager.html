@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#f4f7fb">
+  <title>我的版本任务 · DevConductor</title>
+  <link rel="icon" type="image/svg+xml" sizes="any" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%233775e3'/%3E%3Cg fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m15 22 5 5 9-10M36 23h13M36 43h13'/%3E%3Crect x='16' y='38' width='10' height='10' rx='2'/%3E%3C/g%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/task-manager.css">
+  <script defer src="/task-manager.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" title="返回执行网站"><svg class="brand-mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="34" height="34" aria-hidden="true" focusable="false"><rect width="64" height="64" rx="16" fill="#3775e3"/><g fill="none" stroke="white" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 22 5 5 9-10M36 23h13M36 43h13"/><rect x="16" y="38" width="10" height="10" rx="2"/></g></svg><span>DevConductor <small>我的版本任务</small></span></a>
+    <label class="project-control"><span class="sr-only">项目</span><select id="project-select" disabled><option>正在加载项目…</option></select></label>
+    <label class="search-control"><span aria-hidden="true">⌕</span><span class="sr-only">搜索当前版本需求</span><input id="search" type="search" placeholder="搜索当前版本的需求" autocomplete="off"></label>
+    <div class="top-actions"><button id="source-settings" type="button">飞书来源</button><button id="refresh-sources" class="primary" type="button" disabled>一键更新飞书需求</button></div>
+  </header>
+  <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+  <div class="workspace" id="workspace">
+    <aside class="version-sidebar" aria-label="版本导航">
+      <div class="sidebar-heading"><span>我的版本</span><span class="personal-pill">个人版</span></div>
+      <nav id="versions"><p class="muted sidebar-empty">正在读取版本…</p></nav>
+      <div class="sidebar-footer"><span class="status-dot" aria-hidden="true"></span>本机任务管理<br><span class="muted">需求进度独立记录，执行状态自动同步。</span></div>
+    </aside>
+    <main class="main-panel" id="main-panel" aria-busy="true">
+      <div id="version-header"></div>
+      <section id="summary" class="summary-grid" aria-label="版本概况"></section>
+      <section id="source-changes" class="source-changes" aria-label="飞书来源变化" hidden></section>
+      <section class="requirements-panel" aria-label="需求列表">
+        <div class="list-toolbar"><div id="filters" class="filters" role="group" aria-label="筛选需求"></div><button id="refresh-tasks" class="quiet small" type="button">刷新任务状态</button></div>
+        <div id="requirement-list"><div class="empty-state"><span class="empty-icon" aria-hidden="true">☷</span><h2>正在读取需求</h2><p>连接本机任务管理服务…</p></div></div>
+      </section>
+      <footer id="sync-status" class="sync-status" aria-live="polite"></footer>
+    </main>
+    <aside id="detail-panel" class="detail-panel" aria-label="需求详情" hidden></aside>
+  </div>
+  <dialog id="source-dialog" class="source-dialog" aria-labelledby="source-dialog-title">
+    <form id="source-form">
+      <div class="dialog-heading"><div><p class="eyebrow">飞书来源</p><h2 id="source-dialog-title">接入我的版本需求</h2></div><button class="icon-button" type="button" data-close-dialog="source-dialog" aria-label="关闭来源设置">×</button></div>
+      <p class="muted">读取飞书表格中的需求，先预览并确认字段对应关系。</p>
+      <div id="connected-sources" class="connected-sources"></div>
+      <label class="field">飞书表格链接<input id="source-url" name="url" type="url" required placeholder="https://…feishu.cn/base/…" autocomplete="off"></label>
+      <div id="preview-error" class="inline-error" role="alert" hidden></div>
+      <button id="preview-source" type="submit">读取并预览字段</button>
+      <div id="source-preview" hidden></div>
+    </form>
+  </dialog>
+  <dialog id="bind-dialog" class="bind-dialog" aria-labelledby="bind-dialog-title">
+    <div class="dialog-heading"><div><p class="eyebrow">关联执行任务</p><h2 id="bind-dialog-title">选择已有任务</h2></div><button class="icon-button" type="button" data-close-dialog="bind-dialog" aria-label="关闭任务选择">×</button></div>
+    <p id="bind-requirement" class="muted"></p>
+    <label class="field">搜索当前项目的任务<input id="bind-search" type="search" placeholder="任务名称或 ID" autocomplete="off"></label>
+    <div id="bind-error" class="inline-error" role="alert" hidden></div>
+    <div id="bind-options" class="bind-options"></div>
+    <p class="muted small-copy">需要新建任务时，<a href="/" id="execution-home" target="_blank" rel="noopener">打开执行网站</a>。本页仅关联已有任务。</p>
+  </dialog>
+  <dialog id="progress-dialog" class="progress-dialog" aria-labelledby="progress-dialog-title">
+    <form id="progress-form">
+      <div class="dialog-heading"><div><p class="eyebrow">需求进度</p><h2 id="progress-dialog-title">更新当前进度</h2></div><button class="icon-button" type="button" data-close-dialog="progress-dialog" aria-label="关闭进度编辑">×</button></div>
+      <p id="progress-requirement" class="muted"></p>
+      <label class="field">当前进度<select id="progress-status"></select></label>
+      <p id="progress-hint" class="muted small-copy"></p>
+      <label class="field">进度说明<textarea id="progress-note" rows="3" maxlength="4000" placeholder="已落实的内容、剩余工作或阻塞原因"></textarea></label>
+      <label class="field">核对依据<textarea id="progress-evidence" rows="3" maxlength="8000" placeholder="版本分支、提交、代码位置或验证记录"></textarea></label>
+      <p class="muted small-copy">仅保存本机需求进度。执行任务和验收记录分别保留；选择“跟随执行任务”可清除这条进度记录。</p>
+      <div id="progress-error" class="inline-error" role="alert" hidden></div>
+      <div class="dialog-footer"><button type="button" data-close-dialog="progress-dialog">取消</button><button id="progress-save" class="primary" type="submit">保存进度</button></div>
+    </form>
+  </dialog>
+  <dialog id="analysis-dialog" class="analysis-dialog" aria-labelledby="analysis-dialog-title">
+    <div class="dialog-heading"><div><p class="eyebrow">版本需求与 PRD 分析</p><h2 id="analysis-dialog-title">版本分析</h2></div><button class="icon-button" type="button" data-close-dialog="analysis-dialog" aria-label="关闭版本分析">×</button></div>
+    <p class="muted small-copy">分析本地已导入的完整版本范围。报告仅提供建议；关闭窗口不会取消正在进行的分析。</p>
+    <div id="analysis-content" class="analysis-content" aria-live="polite"></div>
+    <div class="dialog-footer analysis-footer"><button id="analysis-refresh" type="button" hidden>重试读取</button><button id="analysis-cancel" type="button" hidden>取消分析</button><button type="button" data-close-dialog="analysis-dialog">关闭</button><button id="analysis-start" class="primary" type="button">开始分析</button></div>
+  </dialog>
+  <noscript><p class="notice">请启用 JavaScript 以读取飞书需求和本机任务状态。</p></noscript>
+</body>
+</html>

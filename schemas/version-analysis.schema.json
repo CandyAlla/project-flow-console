@@ -1,0 +1,599 @@
+{
+  "type": "object",
+  "properties": {
+    "summary": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 12000
+    },
+    "requirementReviews": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 10000,
+      "items": {
+        "type": "object",
+        "properties": {
+          "requirementId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "summary": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 6000
+          },
+          "conditions": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "materialSufficiency": {
+            "type": "string",
+            "enum": [
+              "sufficient",
+              "partial",
+              "insufficient"
+            ]
+          },
+          "evidence": {
+            "type": "array",
+            "minItems": 0,
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "requirement",
+                    "document",
+                    "code"
+                  ]
+                },
+                "sourceId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1000
+                },
+                "quote": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4000
+                },
+                "lineStart": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "lineEnd": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "kind",
+                "sourceId",
+                "quote",
+                "lineStart",
+                "lineEnd"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "requirementId",
+          "summary",
+          "conditions",
+          "materialSufficiency",
+          "evidence"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "findings": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 10000,
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "rule_conflict",
+              "potential_overlap",
+              "code_overlap",
+              "decision_needed"
+            ]
+          },
+          "certainty": {
+            "type": "string",
+            "enum": [
+              "confirmed",
+              "inferred",
+              "needs_confirmation"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "requirementIds": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10000,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          "explanation": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8000
+          },
+          "impact": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "recommendation": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "evidence": {
+            "type": "array",
+            "minItems": 0,
+            "maxItems": 200,
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "requirement",
+                    "document",
+                    "code"
+                  ]
+                },
+                "sourceId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1000
+                },
+                "quote": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4000
+                },
+                "lineStart": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "lineEnd": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "kind",
+                "sourceId",
+                "quote",
+                "lineStart",
+                "lineEnd"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "certainty",
+          "title",
+          "requirementIds",
+          "explanation",
+          "impact",
+          "recommendation",
+          "evidence"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "dependencies": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 20000,
+      "items": {
+        "type": "object",
+        "properties": {
+          "prerequisiteId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "dependentId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "strength": {
+            "type": "string",
+            "enum": [
+              "hard",
+              "suggested"
+            ]
+          },
+          "certainty": {
+            "type": "string",
+            "enum": [
+              "confirmed",
+              "inferred",
+              "needs_confirmation"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "evidence": {
+            "type": "array",
+            "minItems": 0,
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "requirement",
+                    "document",
+                    "code"
+                  ]
+                },
+                "sourceId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1000
+                },
+                "quote": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4000
+                },
+                "lineStart": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "lineEnd": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "kind",
+                "sourceId",
+                "quote",
+                "lineStart",
+                "lineEnd"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "prerequisiteId",
+          "dependentId",
+          "strength",
+          "certainty",
+          "reason",
+          "evidence"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "priorities": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 10000,
+      "items": {
+        "type": "object",
+        "properties": {
+          "requirementId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "urgency": {
+            "type": "string",
+            "enum": [
+              "high",
+              "medium",
+              "low",
+              "undetermined"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          }
+        },
+        "required": [
+          "requirementId",
+          "urgency",
+          "reason"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "questions": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 10000,
+      "items": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "requirementIds": {
+            "type": "array",
+            "minItems": 0,
+            "maxItems": 10000,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        "required": [
+          "question",
+          "requirementIds"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "limitations": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 10000,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 4000
+      }
+    },
+    "decisionBrief": {
+      "type": "object",
+      "properties": {
+        "lead": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "agenda": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 30,
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 400
+              },
+              "discussionStage": {
+                "type": "string",
+                "enum": [
+                  "first",
+                  "before_integration",
+                  "needs_material"
+                ]
+              },
+              "requirementIds": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 10000,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                }
+              },
+              "findingIds": {
+                "type": "array",
+                "minItems": 0,
+                "maxItems": 10000,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                }
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 3000
+              },
+              "scenario": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4000
+              },
+              "knownFacts": {
+                "type": "array",
+                "minItems": 0,
+                "maxItems": 12,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "text": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2500
+                    },
+                    "evidence": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 12,
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "requirement",
+                              "document",
+                              "code"
+                            ]
+                          },
+                          "sourceId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 1000
+                          },
+                          "quote": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 4000
+                          },
+                          "lineStart": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "lineEnd": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "sourceId",
+                          "quote",
+                          "lineStart",
+                          "lineEnd"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "text",
+                    "evidence"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "decisions": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 12,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2000
+                }
+              },
+              "proposal": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4000
+              },
+              "deliverable": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "discussionStage",
+              "requirementIds",
+              "findingIds",
+              "reason",
+              "scenario",
+              "knownFacts",
+              "decisions",
+              "proposal",
+              "deliverable"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "deliverySteps": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 400
+              },
+              "description": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4000
+              },
+              "agendaIds": {
+                "type": "array",
+                "minItems": 0,
+                "maxItems": 30,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                }
+              }
+            },
+            "required": [
+              "title",
+              "description",
+              "agendaIds"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "lead",
+        "agenda",
+        "deliverySteps"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "summary",
+    "requirementReviews",
+    "findings",
+    "dependencies",
+    "priorities",
+    "questions",
+    "limitations"
+  ],
+  "additionalProperties": false
+}

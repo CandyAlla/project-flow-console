@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>版本需求分析 · DevConductor</title>
+  <link rel="icon" type="image/svg+xml" sizes="any" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%233775e3'/%3E%3Cg fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m15 22 5 5 9-10M36 23h13M36 43h13'/%3E%3Crect x='16' y='38' width='10' height='10' rx='2'/%3E%3C/g%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/task-manager-analysis.css">
+  <script defer src="/task-manager-analysis.js"></script>
+</head>
+<body>
+  <div class="page-controls" aria-label="报告操作">
+    <div class="wrap controls-inner">
+      <a id="back-manager" href="/manager">← 返回我的版本任务</a>
+      <div class="actions">
+        <button id="refresh-report" type="button">刷新报告</button>
+        <button id="download-report" type="button" disabled>下载 HTML</button>
+        <button id="print-report" type="button" disabled>打印 / PDF</button>
+      </div>
+    </div>
+  </div>
+  <div class="wrap"><p id="page-error" class="error-note" role="alert" hidden></p><p id="page-status" class="meta" role="status" aria-live="polite">正在读取分析快照…</p></div>
+  <div id="report-root" aria-busy="true"></div>
+  <noscript><p class="wrap warning">请启用 JavaScript 以读取本机分析报告；下载的 HTML 可离线阅读。</p></noscript>
+</body>
+</html>
