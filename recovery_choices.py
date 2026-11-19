@@ -1,0 +1,154 @@
+"""Read-only recovery choices and conservative execution intent.
+
+Choices describe user intent, not evidence that a failure has been fixed. The
+controller must validate under its task lock before recording or dispatching it.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+from typing import Any
+
+
+def _mapping(value: Any) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
+def _review(task: dict[str, Any]) -> dict[str, Any]:
+    execution = _mapping(task.get("execution"))
+    return _mapping(execution.get("review") or execution.get("previousReview"))
+
+
+def _context(task: dict[str, Any]) -> str | None:
+    execution = _mapping(task.get("execution"))
+    if (task.get("archivedAt") or task.get("activeJob")
+            or _mapping(task.get("verification")).get("approved")
+            or _mapping(task.get("git")).get("committed")
+            or not _mapping(task.get("plan")).get("approved")
+            or _mapping(task.get("worktree")).get("status") != "ready"):
+        return None
+    if task.get("stage") not in {"execute", "bugfix"}:
+        return None
+    if task.get("stage") == "bugfix" and _mapping(task.get("bugfix")).get("status") not in {"running", "review"}:
+        return None
+    if execution.get("status") not in {"needs_attention", "error", "interrupted", "partial", "blocked", "failed"}:
+        return None
+    if execution.get("phase") == "review" and _review(task).get("verdict") == "needs_fix":
+        # A Review-only pass may deliberately leave a required implementation
+        # check open. Recover it through the blocker recheck path so the
+        # controller can rerun Review without starting another edit round.
+        review_handoff = _mapping(execution.get("reviewBeforeRequiredCheck"))
+        required_checks = review_handoff.get("requiredChecks")
+        if isinstance(required_checks, list) and any(
+                isinstance(item, dict) and item.get("status") == "skipped" for item in required_checks):
+            return "implementation"
+        return "review"
+    # A user-requested stop can leave an execution in the transient
+    # ``stopping`` phase after its child process has exited. Keep the normal,
+    # revision-bound recovery choices available once the task is idle so the
+    # user does not need to manipulate task state or lose a resumable blocker.
+    if execution.get("phase") in {"implementation", "blocker_recheck", "stopping"} and (
+            execution.get("completionBlockers") or _mapping(execution.get("recovery")).get("issues")):
+        return "implementation"
+    return None
+
+
+def _revision(task: dict[str, Any]) -> str:
+    # Explicit persisted fields only: GET also decorates plan.blockingIssues and
+    # baseline assessments, which must never make an otherwise fresh page stale.
+    execution = _mapping(task.get("execution"))
+    plan = _mapping(task.get("plan"))
+    source = {name: task.get(name) for name in (
+        "id", "stage", "archivedAt", "activeJob", "jobState", "worktree", "git",
+        "verification", "bugfix", "userInputHistory",
+    )}
+    source["plan"] = {name: plan.get(name) for name in ("approved", "status", "finalPath", "result")}
+    source["execution"] = {name: execution.get(name) for name in (
+        "status", "phase", "flowMode", "mode", "connectionMode", "result", "review", "previousReview",
+        "reviewStatus", "error", "completionBlockers", "recovery", "blockerRecheck",
+        "taskChangedFiles", "taskChangedFileFingerprints", "taskMixedChangedFiles", "roundChangedFiles",
+        "lastRecoveryChoice",
+    )}
+    encoded = json.dumps(source, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return "recovery-v1-" + hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+
+
+def derive(task: dict[str, Any]) -> dict[str, Any] | None:
+    """Return a transient UI projection, never mutate task or approve anything."""
+    context = _context(task)
+    if context is None:
+        return None
+    execution = _mapping(task.get("execution"))
+    source_mode = execution.get("flowMode") or "standard"
+    if source_mode not in {"fast", "standard"}:
+        return None
+    has_review_findings = _review(task).get("verdict") == "needs_fix"
+    mode = "standard" if has_review_findings else source_mode
+    options = [
+        {"id": "repair", "label": "按建议修复并继续", "noteRequired": False,
+         "description": "修复本任务中已明确的问题，再检查结果；确实缺资料的继续列出。",
+         "submitLabel": "修复并继续"},
+        {"id": "verify", "label": "已修复，检查后恢复验收", "noteRequired": False,
+         "description": "核对已有修改并运行必要检查；满足条件后进入人工验收。",
+         "submitLabel": "检查并继续"},
+        {"id": "supplement", "label": "补充资料或说明后继续", "noteRequired": True,
+         "description": "补充新日志、材料位置或具体规则，再继续处理。",
+         "submitLabel": "提交补充并继续"},
+    ]
+    if context == "implementation":
+        options.append({"id": "scope_check", "label": "这是正常情况，核对适用范围", "noteRequired": True,
+                        "description": "按现有规则核对是否适用；有证据的正常情况不再阻塞，真实问题保留。",
+                        "submitLabel": "核对范围并继续"})
+    recovery = _mapping(execution.get("recovery"))
+    checks = recovery.get("issues") or _mapping(_mapping(execution.get("blockerRecheck")).get("result")).get("checks") or []
+    statuses = {_mapping(item).get("status") for item in checks}
+    if context == "review" or "actionable" in statuses:
+        recommended = "repair"
+    elif statuses and statuses <= {"pending_verification", "resolved"}:
+        recommended = "verify"
+    elif recovery.get("status") in {"pending_verification", "resolved"}:
+        recommended = "verify"
+    else:
+        recommended = "supplement"
+    return {"revision": _revision(task), "context": context, "recommended": recommended,
+            "flowMode": mode, "options": options}
+
+
+def validate(task: dict[str, Any], choice: Any, note: Any) -> dict[str, Any]:
+    """Validate exactly the displayed choice, without mutating task."""
+    if (not isinstance(choice, dict) or set(choice) != {"id", "revision"}
+            or not isinstance(choice.get("id"), str) or not isinstance(choice.get("revision"), str)):
+        raise ValueError("恢复选项无效，请刷新任务后重新选择。")
+    view = derive(task)
+    if view is None:
+        raise ValueError("当前任务已不处于可选择恢复方式的状态，请刷新任务。")
+    if choice["revision"] != view["revision"]:
+        raise ValueError("任务的问题或状态已经变化，请刷新后按最新选项继续。")
+    option = next((item for item in view["options"] if item["id"] == choice["id"]), None)
+    if option is None:
+        raise ValueError("当前问题不支持所选恢复方式，请刷新后重新选择。")
+    if not isinstance(note, str) or len(note) > 4000:
+        raise ValueError("补充说明必须是文本，且不超过 4000 字。")
+    note = note.strip()
+    if option["noteRequired"] and not note:
+        raise ValueError("这个恢复选项需要填写具体资料或说明后再继续。")
+    instructions = {
+        "repair": "核对现有事实，在本任务已批准范围内落实可执行的修复；仍缺必要输入时保留具体缺口。",
+        "verify": "先核对用户所说的现有修复，更新受影响的检查证据；无需为了产生改动而改代码。有必要修复时仅处理本任务已批准范围，完成后重新检查。",
+        "supplement": "结合下列用户原始补充核对当前问题，继续当前已批准范围内的处理；资料不足时准确指出尚缺的最小输入。",
+        "scope_check": "依据已批准的适用条件核对所述情况；正常排除或不适用必须有可定位证据后才移除对应阻塞，不改变原业务规则。",
+    }
+    instruction = (
+        "用户选择恢复方式：" + option["label"] + "。\n" + instructions[choice["id"]] + "\n"
+        "这是处理意图，不是问题已关闭的证据。保留原失败记录及尚未解决的问题；只用新核实证据更新具体结论。"
+        "不得自动批准人工验收，不得扩大业务范围、修改其他任务或通过清空 failed 跳过门禁。"
+        "已修待复测可以恢复人工验收，但不得标记人工验收通过。"
+    )
+    if _review(task).get("verdict") == "needs_fix":
+        instruction += "\n保留已有 Review findings，核对现有实现与必要检查后继续独立 Review；不得仅凭用户选择清除审查问题。"
+    if note:
+        instruction += "\n用户原始补充：\n" + note
+    return {"id": option["id"], "label": option["label"], "revision": view["revision"],
+            "context": view["context"], "note": note, "feedback": instruction,
+            "flow_mode": view["flowMode"],
+            "sourceFlowMode": _mapping(task.get("execution")).get("flowMode") or "standard"}

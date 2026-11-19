@@ -1,0 +1,444 @@
+"""Evidence for blocker rechecks; never changes execution or acceptance gates."""
+from __future__ import annotations
+
+import copy
+from datetime import datetime, timezone
+import hashlib
+import json
+from pathlib import Path
+import re
+from typing import Any
+
+from codex_output import parse_structured_output
+import recovery_issue_identity
+
+
+_RECHECK_SCHEMA = json.loads((Path(__file__).parent / "schemas/blocker-recheck-v2.schema.json").read_text(encoding="utf-8"))
+
+
+def _text(value: Any) -> str:
+    return value.strip() if isinstance(value, str) else ""
+
+
+def _json(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, indent=2)
+
+
+def record_user_input(
+    task: dict[str, Any], *, source: str, note: str = "", answers: dict[str, str] | None = None,
+    created_at: str = "", context: dict[str, Any] | None = None,
+) -> dict[str, Any] | None:
+    """Record actual submitted input, not Agent conclusions, under the caller's lock.
+
+    Context describes the checkout when the input was submitted; it does not prove
+    that an attached/manual test was performed against that checkout.
+    """
+    cleaned_answers = {
+        key: value.strip() for key, value in (answers or {}).items()
+        if isinstance(key, str) and isinstance(value, str) and value.strip()
+    }
+    note = _text(note)
+    if not note and not cleaned_answers:
+        return None
+    supplied = context or {}
+    event = {
+        "role": "user", "source": _text(source), "note": note, "answers": cleaned_answers,
+        "time": _text(created_at) or datetime.now(timezone.utc).isoformat(),
+        "context": {
+            "worktree": _text(supplied.get("worktree")) or _text((task.get("worktree") or {}).get("path")),
+            "head": _text(supplied.get("head")), "code_digest": _text(supplied.get("code_digest")),
+        },
+    }
+    event["id"] = "user-" + hashlib.sha256(_json(event).encode("utf-8")).hexdigest()[:20]
+    history = task.setdefault("userInputHistory", [])
+    if not any(item.get("id") == event["id"] for item in history if isinstance(item, dict)):
+        history.append(copy.deepcopy(event))
+        del history[:-40]
+    return copy.deepcopy(event)
+
+
+def latest_user_inputs(task: dict[str, Any], limit: int = 12) -> list[dict[str, Any]]:
+    """Newest actual user input first, including compatible legacy discussion input.
+
+    Never stamp today's checkout onto old messages or promote an Agent's summary
+    into a user decision. Mirrored discussion/history messages are shown once.
+    """
+    if limit <= 0:
+        return []
+    legacy = [
+        {**message, "role": "user"}
+        if isinstance(message, dict) and "role" not in message and isinstance(message.get("answers"), dict)
+        else message
+        for message in ((task.get("discussion") or {}).get("messages") or [])
+    ]
+    execution = task.get("execution") or {}
+    feedback = _text(execution.get("feedback"))
+    choice_records = [execution.get("lastRecoveryChoice"), *(execution.get("recoveryChoiceHistory") or [])]
+    generated_feedback = bool(feedback) and any(
+        isinstance(item, dict) and _text(item.get("instruction")) == feedback
+        for item in choice_records
+    )
+    # Acceptance repair stores the generated execution instruction in feedback.
+    # Its original user note and selected label are already in userInputHistory;
+    # do not promote the controller's wrapper into a second user statement.
+    fallback = [{"role": "user", "source": "execution", "note": feedback,
+                 "time": _text(execution.get("feedbackAt"))}] if feedback and not generated_feedback else []
+    events: dict[str, dict[str, Any]] = {}
+    for message in fallback + list(legacy) + list(task.get("userInputHistory") or []):
+        if not isinstance(message, dict) or message.get("role") != "user":
+            continue
+        answers = message.get("answers") or {}
+        if not isinstance(answers, dict):
+            answers = {}
+        answers = {key: value.strip() for key, value in answers.items()
+                   if isinstance(key, str) and isinstance(value, str) and value.strip()}
+        note = _text(message.get("note"))
+        if not note and not answers:
+            continue
+        event = {
+            "role": "user", "source": _text(message.get("source")) or "discussion",
+            "note": note, "answers": answers, "time": _text(message.get("time")),
+            "context": copy.deepcopy(message.get("context")) if isinstance(message.get("context"), dict) else {},
+        }
+        if _text(message.get("id")):
+            event["id"] = message["id"]
+        identity = _json([event["time"], note, answers])
+        events[identity] = event
+
+    def timestamp(event: dict[str, Any]) -> float:
+        try:
+            value = datetime.fromisoformat(event["time"].replace("Z", "+00:00"))
+            return value.replace(tzinfo=value.tzinfo or timezone.utc).timestamp()
+        except (ValueError, OverflowError):
+            return 0.0
+
+    # Old execution feedback has no reliable timestamp in legacy tasks. Keep it
+    # as explicitly undated context, never assign updatedAt or today's checkout.
+    dated_feedback = any(item["note"] == feedback and item["time"] for item in events.values())
+    values = [item for item in events.values() if not (
+        dated_feedback and item["source"] == "execution" and not item["time"] and item["note"] == feedback
+    )]
+    ordered = sorted(reversed(values), key=timestamp, reverse=True)
+    selected = ordered[:limit]
+    undated_feedback = next((item for item in ordered if item["source"] == "execution"
+                             and not item["time"] and item["note"] == feedback), None)
+    if undated_feedback and undated_feedback not in selected and limit > 1:
+        selected[-1] = undated_feedback
+    return selected
+
+
+_PREFIX = re.compile(r"^(?:(?:[-*•]\s+)|(?:(?:BLOCKING|BLOCKED|BLOCKER|实施阻塞|阻塞项)\s*[:：]\s*))", re.I)
+_EXPLICIT_ID = re.compile(r"^([A-Za-z][A-Za-z0-9_.-]{0,255})\s*[:：]\s*(.+)$", re.S)
+_WRAPPER_FINDINGS = {"Agent明确报告实施被阻塞", "Agent尚未完成全部实施"}
+
+
+def _clean_finding(value: Any) -> str:
+    text = _text(value)
+    while True:
+        cleaned = _PREFIX.sub("", text, count=1).strip()
+        if cleaned == text:
+            return text
+        text = cleaned
+
+
+def normalize_blockers(blocking_issues: Any, technical_checks: Any = None, *,
+                       check_rows: Any = None) -> list[dict[str, Any]]:
+    """Give legacy strings deterministic IDs; use known technical IDs to coalesce.
+
+    No fuzzy matching and no inferred closure: distinct unkeyed findings remain
+    distinct, and a resolved technical check cannot silently erase legacy text.
+    """
+    issues = [blocking_issues] if isinstance(blocking_issues, str) else list(blocking_issues or [])
+    technical = [item for item in (technical_checks or []) if isinstance(item, dict)]
+    known_ids = {_text(item.get("id")) for item in technical + [item for item in issues if isinstance(item, dict)]} - {""}
+    by_id: dict[str, dict[str, Any]] = {}
+    for item, is_technical in [(item, False) for item in issues] + [(item, True) for item in technical]:
+        if is_technical and item.get("status") not in {"blocked", "open"}:
+            continue
+        data = item if isinstance(item, dict) else {}
+        finding = _clean_finding(data.get("finding") if data else item)
+        if not finding:
+            continue
+        identity = _text(data.get("id"))
+        if not identity and finding in known_ids:
+            identity = finding
+        matched = _EXPLICIT_ID.match(finding)
+        if matched and (matched[1] in known_ids or re.search(r"[\d_.-]", matched[1])):
+            identity = identity or matched[1]
+            finding = matched[2].strip()
+        if not identity:
+            canonical = re.sub(r"\s+", " ", finding)
+            identity = "legacy-" + hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:20]
+        evidence = data.get("evidence") if isinstance(data.get("evidence"), list) else []
+        entry = {
+            "id": identity, "finding": finding,
+            "evidence": list(dict.fromkeys(_text(value) for value in evidence if _text(value))),
+            "next_action": _text(data.get("next_action")),
+        }
+        existing = by_id.get(identity)
+        if existing is None:
+            by_id[identity] = entry
+        else:
+            existing["evidence"] = list(dict.fromkeys(existing["evidence"] + entry["evidence"]))
+            if is_technical:
+                existing["finding"] = entry["finding"]
+            existing["next_action"] = entry["next_action"] or existing["next_action"]
+    values = list(by_id.values())
+    facts = [item for item in values if re.sub(r"\s+", "", item["finding"]).rstrip("。.!！") not in _WRAPPER_FINDINGS]
+    normalized = facts or values
+    return (recovery_issue_identity.reconcile(normalized, check_rows)
+            if check_rows is not None else normalized)
+
+
+def reconcile_check_issues(issues: Any, check_rows: Any, *, close_current: bool = False) -> list[dict[str, Any]]:
+    """Use freshly observed server rows, preserving unknown issues and all gates.
+
+    Callers must retain the original report/history before replacing active
+    issues. Cached task projections and model-provided rows are not authority.
+    """
+    return recovery_issue_identity.reconcile(issues, check_rows, close_current=close_current)
+
+
+def build_blocker_recheck_prompt(
+    task: dict[str, Any], *, blockers: list[dict[str, Any]], code_context: dict[str, Any],
+    user_feedback: str = "", policy: str = "",
+) -> str:
+    """Build a fresh read-only check, with current user evidence ahead of old findings."""
+    plan = task.get("plan") or {}
+    plan_result = plan.get("result") if isinstance(plan.get("result"), dict) else {}
+
+    def excerpt_list(value: Any) -> list[str]:
+        if not isinstance(value, list):
+            return []
+        return [_text(item)[:240] for item in value if _text(item)][:6]
+
+    plan_reference = {
+        "approved": plan.get("approved"), "finalPath": plan.get("finalPath"),
+        "summary": _text(plan_result.get("summary"))[:600],
+        "delivery_kind": _text(plan_result.get("delivery_kind"))[:40],
+        "scope": excerpt_list(plan_result.get("scope")),
+        "non_scope": excerpt_list(plan_result.get("non_scope")),
+        "acceptance": excerpt_list(plan_result.get("acceptance")),
+    }
+    return f"""只读核实当前任务阻塞，使用独立的新会话。禁止修改业务文件、修改其他任务、提交或合并 Git、启动实施、编译、Unity 或真机运行。
+本次输出只是是否可以继续原工作流的复核依据，不是实施完成、Review 通过或人工验收通过；禁止清空旧错误、把原 failed 改成 passed 或直接标记 completed。
+
+本次用户反馈（最高优先级；空白不表示撤回此前决定）：
+{user_feedback.strip() or '无新增反馈'}
+
+最近真实用户输入（最新在前；由用户明确提出，禁止把 Agent 的旧总结冒充用户决定）：
+{_json(latest_user_inputs(task))}
+
+任务：{_json({'id': task.get('id'), 'title': task.get('title'), 'stage': task.get('stage')})}
+当前代码摘要（仅用于定位和判断证据是否适用，未证明代码已通过运行）：
+{_json(code_context)}
+保存的 Plan 有限摘要（完整批准正文见服务端 approved-plan-authority；按需只读定位原批准条目，finalPath 可能含后追加补证或验收记录）：
+{_json(plan_reference)}
+验证与授权策略：
+{policy.strip() or '遵守当前任务已有验证和操作授权，不因本次核实扩大权限。'}
+
+旧阻塞清单（只是待核实的历史主张，不能当作新证据；必须逐个覆盖这些 ID）：
+{_json(blockers)}
+
+核实要求：
+1. 按最新用户规则重算旧阻塞的前提；只替代被明确更新的旧规则，其余批准范围仍有效。已有信息先查明，不能反复索要已给决定。
+2. 编译或其他通过证据必须核对所指 worktree、HEAD、相关代码摘要、平台和时间；不能把提交反馈时的上下文当作测试本身的版本证明。代码变化或证据不匹配时保留缺口。真实失败仍须保留。能从工具取得的代码信息自行读取，用户已说明的环境不重复索要；仍缺运行信息时，只提出能区分原因的最小验证动作。
+3. 已授权关联依赖可以只读定位其任务和 worktree，核实代码及接口是否存在。上游代码存在不等于当前消费侧完成；有明确且已授权的定向集成下一步时标记 actionable，不再当成缺产品决定，也不得写入上游或自动 merge。
+4. 未完成的实现不能写 resolved；可继续在原批准范围内实施的具体缺口标记 actionable，说明位置和下一步。确实缺少必要外部证据、产品决定或权限且无法在已有范围继续时标记 open。
+   尚未执行独立 Review、人工验收或 Commit 是后续流程步骤，不是代码待修问题；只在 summary/next_action 说明，由服务端续接，不要为这些步骤新增 open/actionable 问题。Review 已报告的真实缺陷仍逐项保留，不能以此规则忽略 needs_fix 或失败检查。
+5. 按项目策略应由用户运行且尚未运行的编译、设备、SDK/后台验证，若没有已知真实失败或实现缺口，标记 pending_verification 并给出验收动作；不伪造通过，也不把常规待验收重复当作实施前阻塞。既有或无关失败须给出对照证据，不能仅凭声称就忽略。
+   已知人工编译或运行失败若已有可定位的修前、修后证据，能核实对应源码修正已经具备，且剩余复测按策略须由用户执行、不影响继续其他实施检查和 Review，可归为 pending_verification。这里只转移流程归属，不关闭故障：原样保留错误、文件、候选版本、修正证据及复测步骤，必须生成必测人工用例，实际通过前不得批准验收或声称已修复验证完成。修正依据不明、当前同版本仍有失败、实现尚未修正或必需实施 verification 仍 failed 时，不得借此降级或解除检查门禁。
+   用户报告的现象与已确认违反需求的缺陷应分开判断。若最新澄清表明测试样本是否属于批准范围尚不确定，先引用原需求与对应实现核对适用前提；没有独立缺陷证据且不影响继续实施/Review 时，可保留原反馈为 pending_verification，明确未复现、未关闭，并给出范围内/范围外各自预期。不得把“可能不适用”写成 resolved，也不得仅因用户要求继续就降级已有失败证据或明确实现缺口。待验证项仍须进入后续验收，不得丢弃。
+   若当前代码摘要含服务端 baseline_log_assessment：这是服务端实际重跑并与 HEAD 对照的无关维护日志证据，不是 Agent 自报通过。仅对其中明确覆盖的检查，可将“阻塞本任务”的适用性标记 resolved，finding 必须说明“历史日志问题仍未修复，不阻塞本任务”，引用服务端证据。本任务日志已有效、原批准范围不含其他任务日志维护时，不再要求用户另建维护任务或等全库修复才能验收。原 verification.failed 保持 failed，其他实现缺口和实际运行失败仍分别保留；不得用此证据解除不相干的检查，也不得将其添加为当前业务任务的必测人工用例。
+   若含服务端 baseline_skill_assessment：当前与隔离 HEAD 的严格技能检查已实际对照，明确覆盖的旧 Cursor 入口或已跟踪缓存告警与本任务无关，且批准范围明确另行治理。仅关闭它们阻塞当前业务任务的适用性，保留严格检查 failed 和未修复治理事项，不要求用户再次授权、修复其他技能目录或把治理作为必测用例。本任务新引入的错误、真实业务失败、Review 和运行验收仍按原门禁处理；默认检查通过不能覆盖严格检查失败。
+   若含服务端 baseline_ending_assessment：固定版本的原检查仍 failed，独立诊断保留六个 idle 缺失并执行其余断言，预填检查已实际通过，资源/消费者及最新用户范围已核对。仅对其中覆盖的检查解除当前任务阻塞适用性，保留资源缺陷和原 failed；不要把所属其它功能的资源修复新增为当前预填任务的必测人工用例，也不能免除当前业务的独立 Review、编译或运行验收。
+6. 输出 can_continue、summary、checks。checks 每项必须有 id、status、finding、evidence（字符串数组）、next_action；status 仅 open/resolved/actionable/pending_verification。每个输入阻塞 ID 原样输出且只出现一次；复核问题 ID 与 verification 的检查 ID 不同，同一检查 ID 多个范围不能产生重复问题 ID，新增缺口优先使用服务端 recovery_issue_id。resolved 必须提供可定位的关闭证据；pending_verification 也需非空证据，引用已核实的静态实现、明确未运行的事实及对应人工用例，不得伪造运行通过。open 或 actionable 必须给出具体下一步。发现新问题可新增唯一 ID，不能漏掉任何输入阻塞 ID。
+7. 可在本轮只读授权内实际重跑或读取仍缺证据的必需实施检查，将结果放入 verification；没有实际新检查或没有当前已批准检查契约则填 null。精确沿用已批准的 check_id 和 scope，command 填本轮工具实际执行的完整命令（可省略外层 shell 包装，不改写、截取或拼接），evidence 引用本轮输出或实际源码观察，supersedes 必须为空数组，不在只读复核中迁移其它检查身份。服务端会核对本轮命令完成回执及当前输入，再登记新结果；复述旧报告、只把问题标记 resolved 或沿用旧 PASS 不能刷新账本。不得回填验收阶段、Unity/真机或后台运行的 passed；原失败必须实际复测，不能用另一范围结果覆盖。尚未重查的项保留缺口，不编造证据。
+   历史阶段的只读或授权义务应读取对应阶段原始工具记录、当时规则和后续授权核对；后续已授权实施发生修改，不等于此前只读阶段违规。须提供实际读取原记录的本轮命令和依据，不自动排除该项，也不把它当成永久禁止已批准实施。
+8. 存在 open 时 can_continue 必须为 false；没有 open 时必须为 true。无法继续的原因必须明确列为 open，不能只写在 summary。can_continue=true 仅允许进入原实施/Review 门禁，不代表已完成交付或已通过人工验收。仅按给定 JSON Schema 返回。
+""".strip()
+
+
+def validate_recheck_result(
+    result: Any, blockers: list[dict[str, Any]], *, expected_rule_contract_digest: str = "",
+) -> dict[str, Any]:
+    """Reject incomplete or contradictory evidence instead of repairing it to pass."""
+    if (not isinstance(result, dict) or not set(_RECHECK_SCHEMA["required"]) <= set(result)
+            or set(result) - set(_RECHECK_SCHEMA["properties"])):
+        raise ValueError("阻塞复核结果必须包含 can_continue、summary、checks，且不得包含 Schema 以外的字段。")
+    if expected_rule_contract_digest and result.get("rule_contract_digest") != expected_rule_contract_digest:
+        raise ValueError("阻塞复核未核对当前需求规则摘要；请按当前规则重新核实。")
+    if type(result["can_continue"]) is not bool:
+        raise ValueError("can_continue 必须为布尔值。")
+    if not _text(result["summary"]):
+        raise ValueError("阻塞复核 summary 不能为空。")
+    if not isinstance(result["checks"], list):
+        raise ValueError("阻塞复核 checks 必须为数组。")
+    seen: set[str] = set()
+    has_open = False
+    for check in result["checks"]:
+        if not isinstance(check, dict) or set(check) != {"id", "status", "finding", "evidence", "next_action"}:
+            raise ValueError("每项复核必须包含 id、status、finding、evidence、next_action，且不得有额外字段。")
+        identity = _text(check["id"])
+        if not identity or identity != check["id"] or identity in seen:
+            raise ValueError("复核 ID 不能为空、重复或包含首尾空白。")
+        seen.add(identity)
+        if not isinstance(check["status"], str) or check["status"] not in {"open", "resolved", "actionable", "pending_verification"}:
+            raise ValueError(f"复核 {identity} 的 status 无效。")
+        if not _text(check["finding"]) or not isinstance(check["next_action"], str):
+            raise ValueError(f"复核 {identity} 缺少 finding 或 next_action。")
+        evidence = check["evidence"]
+        if not isinstance(evidence, list) or any(not _text(item) for item in evidence):
+            raise ValueError(f"复核 {identity} 的 evidence 必须为非空字符串组成的数组。")
+        if check["status"] == "resolved" and not evidence:
+            raise ValueError(f"复核 {identity} 不能在没有关闭证据时 resolved。")
+        if check["status"] in {"open", "actionable", "pending_verification"} and not check["next_action"].strip():
+            raise ValueError(f"复核 {identity} 必须说明下一步。")
+        has_open |= check["status"] == "open"
+    required = {_text(item.get("id")) for item in blockers if isinstance(item, dict)} - {""}
+    if required - seen:
+        raise ValueError("复核遗漏阻塞 ID：" + "、".join(sorted(required - seen)))
+    if has_open and result["can_continue"]:
+        raise ValueError("仍有 open 阻塞时不能 can_continue。")
+    if not has_open and not result["can_continue"]:
+        raise ValueError("can_continue 为 false 时必须明确列出 open 阻塞。")
+    # Keep the stored schema as the envelope contract, including typed metadata.
+    # Request-specific required fields are also checked by the transport. Do not
+    # strip metadata: continuation uses it to bind evidence to the current rules.
+    return parse_structured_output(json.dumps(result, ensure_ascii=False), _RECHECK_SCHEMA)[0]
+
+
+def recovery_state(checks: Any, *, unchanged: bool = False) -> dict[str, Any]:
+    """A navigation decision, never approval of implementation or manual tests."""
+    issues = [copy.deepcopy(item) for item in (checks or []) if isinstance(item, dict)]
+    statuses = {item.get("status") for item in issues}
+    if "open" in statuses:
+        status, action = "waiting_for_input", "补充下面列出的必要输入后继续；已有实现和验收记录保留。"
+    elif "actionable" in statuses:
+        status, action = "actionable", "继续处理已授权范围内的具体问题，完成后进入复验。"
+    elif issues and statuses <= {"resolved", "pending_verification"}:
+        status, action = "ready_for_verification", "核对实现与 Review 条件后恢复验收；待复验问题仍保留，尚未验收通过。"
+    else:
+        status, action = "blocked", "先核实尚未分类的问题及其具体下一步。"
+    return {"status": status, "issues": issues, "next_action": action, "unchanged": unchanged}
+
+
+def recheck_fingerprint(task: dict[str, Any], context: dict[str, Any], feedback: str = "") -> str:
+    """Ignore resubmission timestamps; only changed facts justify another check."""
+    inputs = []
+    for item in latest_user_inputs(task, limit=40):
+        value = {"note": item.get("note", ""), "answers": item.get("answers") or {}}
+        if value not in inputs:
+            inputs.append(value)
+    # The same note may already be persisted by prepare_execution_request.
+    if feedback.strip() and not any(item["note"] == feedback.strip() for item in inputs):
+        inputs.insert(0, {"note": feedback.strip(), "answers": {}})
+    basis = {key: context.get(key, "") for key in ("worktree", "head", "code_digest", "plan_digest", "attachment_digest")}
+    if context.get("baseline_log_assessment"):
+        basis["baseline_log_assessment"] = context["baseline_log_assessment"]
+    if context.get("baseline_skill_assessment"):
+        basis["baseline_skill_assessment"] = context["baseline_skill_assessment"]
+    execution = task.get("execution") or {}
+    result = execution.get("result") or {}
+    problems = {"blockers": execution.get("completionBlockers") or [], "issues": result.get("issues") or [],
+                "failed_checks": [item for item in result.get("verification") or [] if item.get("status") == "failed"]}
+    return hashlib.sha256(_json({"basis": basis, "inputs": inputs, "problems": problems,
+                                "attachments": execution.get("attachments") or []}).encode()).hexdigest()
+
+
+def same_recheck_basis(previous: dict[str, Any], context: dict[str, Any]) -> bool:
+    baseline = previous.get("baseline") or {}
+    return bool(baseline.get("code_digest") and context.get("code_digest")) and all(
+        baseline.get(key, "") == context.get(key, "")
+        for key in ("worktree", "head", "code_digest", "plan_digest", "attachment_digest")
+    )
+
+
+def current_recheck_blockers(execution: dict[str, Any], context: dict[str, Any], *, check_rows: Any = None) -> list[dict[str, Any]]:
+    """Keep resolved/pending history out of the active queue on the same basis.
+
+    Old completion strings retain their original IDs. New unclassified items
+    are never erased by a differently worded resolved item.
+    """
+    previous = execution.get("blockerRecheck") or {}
+    if previous.get("consumedAt"):
+        previous = {}
+    checks = (previous.get("result") or {}).get("checks") or []
+    sources = list(previous.get("blockers") or []) + list(execution.get("completionBlockers") or [])
+    sources += [item for item in (execution.get("result") or {}).get("issues") or []
+                if isinstance(item, dict) and item.get("status") in {"open", "actionable"}]
+    entries = {item["id"]: item for item in normalize_blockers(sources, check_rows=check_rows)}
+    current = previous.get("status") == "complete" and same_recheck_basis(previous, context)
+    for check in checks:
+        if check_rows is not None:
+            normalized = reconcile_check_issues([check], check_rows)
+            if not normalized:
+                continue
+            check = normalized[0]
+        identity = _text(check.get("id"))
+        if not identity:
+            continue
+        if current and check.get("status") in {"resolved", "pending_verification"}:
+            entries.pop(identity, None)
+        else:
+            normalized = normalize_blockers([check])
+            if normalized:
+                entries[identity] = normalized[0]
+    return list(entries.values())
+
+
+def merge_recheck_checks(previous: Any, updates: Any) -> list[dict[str, Any]]:
+    identities = [item.get("id") for item in updates or [] if isinstance(item, dict)]
+    if len(identities) != len(set(identities)):
+        raise ValueError("同一轮问题 ID 重复；不能用后一个状态覆盖尚未解决的问题。")
+    entries = {item["id"]: copy.deepcopy(item) for item in previous or [] if isinstance(item, dict) and item.get("id")}
+    for item in updates or []:
+        entries[item["id"]] = copy.deepcopy(item)
+    return list(entries.values())
+
+
+def execution_issue_errors(issues: Any) -> list[str]:
+    errors = []
+    seen = set()
+    for issue in issues or []:
+        if not isinstance(issue, dict) or not _text(issue.get("id")) or not _text(issue.get("finding")):
+            errors.append("实施问题分类缺少有效 ID 或说明，需核实后继续。")
+            continue
+        identity = issue["id"]
+        if identity in seen:
+            errors.append(f"{identity}: 同一轮问题 ID 重复，不能覆盖未解决状态。")
+        seen.add(identity)
+        status = issue.get("status")
+        evidence = issue.get("evidence")
+        if status not in {"open", "actionable", "pending_verification", "resolved"}:
+            errors.append(f"{identity}: 问题分类无效。")
+        elif status in {"pending_verification", "resolved"} and (
+            not isinstance(evidence, list) or not evidence or any(not _text(value) for value in evidence)
+        ):
+            errors.append(f"{identity}: 缺少有效关闭/待复验证据。")
+        if status in {"open", "actionable", "pending_verification"} and not _text(issue.get("next_action")):
+            errors.append(f"{identity}: 尚缺具体下一步。")
+    return errors
+
+
+def pending_manual_cases(checks: Any, existing: Any) -> list[dict[str, Any]]:
+    """Preserve the original incident and every required case until a real test."""
+    cases = copy.deepcopy(existing or [])
+    for check in checks or []:
+        if check.get("status") != "pending_verification":
+            continue
+        case = {
+            "issue_id": check["id"], "title": "待复验：" + check["finding"][:160],
+            "priority": "P0", "required": True,
+            "precondition": "使用本任务当前代码；原问题尚未经过本轮运行复验，未关闭。",
+            "steps": [check["next_action"]],
+            "expected": "按批准规则复验原反馈；确认实际结果符合要求后才能勾选通过。",
+            "log_filters": [], "expected_logs": [],
+            "failure_signals": ["原问题再次出现，或实际结果不符合批准规则；记录当次错误及操作后定向返修。"],
+        }
+        index = next((index for index, old in enumerate(cases) if old.get("issue_id") == check["id"]), None)
+        if index is None:
+            cases.append(case)
+        else:
+            cases[index] = case
+    return cases

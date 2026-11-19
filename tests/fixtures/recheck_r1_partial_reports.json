@@ -1,0 +1,230 @@
+[
+  {
+    "source_report": "blocker-recheck-111206494252.json",
+    "verification": [
+      {
+        "check": "旧Hint完整断言复跑",
+        "check_id": "CHK-R1-HINT-SCRIPT",
+        "scope": "既有Hint优先级完整断言",
+        "command": "PATH=/Applications/Xcode.app/Contents/Developer/usr/bin:$PATH python3 -B Tools/verify_hint_priority_contract.py",
+        "evidence": "本轮实际退出1。输出两项原错误：FAIL: difficulty replay always Origin: public static int ComputeMaxStrategyLevelForCell(；FAIL: Hint step experiment is first in [1.18.0]。",
+        "supersedes": [],
+        "result": "完整检查仍失败。另行只读诊断确认HEAD与当前源码具有相同两项错误，但该诊断不覆盖原检查，也不将failed改为passed。",
+        "status": "failed"
+      },
+      {
+        "check": "本轮起点存档风险及完整检查缺口复核",
+        "check_id": "CHK-R1-SAVE-REVIEW",
+        "scope": "从b703f42ed5d01070d8e6fccc01e2ec171be66c27到候选实现的存档风险差异及受影响历史格式",
+        "command": "PATH=/Applications/Xcode.app/Contents/Developer/usr/bin:$PATH python3 -B Tools/check_save_upgrade_risks.py --base b703f42ed5d01070d8e6fccc01e2ec171be66c27 --json",
+        "evidence": "本轮实际退出2；status=MANUAL_UPGRADE_REQUIRED、severity=RED、scope=base_to_worktree_including_untracked；67个变更文件、21项风险。扫描明确要求详细测试用例、多版本升级Review和候选包人工证据。",
+        "supersedes": [],
+        "result": "风险扫描已复跑；完整语义检查及用例收口仍未完成，因此完整检查保持skipped。未宣称兼容、独立Review或人工验收通过。",
+        "status": "skipped"
+      },
+      {
+        "check": "旧起点存档风险及完整检查缺口复核",
+        "check_id": "CHK-R1-SAVE-REVIEW",
+        "scope": "从4ce735a854008c854f49c387cedc8849fc44ec87到候选实现的存档风险差异及受影响历史格式",
+        "command": "PATH=/Applications/Xcode.app/Contents/Developer/usr/bin:$PATH python3 -B Tools/check_save_upgrade_risks.py --base 4ce735a854008c854f49c387cedc8849fc44ec87 --json",
+        "evidence": "本轮独立执行，实际退出2；status=MANUAL_UPGRADE_REQUIRED、severity=RED、scope=base_to_worktree_including_untracked；75个变更文件、21项风险。",
+        "supersedes": [],
+        "result": "该起点扫描已复跑，未缩小范围或复制另一起点结论。完整多版本语义检查仍未完成，保持skipped；真实历史包与人工升级另待验收。",
+        "status": "skipped"
+      }
+    ],
+    "bindings": [
+      {
+        "check_id": "CHK-R1-SAVE-REVIEW",
+        "scope": "从b703f42ed5d01070d8e6fccc01e2ec171be66c27到候选实现的存档风险差异及受影响历史格式",
+        "phase": "implementation"
+      },
+      {
+        "check_id": "CHK-R1-SAVE-REVIEW",
+        "scope": "从4ce735a854008c854f49c387cedc8849fc44ec87到候选实现的存档风险差异及受影响历史格式",
+        "phase": "implementation"
+      }
+    ],
+    "run": {
+      "sessionSlot": "blockerRecheck",
+      "runId": "fixture-blocker-recheck-111206494252.json",
+      "finishedAt": "fixture-completed",
+      "toolCompletions": 3,
+      "commandExecutions": [
+        {
+          "command": "/bin/zsh -lc 'PATH=/Applications/Xcode.app/Contents/Developer/usr/bin:$PATH python3 -B Tools/verify_hint_priority_contract.py'",
+          "exitCode": 1
+        },
+        {
+          "command": "/bin/zsh -lc 'PATH=/Applications/Xcode.app/Contents/Developer/usr/bin:$PATH python3 -B Tools/check_save_upgrade_risks.py --base b703f42ed5d01070d8e6fccc01e2ec171be66c27 --json'",
+          "exitCode": 2
+        },
+        {
+          "command": "/bin/zsh -lc 'PATH=/Applications/Xcode.app/Contents/Developer/usr/bin:$PATH python3 -B Tools/check_save_upgrade_risks.py --base 4ce735a854008c854f49c387cedc8849fc44ec87 --json'",
+          "exitCode": 2
+        }
+      ]
+    }
+  },
+  {
+    "source_report": "blocker-recheck-122010263108.json",
+    "verification": [
+      {
+        "check": "旧Hint完整断言复跑",
+        "check_id": "CHK-R1-HINT-SCRIPT",
+        "scope": "既有Hint优先级完整断言",
+        "command": "PATH=/Library/Developer/CommandLineTools/usr/bin:$PATH python3 -B Tools/verify_hint_priority_contract.py",
+        "evidence": "本轮退出1；FAIL: difficulty replay always Origin: public static int ComputeMaxStrategyLevelForCell(；FAIL: Hint step experiment is first in [1.18.0]。",
+        "supersedes": [],
+        "result": "同范围失败仍存在，保留原failed；未以基线对照或其他静态PASS覆盖。",
+        "status": "failed"
+      },
+      {
+        "check": "本轮起点存档风险Review复核",
+        "check_id": "CHK-R1-SAVE-REVIEW",
+        "scope": "从b703f42ed5d01070d8e6fccc01e2ec171be66c27到候选实现的存档风险差异及受影响历史格式",
+        "command": "PATH=/Library/Developer/CommandLineTools/usr/bin:$PATH python3 -B Tools/check_save_upgrade_risks.py --base b703f42ed5d01070d8e6fccc01e2ec171be66c27 --json",
+        "evidence": "本轮退出2；base_to_worktree_including_untracked，67个变更文件、21项风险，severity=RED、status=MANUAL_UPGRADE_REQUIRED。",
+        "supersedes": [],
+        "result": "风险扫描已执行；完整多版本语义Review及详细用例映射尚未完成，因此完整检查保持skipped，不表示兼容通过。",
+        "status": "skipped"
+      },
+      {
+        "check": "旧起点存档风险Review复核",
+        "check_id": "CHK-R1-SAVE-REVIEW",
+        "scope": "从4ce735a854008c854f49c387cedc8849fc44ec87到候选实现的存档风险差异及受影响历史格式",
+        "command": "PATH=/Library/Developer/CommandLineTools/usr/bin:$PATH python3 -B Tools/check_save_upgrade_risks.py --base 4ce735a854008c854f49c387cedc8849fc44ec87 --json",
+        "evidence": "本轮独立执行退出2；base_to_worktree_including_untracked，75个变更文件、21项风险，severity=RED、status=MANUAL_UPGRADE_REQUIRED。",
+        "supersedes": [],
+        "result": "该范围风险扫描已执行；完整语义Review仍缺，不复制另一范围结果，不表示历史包升级兼容。",
+        "status": "skipped"
+      },
+      {
+        "check": "连续R1评分Oracle部分静态复核",
+        "check_id": "CHK-R1-SCORE-ORACLE",
+        "scope": "连续R1评分函数、Hint执行适配和并列选择",
+        "command": "PATH=/Library/Developer/CommandLineTools/usr/bin:$PATH python3 -B Tools/verify_opening_r1_contract.py",
+        "evidence": "退出0；源码评分/排序约束和14个变异控制通过。脚本明确C# execution未执行；固定盘面0/1/6/7步样本仅读取源码。",
+        "supersedes": [],
+        "result": "取得部分静态证据，未取得真实C#Oracle结果，完整检查保持skipped。",
+        "status": "skipped"
+      },
+      {
+        "check": "候选组合部分静态复核",
+        "check_id": "CHK-R1-CANDIDATE-CROSS",
+        "scope": "LevelDifficultyCoordinator、Legacy候选收集、R4延后/恢复、Area、Relax、BoardSizeV5、HardNode及题库回退",
+        "command": "PATH=/Library/Developer/CommandLineTools/usr/bin:$PATH python3 -B Tools/verify_opening_r1_contract.py",
+        "evidence": "退出0；检查候选上限、身份/规格过滤、Area及R4窗口源码约束，输出32个Python规则示例通过；未执行完整上游C#组合。",
+        "supersedes": [],
+        "result": "静态约束不覆盖完整协调器组合，完整检查保持skipped。",
+        "status": "skipped"
+      },
+      {
+        "check": "真实开局等价部分静态复核",
+        "check_id": "CHK-R1-OPENING-EQUIVALENCE",
+        "scope": "评分开局构造、BoardTransform、V118预填、ComputePrefill和BeginExtraTarget",
+        "command": "PATH=/Library/Developer/CommandLineTools/usr/bin:$PATH python3 -B Tools/verify_opening_r1_contract.py",
+        "evidence": "退出0；冻结V118组和扩展开关接线约束通过；输出明确real opening boards未执行，源码中的opening_inputs也未运行。",
+        "supersedes": [],
+        "result": "没有两层逐格运行证据，完整检查保持skipped。",
+        "status": "skipped"
+      },
+      {
+        "check": "每日交付幂等部分静态复核",
+        "check_id": "CHK-R1-DAILY-IDEMPOTENCY",
+        "scope": "每日资格状态、首次成功交付入口、准备指纹及恢复路径",
+        "command": "PATH=/Library/Developer/CommandLineTools/usr/bin:$PATH python3 -B Tools/verify_opening_r1_contract.py",
+        "evidence": "退出0；生产投影、资格门禁、身份去重及成功后单次JSON写入源码约束通过；未执行真实交付、MMKV重载或冷启动。",
+        "supersedes": [],
+        "result": "取得源码和Python规则示例证据，完整持久化检查保持skipped。",
+        "status": "skipped"
+      },
+      {
+        "check": "消费与恢复部分静态复核",
+        "check_id": "CHK-R1-CONSUMPTION-RECOVERY",
+        "scope": "LegacySimilaritySelectionStore、OpeningLevelBankStore、消费目标及游标投影",
+        "command": "PATH=/Library/Developer/CommandLineTools/usr/bin:$PATH python3 -B Tools/verify_opening_r1_contract.py",
+        "evidence": "退出0；稀疏目标和游标源码约束、journal标记和值域约束通过；第7题C#、真实写入中断及回放未执行。",
+        "supersedes": [],
+        "result": "静态投影证据不能证明真实持久化恢复，完整检查保持skipped。",
+        "status": "skipped"
+      },
+      {
+        "check": "取消与缓存部分静态复核",
+        "check_id": "CHK-R1-CANCEL-CACHE",
+        "scope": "后台评分任务、候选结果发布、缓存键、日期/实验变化及取消路径",
+        "command": "PATH=/Library/Developer/CommandLineTools/usr/bin:$PATH python3 -B Tools/verify_opening_r1_contract.py",
+        "evidence": "退出0；准备指纹、冻结输入及未交付锁失效源码约束通过；输出明确async races未执行，未取得真实迟到发布结果。",
+        "supersedes": [],
+        "result": "同步样本和真实异步发布均无本轮运行结果，完整检查保持skipped。",
+        "status": "skipped"
+      }
+    ],
+    "bindings": [
+      {
+        "check_id": "CHK-R1-SAVE-REVIEW",
+        "scope": "从b703f42ed5d01070d8e6fccc01e2ec171be66c27到候选实现的存档风险差异及受影响历史格式",
+        "phase": "implementation"
+      },
+      {
+        "check_id": "CHK-R1-SAVE-REVIEW",
+        "scope": "从4ce735a854008c854f49c387cedc8849fc44ec87到候选实现的存档风险差异及受影响历史格式",
+        "phase": "implementation"
+      },
+      {
+        "check_id": "CHK-R1-SCORE-ORACLE",
+        "scope": "连续R1评分函数、Hint执行适配和并列选择",
+        "phase": "implementation"
+      },
+      {
+        "check_id": "CHK-R1-CANDIDATE-CROSS",
+        "scope": "LevelDifficultyCoordinator、Legacy候选收集、R4延后/恢复、Area、Relax、BoardSizeV5、HardNode及题库回退",
+        "phase": "implementation"
+      },
+      {
+        "check_id": "CHK-R1-OPENING-EQUIVALENCE",
+        "scope": "评分开局构造、BoardTransform、V118预填、ComputePrefill和BeginExtraTarget",
+        "phase": "implementation"
+      },
+      {
+        "check_id": "CHK-R1-DAILY-IDEMPOTENCY",
+        "scope": "每日资格状态、首次成功交付入口、准备指纹及恢复路径",
+        "phase": "implementation"
+      },
+      {
+        "check_id": "CHK-R1-CONSUMPTION-RECOVERY",
+        "scope": "LegacySimilaritySelectionStore、OpeningLevelBankStore、消费目标及游标投影",
+        "phase": "implementation"
+      },
+      {
+        "check_id": "CHK-R1-CANCEL-CACHE",
+        "scope": "后台评分任务、候选结果发布、缓存键、日期/实验变化及取消路径",
+        "phase": "implementation"
+      }
+    ],
+    "run": {
+      "sessionSlot": "blockerRecheck",
+      "runId": "fixture-blocker-recheck-122010263108.json",
+      "finishedAt": "fixture-completed",
+      "toolCompletions": 4,
+      "commandExecutions": [
+        {
+          "command": "/bin/zsh -lc 'PATH=/Library/Developer/CommandLineTools/usr/bin:$PATH python3 -B Tools/verify_opening_r1_contract.py'",
+          "exitCode": 0
+        },
+        {
+          "command": "/bin/zsh -lc 'PATH=/Library/Developer/CommandLineTools/usr/bin:$PATH python3 -B Tools/verify_hint_priority_contract.py'",
+          "exitCode": 1
+        },
+        {
+          "command": "/bin/zsh -lc 'PATH=/Library/Developer/CommandLineTools/usr/bin:$PATH python3 -B Tools/check_save_upgrade_risks.py --base b703f42ed5d01070d8e6fccc01e2ec171be66c27 --json'",
+          "exitCode": 2
+        },
+        {
+          "command": "/bin/zsh -lc 'PATH=/Library/Developer/CommandLineTools/usr/bin:$PATH python3 -B Tools/check_save_upgrade_risks.py --base 4ce735a854008c854f49c387cedc8849fc44ec87 --json'",
+          "exitCode": 2
+        }
+      ]
+    }
+  }
+]
