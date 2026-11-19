@@ -3031,6 +3031,54 @@ def source_snapshot_path(task: dict[str, Any]) -> Path:
     return task_dir(task["id"]) / "source" / f"document-{revision}.md"
 
 
+def source_reading_parts(body: str) -> tuple[dict[str, Any], list[bytes]]:
+    parts = source_reading.reading_parts(body)
+    entries = []
+    byte_offset = char_offset = 0
+    for index, part in enumerate(parts, 1):
+        chars = len(part.decode("utf-8"))
+        entries.append({"file": f"part-{index:04d}.txt", "startByte": byte_offset,
+                        "endByte": byte_offset + len(part), "startChar": char_offset,
+                        "endChar": char_offset + chars, "digest": hashlib.sha256(part).hexdigest()})
+        byte_offset += len(part)
+        char_offset += chars
+    return {"version": 1, "totalBytes": byte_offset, "totalChars": char_offset,
+            "digest": hashlib.sha256(body.encode("utf-8")).hexdigest(), "parts": entries}, parts
+
+
+def store_source_reading_parts(path: Path, snapshot: dict[str, Any]) -> None:
+    if len(snapshot["body"].encode("utf-8")) <= source_reading.READING_PART_THRESHOLD_BYTES:
+        return
+    manifest, parts = source_reading_parts(snapshot["body"])
+    directory = path.with_suffix(".parts")
+    directory.mkdir(parents=True, exist_ok=True)
+    for entry, part in zip(manifest["parts"], parts):
+        (directory / entry["file"]).write_bytes(part)
+    (directory / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    snapshot["readingPartsVersion"] = 1
+
+
+def source_reading_parts_prompt(path: Path, snapshot: dict[str, Any]) -> str:
+    if snapshot.get("readingPartsVersion") != 1:
+        return "正文较长时请分段读取并核对文件末尾；工具输出被截断时继续读取剩余内容，不能仅凭开头或摘要判断完整覆盖。"
+    manifest_path = path.with_suffix(".parts") / "manifest.json"
+    expected, parts = source_reading_parts(snapshot["body"])
+    try:
+        actual = json.loads(manifest_path.read_text(encoding="utf-8"))
+        if actual != expected:
+            raise ValueError("manifest mismatch")
+        for entry, part in zip(expected["parts"], parts):
+            if (manifest_path.parent / entry["file"]).read_bytes() != part:
+                raise ValueError("part mismatch")
+    except (OSError, ValueError, TypeError):
+        raise WorkflowError("分段正文或清单与完整原文不一致，请重新读取材料后再继续讨论。") from None
+    return (f"完整原文共 {expected['totalChars']} 字符、{expected['totalBytes']} UTF-8 字节，已提供 {len(parts)} 个有序分段。\n"
+            f"分段清单：{manifest_path}\n"
+            "先读取清单，再按 parts 顺序逐块完整读取同目录的文件（每块最多 8000 UTF-8 字节）；"
+            "核对连续范围和最后一块，所有块拼接与上述原文完全一致。不要一次输出整篇单行 XML 或全部分块，以免工具输出截断；"
+            "若某块仍被截断，缩小该块的读取范围并补齐。未读完全部块前，不得把局部内容或摘要当作完整需求。")
+
+
 def store_source_snapshot(task: dict[str, Any], snapshot: dict[str, Any]) -> None:
     state = task.get("sourceRead") or source_reading.default_state()
     revision = int(state.get("revision", 0)) + 1
@@ -3039,6 +3087,7 @@ def store_source_snapshot(task: dict[str, Any], snapshot: dict[str, Any]) -> Non
     temporary = path.with_suffix(".tmp")
     temporary.write_text(snapshot["body"], encoding="utf-8")
     temporary.replace(path)
+    store_source_reading_parts(path, snapshot)
     state["revision"] = revision
     state["snapshot"] = snapshot
     state["refreshRequired"] = False
@@ -3138,27 +3187,31 @@ def run_lark_source_command(task_id: str, arguments: list[str], deadline: float)
     if arguments[:2] not in (["docs", "+fetch"], ["sheets", "+csv-get"]):
         raise source_reading.SourceReadError("reader_unavailable")
     if time.monotonic() >= deadline:
-        raise source_reading.SourceReadError("read_failed：Lark CLI 读取超时。")
+        raise source_reading.failure("read_timeout", seconds=180)
     environment = os.environ.copy()
     environment.update(LARKSUITE_CLI_NO_UPDATE_NOTIFIER="1", LARKSUITE_CLI_NO_SKILLS_NOTIFIER="1")
-    limit = 4 * 1024 * 1024
+    limit = source_reading.MAX_READER_OUTPUT_BYTES
     with tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:
         with LOCK:
             if task_id in CANCEL_REQUESTED:
                 raise WorkflowError("用户已停止当前任务。")
-            process = subprocess.Popen(
-                [executable, *arguments], cwd=WORKSPACE_ROOT, env=environment,
-                stdin=subprocess.DEVNULL, stdout=stdout, stderr=stderr, start_new_session=True,
-            )
+            try:
+                process = subprocess.Popen(
+                    [executable, *arguments], cwd=WORKSPACE_ROOT, env=environment,
+                    stdin=subprocess.DEVNULL, stdout=stdout, stderr=stderr, start_new_session=True,
+                )
+            except OSError as exc:
+                raise source_reading.failure("reader_start_failed", errno=exc.errno) from None
             ACTIVE_PROCESSES[task_id] = process
         try:
             while True:
                 if task_id in CANCEL_REQUESTED:
                     raise WorkflowError("用户已停止当前任务。")
                 if time.monotonic() >= deadline:
-                    raise source_reading.SourceReadError("read_failed：Lark CLI 读取超时。")
-                if any(os.fstat(handle.fileno()).st_size > limit for handle in (stdout, stderr)):
-                    raise source_reading.SourceReadError("read_incomplete：Lark CLI 返回内容超过读取上限。")
+                    raise source_reading.failure("read_timeout", seconds=180)
+                output_size = max(os.fstat(handle.fileno()).st_size for handle in (stdout, stderr))
+                if output_size > limit:
+                    raise source_reading.failure("reader_output_too_large", actual=output_size, limit=limit)
                 if process.poll() is not None:
                     break
                 try:
@@ -3167,8 +3220,11 @@ def run_lark_source_command(task_id: str, arguments: list[str], deadline: float)
                     pass
             stdout.seek(0)
             stderr.seek(0)
-            output = stdout.read(limit + 1).decode("utf-8", errors="replace")
-            error = stderr.read(limit + 1).decode("utf-8", errors="replace")
+            try:
+                output = stdout.read(limit + 1).decode("utf-8")
+                error = stderr.read(limit + 1).decode("utf-8")
+            except UnicodeDecodeError:
+                raise source_reading.failure("reader_response_invalid") from None
         finally:
             try:
                 if process.poll() is None:
@@ -3192,7 +3248,11 @@ def run_lark_source_command(task_id: str, arguments: list[str], deadline: float)
             scope_note = "（缺少 sheets:spreadsheet:read 表格只读权限）" if "sheets:spreadsheet:read" in (detail.get("missing_scopes") or []) else ""
             raise source_reading.SourceReadError(f"document_permission_denied：Lark CLI 缺少所需的飞书读取权限{scope_note}。")
         code, message = source_reading.classify_error(error or output, reader="lark_cli")
-        raise source_reading.SourceReadError(f"{code}：{message}")
+        if code != "read_failed":
+            raise source_reading.failure(code, exit_code=process.returncode)
+        service_code = detail.get("code") if isinstance(detail, dict) else None
+        raise source_reading.failure("reader_command_failed" if process.returncode else "reader_response_invalid",
+                                     exit_code=process.returncode, service_code=service_code)
     return payload
 
 
@@ -3229,7 +3289,7 @@ def source_read_job(task_id: str) -> None:
             if material["coverage"] != "complete":
                 add_event(live, "Lark CLI 已保存部分正文；仍有未读完整的章节，请查看材料中的缺失项。", "warning")
     except (WorkflowError, source_reading.SourceReadError, OSError) as exc:
-        code, message = source_reading.classify_error(str(exc), reader=task["source"].get("reader"))
+        code, message = source_reading.classify_error(exc, reader=task["source"].get("reader"))
         with mutate_task(task_id) as live:
             cancelled = task_id in CANCEL_REQUESTED
             live["sourceRead"].update({
@@ -3265,6 +3325,7 @@ def source_prompt(task: dict[str, Any]) -> str:
         if hashlib.sha256(path.read_bytes()).hexdigest() != snapshot["digest"]:
             raise WorkflowError("正文文件与已保存的材料不一致，请重新导入或读取。")
         return f"""需求材料已通过独立读取步骤准备。请读取此本地正文文件：{path}
+{source_reading_parts_prompt(path, snapshot)}
 来源：{snapshot['url']}
 标题：{snapshot['title']}；读取时间：{snapshot['readAt']}；正文覆盖声明：{snapshot['coverage']}；方式：{snapshot['method']}。
 未读附件及引用：{json.dumps(snapshot.get('missingAttachments', []), ensure_ascii=False)}
@@ -6484,7 +6545,7 @@ def health_payload() -> dict[str, Any]:
         },
         "skills": copy.deepcopy(SKILL_CHAINS),
         "verification": {"sources": list(VERIFICATION_SOURCES), "policy": VERIFICATION_POLICY},
-        "capabilities": {"initializeSubmodules": INITIALIZE_SUBMODULES},
+        "capabilities": {"initializeSubmodules": INITIALIZE_SUBMODULES, "largeSourceDocuments": True},
         "scheduler": scheduler_payload(),
         "warnings": warnings,
     }

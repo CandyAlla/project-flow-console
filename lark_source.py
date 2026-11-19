@@ -14,7 +14,7 @@ from typing import Any
 from urllib.parse import urlsplit
 import xml.etree.ElementTree as ET
 
-from source_reading import MAX_BODY_LENGTH, SourceReadError, classify_error
+from source_reading import MAX_BODY_LENGTH, SourceReadError, classify_error, failure
 
 
 LARK_HOST_SUFFIXES = ("feishu.cn", "larksuite.com", "larkoffice.com")
@@ -57,7 +57,7 @@ def _data(result: Any) -> dict[str, Any]:
         not isinstance(result, dict) or result.get("ok") is not True
         or result.get("identity") != "user" or not isinstance(result.get("data"), dict)
     ):
-        raise SourceReadError("Lark CLI 未返回有效的 user 身份读取结果。")
+        raise failure("reader_response_invalid")
     return result["data"]
 
 
@@ -124,7 +124,7 @@ def _safe_attachment_error(exc: SourceReadError | OSError) -> str:
     # Only fixed guidance is retained; an adapter error must not leak secrets.
     if "sheets:spreadsheet:read" in str(exc):
         return "缺少飞书表格只读权限 sheets:spreadsheet:read"
-    code, message = classify_error(str(exc), reader="lark_cli")
+    code, message = classify_error(exc, reader="lark_cli")
     return f"{code}：{message}"
 
 
@@ -140,20 +140,27 @@ def fetch_document(url: str, call: Callable[[list[str]], dict[str, Any]]) -> dic
     response = call(["docs", "+fetch", "--doc", url, "--as", "user", "--doc-format", "xml", "--detail", "full"])
     document = _data(response).get("document")
     if not isinstance(document, dict):
-        raise SourceReadError("Lark CLI 文档读取结果缺少 document。")
+        raise failure("reader_response_invalid")
     body = document.get("content")
     if not isinstance(body, str) or not body.strip():
         raise SourceReadError("文档正文为空或缺失，读取不完整。")
     if len(body) > MAX_BODY_LENGTH:
-        raise SourceReadError("文档正文超过支持的长度；不能截断后标为完整。")
+        raise failure("document_too_large", actual=len(body), limit=MAX_BODY_LENGTH)
+    try:
+        body.encode("utf-8")
+    except UnicodeError:
+        raise failure("reader_response_invalid") from None
     # ElementTree performs no network access. Reject declarations before parsing
     # so document-defined entities can never expand or refer to local resources.
     if re.search(r"<!\s*(?:DOCTYPE|ENTITY)\b", body, re.IGNORECASE):
-        raise SourceReadError("文档 XML 含不支持的实体声明，无法完成覆盖检查。")
+        raise failure("document_xml_unsupported")
     try:
         root = ET.fromstring("<lark-source-root>" + body + "</lark-source-root>")
-    except ET.ParseError:
-        raise SourceReadError("文档 XML 格式无效，无法完成覆盖检查。") from None
+    except ET.ParseError as exc:
+        line, column = exc.position
+        if line == 1:
+            column = max(0, column - len("<lark-source-root>"))
+        raise failure("document_xml_invalid", line=line, column=column) from None
 
     missing_sections: list[str] = []
     missing_attachments: list[str] = []

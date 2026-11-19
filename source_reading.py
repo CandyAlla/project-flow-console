@@ -12,7 +12,10 @@ METHODS = frozenset({"manual_import", "desktop_import", "automated"})
 DEFAULT_READERS = frozenset({"auto", "manual_import", "lark_cli", "codex_read_only"})
 ATTACHMENT_POLICIES = frozenset({"optional", "required"})
 SETTINGS_FIELDS = frozenset({"defaultReader", "attachmentPolicy"})
-MAX_BODY_LENGTH = 240_000
+MAX_BODY_LENGTH = 2_000_000
+MAX_READER_OUTPUT_BYTES = 32 * 1024 * 1024
+READING_PART_BYTES = 8_000
+READING_PART_THRESHOLD_BYTES = 64 * 1024
 MAX_TITLE_LENGTH = 500
 MAX_SECTION_COUNT = 200
 MAX_SECTION_LENGTH = 500
@@ -31,11 +34,66 @@ _ERROR_MESSAGES = {
     "document_permission_denied": "当前文档账号没有访问权限。请确认原始链接及该账号的文档权限，然后单独重试读取。",
     "read_incomplete": "文档读取未满足当前策略。请补齐缺失正文、章节或要求必读的附件后重新读取或导入。",
     "read_failed": "文档读取失败。请检查读取环境后单独重试，或使用手工导入提供文档正文。",
+    "document_too_large": "文档正文超过完整读取容量，未截断或标记为完整。",
+    "reader_output_too_large": "Lark CLI 返回数据超过读取容量，未截断或标记为完整。",
+    "read_timeout": "文档读取超时，尚未取得完整结果。请稍后重试。",
+    "reader_network_error": "读取服务连接失败，请检查网络或飞书服务状态后重试。",
+    "reader_rate_limited": "飞书读取请求受到限流，请稍后重试。",
+    "reader_response_invalid": "Lark CLI 未返回有效的完整文档响应，请检查 CLI 版本及返回格式后重试。",
+    "reader_command_failed": "Lark CLI 执行失败，返回了尚未识别的错误；请检查读取服务状态后重试。",
+    "reader_start_failed": "无法启动 Lark CLI 读取进程，请检查程序安装及本机执行权限。",
+    "document_xml_invalid": "文档 XML 格式无效，无法完成章节覆盖检查。",
+    "document_xml_unsupported": "文档 XML 包含不支持的实体声明，无法完成章节覆盖检查。",
+    "local_storage_error": "文档材料在本机保存或读取失败，请检查磁盘空间及任务目录权限后重试。",
 }
 
 
 class SourceReadError(ValueError):
     """The submitted document does not satisfy the snapshot contract."""
+
+    def __init__(self, message: str, *, code: str = "", details: dict | None = None):
+        super().__init__(message)
+        self.code = code
+        self.details = details or {}
+
+
+def failure(code: str, **details: int) -> SourceReadError:
+    """Construct public diagnostics from fixed text and numeric facts only.
+
+    Raw CLI output, document content, paths and credentials are never echoed.
+    Keep this exception intact through workflow boundaries to retain its facts.
+    """
+    if code not in _ERROR_MESSAGES:
+        code = "read_failed"
+    facts = {key: value for key, value in details.items()
+             if key in {"actual", "limit", "seconds", "line", "column", "errno", "exit_code", "service_code"}
+             and type(value) is int and abs(value) <= 2 ** 63 - 1}
+    message = _ERROR_MESSAGES[code]
+    if code in {"document_too_large", "reader_output_too_large"} and {"actual", "limit"} <= facts.keys():
+        unit = "字符（包含原始结构）" if code == "document_too_large" else "字节"
+        message += f" 实际 {facts['actual']} {unit}，上限 {facts['limit']} {unit}。"
+    if "seconds" in facts:
+        message += f" 本次等待上限 {facts['seconds']} 秒。"
+    if "line" in facts and "column" in facts:
+        message += f" 解析位置：第 {facts['line']} 行，第 {facts['column']} 列。"
+    for key, label in (("errno", "本机错误码"), ("exit_code", "进程退出码"), ("service_code", "服务错误码")):
+        if key in facts:
+            message += f" {label}：{facts[key]}。"
+    return SourceReadError(message, code=code, details=facts)
+
+
+def reading_parts(body: str) -> list[bytes]:
+    """Lossless UTF-8 chunks bounded for tool output, including one-line XML."""
+    raw = body.encode("utf-8")
+    result = []
+    start = 0
+    while start < len(raw):
+        end = min(start + READING_PART_BYTES, len(raw))
+        while end < len(raw) and raw[end] & 0xC0 == 0x80:
+            end -= 1
+        result.append(raw[start:end])
+        start = end
+    return result
 
 
 def normalize_attachment_policy(value: Any) -> str:
@@ -130,7 +188,11 @@ def validate_snapshot(
         raise SourceReadError("文档标题为空、过长或格式无效，请检查读取结果后重试。")
     body = payload["body"]
     if len(body) > MAX_BODY_LENGTH:
-        raise SourceReadError("文档正文超过支持的长度，请拆分需求文档后重新读取；不要用摘要替代正文。")
+        raise failure("document_too_large", actual=len(body), limit=MAX_BODY_LENGTH)
+    try:
+        body.encode("utf-8")
+    except UnicodeError:
+        raise failure("reader_response_invalid") from None
     coverage = payload["coverage"]
     if not isinstance(coverage, str) or coverage not in {"complete", "partial"}:
         raise SourceReadError("文档覆盖状态无效，请提供完整或部分读取的覆盖信息。")
@@ -174,8 +236,16 @@ def snapshot_ready(snapshot: Any, *, attachment_policy: str = "optional") -> boo
     )
 
 
-def classify_error(message: str, *, reader: str | None = None) -> tuple[str, str]:
+def classify_error(message: Any, *, reader: str | None = None) -> tuple[str, str]:
     """Return a safe category and guidance; never return raw tool error text."""
+    if isinstance(message, SourceReadError) and message.code in _ERROR_MESSAGES:
+        safe = failure(message.code, **message.details)
+        return safe.code, str(safe)
+    if isinstance(message, OSError):
+        safe = failure("local_storage_error", errno=message.errno)
+        return safe.code, str(safe)
+    if isinstance(message, Exception):
+        message = str(message)
     value = message.casefold() if isinstance(message, str) else ""
     lark_reader = reader == "lark_cli" or (
         reader is None and any(marker in value for marker in ("lark-cli", "lark cli", "lark_cli"))
@@ -197,6 +267,17 @@ def classify_error(message: str, *, reader: str | None = None) -> tuple[str, str
             "浏览器未连接", "chrome 未运行", "chrome未运行",
         )),
         ("reader_unavailable", ("reader_unavailable", "读取通道不可用", "读取通道当前不可用")),
+        ("read_timeout", ("read_timeout", "timed out", "timeout", "读取超时")),
+        ("reader_rate_limited", ("reader_rate_limited", "rate limit", "too many requests")),
+        ("reader_network_error", ("reader_network_error", "network error", "connection refused", "connection reset", "enotfound", "econnreset", "econnrefused", "network request failed", "failed to fetch", "dns")),
+        ("document_too_large", ("document_too_large", "文档正文超过支持的长度")),
+        ("reader_output_too_large", ("reader_output_too_large",)),
+        ("reader_response_invalid", ("reader_response_invalid",)),
+        ("reader_command_failed", ("reader_command_failed",)),
+        ("reader_start_failed", ("reader_start_failed",)),
+        ("document_xml_invalid", ("document_xml_invalid", "文档 xml 格式无效")),
+        ("document_xml_unsupported", ("document_xml_unsupported", "不支持的实体声明")),
+        ("local_storage_error", ("local_storage_error",)),
         ("document_login_required", (
             "document_login_required", "sign in", "sign-in", "signin", "log in",
             "login required", "login_required", "not logged in", "未登录", "请登录",

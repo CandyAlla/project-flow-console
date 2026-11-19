@@ -204,7 +204,7 @@ class LarkSourceTests(unittest.TestCase):
         result = lark_source.fetch_document(self.url, call)
         self.assertEqual(call.call_args_list[1].args[0], [
             "sheets", "+csv-get", "--spreadsheet-token", "Token123", "--sheet-id", "Sheet1",
-            "--as", "user", "--max-chars", "240000",
+            "--as", "user", "--max-chars", "2000000",
         ])
         self.assertTrue(result["body"].startswith(body))
         self.assertIn(sheet["data"]["annotated_csv"], result["body"])

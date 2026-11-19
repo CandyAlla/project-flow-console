@@ -568,7 +568,7 @@ class SourceReadFlowTests(unittest.TestCase):
             ("keychain Get failed: keychain not initialized", "lark_credentials_unavailable"),
             ("Please sign in", "document_login_required"),
             ("Permission denied", "document_permission_denied"),
-            ("Network request timed out", "read_failed"),
+            ("Network request timed out", "read_timeout"),
         ):
             failure = server.source_reading.SourceReadError(raw + " credential-secret-123")
             with self.subTest(expected=expected), mock.patch.object(server.lark_source, "fetch_document", side_effect=failure):

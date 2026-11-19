@@ -137,7 +137,7 @@ class SourceReadingTests(unittest.TestCase):
                 self.validate(payload)
 
     def test_invalid_shapes_fields_and_limits_are_rejected(self) -> None:
-        variants = [[], "document", {**self.payload, "title": " "}, {**self.payload, "title": "t" * 501}, {**self.payload, "body": "b" * 240001}, {**self.payload, "summary": "untrusted extra"}, {**self.payload, "digest": "forged"}, {**self.payload, "reader": "forged"}, {**self.payload, "coverage": []}, {**self.payload, "coverage": "unknown"}]
+        variants = [[], "document", {**self.payload, "title": " "}, {**self.payload, "title": "t" * 501}, {**self.payload, "body": "b" * 2000001}, {**self.payload, "summary": "untrusted extra"}, {**self.payload, "digest": "forged"}, {**self.payload, "reader": "forged"}, {**self.payload, "coverage": []}, {**self.payload, "coverage": "unknown"}]
         for field in ("sections", "missingSections", "missingAttachments"):
             for invalid in (None, "not an array", ["item"] * 201, ["x" * 501], [" "], [1]):
                 variants.append({**self.payload, field: invalid})
@@ -147,7 +147,7 @@ class SourceReadingTests(unittest.TestCase):
                 self.validate(payload)
 
     def test_exact_size_limits_are_accepted(self) -> None:
-        snapshot = self.validate({**self.payload, "title": "t" * 500, "body": "b" * 240000, "sections": ["s" * 500] * 200})
+        snapshot = self.validate({**self.payload, "title": "t" * 500, "body": "b" * 2000000, "sections": ["s" * 500] * 200})
         self.assertTrue(reading.snapshot_ready(snapshot))
 
     def test_partial_or_missing_content_is_saved_but_never_ready(self) -> None:
@@ -164,7 +164,7 @@ class SourceReadingTests(unittest.TestCase):
 
     def test_malformed_snapshot_never_passes_the_ready_gate(self) -> None:
         valid = self.validate()
-        for snapshot in (None, [], "complete", {}, {**valid, "coverage": "unknown"}, {**valid, "body": " "}, {**valid, "body": 42}, {**valid, "body": "b" * 240001}, {**valid, "missingSections": ["missing"]}, {**valid, "missingSections": None}, {**valid, "missingAttachments": ""}):
+        for snapshot in (None, [], "complete", {}, {**valid, "coverage": "unknown"}, {**valid, "body": " "}, {**valid, "body": 42}, {**valid, "body": "b" * 2000001}, {**valid, "missingSections": ["missing"]}, {**valid, "missingSections": None}, {**valid, "missingAttachments": ""}):
             with self.subTest(snapshot_type=type(snapshot).__name__):
                 self.assertFalse(reading.snapshot_ready(snapshot))
         for field in ("missingSections", "missingAttachments"):
@@ -221,7 +221,7 @@ class SourceReadingTests(unittest.TestCase):
             ("当前账号无权访问", "document_permission_denied"),
             ("Only partial content was loaded", "read_incomplete"),
             ("文档正文为空或缺失，只有摘要不能完成读取。", "read_incomplete"),
-            ("Unknown timeout", "read_failed"),
+            ("Unknown timeout", "read_timeout"),
         )
         for raw, expected in cases:
             with self.subTest(expected=expected):

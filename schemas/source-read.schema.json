@@ -9,7 +9,7 @@
           "properties": {
             "title": { "type": "string", "minLength": 1, "maxLength": 500 },
             "url": { "type": "string", "minLength": 1 },
-            "body": { "type": "string", "minLength": 1, "maxLength": 240000 },
+            "body": { "type": "string", "minLength": 1, "maxLength": 2000000 },
             "sections": {
               "type": "array", "maxItems": 200,
               "items": { "type": "string", "minLength": 1, "maxLength": 500 }
@@ -33,7 +33,7 @@
     },
     "errorCode": {
       "type": "string",
-      "enum": ["", "lark_credentials_unavailable", "codex_auth_missing", "plugin_load_failed", "chrome_not_connected", "reader_unavailable", "document_login_required", "document_permission_denied", "read_incomplete", "read_failed"]
+      "enum": ["", "lark_credentials_unavailable", "codex_auth_missing", "plugin_load_failed", "chrome_not_connected", "reader_unavailable", "document_login_required", "document_permission_denied", "read_incomplete", "read_failed", "document_too_large", "reader_output_too_large", "read_timeout", "reader_network_error", "reader_rate_limited", "reader_response_invalid", "reader_command_failed", "reader_start_failed", "document_xml_invalid", "document_xml_unsupported", "local_storage_error"]
     },
     "error": { "type": "string" }
   },

@@ -91,7 +91,7 @@ class LarkSourceProcessTests(unittest.TestCase):
     def test_keychain_failure_is_lark_specific_without_echoing_secret(self) -> None:
         with self.assertRaises(server.source_reading.SourceReadError) as caught:
             self.run_command(returncode=1, error=b"keychain Get failed: keychain not initialized; credential-secret-123")
-        self.assertIn("lark_credentials_unavailable", str(caught.exception))
+        self.assertEqual(caught.exception.code, "lark_credentials_unavailable")
         self.assertIn("Lark CLI", str(caught.exception))
         for forbidden in ("credential-secret-123", "Codex", "Chrome"):
             self.assertNotIn(forbidden, str(caught.exception))
@@ -140,10 +140,10 @@ class LarkSourceProcessTests(unittest.TestCase):
         self.assertNotIn(self.task_id, server.ACTIVE_PROCESSES)
 
     def test_output_limit_stops_process_for_either_stream(self) -> None:
-        oversized = b"x" * (4 * 1024 * 1024 + 1)
+        oversized = b"x" * (32 * 1024 * 1024 + 1)
         for stream in ("output", "error"):
             with self.subTest(stream=stream):
-                with self.assertRaisesRegex(server.source_reading.SourceReadError, "read_incomplete"):
+                with self.assertRaisesRegex(server.source_reading.SourceReadError, "返回数据超过读取容量"):
                     self.run_command(returncode=None, **{stream: oversized})
                 self.stop_process.assert_called_once_with(self.process, True)
                 self.assertNotIn(self.task_id, server.ACTIVE_PROCESSES)
