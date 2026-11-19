@@ -145,7 +145,11 @@ class ExecutionCompletionGateTests(unittest.TestCase):
                 self.assert_incomplete(first, review)
                 server.prepare_execution_request(task_id, False, flow_mode=mode)
                 server.TASKS[task_id]["execution"]["status"] = "queued"
-                completed, _ = self.execute(task_id, mode)
+                self.assertTrue(server.TASKS[task_id]["execution"]["recheckBlockers"])
+                # Recheck routing is covered independently; this test isolates
+                # retaining the targeted repair mode after ordinary retry.
+                with mock.patch.object(server, "recheck_execution_blockers", return_value=True):
+                    completed, _ = self.execute(task_id, mode)
                 self.assertEqual(completed["execution"]["mode"], "acceptance_fix")
                 self.assertEqual(completed["stage"], "verify")
 
@@ -211,7 +215,8 @@ class ExecutionCompletionGateTests(unittest.TestCase):
             schema = json.loads((server.SCHEMA_ROOT / f"{name}.schema.json").read_text())
             self.assertIn("outcome", schema["required"])
             self.assertIn("blockers", schema["required"])
-            self.assertEqual(schema["properties"]["outcome"]["enum"], ["completed", "blocked", "partial"])
+            self.assertEqual(schema["properties"]["outcome"]["enum"], ["completed", "ready_for_verification", "blocked", "partial"])
+            self.assertIn("issues", schema["required"])
 
 
 if __name__ == "__main__":

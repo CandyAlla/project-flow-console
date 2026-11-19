@@ -27,6 +27,7 @@ python3 server.py --profile /absolute/path/to/profile.json
 | `sourceReading.defaultReader` | string | Optional: `auto` (default), `manual_import`, `lark_cli`, or `codex_read_only`; resolved for each new link task |
 | `sourceReading.attachmentPolicy` | string | Optional: `optional` (default) or `required`; copied into each new link task |
 | `skills` | object | Arrays for `discussion`, `plan`, `execution`, `acceptanceFix`, `review` |
+| `skillSources` | object | Optional map from Skill name to exactly `{scope, path}`; `project` uses a checkout-relative `SKILL.md`, `shared` uses an absolute `SKILL.md` |
 | `verification.sources` | string array | Logs, dashboards, test runners, or other evidence sources |
 | `verification.policy` | string | Project-specific automatic/manual verification boundary |
 | `capabilities.initializeSubmodules` | boolean | Initialize and verify Submodules after creating a Worktree |
@@ -37,9 +38,38 @@ python3 server.py --profile /absolute/path/to/profile.json
 | `memory.maxItems` | integer | Recall limit, 1–20 |
 | `memory.maxChars` | integer | Total recalled character budget, 500–20000 |
 | `memory.timeoutMs` | integer | Best-effort request timeout, 200–10000 ms |
+| `knowledgeRepository.enabled` | boolean | Optional opt-in for retaining project knowledge in `Doc/knowledge`; an existing valid manifest is automatically discovered without this setting |
+| `knowledgeRepository.worktree` | absolute path | Optional default knowledge-library/migration checkout in the same Git repository as `repoRoot`; a task's bound Worktree takes precedence for its own retention and recall |
 | `port` | integer | Localhost port from `1024` to `65535` |
 
 Skill names must be lowercase kebab-case. Profiles cannot declare shell commands, hooks, environment mutation, fetch/push behavior, or arbitrary providers.
+
+## Skill Sources
+
+`skills` selects which Skills a stage uses. `skillSources` is optional and chooses a concrete source for a name; it does not add that name to any stage by itself. Existing Profiles that only have `skills` remain supported.
+
+```json
+{
+  "skillSources": {
+    "workmission": {
+      "scope": "project",
+      "path": "Doc/Skills/workmission/SKILL.md"
+    },
+    "project-collaboration-flow": {
+      "scope": "shared",
+      "path": "/absolute/shared-skills/project-collaboration-flow/SKILL.md"
+    }
+  }
+}
+```
+
+- A `project` path is relative to the active task Worktree, or `repoRoot` before a Worktree is bound. The resolved file, including symlink targets, must stay inside that checkout. A missing Worktree copy does not fall back to the primary checkout.
+- A `shared` path is absolute and must be deliberately selected for this project. Its business scope and the project's own rules still determine applicability; registration is not an authorization grant. `~` is not an absolute path in this field.
+- Both scopes point directly to `SKILL.md`; `..`, backslashes and control characters are rejected. The source entry accepts only `scope` and `path`.
+- Without an explicit binding, discovery checks `Doc/Skills`, `Docs/Skills`, `.codex/skills` and `.agents/skills` in the active checkout first. It then checks allowed personal Skill roots only if no project source was selected. Multiple different files are a conflict; a cross-checkout source is rejected unless explicitly registered as `shared`. Duplicate symlinks to the same file are not a conflict.
+- Missing, rejected and conflicting sources are reported with reasons. Stage prompts bind resolved names to exact paths and SHA-256 values rather than asking the Agent to look up a same-name Skill. The hash identifies source content, not proof of reading, execution, compliance or successful verification.
+
+The setup CLI accepts repeated `--project-skill-source NAME=relative/path/SKILL.md` and `--shared-skill-source NAME=/absolute/path/SKILL.md` options. Names must be unique across the two source options. Its dry-run reports concrete paths or source errors without changing the repository or creating a Worktree.
 
 `repositoryUrl` is normalized into a runtime-only `repositoryKey` such as `github.com/team/project`. HTTPS, SSH, and scp-style forms for the same remote resolve to one key. Absolute filesystem paths and `file://` remotes are rejected as shared identity.
 

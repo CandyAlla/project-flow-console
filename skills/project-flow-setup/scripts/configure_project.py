@@ -19,6 +19,7 @@ if str(TOOL_DIR) not in sys.path:
     sys.path.insert(0, str(TOOL_DIR))
 
 from memory_client import MemoryClientError, resolve_repository_identity, validate_memory_settings  # noqa: E402
+import project_skills  # noqa: E402
 
 DEFAULT_PROFILES_DIR = TOOL_DIR / "profiles"
 PROFILE_ID_PATTERN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
@@ -178,25 +179,18 @@ def detect_plan_template(repo: Path) -> str:
     return ""
 
 
-def skill_roots(repo: Path) -> list[Path]:
-    roots = [repo / "Doc" / "Skills", repo / "Docs" / "Skills", repo / ".codex" / "skills"]
-    personal = Path.home() / ".codex" / "skills"
-    if personal not in roots:
-        roots.append(personal)
-    return roots
+def skill_exists(repo: Path, name: str, sources: dict | None = None) -> bool:
+    profile = {"repoRoot": str(repo), "skills": {"probe": [name]}, "skillSources": sources or {}}
+    return project_skills.resolve_stage(profile, "probe")[0]["status"] == "resolved"
 
 
-def skill_exists(repo: Path, name: str) -> bool:
-    return any((root / name / "SKILL.md").is_file() for root in skill_roots(repo))
-
-
-def stage_skills(repo: Path, explicit: list[str] | None, stage: str, no_defaults: bool) -> list[str]:
+def stage_skills(repo: Path, explicit: list[str] | None, stage: str, no_defaults: bool, sources: dict | None = None) -> list[str]:
     values = explicit if explicit is not None else ([] if no_defaults else DEFAULT_SKILLS[stage])
     cleaned = list(dict.fromkeys(item.strip() for item in values if item.strip()))
     if any(not SKILL_PATTERN.fullmatch(item) for item in cleaned):
         raise SetupError(f"Invalid {stage} Skill name; use lowercase kebab-case.")
     if explicit is None and not no_defaults:
-        return [item for item in cleaned if skill_exists(repo, item)]
+        return [item for item in cleaned if skill_exists(repo, item, sources)]
     return cleaned
 
 
@@ -238,6 +232,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--profiles-dir", default=str(DEFAULT_PROFILES_DIR), help="Absolute Profile output directory")
     parser.add_argument("--force", action="store_true", help="Replace an existing Profile")
     parser.add_argument("--dry-run", action="store_true", help="Print resolved Profile without writing")
+    parser.add_argument("--project-skill-source", action="append", default=[], metavar="NAME=PATH", help="Bind a Skill to a repository-relative SKILL.md")
+    parser.add_argument("--shared-skill-source", action="append", default=[], metavar="NAME=PATH", help="Explicitly bind an applicable shared Skill to an absolute SKILL.md")
     return parser
 
 
@@ -279,12 +275,23 @@ def configure(args: argparse.Namespace) -> tuple[dict[str, Any], Path, list[str]
         "planTemplate",
         allow_empty=True,
     )
+    skill_sources = {}
+    for scope, values in (("project", args.project_skill_source), ("shared", args.shared_skill_source)):
+        for value in values:
+            name, separator, path = value.partition("=")
+            if not separator or name in skill_sources:
+                raise SetupError("Skill source must be a unique NAME=PATH binding.")
+            skill_sources[name] = {"scope": scope, "path": path}
+    try:
+        skill_sources = project_skills.validate_config(skill_sources)
+    except ValueError as exc:
+        raise SetupError(str(exc)) from exc
     skills = {
-        "discussion": stage_skills(repo, args.discussion_skill, "discussion", args.no_default_skills),
-        "plan": stage_skills(repo, args.plan_skill, "plan", args.no_default_skills),
-        "execution": stage_skills(repo, args.execution_skill, "execution", args.no_default_skills),
-        "acceptanceFix": stage_skills(repo, args.acceptance_fix_skill, "acceptanceFix", args.no_default_skills),
-        "review": stage_skills(repo, args.review_skill, "review", args.no_default_skills),
+        "discussion": stage_skills(repo, args.discussion_skill, "discussion", args.no_default_skills, skill_sources),
+        "plan": stage_skills(repo, args.plan_skill, "plan", args.no_default_skills, skill_sources),
+        "execution": stage_skills(repo, args.execution_skill, "execution", args.no_default_skills, skill_sources),
+        "acceptanceFix": stage_skills(repo, args.acceptance_fix_skill, "acceptanceFix", args.no_default_skills, skill_sources),
+        "review": stage_skills(repo, args.review_skill, "review", args.no_default_skills, skill_sources),
     }
     sources = list(dict.fromkeys(item.strip() for item in (args.verification_source or ["应用日志", "项目测试工具"]) if item.strip()))
     if not sources:
@@ -298,9 +305,21 @@ def configure(args: argparse.Namespace) -> tuple[dict[str, Any], Path, list[str]
     missing_facts = [item for item in facts if not (repo / item).exists()]
     if missing_facts:
         warnings.append("Configured fact paths do not exist yet: " + ", ".join(missing_facts))
-    missing_skills = [name for names in skills.values() for name in names if not skill_exists(repo, name)]
-    if missing_skills:
-        warnings.append("Configured Skills are not currently discoverable: " + ", ".join(dict.fromkeys(missing_skills)))
+    skill_profile = {"repoRoot": str(repo), "skills": skills, "skillSources": skill_sources}
+    for stage in skills:
+        for row in project_skills.resolve_stage(skill_profile, stage):
+            if row["status"] != "resolved":
+                warnings.append(f"Skill {stage}/{row['name']}: {row['status']} - {row['reason']}")
+    if not args.no_default_skills:
+        for stage, option in (("discussion", args.discussion_skill), ("plan", args.plan_skill),
+                              ("execution", args.execution_skill), ("acceptanceFix", args.acceptance_fix_skill),
+                              ("review", args.review_skill)):
+            if option is not None:
+                continue
+            probe = {**skill_profile, "skills": {stage: DEFAULT_SKILLS[stage]}}
+            for row in project_skills.resolve_stage(probe, stage):
+                if row["status"] in {"rejected", "conflict"}:
+                    warnings.append(f"Skipped default Skill {stage}/{row['name']}: {row['reason']}")
     if not args.docs_root and detected_docs is None:
         warnings.append(f"No existing docs root detected; using managed fallback: {docs}")
     elif not docs.exists():
@@ -338,6 +357,7 @@ def configure(args: argparse.Namespace) -> tuple[dict[str, Any], Path, list[str]
         "projectFacts": facts,
         "planTemplate": plan_template,
         "skills": skills,
+        "skillSources": skill_sources,
         "verification": {"sources": sources, "policy": args.verification_policy.strip()},
         "capabilities": {"initializeSubmodules": bool(init_submodules)},
         "memory": memory,
@@ -352,6 +372,9 @@ def main() -> int:
         profile, profile_path, warnings = configure(args)
         print(json.dumps(profile, ensure_ascii=False, indent=2))
         print(f"\nProfile target: {profile_path}")
+        for stage in profile["skills"]:
+            for row in project_skills.resolve_stage(profile, stage):
+                print(f"Skill {stage}/{row['name']}: {row['status']} · {row['path'] or row['reason']}")
         for warning in warnings:
             print(f"Warning: {warning}", file=sys.stderr)
         if args.dry_run:

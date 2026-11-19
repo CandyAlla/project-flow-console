@@ -14,7 +14,7 @@
           },
           "title": { "type": "string" },
           "content": { "type": "string" },
-          "scope": { "type": "string", "enum": ["project", "global-candidate"] },
+          "scope": { "type": "string", "enum": ["project", "cross-project"] },
           "appliesTo": {
             "type": "array",
             "items": { "type": "string" }
@@ -53,6 +53,82 @@
           "evidence",
           "suggestedTarget",
           "novelty"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "knowledge_usage": {
+      "type": "array",
+      "description": "Report each supplied knowledge item and inherited action. The controller validates IDs, references and evidence; this output cannot self-certify completion.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "usage_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Use only an ID from the controller-provided knowledge context, including carried-forward actions. Never invent a source ID."
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "action",
+              "reference",
+              "not_applicable",
+              "conflict",
+              "uncertain"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          },
+          "action": {
+            "type": "string",
+            "description": "Concrete scoped action; empty for background or inapplicable context. This is intent, not completion evidence."
+          },
+          "required": {
+            "type": "boolean",
+            "description": "Whether this action is required by the approved task scope; does not independently authorize new work or tests."
+          },
+          "plan_ref": {
+            "type": "string",
+            "description": "Stable Plan action or acceptance ID appearing in the actual Plan; empty when absent."
+          },
+          "code_refs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Actual repository-relative file references, optionally with line numbers; never use unrelated or invented paths."
+          },
+          "check_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Stable IDs of actual verification items. A skipped or failed check is not passed."
+          },
+          "manual_case_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Stable case_id values of actual manual cases. Only user-submitted acceptance evidence can establish manual verification."
+          }
+        },
+        "required": [
+          "usage_id",
+          "decision",
+          "reason",
+          "action",
+          "required",
+          "plan_ref",
+          "code_refs",
+          "check_ids",
+          "manual_case_ids"
         ],
         "additionalProperties": false
       }

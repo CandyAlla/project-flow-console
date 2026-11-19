@@ -24,6 +24,7 @@ from typing import Any
 from urllib.parse import quote, unquote, urlparse
 
 import server as controller
+import device_acceptance
 
 
 TOOL_DIR = Path(__file__).resolve().parent
@@ -70,10 +71,13 @@ def bounded_env_int(name: str, default: int, minimum: int, maximum: int) -> int:
 def task_state(task: dict[str, Any]) -> str:
     if task.get("archivedAt"):
         return "archived"
-    if task.get("activeJob"):
+    if (task.get("activeJob") or task.get("jobState") in {"queued", "running"}
+            or (task.get("deviceAcceptance") or {}).get("status") in {"queued", "running"}):
         return "queued" if task.get("jobState") == "queued" else "running"
-    if task.get("git", {}).get("committed"):
+    if controller.manual_completion_active(task):
         return "done"
+    if task.get("git", {}).get("committed"):
+        return "attention" if device_acceptance.pending(task) else "done"
     sections = [task.get(name) for name in ("sourceRead", "discussion", "plan", "worktree", "execution")]
     if any(isinstance(section, dict) and section.get("status") in {"blocked", "error", "interrupted", "partial"} for section in sections):
         return "error"
@@ -105,6 +109,18 @@ def runtime_summary(project_id: str, runtime_base: Path = TOOL_DIR / ".runtime")
         counts["knowledgePending"] += sum(
             1 for item in candidates if isinstance(item, dict) and item.get("status") == "pending"
         )
+    library = runtime_base / project_id / "knowledge-library.json"
+    if library.is_file():
+        try:
+            items = json.loads(library.read_text(encoding="utf-8")).get("items", [])
+            counts["knowledgePending"] += sum(1 for item in items if isinstance(item, dict) and item.get("status") == "pending")
+        except (OSError, ValueError, AttributeError, TypeError):
+            pass  # The knowledge endpoint reports a corrupt library without hiding project/task counts.
+    analysis = sys.modules.get("task_manager_analysis")
+    if analysis is not None:
+        activity = analysis.active_counts(runtime_base, project_id)
+        counts["running"] += activity["runningJobs"]
+        counts["queued"] += activity["queuedJobs"]
     return counts
 
 
@@ -493,6 +509,7 @@ def projects_payload() -> dict[str, Any]:
 def aggregate_payload(endpoint: str, key: str) -> dict[str, Any]:
     projects, errors = REGISTRY.discover()
     values: list[dict[str, Any]] = []
+    usage_records: list[dict[str, Any]] = []
     for project in projects:
         try:
             status, payload = worker_json(project["id"], "GET", endpoint)
@@ -501,13 +518,45 @@ def aggregate_payload(endpoint: str, key: str) -> dict[str, Any]:
             for value in payload.get(key) or []:
                 if isinstance(value, dict):
                     values.append({**value, "projectId": project["id"], "projectName": project["name"]})
+            if key == "candidates":
+                usage_records.extend({**row, "projectId": project["id"]}
+                                     for row in payload.get("usageRecords") or [] if isinstance(row, dict))
         except (controller.WorkflowError, OSError, http.client.HTTPException) as exc:
             errors.append({"profilePath": project["profilePath"], "error": safe_log(exc)})
     if key == "tasks":
         values.sort(key=lambda item: str(item.get("updatedAt") or ""), reverse=True)
     else:
         values.sort(key=lambda item: str(item.get("createdAt") or item.get("updatedAt") or ""), reverse=True)
+        for candidate in values:
+            memory_id = candidate.get("publishedMemoryId") or candidate.get("lastUnsharedMemoryId")
+            combined = list(candidate.get("usageTasks") or []) + [
+                row for row in usage_records if memory_id and row.get("memoryId") == memory_id]
+            candidate["usageTasks"] = controller.merge_knowledge_usage_records(combined)
     return {"ok": True, key: values, "projects": projects, "errors": errors, "scheduler": projects_payload()["scheduler"]}
+
+
+def export_hub_knowledge(payload: dict[str, Any]) -> dict[str, Any]:
+    items = payload.get("items")
+    if not isinstance(items, list) or not 1 <= len(items) <= 200:
+        raise controller.WorkflowError("请选择 1–200 条已保留知识导出。")
+    grouped: dict[str, list[Any]] = {}
+    for item in items:
+        if not isinstance(item, dict) or not isinstance(item.get("projectId"), str) or not isinstance(item.get("entryId"), str):
+            raise controller.WorkflowError("导出条目缺少来源项目或知识 ID。")
+        entry: str | dict[str, str] = item["entryId"]
+        if item["entryId"].startswith("repo:"):
+            if not isinstance(item.get("repositoryWorktree"), str) or not item["repositoryWorktree"]:
+                raise controller.WorkflowError("仓库经验导出缺少来源 Worktree，请刷新后重试。")
+            entry = {"entryId": item["entryId"], "repositoryWorktree": item["repositoryWorktree"]}
+        grouped.setdefault(item["projectId"], []).append(entry)
+    exported: list[dict[str, Any]] = []
+    for project_id, entry_ids in grouped.items():
+        body = json.dumps({"entryIds": entry_ids}).encode("utf-8")
+        status, result = worker_json(project_id, "POST", "/api/knowledge/export-items", body)
+        if status != 200 or result.get("ok") is not True:
+            raise controller.WorkflowError(f"{project_id} 导出失败：{result.get('error') or status}")
+        exported.extend(result["items"])
+    return controller.knowledge_package_response(exported)
 
 
 class HubHandler(BaseHTTPRequestHandler):
@@ -607,6 +656,10 @@ class HubHandler(BaseHTTPRequestHandler):
             return
         path = urlparse(self.path).path
         try:
+            if path in {"/manager", "/manager/", "/task-manager.js", "/task-manager.css",
+                        "/manager/analysis", "/manager/analysis/", "/task-manager-analysis.js", "/task-manager-analysis.css"} or path.startswith("/api/task-manager/"):
+                self.handle_task_manager("GET")
+                return
             if path == "/api/hub/projects":
                 self.send_json(projects_payload())
                 return
@@ -663,11 +716,17 @@ class HubHandler(BaseHTTPRequestHandler):
             return
         path = urlparse(self.path).path
         try:
+            if path.startswith("/api/task-manager/"):
+                self.handle_task_manager("POST")
+                return
             if path == "/api/hub/shutdown":
                 self.send_json({"ok": True, "stopping": True})
                 threading.Thread(target=self.server.shutdown, name="hub-shutdown", daemon=True).start()
                 return
             payload, body = self.read_json()
+            if path == "/api/hub/knowledge/export":
+                self.send_json(export_hub_knowledge(payload))
+                return
             if path == "/api/hub/projects/preview":
                 result = REGISTRY.setup_project(payload, dry_run=True)
                 self.send_json({"ok": True, **result})
@@ -691,10 +750,26 @@ class HubHandler(BaseHTTPRequestHandler):
                 project_id, suffix = project_match.groups()
                 self.forward_worker(project_id, "POST", "/api" + (suffix or ""), body)
                 return
-        except (controller.WorkflowError, OSError, subprocess.SubprocessError, http.client.HTTPException) as exc:
+        except (controller.WorkflowError, controller.knowledge_portability.KnowledgePackageError, OSError, subprocess.SubprocessError, http.client.HTTPException) as exc:
             self.send_error_json(str(exc))
             return
         self.send_error_json("未知 API。", HTTPStatus.NOT_FOUND)
+
+    def handle_task_manager(self, method: str) -> None:
+        import task_manager_http
+
+        def lookup(project_id: str, task_id: str) -> dict[str, Any]:
+            status, payload = worker_json(project_id, "GET", f"/api/tasks/{task_id}")
+            if status != 200:
+                raise controller.WorkflowError("对应的执行任务不可用，请重新选择。")
+            return payload.get("task") or {}
+
+        task_manager_http.handle(
+            self, runtime_base=REGISTRY.runtime_base, method=method, mode="hub",
+            token=HUB_TOKEN, projects=lambda: REGISTRY.discover()[0], task_lookup=lookup,
+            analysis_slot_dir=WORKERS.runtime_root / "job-slots",
+            analysis_max_jobs=WORKERS.global_concurrency,
+        )
 
 
 def main() -> int:
@@ -727,6 +802,9 @@ def main() -> int:
     except KeyboardInterrupt:
         pass
     finally:
+        analysis = sys.modules.get("task_manager_analysis")
+        if analysis is not None:
+            analysis.shutdown_all()
         WORKERS.stop_all()
         server.server_close()
     return 0

@@ -77,6 +77,28 @@ class CodexConnectionTests(unittest.TestCase):
         self.settings_path.unlink()
         self.assertEqual(connections.background_connection(), {"id": "default", "label": "默认 Codex 环境"})
 
+    def test_legacy_background_execution_options_are_explicit_and_preserved(self) -> None:
+        self.assertEqual(connections.background_execution_options(), {"structuredOutput": "schema", "multiAgent": True})
+        self.settings["connections"]["api"].update(structuredOutput="prompt", multiAgent=False)
+        self.write_settings()
+        self.state_path.write_text(json.dumps({"homes_ready": True, "active": "chatgpt"}))
+        before = self.settings_path.read_bytes()
+        with mock.patch.object(connections, "_credential", side_effect=AssertionError("credentials must not be loaded")):
+            self.assertEqual(connections.background_execution_options(), {"structuredOutput": "prompt", "multiAgent": False})
+        self.assertEqual(self.settings_path.read_bytes(), before)
+
+    def test_legacy_background_execution_options_reject_malformed_values(self) -> None:
+        for field, values in (
+            ("structuredOutput", (None, True, 0, [], {}, "auto", "Prompt", "")),
+            ("multiAgent", (None, 0, 1, "false", [], {})),
+        ):
+            for value in values:
+                self.settings["connections"]["api"][field] = value
+                self.write_settings()
+                with self.subTest(field=field, value=value), self.assertRaisesRegex(connections.ConnectionError, field):
+                    connections.background_execution_options()
+            self.settings["connections"]["api"].pop(field)
+
     def test_api_overrides_are_toml_scalars_and_credentials_stay_in_child_environment(self) -> None:
         original = ["/bin/codex", "exec", "--json", "prompt"]
         with mock.patch.dict(os.environ, {"CODEX_HOME": "/original/home", "OPENAI_API_KEY": "old-secret", "TEST_CODEX_API_KEY": "old-key"}):
@@ -113,6 +135,83 @@ class CodexConnectionTests(unittest.TestCase):
             with self.subTest(value=value):
                 with self.assertRaises(connections.ConnectionError):
                     connections.resolve(["codex"])
+
+    def use_environment_auth_helper(self) -> None:
+        config = self.settings["connections"]["api"]["config"]
+        config.pop("model_providers.test_api.env_key")
+        config["model_providers.test_api.auth.command"] = "/usr/bin/printenv"
+        config["model_providers.test_api.auth.args"] = ["TEST_CODEX_API_KEY"]
+        self.write_settings()
+
+    def test_environment_auth_helper_preserves_provider_credentials_and_user_files(self) -> None:
+        self.use_environment_auth_helper()
+        home_config = self.root / "api" / "config.toml"
+        home_config.write_text('[model_providers.test_api.auth]\ncommand = "previous-helper"\n')
+        paths = (self.settings_path, self.credential_path, home_config, self.state_path)
+        before = {path: path.read_bytes() for path in paths}
+        original = ["/bin/codex", "exec", "--json", "prompt"]
+        for desktop in (False, True):
+            with mock.patch.dict(os.environ, {"TEST_CODEX_API_KEY": "stale-key"}):
+                parent_environment = dict(os.environ)
+                command, env = connections.resolve(original, mode="api", desktop=desktop)
+                self.assertEqual(dict(os.environ), parent_environment)
+            assignments = dict(value.split("=", 1) for value in command[2:-3:2])
+            self.assertEqual(json.loads(assignments["model_provider"]), "test_api")
+            self.assertNotIn("model_providers.test_api.env_key", assignments)
+            helper = json.loads(assignments["model_providers.test_api.auth.command"])
+            arguments = json.loads(assignments["model_providers.test_api.auth.args"])
+            self.assertEqual([helper, *arguments], ["/usr/bin/printenv", "TEST_CODEX_API_KEY"])
+            self.assertEqual(env["TEST_CODEX_API_KEY"], self.secret)
+            self.assertEqual(env["CODEX_HOME"], str(self.root / "api"))
+            self.assertNotIn(self.secret, repr(command))
+            result = subprocess.run([helper, *arguments], env=env, capture_output=True, text=True, check=True)
+            self.assertEqual(result.stdout.rstrip("\n"), self.secret)
+        self.assertEqual(original, ["/bin/codex", "exec", "--json", "prompt"])
+        self.assertEqual(connections.rpc_overrides("thread/start", mode="api")["modelProvider"], "test_api")
+        self.assertEqual({path: path.read_bytes() for path in paths}, before)
+
+    @unittest.skipUnless(tomllib is not None, "TOML parser is available on Python 3.11 and later")
+    def test_auth_helper_array_override_is_valid_toml(self) -> None:
+        self.use_environment_auth_helper()
+        command, _ = connections.resolve(["codex", "exec"])
+        parsed = tomllib.loads("\n".join(command[2:-1:2]))
+        provider = parsed["model_providers"]["test_api"]
+        self.assertEqual(provider["auth"], {"command": "/usr/bin/printenv", "args": ["TEST_CODEX_API_KEY"]})
+        self.assertNotIn("env_key", provider)
+        self.assertIs(provider["requires_openai_auth"], False)
+
+    def test_legacy_auth_rejects_mixed_or_unmatched_credential_sources(self) -> None:
+        self.use_environment_auth_helper()
+        helper_config = copy.deepcopy(self.settings["connections"]["api"]["config"])
+        prefix = "model_providers.test_api."
+        cases = (
+            {prefix + "env_key": "TEST_CODEX_API_KEY"},
+            {prefix + "env_key": None},
+            {prefix + "auth.command": "/bin/sh"},
+            {prefix + "auth.args": ["OTHER_API_KEY"]},
+            {prefix + "auth.args": ["TEST_CODEX_API_KEY", "OTHER_API_KEY"]},
+            {prefix + "auth.args": "TEST_CODEX_API_KEY"},
+            {prefix + "auth.args": []},
+            {prefix + "auth.args": [None]},
+            {prefix + "auth.env.TEST_CODEX_API_KEY": "other-source"},
+            {prefix + "requires_openai_auth": True},
+            {"forced_login_method": "chatgpt"},
+        )
+        for change in cases:
+            self.settings["connections"]["api"]["config"] = {**helper_config, **change}
+            self.write_settings()
+            with self.subTest(change=change), mock.patch.object(connections, "_credential") as credential:
+                with self.assertRaises(connections.ConnectionError):
+                    connections.resolve(["codex"])
+                credential.assert_not_called()
+
+    def test_legacy_env_key_mode_rejects_partial_auth_overrides(self) -> None:
+        original = copy.deepcopy(self.settings["connections"]["api"]["config"])
+        for key, value in (("command", "/usr/bin/printenv"), ("args", ["TEST_CODEX_API_KEY"]), ("timeout_ms", 1000)):
+            self.settings["connections"]["api"]["config"] = {**original, f"model_providers.test_api.auth.{key}": value}
+            self.write_settings()
+            with self.subTest(key=key), self.assertRaises(connections.ConnectionError):
+                connections.resolve(["codex"])
 
     def test_backend_uses_base_home_before_desktop_initialization(self) -> None:
         self.state_path.write_text(json.dumps({"homes_ready": False, "active": None}))
@@ -338,6 +437,78 @@ class NamedConnectionTests(unittest.TestCase):
         self.assertEqual(connections.desktop_mode(), "default")
         self.assertEqual(connections.resolve(["codex"])[1], dict(os.environ))
 
+    def test_background_execution_options_default_without_configuration(self) -> None:
+        expected = {"structuredOutput": "schema", "multiAgent": True}
+        self.assertEqual(connections.background_execution_options(), expected)
+        self.write_settings()
+        self.assertEqual(connections.background_execution_options(), expected)
+        self.add_connection(config={"model_provider": "newapi"})
+        self.settings["backgroundConnection"] = "personal"
+        self.write_settings()
+        self.assertEqual(connections.background_execution_options(), expected)
+
+    def test_background_execution_options_are_independent_of_desktop_and_auth(self) -> None:
+        connection = self.add_connection("worker", config={"model": "same-model", "model_provider": "same-provider"})
+        self.add_connection("desktop", structuredOutput="schema", multiAgent=True)
+        self.settings.update(backgroundConnection="worker", defaultDesktopConnection="desktop")
+        self.write_settings()
+        original = ["codex", "exec", "--json", "prompt"]
+        before_command, before_env = connections.resolve(original)
+        connection.update(structuredOutput="prompt", multiAgent=False)
+        self.write_settings()
+        before_settings = self.settings_path.read_bytes()
+        before_environment = dict(os.environ)
+        with mock.patch.object(connections, "_credential", side_effect=AssertionError("credentials must not be loaded")), mock.patch.object(codex_desktop, "_state", side_effect=AssertionError("desktop state must not be loaded")):
+            self.assertEqual(connections.background_execution_options(), {"structuredOutput": "prompt", "multiAgent": False})
+        self.assertEqual(dict(os.environ), before_environment)
+        self.assertEqual(self.settings_path.read_bytes(), before_settings)
+        self.assertEqual(connections.resolve(original), (before_command, before_env))
+        self.assertEqual(connections.rpc_overrides("thread/start"), {"model": "same-model", "modelProvider": "same-provider"})
+        self.settings["backgroundConnection"] = "default"
+        self.write_settings()
+        self.assertEqual(connections.background_execution_options(), {"structuredOutput": "schema", "multiAgent": True})
+
+    def test_background_execution_options_reject_malformed_values_and_unknown_selection(self) -> None:
+        connection = self.add_connection()
+        self.settings["backgroundConnection"] = "personal"
+        for field, values in (
+            ("structuredOutput", (None, False, 1, [], {}, "auto", "SCHEMA", "")),
+            ("multiAgent", (None, 0, 1, "true", [], {})),
+        ):
+            for value in values:
+                connection[field] = value
+                self.write_settings()
+                with self.subTest(field=field, value=value), self.assertRaisesRegex(connections.ConnectionError, field):
+                    connections.background_execution_options()
+            connection.pop(field)
+        self.settings["backgroundConnection"] = "unknown"
+        self.write_settings()
+        with self.assertRaises(connections.ConnectionError):
+            connections.background_execution_options()
+
+    def test_background_execution_options_explicit_mode_preserves_configured_selection(self) -> None:
+        self.add_connection("worker", structuredOutput="prompt", multiAgent=False)
+        self.add_connection("account", structuredOutput="schema", multiAgent=True,
+                            credentialFile=str(self.root / "unread-credentials.json"), envKey="ACCOUNT_CREDENTIAL")
+        self.settings["backgroundConnection"] = "worker"
+        self.write_settings()
+        before_settings = self.settings_path.read_bytes()
+        before_environment = dict(os.environ)
+        with mock.patch.object(connections, "_credential", side_effect=AssertionError("credentials must not be loaded")):
+            self.assertEqual(connections.background_execution_options(mode="account"), {"structuredOutput": "schema", "multiAgent": True})
+            self.assertEqual(connections.background_execution_options(mode="default"), {"structuredOutput": "schema", "multiAgent": True})
+            self.assertEqual(connections.background_execution_options(), {"structuredOutput": "prompt", "multiAgent": False})
+            self.assertEqual(connections.background_execution_options(mode=None), {"structuredOutput": "prompt", "multiAgent": False})
+        self.assertEqual(connections.background_connection()["id"], "worker")
+        self.assertEqual(self.settings_path.read_bytes(), before_settings)
+        self.assertEqual(dict(os.environ), before_environment)
+
+    def test_background_execution_options_explicit_mode_rejects_unknown_or_invalid_ids(self) -> None:
+        self.add_connection("worker", structuredOutput="prompt", multiAgent=False)
+        for mode in ("unknown", "", "../worker", [], {}, 1, False):
+            with self.subTest(mode=mode), self.assertRaises(connections.ConnectionError):
+                connections.background_execution_options(mode=mode)
+
     def test_single_account_connection_needs_no_api_launcher_or_model(self) -> None:
         auth = self.home / "auth.json"
         auth.write_text('{"existing_account":"fixture"}')
@@ -491,6 +662,26 @@ class NamedConnectionTests(unittest.TestCase):
         self.assertNotIn("OPENAI_API_KEY", env)
         with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "wrong"}, clear=True):
             with self.assertRaisesRegex(connections.ConnectionError, "环境变量"):
+                connections.resolve(["codex"], mode="personal")
+
+    def test_only_provider_auth_args_accept_string_arrays(self) -> None:
+        argument_key = "model_providers.custom.auth.args"
+        connection = self.add_connection(config={argument_key: ["KEY", 'quote"and\\slash', "多字"]})
+        command, _ = connections.resolve(["codex", "exec"], mode="personal")
+        assignment = command[2]
+        self.assertEqual(json.loads(assignment.split("=", 1)[1]), connection["config"][argument_key])
+        if tomllib is not None:
+            self.assertEqual(tomllib.loads(assignment)["model_providers"]["custom"]["auth"]["args"], connection["config"][argument_key])
+        for key, value in (
+            (argument_key, None), (argument_key, "KEY"), (argument_key, [None]),
+            (argument_key, [1]), (argument_key, [True]), (argument_key, [{}]),
+            (argument_key, ["KEY\x00"]), ("model_providers.custom.args", ["KEY"]),
+            ("model_providers.custom.auth.command", ["/usr/bin/printenv"]),
+            ("features.args", ["KEY"]), ("model", ["example-model"]),
+        ):
+            connection["config"] = {key: value}
+            self.write_settings()
+            with self.subTest(key=key, value=value), self.assertRaises(connections.ConnectionError):
                 connections.resolve(["codex"], mode="personal")
 
     def test_missing_credential_file_never_uses_inherited_value(self) -> None:

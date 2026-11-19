@@ -343,6 +343,7 @@ class SourceReadFlowTests(unittest.TestCase):
     def test_existing_discussion_resumes_with_current_local_source_material(self) -> None:
         task_id = self.seed_source_task()
         task = server.import_source_document(task_id, self.document(task_id))
+        server.TASKS[task_id]["discussion"]["codeContext"] = server.planning_code_context(task)
         previous_messages = copy.deepcopy(task["discussion"]["messages"])
         result = {"summary": "根据正文更新结论", "questions": [], "ready_for_plan": True}
         with mock.patch.object(server, "launch_job", side_effect=lambda _id, _name, target: target()) as launch, \
@@ -432,6 +433,10 @@ class SourceReadFlowTests(unittest.TestCase):
     def test_invalid_import_does_not_replace_the_saved_snapshot(self) -> None:
         task_id = self.seed_source_task()
         before = server.import_source_document(task_id, self.document(task_id))
+        for payload in (None, 123, ["bad"]):
+            with self.subTest(payload=payload), self.assertRaises(server.WorkflowError):
+                server.import_source_document(task_id, payload)
+            self.assertEqual(server.get_task_copy(task_id), before)
         for changes in ({"url": "https://example.feishu.cn/docx/other"}, {"body": ""}, {"summary": "摘要不是正文"}):
             with self.subTest(changes=changes), self.assertRaises(server.WorkflowError):
                 server.import_source_document(task_id, self.document(task_id, **changes))
@@ -660,6 +665,112 @@ class SourceReadFlowTests(unittest.TestCase):
             server.source_read_job(task_id)
         server.run_codex_structured.assert_not_called()
         self.assertEqual(server.get_task_copy(task_id)["sourceRead"]["errorCode"], "lark_credentials_unavailable")
+
+    def seed_multi_source_task(self, legacy: bool = False) -> tuple[str, list[str]]:
+        task_id = self.seed_source_task("lark_cli")
+        urls = ["https://example.feishu.cn/wiki/First", "https://example.feishu.cn/docx/Second"]
+        with server.mutate_task(task_id) as task:
+            task["source"]["url"] = "。 ".join(urls) if legacy else urls[0]
+            if not legacy:
+                task["source"]["urls"] = urls
+        return task_id, urls
+
+    def test_multiple_links_are_normalized_before_creation_and_lark_selection(self) -> None:
+        urls = ["https://example.feishu.cn/wiki/First", "https://example.feishu.cn/docx/Second"]
+        with mock.patch.object(server, "launch_job") as launch:
+            task = server.create_task({"title": "多份需求", "sourceType": "link", "sourceReader": "lark_cli",
+                                       "sourceUrl": "。 ".join([*urls, urls[0]])})
+        self.assertEqual(task["source"]["url"], urls[0])
+        self.assertEqual(task["source"]["urls"], urls)
+        self.assertEqual(launch.call_args.args[1], "sourceRead")
+        with mock.patch.object(server, "launch_job") as launch:
+            for value in (urls[0] + " 附加文字 " + urls[1], "https://", urls[0] + "\nhttps://example.org/spec"):
+                with self.subTest(value=value), self.assertRaises(server.WorkflowError):
+                    server.create_task({"title": "无效多份需求", "sourceType": "link", "sourceReader": "lark_cli", "sourceUrl": value})
+            launch.assert_not_called()
+
+    def test_legacy_combined_url_retry_reads_every_document_and_preserves_provenance(self) -> None:
+        task_id, urls = self.seed_multi_source_task(legacy=True)
+        server.prepare_source_retry(task_id)
+        server.source_read_job(task_id)
+        task = server.get_task_copy(task_id)
+        self.assertEqual(task["source"]["urls"], urls)
+        self.assertEqual([call.args[0] for call in server.lark_source.fetch_document.call_args_list], urls)
+        self.assertEqual(task["sourceRead"]["status"], "ready")
+        self.assertEqual(task["sourceRead"]["snapshot"]["urls"], urls)
+        self.assertEqual([d["status"] for d in task["sourceRead"]["documents"]], ["ready", "ready"])
+        body = server.source_snapshot_path(task).read_text(encoding="utf-8")
+        for url in urls:
+            self.assertIn(url, body)
+            self.assertIn(url, server.source_prompt(task))
+        self.assertIn("文档 1：活动入口", task["sourceRead"]["snapshot"]["sections"])
+        self.assertIn("文档 2：活动入口", task["sourceRead"]["snapshot"]["sections"])
+        self.assertEqual(len(list((server.task_dir(task_id) / "source").glob("lark-read-*.json"))), 2)
+        server.require_source_ready(task)
+        server.run_codex_structured.assert_not_called()
+
+    def test_one_failed_document_keeps_other_material_but_blocks_discussion(self) -> None:
+        for failed_index in (0, 1):
+            with self.subTest(failed_index=failed_index):
+                task_id, urls = self.seed_multi_source_task()
+                def fetch(url, call):
+                    if url == urls[failed_index]:
+                        raise server.source_reading.SourceReadError("Permission denied credential-secret-123")
+                    return self.document(task_id, url=url, body="成功读取的文档正文。", rawResults={})
+                with mock.patch.object(server.lark_source, "fetch_document", side_effect=fetch) as reader:
+                    server.source_read_job(task_id)
+                task = server.get_task_copy(task_id)
+                self.assertEqual(reader.call_count, 2)
+                self.assertEqual(task["sourceRead"]["errorCode"], "document_permission_denied")
+                self.assertIn(f"文档 {failed_index + 1}/2", task["sourceRead"]["error"])
+                self.assertEqual(task["sourceRead"]["snapshot"]["coverage"], "partial")
+                self.assertIn("成功读取的文档正文", server.source_snapshot_path(task).read_text(encoding="utf-8"))
+                self.assertEqual(task["sourceRead"]["snapshot"]["missingSections"], [f"文档 {failed_index + 1}：正文读取失败"])
+                self.assertNotIn("credential-secret-123", json.dumps(task, ensure_ascii=False))
+                with self.assertRaises(server.WorkflowError):
+                    server.continue_from_source(task_id)
+
+    def test_single_document_snapshot_cannot_satisfy_multiple_sources(self) -> None:
+        task_id, urls = self.seed_multi_source_task()
+        with server.mutate_task(task_id) as task:
+            snapshot = server.source_reading.validate_snapshot(task["source"], self.document(task_id), read_at=server.now_iso(), method="automated")
+            server.store_source_snapshot(task, snapshot)
+        task = server.get_task_copy(task_id)
+        self.assertEqual(task["sourceRead"]["status"], "blocked")
+        task["sourceRead"]["status"] = "ready"
+        with self.assertRaises(server.WorkflowError):
+            server.require_source_ready(task)
+
+    def test_multidocument_attachment_policy_and_manual_fallback(self) -> None:
+        task_id, urls = self.seed_multi_source_task()
+        with mock.patch.object(server.lark_source, "fetch_document", side_effect=lambda url, call: self.document(
+            task_id, url=url, missingAttachments=["参考图片"] if url == urls[1] else [], rawResults={},
+        )):
+            server.source_read_job(task_id)
+        task = server.get_task_copy(task_id)
+        server.require_source_ready(task)
+        self.assertEqual(task["sourceRead"]["snapshot"]["missingAttachments"], ["文档 2：参考图片"])
+        changed = server.configure_source_reading(task_id, {"reader": "lark_cli", "attachmentPolicy": "required"})
+        self.assertEqual(changed["sourceRead"]["errorCode"], "attachments_required")
+        server.configure_source_reading(task_id, {"reader": "manual_import", "attachmentPolicy": "optional"})
+        with self.assertRaisesRegex(server.WorkflowError, "全部来源链接"):
+            server.import_source_document(task_id, self.document(task_id))
+        imported = server.import_source_document(task_id, self.document(task_id, urls=urls, body="已人工核对两份文档完整正文。"))
+        self.assertEqual(imported["sourceRead"]["snapshot"]["urls"], urls)
+        self.assertNotIn("documents", imported["sourceRead"])
+        server.require_source_ready(imported)
+
+    def test_aggregate_size_limit_keeps_originals_without_truncating(self) -> None:
+        task_id, urls = self.seed_multi_source_task()
+        with mock.patch.object(server.lark_source, "fetch_document", side_effect=lambda url, call: self.document(
+            task_id, url=url, body="原文" * 500001, rawResults={},
+        )):
+            server.source_read_job(task_id)
+        task = server.get_task_copy(task_id)
+        self.assertEqual(task["sourceRead"]["status"], "blocked")
+        self.assertEqual(task["sourceRead"]["errorCode"], "document_too_large")
+        self.assertIsNone(task["sourceRead"]["snapshot"])
+        self.assertEqual(len(list((server.task_dir(task_id) / "source").glob("lark-read-*.json"))), 2)
 
     def test_running_source_read_can_be_cancelled_without_losing_saved_material(self) -> None:
         task_id = self.seed_source_task("lark_cli")

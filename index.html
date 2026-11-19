@@ -322,6 +322,7 @@
     .workflow-sidebar {
       position: sticky;
       top: 18px;
+      min-width: 0;
       overflow: hidden;
       border: 1px solid var(--line);
       background: var(--surface);
@@ -347,7 +348,8 @@
 
     .task-filters {
       display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-template-columns: repeat(5, minmax(max-content, 1fr));
+      overflow-x: auto;
       gap: 3px;
       padding: 8px;
       border-bottom: 1px solid var(--line);
@@ -357,6 +359,7 @@
     .task-filter {
       min-width: 0;
       min-height: 34px;
+      white-space: nowrap;
       padding: 5px 3px;
       border-color: transparent;
       background: transparent;
@@ -560,6 +563,7 @@
 
     .task-worktree-banner {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
       gap: 18px;
@@ -574,7 +578,7 @@
     .task-worktree-banner[hidden] { display: none; }
     .task-worktree-banner.is-ready { border-color: #b6dac8; border-left-color: var(--ok); background: #f2fbf6; }
     .task-worktree-banner.is-error { border-color: #e1b9bd; border-left-color: var(--danger); background: #fff6f7; }
-    .task-worktree-copy { display: grid; min-width: 0; gap: 3px; }
+    .task-worktree-copy { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1 1 240px; min-width: 0; gap: 3px; }
     .task-worktree-label { color: var(--muted); font-size: .72rem; font-weight: 750; letter-spacing: .035em; text-transform: uppercase; }
     .task-worktree-identity { display: flex; align-items: center; flex-wrap: wrap; gap: 7px 9px; min-width: 0; }
     .task-worktree-name { min-width: 0; overflow-wrap: anywhere; color: #24324a; font-size: .95rem; }
@@ -1166,6 +1170,11 @@
     .diff-table th, .diff-table td { padding: 12px 14px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
     .diff-table th { background: var(--soft); color: #3e4a58; font-size: .86rem; }
     .diff-table tr:last-child td { border-bottom: 0; }
+    .project-skill-sources .diff-table { table-layout: fixed; }
+    .project-skill-sources .diff-table th:nth-child(1),
+    .project-skill-sources .diff-table th:nth-child(2) { width: 24%; }
+    .project-skill-sources .diff-table th:nth-child(3) { width: 52%; }
+    .project-skill-sources .diff-table td { overflow-wrap: anywhere; }
     .diff-status { width: 58px; color: var(--accent); font-weight: 800; }
 
     .actions {
@@ -1181,6 +1190,15 @@
 
     .actions-primary, .actions-secondary { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; }
     .actions-primary { margin-left: auto; }
+    .discussion-actions { position: sticky; bottom: 0; z-index: 5; margin-top: 20px; padding: 14px 0; background: var(--surface); }
+    .commit-file-list { max-height: 360px; overflow-y: auto; }
+    .commit-file-list .diff-table th { position: sticky; top: 0; z-index: 1; }
+    .commit-file-list .diff-table th, .commit-file-list .diff-table td { padding: 7px 12px; }
+    .commit-locked-files { margin-top: 12px; }
+    .commit-locked-files summary { cursor: pointer; color: var(--muted); }
+    .commit-locked-files .diff-wrap { margin-top: 8px; max-height: 240px; overflow-y: auto; }
+    .commit-panel .commit-actions, .commit-panel .commit-write-actions { position: sticky; bottom: 0; z-index: 5; margin-top: 16px; padding: 12px 0; background: var(--surface); border-top: 1px solid var(--line); }
+    .commit-actions .actions-secondary { flex: 0 0 auto; }
 
     .execution-mode-section { padding: 19px; border: 1px solid var(--line); background: var(--soft); }
     .execution-mode-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
@@ -1223,12 +1241,58 @@
     .review-gaps { margin: 12px 0 0; padding-left: 1.2rem; color: var(--warning); font-size: .85rem; }
 
     .knowledge-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .knowledge-category-tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 12px; margin-bottom: 16px; border-bottom: 1px solid var(--line); }
+    .knowledge-category-tabs .hub-tab { flex: 0 0 auto; white-space: nowrap; }
     .knowledge-filters { display: flex; gap: 6px; flex-wrap: wrap; }
+    .knowledge-filter-groups { display: grid; gap: 10px; margin-top: 16px; }
+    .knowledge-transfer { margin: 16px 0; padding: 14px; border: 1px solid var(--line); background: #f7faff; }
+    .knowledge-transfer-actions, .knowledge-card-controls { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .knowledge-card-controls { margin-top: 16px; }
+    .knowledge-export-choice, .knowledge-scope-choice { display: inline-flex; align-items: center; gap: 8px; font-size: .82rem; }
+    .knowledge-export-choice input { width: auto; }
+    .knowledge-scope-choice select { width: auto; min-width: 140px; }
+    .knowledge-import-label { display: grid; gap: 4px; font-size: .8rem; }
+    .knowledge-import-label input { max-width: 240px; font-size: .78rem; }
+    .knowledge-import-label select { width: auto; min-width: 160px; max-width: 240px; font-size: .82rem; }
     .knowledge-filters button.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-strong); }
     .knowledge-grid { display: grid; gap: 14px; margin-top: 16px; }
     .knowledge-card { padding: 17px; border: 1px solid var(--line); background: #fbfcfe; }
-    .knowledge-card[data-status="approved"] { border-left: 4px solid var(--ok); }
-    .knowledge-card[data-status="ignored"] { opacity: .7; border-left: 4px solid var(--muted); }
+    .knowledge-card[data-publication="pending"] { border-left: 4px solid var(--warning); }
+    .knowledge-card[data-publication="local"] { border-left: 4px solid var(--accent); }
+    .knowledge-card[data-publication="published"] { border-left: 4px solid var(--ok); }
+    .knowledge-card[data-publication="ignored"] { border-left: 4px solid var(--muted); }
+    .knowledge-card[data-publication="unavailable"] { border-left: 4px solid var(--warning); }
+    .knowledge-guide { margin: 16px 0; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: #f7f9fd; }
+    .knowledge-guide > p { margin: 0 0 14px; color: var(--muted); font-size: .86rem; }
+    .knowledge-guide > p strong { color: var(--ink); }
+    .knowledge-journey { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
+    .knowledge-journey li { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
+    .knowledge-journey li > span { display: grid; place-items: center; flex: 0 0 26px; height: 26px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-strong); font-weight: 800; }
+    .knowledge-journey strong { display: block; font-size: .86rem; }
+    .knowledge-journey small { display: block; margin-top: 4px; color: var(--muted); line-height: 1.6; }
+    .knowledge-state-copy { margin: 12px 0 0; color: var(--muted); font-size: .84rem; line-height: 1.65; }
+    .knowledge-repository-status { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 14px 0; }
+    .knowledge-repository-status > div { min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: white; }
+    .knowledge-repository-status span, .knowledge-repository-status strong, .knowledge-repository-status small { display: block; }
+    .knowledge-repository-status span, .knowledge-repository-status small { color: var(--muted); font-size: .78rem; line-height: 1.5; }
+    .knowledge-repository-status strong { margin: 5px 0; font-size: .86rem; }
+    .knowledge-repository-location { margin-top: 14px; overflow-wrap: anywhere; font-size: .8rem; }
+    .knowledge-usage-guide { margin: 14px 0; padding: 12px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+    .knowledge-result-status { color: var(--ink); font-weight: 700; }
+    .knowledge-more { margin-top: 16px; }
+    .knowledge-more .knowledge-export-choice { margin-top: 14px; }
+    .knowledge-transfer { max-width: none; }
+    .knowledge-transfer > summary { font-weight: 700; }
+    .knowledge-transfer[open] > summary { margin-bottom: 12px; }
+    .knowledge-card-head > div { min-width: 0; }
+    .knowledge-card { overflow-wrap: anywhere; }
+    @media (max-width: 720px) {
+      .knowledge-journey { grid-template-columns: 1fr; gap: 14px; }
+      .knowledge-repository-status { grid-template-columns: 1fr; }
+      .knowledge-card-head { flex-wrap: wrap; }
+      .knowledge-transfer-actions, .knowledge-import-label { min-width: 0; max-width: 100%; }
+      .knowledge-import-label input, .knowledge-import-label select { max-width: 100%; }
+    }
     .knowledge-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
     .knowledge-card-head h3 { margin: 6px 0 0; }
     .knowledge-badges { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -1238,7 +1302,7 @@
     .knowledge-meta { display: grid; gap: 7px; margin: 14px 0 0; color: var(--muted); font-size: .82rem; }
     .knowledge-meta strong { color: var(--ink); }
     .knowledge-evidence { margin: 8px 0 0; padding-left: 1.15rem; }
-    .knowledge-card-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 15px; }
+    .knowledge-card-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; margin-top: 15px; }
     .knowledge-source { margin-top: 4px; color: var(--muted); font-size: .78rem; }
 
     details {
@@ -1361,7 +1425,12 @@
       box-shadow: 0 1px 2px rgb(16 24 40 / 5%);
     }
 
-    .prototype-badge::before { background: #2f9e69; box-shadow: 0 0 0 3px #d9f2e5; }
+    .prototype-badge::before { background: currentColor; box-shadow: none; }
+    .prototype-badge[data-state="ready"] { border-color: #92bea9; background: #eaf7f1; color: #216e4e; }
+    .prototype-badge[data-state="ready"]::before { background: #2f9e69; box-shadow: 0 0 0 3px #d9f2e5; }
+    .prototype-badge[data-state="error"] { border-color: #d8a0a6; background: #fff0f1; color: #a2333e; }
+    .prototype-badge[data-state="error"]::before { background: #c5424e; box-shadow: 0 0 0 3px #fbe0e3; }
+    .prototype-badge:is([data-state="connecting"], [data-state="disconnected"], [data-state="stopping"], [data-state="stopped"]) { border-color: #cbd2dc; background: #f4f6f8; color: #596575; }
 
     button,
     .app-link-button {
@@ -1596,6 +1665,10 @@
     .knowledge-card:hover { border-color: #cbd3df; box-shadow: 0 5px 14px rgb(16 24 40 / 7%); }
     .knowledge-badge { border: 1px solid #d8def5; background: #f0f3ff; }
     .knowledge-badge.scope { border-color: #ead9ad; background: #fff9e9; }
+    .knowledge-badge.publication.pending { border-color: #ead9ad; background: #fff9e9; color: var(--warning); }
+    .knowledge-badge.publication.local { border-color: #d8def5; background: #f0f3ff; color: var(--accent-strong); }
+    .knowledge-badge.publication.published { border-color: #b7dbc9; background: #edf8f2; color: var(--ok); }
+    .knowledge-badge.publication.ignored { border-color: var(--line); background: #f1f3f5; color: var(--muted); }
 
     details.agent-memory { border-radius: 9px; background: #fafbfe; }
 
@@ -1614,6 +1687,9 @@
       .app-shell { grid-template-columns: 226px minmax(0, 1fr); }
       .app-shell.hub-enabled { grid-template-columns: 58px 226px minmax(0, 1fr); }
       .hub-enabled .task-sidebar { grid-column: 2 / -1; }
+      /* The task queue occupies the first row; keep the workflow beside the main pane. */
+      .hub-enabled .workflow-sidebar { grid-column: 2; }
+      .hub-enabled > main { grid-column: 3; }
       .task-sidebar { position: static; grid-column: 1 / -1; grid-template-rows: auto auto auto auto; max-height: none; }
       .task-list { display: flex; gap: 4px; overflow-x: auto; padding: 8px; }
       .task-card { flex: 0 0 248px; }
@@ -1625,6 +1701,8 @@
       .app-shell.hub-enabled.verification-layout-active { grid-template-columns: 58px 226px minmax(0, 1fr); }
       .verification-layout-active .task-sidebar { position: static; grid-column: 1 / -1; grid-template-rows: auto auto auto auto; max-height: none; }
       .hub-enabled.verification-layout-active .task-sidebar { grid-column: 2 / -1; }
+      .hub-enabled.verification-layout-active .workflow-sidebar { grid-column: 2; }
+      .hub-enabled.verification-layout-active > main { grid-column: 3; }
       .verification-layout-active .task-list { display: flex; gap: 4px; overflow-x: auto; padding: 8px; }
       .verification-layout-active .task-card { flex: 0 0 248px; }
       .verification-layout-active .task-card + .task-card { margin-top: 0; }
@@ -1639,9 +1717,9 @@
     @media (max-width: 760px) {
       .topbar { flex-direction: column; padding-top: 26px; }
       .service-controls { width: 100%; }
-      .app-shell, .app-shell.verification-layout-active { grid-template-columns: 1fr; gap: 18px; padding-top: 20px; }
+      .app-shell, .app-shell.verification-layout-active { grid-template-columns: minmax(0, 1fr); gap: 18px; padding-top: 20px; }
       .app-shell.hub-enabled,
-      .app-shell.hub-enabled.verification-layout-active { grid-template-columns: 1fr; }
+      .app-shell.hub-enabled.verification-layout-active { grid-template-columns: minmax(0, 1fr); }
       .project-rail { position: static; flex-direction: row; grid-column: 1; max-height: none; overflow-x: auto; overflow-y: hidden; }
       .project-rail-list { display: flex; width: auto; }
       .project-rail-divider { width: 1px; height: 30px; }
@@ -1654,11 +1732,12 @@
       .project-config-grid .field.full { grid-column: auto; }
       .hub-list-item { grid-template-columns: 1fr; }
       .task-sidebar, .workflow-sidebar { position: static; }
-      .hub-enabled.verification-layout-active .task-sidebar { grid-column: 1; }
+      .app-shell.hub-enabled > :is(.task-sidebar, .workflow-sidebar, main) { grid-column: 1; }
       .sidebar-head { padding-block: 12px 10px; }
       .sidebar-head span, .sidebar-note { display: none; }
       .steps { display: flex; overflow-x: auto; padding: 7px; }
       .step { flex: 0 0 136px; width: auto; min-height: 46px; }
+      .step[data-stage-jump="knowledge"] { flex-basis: 222px; }
       .step:not(:last-child)::after { top: 26px; left: 38px; width: 106px; height: 1px; }
       .step-label { padding-right: 5px; background: inherit; white-space: nowrap; }
       .summary-grid, .execution-mode-grid { grid-template-columns: 1fr; }
@@ -1695,6 +1774,7 @@
       .status-text { min-width: 0; }
       .status-line button { flex: 0 0 auto; }
       .task-worktree-banner { align-items: stretch; flex-direction: column; gap: 10px; }
+      .task-worktree-copy { flex-basis: auto; }
       .task-worktree-details { overflow-wrap: anywhere; white-space: normal; }
       .task-worktree-banner button { width: 100%; }
       .prototype-badge { max-width: 100%; white-space: normal; }
@@ -1720,6 +1800,21 @@
       .workspace-header, .workspace-body { padding-inline: 0; }
       details { break-inside: avoid; }
     }
+    .device-setup-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0 22px; }
+    .device-case-list { display: grid; gap: 18px; margin: 20px 0; }
+    .device-case { border: 1px solid var(--line); border-radius: 10px; padding: 20px; background: var(--surface); overflow-wrap: anywhere; }
+    .device-case h4 { margin: 0; }
+    .device-case .section-heading { align-items: start; gap: 12px; }
+    .device-case pre, .device-evidence pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 420px; overflow: auto; font-size: 13px; }
+    .device-case-review { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 16px; display: grid; gap: 12px; }
+    .device-case-review label { display: grid; gap: 6px; }
+    .device-evidence { display: grid; gap: 10px; margin: 12px 0; }
+    .device-evidence img { display: block; max-width: min(100%, 440px); max-height: 760px; object-fit: contain; border: 1px solid var(--line); margin-top: 12px; }
+    .device-artifact button { white-space: normal; text-align: left; }
+    .acceptance-mode-control { padding-block: 16px; }
+    .acceptance-mode-control .field { margin-bottom: 0; }
+    .collaboration-evidence, .challenge-evidence { min-width: 0; overflow-wrap: anywhere; }
+    .collaboration-evidence pre { max-width: 100%; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
   </style>
 </head>
 <body>
@@ -1730,11 +1825,12 @@
         <div class="brand-heading-copy">
           <p class="eyebrow" id="projectEyebrow">Project · DevConductor</p>
           <h1>AI 开发指挥台</h1>
-          <p class="lede">控制台负责需求、Plan、验收和 Git 门禁；Codex App 提供独立人工聊天。人工聊天与后台快速执行 Thread 隔离，标准流程仍保留独立 Review。</p>
+          <p class="lede">控制台负责需求、Plan、验收和 Git 门禁；Codex App 提供独立人工聊天。人工聊天与后台快速执行 Thread 隔离，开始前核实需求与依赖，执行后自动完成独立 Review。</p>
         </div>
       </div>
       <div class="service-controls">
-        <span class="prototype-badge" id="serviceBadge">正在连接本地服务</span>
+        <span class="prototype-badge" id="serviceBadge" data-state="connecting" role="status">正在连接本地服务</span>
+        <button class="small" id="repairCodexButton" type="button" disabled>修复 Codex 连接</button>
         <button class="small danger stop-service-button" id="stopServiceButton" type="button" disabled>停止本地服务</button>
       </div>
     </div>
@@ -1756,7 +1852,7 @@
         </div>
         <div class="task-sidebar-actions">
           <button class="small ghost" id="taskNotificationsButton" type="button" aria-pressed="false">开启任务通知</button>
-          <button class="small ghost" id="knowledgeCenterButton" type="button">沉淀中心</button>
+          <button class="small ghost" id="knowledgeCenterButton" type="button">经验库</button>
           <button class="small ghost" id="worktreeManagerButton" type="button">清理 Worktree</button>
           <button class="small ghost" id="archiveViewButton" type="button">查看归档</button>
           <button class="small primary" id="createTaskButton" type="button">＋ 新建</button>
@@ -1766,6 +1862,7 @@
         <button class="task-filter active" type="button" data-task-filter="all">全部</button>
         <button class="task-filter" type="button" data-task-filter="running">运行</button>
         <button class="task-filter" type="button" data-task-filter="attention">待处理</button>
+        <button class="task-filter" type="button" data-task-filter="pendingTesting" title="已提交，尚未完成测试验收">待测试</button>
         <button class="task-filter" type="button" data-task-filter="done">完成</button>
       </div>
       <div class="task-list" id="taskList" aria-label="需求任务列表"></div>
@@ -1897,7 +1994,7 @@
   </dialog>
 
   <footer>
-    本页只连接配置的 DevConductor 服务和本机 Codex App Server。生成文档、创建 Worktree、执行、Commit、Bug 修复与沉淀提炼均需单独点击；沉淀候选经过“保留”与“发布”两次确认后才会进入共享 Memory Hub；不会自动 Push 或 Merge。
+    本页只连接配置的 DevConductor 服务和本机 Codex App Server。生成文档、创建 Worktree、执行、Commit、Bug 修复与提炼本次经验均需单独点击；项目经验可保留到项目仓库，跨项目通用经验保留到本地；Git 提交、共享与发布分别进行，单独发布后才可供后续任务检索；不会自动 Push 或 Merge。
   </footer>
 
   <div class="toast" id="toast" role="status" hidden></div>

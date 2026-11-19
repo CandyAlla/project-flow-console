@@ -183,8 +183,17 @@ def convert_legacy(raw: dict[str, Any]) -> dict[str, Any]:
             provider = config.get("model_provider")
             if not isinstance(provider, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_-]*", provider):
                 raise ConnectionError("旧 Codex API 连接必须明确配置 model_provider。")
-            if not source.get("envKey") or config.get("forced_login_method") != "api" or config.get(f"model_providers.{provider}.env_key") != source["envKey"]:
-                raise ConnectionError("旧 Codex API 连接必须固定 api 登录方式并使用匹配的 env_key。")
+            prefix = f"model_providers.{provider}."
+            auth_keys = {key for key in config if isinstance(key, str) and (key == prefix + "auth" or key.startswith(prefix + "auth."))}
+            env_auth = config.get(prefix + "env_key") == source.get("envKey") and not auth_keys
+            helper_auth = (
+                prefix + "env_key" not in config
+                and auth_keys == {prefix + "auth.command", prefix + "auth.args"}
+                and config.get(prefix + "auth.command") == "/usr/bin/printenv"
+                and config.get(prefix + "auth.args") == [source.get("envKey")]
+            )
+            if not source.get("envKey") or config.get("forced_login_method") != "api" or not (env_auth or helper_auth):
+                raise ConnectionError("旧 Codex API 连接必须固定 api 登录方式，并仅使用匹配的 env_key 或固定的环境变量认证 helper。")
             if config.get(f"model_providers.{provider}.requires_openai_auth") is not False:
                 raise ConnectionError("旧 Codex API provider 必须设置 requires_openai_auth=false。")
         elif config.get("model_provider") != "openai" or config.get("forced_login_method") != "chatgpt":

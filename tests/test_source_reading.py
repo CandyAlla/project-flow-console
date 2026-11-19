@@ -83,6 +83,68 @@ class SourceReadingTests(unittest.TestCase):
             with self.subTest(source=source):
                 self.assertFalse(reading.requires_read(source))
 
+    def test_pasted_link_lists_preserve_order_and_remove_duplicates(self) -> None:
+        first = self.source["url"]
+        second = "https://example.feishu.cn/docx/second?mode=full#section"
+        for separator in ("\n", "\r\n", " ", "\t", "。 ", "，", "；\n", ", ", "; "):
+            with self.subTest(separator=separator):
+                self.assertEqual(reading.parse_source_urls(f"  {first}{separator}{second}{separator}{first}  "), [first, second])
+        self.assertEqual(reading.parse_source_urls([first, second, first]), [first, second])
+        self.assertEqual(reading.parse_source_urls(f"{first}\nHTTPS://EXAMPLE.COM/UPPER"), [first, "HTTPS://EXAMPLE.COM/UPPER"])
+
+    def test_link_parser_keeps_punctuation_and_url_spelling_inside_links(self) -> None:
+        for url in (
+            "https://example.com/a,b;c。d，e；f?title=原文。#part",
+            "https://example.com/doc?redirect=https://other.example/part",
+            "HTTP://EXAMPLE.COM:80/a%20b?x=1&y=2#part",
+            "https://example.com/trailing。",
+        ):
+            with self.subTest(url=url):
+                self.assertEqual(reading.parse_source_urls(url), [url])
+
+    def test_link_parser_rejects_invalid_input_without_discarding_text(self) -> None:
+        first = self.source["url"]
+        cases = (
+            None, False, {}, [], [first, None], [first, ""], [first, "  "], "", "  ",
+            f"需求 {first}", f"{first}\n说明文字", f"{first} 说明文字 https://example.com/second",
+            f"{first}\nfile:///private/credential-secret", "https:///missing-host",
+            "https://user:credential-secret@example.com/doc", "https://example.com:invalid/doc",
+            "https://example.com:99999/doc", "https://exa\nmple.com/doc",
+            "https://example.com/doc\x00", "https://example.com/doc\x7f",
+            "https://example.com/doc\x85", f"{first}\x0bhttps://example.com/second",
+        )
+        for value in cases:
+            with self.subTest(value=value), self.assertRaises(reading.SourceReadError) as caught:
+                reading.parse_source_urls(value)
+            self.assertEqual(reading.classify_error(str(caught.exception))[0], "invalid_source_url")
+            self.assertNotIn("credential-secret", str(caught.exception))
+
+    def test_link_limit_counts_unique_documents(self) -> None:
+        urls = [f"https://example.com/document/{index}" for index in range(reading.MAX_SOURCE_URLS)]
+        self.assertEqual(reading.parse_source_urls(urls + urls), urls)
+        with self.assertRaises(reading.SourceReadError) as caught:
+            reading.parse_source_urls(urls + ["https://example.com/extra"])
+        self.assertEqual(reading.classify_error(str(caught.exception))[0], "source_limit_exceeded")
+
+    def test_source_urls_supports_new_lists_and_legacy_pasted_links(self) -> None:
+        urls = [self.source["url"], "https://example.feishu.cn/docx/second"]
+        self.assertEqual(reading.source_urls(self.source), [self.source["url"]])
+        self.assertEqual(reading.source_urls({**self.source, "url": "。 ".join(urls)}), urls)
+        self.assertEqual(reading.source_urls({**self.source, "urls": urls}), urls)
+        self.assertEqual(reading.source_urls({**self.source, "url": "outdated", "urls": urls}), urls)
+        for value in (None, [], {}, ""):
+            with self.subTest(value=value), self.assertRaises(reading.SourceReadError):
+                reading.source_urls({**self.source, "urls": value})
+
+    def test_snapshot_requires_canonical_list_and_matching_primary_link(self) -> None:
+        urls = [self.source["url"], "https://example.feishu.cn/docx/second"]
+        self.source["urls"] = urls
+        self.assertEqual(self.validate()["url"], urls[0])
+        for links in ([urls[1], urls[0]], [*urls, urls[0]], [*urls, "not a url"], "\n".join(urls), []):
+            self.source["urls"] = links
+            with self.subTest(links=links), self.assertRaises(reading.SourceReadError):
+                self.validate()
+
     def test_valid_snapshot_binds_metadata_and_digest(self) -> None:
         original = dict(self.payload)
         snapshot = self.validate(method="automated")
@@ -210,6 +272,9 @@ class SourceReadingTests(unittest.TestCase):
 
     def test_error_categories_do_not_confuse_codex_auth_with_site_login(self) -> None:
         cases = (
+            ("飞书文档链接无效；需要可信飞书站点的 docx 或 wiki 文档链接。", "invalid_source_url"),
+            ("invalid_source_url", "invalid_source_url"),
+            ("source_limit_exceeded", "source_limit_exceeded"),
             ("Codex auth token is unavailable. Please sign in.", "codex_auth_missing"),
             ("Trusted RPC dependency must resolve within a configured trusted code path; permission denied", "plugin_load_failed"),
             ("Chrome 未连接", "chrome_not_connected"),
@@ -292,6 +357,8 @@ class SourceReadingTests(unittest.TestCase):
         self.assertEqual(set(document["properties"]), reading.PAYLOAD_FIELDS)
         codes = schema["properties"]["errorCode"]["enum"]
         self.assertIn("lark_credentials_unavailable", codes)
+        self.assertIn("invalid_source_url", codes)
+        self.assertIn("source_limit_exceeded", codes)
         for code in codes:
             if code:
                 self.assertEqual(reading.classify_error(code)[0], code)

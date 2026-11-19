@@ -15,6 +15,7 @@ SETTINGS_PATH = Path(__file__).resolve().parent / ".runtime" / "codex-connection
 _CONNECTION_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 _API_ENV = {"OPENAI_API_KEY", "OPENAI_ACCESS_TOKEN", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN", "OPENAI_BASE_URL"}
 _CONFIG_KEY = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*(?:\.[A-Za-z_][A-Za-z0-9_-]*)*")
+_PROVIDER_AUTH_ARGS = re.compile(r"model_providers\.[A-Za-z_][A-Za-z0-9_-]*\.auth\.args")
 _ENV_KEY = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 
@@ -44,6 +45,13 @@ def _settings() -> dict[str, Any]:
         _path(connection.get("home"), "home")
         if "label" in connection and (not isinstance(connection["label"], str) or not connection["label"].strip()):
             raise ConnectionError("Codex 连接 label 必须为非空字符串。")
+        if "structuredOutput" in connection and (
+            not isinstance(connection["structuredOutput"], str)
+            or connection["structuredOutput"] not in {"schema", "prompt"}
+        ):
+            raise ConnectionError("Codex 连接 structuredOutput 必须为 schema 或 prompt。")
+        if "multiAgent" in connection and type(connection["multiAgent"]) is not bool:
+            raise ConnectionError("Codex 连接 multiAgent 必须为布尔值。")
         config = connection.get("config", {})
         if not isinstance(config, dict):
             raise ConnectionError("Codex 连接 config 必须是对象。")
@@ -52,7 +60,10 @@ def _settings() -> dict[str, Any]:
                 raise ConnectionError("Codex 连接 config 只能使用有效的扁平配置键。")
             if not legacy and (key in {"sqlite_home", "profile", "profiles"} or key.startswith("profiles.") or key.endswith(".sqlite_home")):
                 raise ConnectionError("Codex 命名连接不能通过 sqlite_home 或 Profile 覆盖连接目录；请使用 home 配置。")
-            if type(value) not in (str, bool, int, float) or isinstance(value, float) and not math.isfinite(value):
+            if _PROVIDER_AUTH_ARGS.fullmatch(key):
+                if not isinstance(value, list) or any(not isinstance(item, str) or "\x00" in item for item in value):
+                    raise ConnectionError("Codex provider auth.args 必须是字符串数组，且不能包含空字符。")
+            elif type(value) not in (str, bool, int, float) or isinstance(value, float) and not math.isfinite(value):
                 raise ConnectionError("Codex 连接 config 的值只能是字符串、布尔值或有限数字。")
         for key in ("model", "model_provider", "model_reasoning_effort"):
             if key in config and (not isinstance(config[key], str) or not config[key].strip()):
@@ -123,6 +134,17 @@ def background_connection() -> dict[str, str]:
     mode = _selected(settings, None, False)
     connection = settings["connections"].get(mode) or {}
     return {"id": mode, "label": connection.get("label", mode) if mode != "default" else "默认 Codex 环境"}
+
+
+def background_execution_options(*, mode: str | None = None) -> dict[str, str | bool]:
+    """Read explicit background compatibility settings without resolving credentials."""
+    settings = _settings()
+    mode = _selected(settings, mode, False)
+    connection = settings["connections"].get(mode) or {}
+    return {
+        "structuredOutput": connection.get("structuredOutput", "schema"),
+        "multiAgent": connection.get("multiAgent", True),
+    }
 
 
 def desktop_options() -> list[dict[str, Any]]:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -19,12 +20,15 @@ READING_PART_THRESHOLD_BYTES = 64 * 1024
 MAX_TITLE_LENGTH = 500
 MAX_SECTION_COUNT = 200
 MAX_SECTION_LENGTH = 500
+MAX_SOURCE_URLS = 10
 PAYLOAD_FIELDS = frozenset({
     "title", "url", "body", "sections", "missingSections",
     "missingAttachments", "coverage",
 })
 
 _ERROR_MESSAGES = {
+    "invalid_source_url": "文档链接格式无效。请提供完整的 http(s) 文档链接，多份文档可用换行、空格或逗号、分号分隔；不要混入说明文字。",
+    "source_limit_exceeded": f"文档链接过多，每个任务最多支持 {MAX_SOURCE_URLS} 份文档。请拆分需求后重试。",
     "lark_credentials_unavailable": "Lark CLI 后台读取进程无法访问本机钥匙串中的飞书凭据。请检查启动服务的用户及钥匙串访问环境，恢复访问后单独重试读取。",
     "codex_auth_missing": "读取环境缺少 Codex 账号认证。请在用于读取的 Codex 环境检查账号登录与插件授权，然后单独重试读取。",
     "plugin_load_failed": "Codex 浏览器插件加载失败。请在桌面设置的 Computer Use 中检查插件安装与受信任路径，然后单独重试读取。",
@@ -133,7 +137,7 @@ def requires_read(source: dict[str, Any]) -> bool:
 
 
 def _valid_url(value: Any) -> bool:
-    if not isinstance(value, str) or not value or any(char.isspace() or ord(char) < 32 for char in value):
+    if not isinstance(value, str) or not value or any(char.isspace() or ord(char) < 32 or 127 <= ord(char) <= 159 for char in value):
         return False
     try:
         parsed = urlsplit(value)
@@ -147,6 +151,40 @@ def _valid_url(value: Any) -> bool:
         )
     except ValueError:
         return False
+
+
+def parse_source_urls(value: Any) -> list[str]:
+    """Parse pasted links without extracting URLs from otherwise invalid text.
+
+    Separators only split at the start of another HTTP(S) URL. Punctuation
+    inside an ordinary URL remains part of that URL, and every resulting
+    segment must pass validation. Preserve the supplied URL spelling/order.
+    """
+    if isinstance(value, list):
+        if not value or any(not isinstance(item, str) or not item.strip() for item in value):
+            raise SourceReadError(_ERROR_MESSAGES["invalid_source_url"])
+        value = "\n".join(value)
+    if not isinstance(value, str) or not value.strip():
+        raise SourceReadError(_ERROR_MESSAGES["invalid_source_url"])
+    if any((ord(char) < 32 and char not in "\t\r\n") or 127 <= ord(char) <= 159 for char in value):
+        raise SourceReadError(_ERROR_MESSAGES["invalid_source_url"])
+    candidates = re.split(r"[\s，；。,;]+(?=https?://)", value.strip(), flags=re.IGNORECASE)
+    result = []
+    for candidate in candidates:
+        if not _valid_url(candidate):
+            raise SourceReadError(_ERROR_MESSAGES["invalid_source_url"])
+        if candidate not in result:
+            result.append(candidate)
+    if len(result) > MAX_SOURCE_URLS:
+        raise SourceReadError(_ERROR_MESSAGES["source_limit_exceeded"])
+    return result
+
+
+def source_urls(source: dict[str, Any]) -> list[str]:
+    """Resolve new link lists and legacy tasks containing pasted links in url."""
+    if not isinstance(source, dict):
+        raise SourceReadError(_ERROR_MESSAGES["invalid_source_url"])
+    return parse_source_urls(source["urls"] if "urls" in source else source.get("url"))
 
 
 def _section_list(value: Any) -> list[str]:
@@ -175,6 +213,10 @@ def validate_snapshot(
     """
     if not requires_read(source) or not _valid_url(source.get("url")):
         raise SourceReadError("文档来源或读取通道无效，请检查任务中的原始链接。")
+    if "urls" in source:
+        urls = source_urls(source)
+        if not isinstance(source["urls"], list) or source["urls"] != urls or source["url"] != urls[0]:
+            raise SourceReadError("文档来源链接列表无效，主链接必须与第一份文档一致。")
     if not isinstance(payload, dict):
         raise SourceReadError("文档读取结果必须是包含正文的对象。")
     if "body" not in payload or not isinstance(payload["body"], str) or not payload["body"].strip():
@@ -256,6 +298,8 @@ def classify_error(message: Any, *, reader: str | None = None) -> tuple[str, str
         return "lark_credentials_unavailable", _ERROR_MESSAGES["lark_credentials_unavailable"]
     # Codex/plugin failures take precedence over generic login/permission text.
     patterns = (
+        ("invalid_source_url", ("invalid_source_url", "文档链接格式无效", "飞书文档链接无效", "文档来源链接列表无效")),
+        ("source_limit_exceeded", ("source_limit_exceeded", "文档链接过多")),
         ("lark_credentials_unavailable", ("lark_credentials_unavailable",)),
         ("codex_auth_missing", ("codex auth token is unavailable", "codex_auth_missing")),
         ("plugin_load_failed", ("trusted rpc dependency", "plugin_load_failed", "插件加载失败")),

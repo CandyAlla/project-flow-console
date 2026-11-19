@@ -37,7 +37,31 @@ class ControllerTests(unittest.TestCase):
         self.repo.mkdir()
         run(["git", "init", "-b", "main"], self.repo)
         (self.repo / "README.md").write_text("baseline\n", encoding="utf-8")
-        run(["git", "add", "README.md"], self.repo)
+        skill_chains = {
+            "discussion": ["discussion-only", "ask-first"], "plan": ["clear-html"],
+            "execution": ["workmission", "change-guard"], "acceptanceFix": ["change-guard"],
+            "review": ["code-review"],
+        }
+        for name in sorted({name for names in skill_chains.values() for name in names}):
+            path = self.repo / "Doc/Skills" / name / "SKILL.md"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(
+                f"---\nname: {name}\ndescription: Isolated controller test fixture.\n---\n"
+                "Apply only to the temporary fixture repository used by this test.\n",
+                encoding="utf-8",
+            )
+        for patcher in (
+            mock.patch.object(server, "REPO_ROOT", self.repo),
+            mock.patch.object(server, "SKILL_CHAINS", skill_chains),
+            mock.patch.object(server, "PROJECT_PROFILE", {
+                **server.PROJECT_PROFILE, "repoRoot": str(self.repo),
+                "skills": skill_chains, "skillSources": {},
+            }),
+            mock.patch.object(server.project_skills, "_default_personal_roots", return_value=[]),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        run(["git", "add", "README.md", "Doc/Skills"], self.repo)
         run(["git", "-c", "user.name=Flow Test", "-c", "user.email=flow@example.test", "commit", "-m", "baseline"], self.repo)
         self.old_task_root = server.TASK_ROOT
         self.old_job_slots = server.JOB_SLOTS
@@ -167,6 +191,25 @@ class ControllerTests(unittest.TestCase):
             "risks": [],
             "docs_backfill": [],
         }
+
+    def app_server_result(self) -> dict[str, object]:
+        payload = self.quick_result()
+        payload["issues"] = []
+        payload["verification"] = [{
+            **check, "check_id": f"fixture.static-check.{index + 1}", "scope": "fixture/source",
+            "command": "python3 Tools/verify_fixture.py", "evidence": "exit 0: fixture source checks passed",
+            "supersedes": [],
+        } for index, check in enumerate(payload["verification"])]
+        payload["manual_cases"] = [{
+            "title": f"主流程 {index + 1}", "required": True, "priority": "P0",
+            "precondition": "测试存档", "steps": ["运行"], "expected": "功能正常",
+            "log_filters": ["FLOW"], "expected_logs": ["ok"], "failure_signals": ["error"],
+        } for index in range(3)]
+        payload["acceptance_logs"] = [{
+            "name": "主流程", "source": "device", "filter": "FLOW", "trigger": "运行",
+            "expected": "ok", "failure_signals": ["error"],
+        }]
+        return payload
 
     def create_linked_worktree(self) -> Path:
         path = self.root / "worktrees" / "existing-task"
@@ -911,7 +954,9 @@ class ControllerTests(unittest.TestCase):
     def test_manual_verification_submit_uses_same_case_gate_as_rendering(self) -> None:
         app_js = (SERVER_PATH.parent / "app.js").read_text(encoding="utf-8")
         submit = app_js.split("async function approveVerification", 1)[1].split("async function refreshGit", 1)[0]
-        self.assertIn("latest?.execution?.result?.manual_cases || []", submit)
+        rendering = app_js.split("function renderVerification(", 1)[1].split("function ", 1)[0]
+        self.assertIn("const effectiveCases = effectiveManualCases();", rendering)
+        self.assertIn("const cases = effectiveManualCases(latest);", submit)
         self.assertIn("执行结果缺少人工验收用例，请退回执行补充后再通过。", submit)
         self.assertIn("requiredManualIndexes(cases)", submit)
         self.assertIn("allManualCasesAreGate(cases)", submit)
@@ -935,7 +980,7 @@ class ControllerTests(unittest.TestCase):
         self.assertIn('"verificationRevision"', app_js)
         self.assertIn("serverRevision !== Number(ui.verificationRevision || 0)", app_js)
         self.assertIn("ui.checks = task.verification.checks.map(Boolean)", app_js)
-        self.assertIn("mode: ui.executionMode, checks: ui.checks", execute_plan)
+        self.assertIn('mode: reviewOnly ? "standard" : ui.executionMode, checks: ui.checks', execute_plan)
         self.assertNotIn("ui.checks = []", execute_plan)
 
     def test_stage_pages_have_hover_section_navigation_with_snapshots(self) -> None:
@@ -970,16 +1015,100 @@ class ControllerTests(unittest.TestCase):
         self.assertIn(".section-navigator-line::after", index_html)
         self.assertIn("left: calc(100% - 2px);", index_html)
         self.assertIn(".section-navigator.is-outside-stage", index_html)
-        self.assertIn(".app-shell, .app-shell.verification-layout-active { grid-template-columns: 1fr;", index_html)
+        self.assertIn(".app-shell, .app-shell.verification-layout-active { grid-template-columns: minmax(0, 1fr);", index_html)
 
     def test_discussion_note_can_be_sent_after_ask_first_questions_are_complete(self) -> None:
         app_js = (SERVER_PATH.parent / "app.js").read_text(encoding="utf-8")
         self.assertIn('const discussionActionLabel = questions.length ? "提交回答，继续讨论" : "发送补充，继续讨论"', app_js)
-        self.assertIn('<button id="sendDiscussionNote" type="button">${discussionActionLabel}</button>', app_js)
+        self.assertRegex(app_js, r'<button id="sendDiscussionNote" type="button"[^>]*>\$\{discussionActionLabel\}</button>')
         self.assertIn('if (!generatePlan && !questions.length && !ui.discussionNote.trim())', app_js)
         self.assertIn('showToast("请先填写要继续讨论的补充说明。", true)', app_js)
         self.assertIn('setTask(result.task, generatePlan)', app_js)
         self.assertNotIn("${questions.length ? '<button id=\"sendDiscussionNote\"", app_js)
+
+    def test_discussion_reader_rules_are_shared_and_do_not_repeat_in_planning_read(self) -> None:
+        task_id = self.seed_execution_task()
+        rules = server.discussion_audience_rules()
+        for phrase in ("产品或策划", "一道题只问一个决定", "总数仍不超过 3 题", "不写实现方式",
+                       "recommended_reason", "default_if_unsure", "summary 最多 3 句",
+                       "technical_checks.evidence", "坏：", "好：", "默认建议不等于用户已作出选择"):
+            self.assertIn(phrase, rules)
+        context = {"cwd": str(self.repo)}
+        for prompt in ("核实当前需求", "核实当前需求\n" + rules):
+            with mock.patch.object(server, "planning_read_command", return_value=["codex", "resume"]) as command, \
+                    mock.patch.object(server, "run_codex_structured", return_value=({}, "thread")):
+                server.run_planning_read(server.get_task_copy(task_id), context, "discussion",
+                                         "discussion.schema.json", self.root / "discussion.json", prompt)
+            actual_prompt = command.call_args.args[4]
+            self.assertEqual(actual_prompt.count(rules), 1)
+            self.assertIn("讨论结束时输出 rule_contract", actual_prompt)
+
+    def test_discussion_runner_requires_display_fields_for_both_connection_modes(self) -> None:
+        stored_path = server.SCHEMA_ROOT / "discussion.schema.json"
+        stored_before = stored_path.read_text(encoding="utf-8")
+        for mode, display in (("schema", True), ("prompt", True), ("prompt", False), ("schema", False)):
+            with self.subTest(mode=mode, display=display):
+                task_id = self.seed_execution_task()
+                payload = {
+                    "summary": "需要确认广告结束后的操作时间。", "worktree_slug": "ad-return-timer",
+                    "confirmed_facts": [], "assumptions": [], "blocking_issues": [], "ready_for_plan": False,
+                    "questions": [{"id": "timer", "question": "看完广告后计时怎样？", "reason": "确认操作时间",
+                                   "options": [{"value": "reset", "label": "重新计时", "recommended": True},
+                                               {"value": "keep", "label": "接着计时", "recommended": False}]}],
+                    "technical_checks": [{"id": "timer-read", "status": "verified", "finding": "已查到当前计时方式",
+                                          "evidence": ["Timer.cs:30"], "next_action": ""}],
+                    "rule_contract": {"rules": [], "checks": []},
+                }
+                if display:
+                    payload["questions"][0].update(context="需要统一广告结束后的体验", recommended_reason="提供完整操作时间",
+                                                    default_if_unsure="先重新计时，之后可改")
+                    for option in payload["questions"][0]["options"]:
+                        option["outcome"] = "玩家获得完整时间" if option["recommended"] else "玩家延续剩余时间"
+                    payload["technical_checks"][0].update(title="目前计时方式", plain_finding="当前计时方式已确认")
+                content = json.dumps(payload, ensure_ascii=False)
+                output = self.root / "discussion-output.json"
+                command = ["/test/codex", "exec", "--json", "--output-schema", str(stored_path), "-o", str(output), "核实需求"]
+                actual_commands = []
+                real_popen = server.subprocess.Popen
+
+                def launch(args, *positional, **kwargs):
+                    if args[0] != "/test/codex":
+                        return real_popen(args, *positional, **kwargs)
+                    actual_commands.append(args)
+                    output.write_text(content, encoding="utf-8")
+                    process = mock.Mock()
+                    process.stdout = iter(json.dumps(event) + "\n" for event in [
+                        {"type": "thread.started", "thread_id": "discussion-thread"},
+                        {"type": "item.completed", "item": {"type": "agent_message", "text": content}},
+                        {"type": "turn.completed"},
+                    ])
+                    process.stderr = iter(())
+                    process.wait.return_value = 0
+                    return process
+
+                with mock.patch.object(server, "CODEX_BIN", "/test/codex"), \
+                        mock.patch.object(server, "codex_process_spec", side_effect=lambda cmd, **kw: (cmd, {})), \
+                        mock.patch.object(server.codex_connections, "background_execution_options",
+                                          return_value={"structuredOutput": mode, "multiAgent": True}), \
+                        mock.patch.object(server.subprocess, "Popen", side_effect=launch):
+                    if not display:
+                        with self.assertRaisesRegex(server.WorkflowError, "结构化结果校验失败"):
+                            server.run_codex_structured(task_id, "discussion", command, self.repo, output, "discussion")
+                    else:
+                        actual, thread_id = server.run_codex_structured(task_id, "discussion", command, self.repo, output, "discussion")
+                        self.assertEqual(actual, payload)
+                        self.assertEqual(thread_id, "discussion-thread")
+                effective = json.loads(output.with_name("discussion-output.schema.json").read_text())
+                question = effective["properties"]["questions"]["items"]
+                option = question["properties"]["options"]["items"]
+                technical = effective["properties"]["technical_checks"]["items"]
+                for node, fields in ((question, ("context", "recommended_reason", "default_if_unsure")),
+                                     (option, ("outcome",)), (technical, ("title", "plain_finding"))):
+                    for field in fields:
+                        self.assertEqual(field in node["required"], mode == "schema" or field not in {"recommended_reason", "default_if_unsure"})
+                self.assertEqual("--output-schema" in actual_commands[0], mode == "schema")
+                self.assertEqual(stored_path.read_text(encoding="utf-8"), stored_before)
+
 
     def test_discussion_error_ui_exposes_retry_action(self) -> None:
         app_js = (SERVER_PATH.parent / "app.js").read_text(encoding="utf-8")
@@ -1011,7 +1140,7 @@ class ControllerTests(unittest.TestCase):
         self.assertEqual(reset["discussion"]["status"], "idle")
         self.assertIsNone(reset["discussion"]["threadId"])
         self.assertIsNone(reset["discussion"]["result"])
-        self.assertEqual(reset["discussion"]["messages"], [])
+        self.assertEqual(reset["discussion"]["messages"], [{"note": "旧输入"}])
         self.assertEqual(reset["discussion"]["logs"], [])
         self.assertEqual(reset["discussion"]["error"], "")
         self.assertIsNone(reset["sessions"]["discussion"])
@@ -1084,7 +1213,7 @@ class ControllerTests(unittest.TestCase):
         self.assertEqual(Path(second_paths["htmlAbsolute"]), html_root / f"{date}-复活提示动画-2-逻辑流程图.html")
         self.assertNotIn("task-", second_paths["planRelative"])
 
-    def test_quick_change_skips_discussion_and_full_plan_agent(self) -> None:
+    def test_quick_change_checks_dependencies_before_lightweight_plan(self) -> None:
         worktrees_root = self.root / "worktrees"
         with mock.patch.object(server, "REPO_ROOT", self.repo), \
                 mock.patch.object(server, "WORKTREES_ROOT", worktrees_root), \
@@ -1098,21 +1227,20 @@ class ControllerTests(unittest.TestCase):
                 "baseBranch": "main",
             })
 
-        launch_job.assert_not_called()
-        preview.assert_called_once()
+        launch_job.assert_called_once()
+        self.assertEqual(launch_job.call_args.args[:2], (task["id"], "discussion"))
+        preview.assert_not_called()
         self.assertEqual(task["intake"]["mode"], "quick_change")
-        self.assertEqual(task["stage"], "worktree")
-        self.assertEqual(task["maxStageIndex"], server.STAGE_INDEX["worktree"])
-        self.assertEqual(task["discussion"]["status"], "skipped")
-        self.assertEqual(task["plan"]["status"], "ready")
-        self.assertTrue(task["plan"]["approved"])
-        self.assertEqual(task["worktree"]["status"], "validated")
-        self.assertEqual(task["worktree"]["preview"], "dry-run ok")
+        self.assertEqual(task["stage"], "discuss")
+        self.assertEqual(task["maxStageIndex"], server.STAGE_INDEX["discuss"])
+        self.assertEqual(task["discussion"]["status"], "queued")
+        self.assertEqual(task["plan"]["status"], "idle")
+        self.assertFalse(task["plan"]["approved"])
+        self.assertEqual(task["worktree"]["status"], "idle")
+        self.assertFalse(task["worktree"]["preview"])
         self.assertEqual(task["paths"]["htmlUrl"], "")
-        self.assertIn("弹幕中间停留时间", task["plan"]["markdown"])
-        self.assertTrue(Path(task["plan"]["draftPath"]).is_file())
-        self.assertIn("轻量执行单（跳过独立 Plan Agent）", task["agentMemory"]["completedSteps"])
-        self.assertIn("轻量执行单已由用户输入确认", task["agentMemory"]["completedSteps"])
+        self.assertEqual(task["plan"]["draftPath"], "")
+        self.assertNotIn("轻量执行单已由用户输入确认", task["agentMemory"]["completedSteps"])
 
     def test_quick_change_rejects_indirect_or_oversized_sources(self) -> None:
         with self.assertRaisesRegex(server.WorkflowError, "只支持明确的粘贴需求"):
@@ -1143,6 +1271,14 @@ class ControllerTests(unittest.TestCase):
                 "sourceText": "Change the local timer from two seconds to one second.",
                 "baseBranch": "main",
             })
+            with self.assertRaises(server.WorkflowError):
+                server.ensure_flow_action_allowed(task, "worktree")
+            with server.mutate_task(task["id"]) as live:
+                live["discussion"].update(status="ready", result={
+                    "summary": "Change the local timer only; dependencies inspected.",
+                    "confirmed_facts": ["The existing timer owns the delay."], "assumptions": [],
+                    "questions": [], "technical_checks": [], "blocking_issues": [], "ready_for_plan": True})
+            server.prepare_direct_execution(task["id"])
             server._worktree_job(task["id"])
 
         updated = server.get_task_copy(task["id"])
@@ -1150,7 +1286,7 @@ class ControllerTests(unittest.TestCase):
         self.assertEqual(updated["stage"], "execute")
         self.assertEqual(updated["worktree"]["status"], "ready")
         self.assertTrue(plan_path.is_file())
-        self.assertTrue(plan_path.is_relative_to(Path(updated["worktree"]["path"])))
+        self.assertTrue(plan_path.is_relative_to(server.task_dir(task["id"]).resolve()))
         self.assertIn("Change the local timer", plan_path.read_text(encoding="utf-8"))
 
     def test_discussion_direct_execution_prepares_runtime_sheet_for_new_worktree(self) -> None:
@@ -1275,14 +1411,14 @@ class ControllerTests(unittest.TestCase):
         self.assertLess(app_js.index('data-workflow-mode="standard"'), app_js.index('data-workflow-mode="quick"'))
         self.assertIn('data-workflow-mode="quick"', app_js)
         self.assertIn('data-workflow-mode="standard"', app_js)
-        self.assertIn("跳过 discussion、完整 Plan Agent 和 HTML", app_js)
+        self.assertIn("先只读核实", app_js)
         self.assertIn("workflowMode: ui.workflowMode", app_js)
 
     def test_discussion_supports_full_plan_or_direct_execution_choices(self) -> None:
         app_js = (SERVER_PATH.parent / "app.js").read_text(encoding="utf-8")
         server_py = SERVER_PATH.read_text(encoding="utf-8")
-        self.assertIn("直接执行（简单需求）", app_js)
-        self.assertIn("生成完整 Plan", app_js)
+        self.assertIn("按已确认内容准备修改", app_js)
+        self.assertIn("生成完整方案", app_js)
         self.assertIn('on("directExecute", "click", directExecuteAfterDiscussion);', app_js)
         self.assertIn('post(`/api/tasks/${task.id}/plan/direct`', app_js)
         self.assertIn('workflow: clarified-direct-execution', server_py)
@@ -1290,16 +1426,16 @@ class ControllerTests(unittest.TestCase):
 
     def test_discussion_forward_choices_require_second_confirmation(self) -> None:
         app_js = (SERVER_PATH.parent / "app.js").read_text(encoding="utf-8")
-        plan_confirmation = 'if (generatePlan && !window.confirm("确认生成 Plan 草案？'
-        direct_confirmation = 'if (!window.confirm("确认直接执行这个简单需求？'
+        plan_confirmation = 'if (generatePlan && !window.confirm("确认生成方案草案？'
+        direct_confirmation = 'if (!window.confirm("确认按已确认的需求准备修改？'
         plan_request = 'post(`/api/tasks/${task.id}/${generatePlan ? "plan" : "discussion"}`'
         direct_request = 'post(`/api/tasks/${task.id}/plan/direct`'
         self.assertIn(plan_confirmation, app_js)
         self.assertIn(direct_confirmation, app_js)
         self.assertLess(app_js.index(plan_confirmation), app_js.index(plan_request))
         self.assertLess(app_js.index(direct_confirmation), app_js.index(direct_request))
-        self.assertIn("方案中新发现的实施阻塞仍需关闭，才能批准执行", app_js)
-        self.assertIn("将跳过完整 Plan Agent 和逻辑 HTML", app_js)
+        self.assertIn("如果写方案时发现还缺信息，需要先查清才能批准", app_js)
+        self.assertIn("将使用简要执行说明，跳过完整方案和方案说明页", app_js)
 
     def test_commit_ui_supports_per_file_selection(self) -> None:
         app_js = (SERVER_PATH.parent / "app.js").read_text(encoding="utf-8")
@@ -1424,7 +1560,12 @@ class ControllerTests(unittest.TestCase):
 
         memory_size = server.task_memory_file(task_id).stat().st_size
         self.assertGreater(memory_size, 20_000)
-        self.assertLess(len(prompt), 3_000)
+        # Exact Skill paths and hashes are separate bounded metadata; memory
+        # still stays referenced rather than expanding the existing prompt.
+        skill_sources = server.skill_chain_text("execution", task)
+        self.assertIn(skill_sources, prompt)
+        self.assertLess(len(skill_sources), 1_500)
+        self.assertLess(len(prompt.replace(skill_sources, "", 1)), 3_000)
         self.assertIn(reference["path"], prompt)
         self.assertIn(reference["sha256"], prompt)
         self.assertNotIn("fact-0-", prompt)
@@ -1475,8 +1616,11 @@ class ControllerTests(unittest.TestCase):
 
         self.assertEqual(result["summary"], "已定向修复")
         self.assertEqual(result["changed_files"], ["shared.cs", "fix.cs", "old.cs"])
-        self.assertEqual([case["title"] for case in result["manual_cases"]], ["复活计时", "主流程"])
+        # Matching titles cannot authorize removing a different acceptance
+        # expectation. Keep both versions plus the unaffected case.
+        self.assertEqual([case["title"] for case in result["manual_cases"]], ["复活计时", "复活计时", "主流程"])
         self.assertEqual(result["manual_cases"][0]["expected"], "新结果")
+        self.assertEqual(result["manual_cases"][1]["expected"], "旧结果")
         self.assertEqual(result["acceptance_logs"][0]["expected"], "新日志")
         self.assertEqual(result["docs_backfill"], ["fix.md", "old.md"])
 
@@ -1591,6 +1735,7 @@ class ControllerTests(unittest.TestCase):
         self.assertIn("不要把连接重试当作产品澄清问题", prompt)
         self.assertNotIn("$chrome:control-chrome", prompt)
         self.assertIn("名称必须能单独看出任务含义", prompt)
+        self.assertEqual(prompt.count(server.discussion_audience_rules()), 1)
 
     def test_lark_links_can_use_ready_official_cli_in_read_only_mode(self) -> None:
         ready = {
@@ -1980,7 +2125,10 @@ class ControllerTests(unittest.TestCase):
         self.assertIn('executionPhase: value.execution?.phase || ""', app_js)
         self.assertIn('"Bug 修改已完成 · Code Review 中"', app_js)
         self.assertIn('executionPhase === "review" ? "Bug Review 中" : "Bug 修改中"', app_js)
-        self.assertIn('const progressTitle = reviewing ? "Bug 修改已完成 · 正在 Code Review"', app_js)
+        bugfix_ui = app_js.split("function renderBugfix()", 1)[1].split("const knowledgeTypeLabels", 1)[0]
+        self.assertIn('const reviewing = section.phase === "review"', bugfix_ui)
+        self.assertIn('reviewing ? "Bug 修改已完成 · 正在 Code Review"', bugfix_ui)
+        self.assertIn('section.phase === "blocker_recheck" ? "核实变化与阻塞"', bugfix_ui)
         self.assertIn('${reviewing ? "停止 Code Review" : "停止当前修改"}', app_js)
 
     def test_completed_flow_stage_ui_is_read_only(self) -> None:
@@ -2255,7 +2403,7 @@ class ControllerTests(unittest.TestCase):
                 "result": {"summary": "升级多任务控制台", "scope": ["逻辑 Agent 记忆"], "non_scope": ["不创建常驻进程"], "risks": ["会话可能失效"]},
             },
             "paths": {"planRelative": "Doc/plans/active/persistent-agent.md", "htmlRelative": "../ProjectDocs/Tasks/agent.html"},
-            "worktree": {"status": "ready", "path": "/tmp/worktree", "branch": "worktree/agent"},
+            "worktree": {"status": "ready", "path": str(self.repo), "branch": "worktree/agent"},
             "execution": {
                 "status": "complete",
                 "result": {
@@ -2346,7 +2494,8 @@ class ControllerTests(unittest.TestCase):
         self.assertNotIn("--uncommitted", command)
         self.assertIn("read-only", command)
         self.assertIn("--output-schema", command)
-        self.assertIn("$code-review", command[-1])
+        self.assertIn(str((self.repo / "Doc/Skills/code-review/SKILL.md").resolve()), command[-1])
+        self.assertNotIn("$code-review", command[-1])
         self.assertIn("feature.cs", command[-1])
         self.assertIn("严格审查白名单", command[-1])
         self.assertIn("禁止运行无路径限定的 git diff", command[-1])
@@ -2881,6 +3030,8 @@ class ControllerTests(unittest.TestCase):
 
     def test_accept_partial_acceptance_fix_returns_to_manual_verification(self) -> None:
         task_id = "00000000-0000-0000-0000-000000000090"
+        (self.repo / "feature.cs").write_text("class Feature { public bool Ready => true; }\n", encoding="utf-8")
+        snapshot = server.worktree_change_snapshot(self.repo)
         server.TASKS[task_id] = {
             "id": task_id,
             "updatedAt": "",
@@ -2895,6 +3046,8 @@ class ControllerTests(unittest.TestCase):
                 "mode": "acceptance_fix",
                 "flowMode": "fast",
                 "result": {"manual_cases": [{"title": "A"}, {"title": "B"}]},
+                "taskChangedFiles": ["feature.cs"],
+                "taskChangedFileFingerprints": {"feature.cs": snapshot["feature.cs"]},
                 "checkpoint": {"changedFiles": ["feature.cs"], "reason": "超时"},
                 "error": "达到绝对上限",
             },
@@ -2910,6 +3063,7 @@ class ControllerTests(unittest.TestCase):
         self.assertEqual(task["execution"]["status"], "complete")
         self.assertEqual(task["execution"]["review"]["verdict"], "skipped")
         self.assertEqual(task["verification"]["checks"], [True, False])
+        self.assertFalse(task["verification"]["approved"])
         self.assertEqual(task["verification"]["revision"], 7)
         self.assertEqual(task["execution"]["partialAcceptance"]["previousError"], "达到绝对上限")
         self.assertNotIn("checkpoint", task["execution"])
@@ -3105,6 +3259,7 @@ class ControllerTests(unittest.TestCase):
                 "threadId": "app-thread-existing",
                 "deepLink": "codex://threads/app-thread-existing",
                 "cwd": str(self.repo.resolve()),
+                "connectionMode": "default",
             })
             task["worktree"].update({"status": "idle", "path": str(pending_worktree)})
         calls: list[tuple[str, dict[str, object]]] = []
@@ -3725,7 +3880,11 @@ class ControllerTests(unittest.TestCase):
                 self.turn_params = params
                 self.listener.put({
                     "method": "item/completed",
-                    "params": {"threadId": "app-thread-456", "item": {"type": "agentMessage", "text": json.dumps(self.payload, ensure_ascii=False)}},
+                    "params": {"threadId": "app-thread-456", "turnId": "turn-1", "item": {"type": "commandExecution", "exitCode": 0}},
+                })
+                self.listener.put({
+                    "method": "item/completed",
+                    "params": {"threadId": "app-thread-456", "turnId": "turn-1", "item": {"type": "agentMessage", "text": json.dumps(self.payload, ensure_ascii=False)}},
                 })
                 self.listener.put({
                     "method": "turn/completed",
@@ -3736,7 +3895,7 @@ class ControllerTests(unittest.TestCase):
             def interrupt(self, _thread_id, _turn_id):
                 raise AssertionError("completed turn must not be interrupted")
 
-        client = FakeClient(self.quick_result())
+        client = FakeClient(self.app_server_result())
         with mock.patch.object(server, "CODEX_BIN", "/mock/codex"), \
                 mock.patch.object(server, "_ensure_task_app_thread", return_value=server.get_task_copy(task_id)), \
                 mock.patch.object(server, "AppServerClient", return_value=client):
@@ -3761,7 +3920,7 @@ class ControllerTests(unittest.TestCase):
         cases = [
             ("completed", False, None),
             ("completed", True, None),
-            ("invalid-json", False, "不是有效 JSON"),
+            ("invalid-json", False, "JSON"),
             ("failed", False, "original turn failure"),
             ("failed", True, "original turn failure"),
             ("cancelled", False, "用户已停止"),
@@ -3803,7 +3962,11 @@ class ControllerTests(unittest.TestCase):
                     if outcome != "timeout":
                         listener.put({
                             "method": "item/completed",
-                            "params": {"item": {"type": "agentMessage", "text": "invalid" if outcome == "invalid-json" else json.dumps(self.quick_result())}},
+                            "params": {"threadId": thread_id, "turnId": "turn-release", "item": {"type": "commandExecution", "exitCode": 0}},
+                        })
+                        listener.put({
+                            "method": "item/completed",
+                            "params": {"threadId": thread_id, "turnId": "turn-release", "item": {"type": "agentMessage", "text": "invalid" if outcome == "invalid-json" else json.dumps(self.app_server_result())}},
                         })
                         listener.put({
                             "method": "turn/completed",
@@ -3824,7 +3987,7 @@ class ControllerTests(unittest.TestCase):
                             server.run_app_server_structured(*arguments, **options)
                     else:
                         result, returned_thread = server.run_app_server_structured(*arguments, **options)
-                        self.assertEqual(result, self.quick_result())
+                        self.assertEqual(result, self.app_server_result())
                         self.assertEqual(returned_thread, thread_id)
 
                 close_client.assert_called_once_with()
@@ -3858,6 +4021,7 @@ class ControllerTests(unittest.TestCase):
                 task_id = self.seed_execution_task()
                 if failure == "resume":
                     server.TASKS[task_id]["sessions"]["app"] = "existing-thread"
+                    server.TASKS[task_id]["app"]["connectionMode"] = "default"
                 client = mock.Mock()
                 client.process = None
                 if failure == "save-and-close":
@@ -3911,7 +4075,7 @@ class ControllerTests(unittest.TestCase):
 
     def test_app_server_progress_extends_idle_timeout(self) -> None:
         task_id = self.seed_execution_task("00000000-0000-0000-0000-000000000083")
-        payload = self.quick_result()
+        payload = self.app_server_result()
         with server.mutate_task(task_id) as task:
             task["sessions"]["app"] = "app-thread-progress"
             task["app"].update({"status": "ready", "threadId": "app-thread-progress"})
@@ -3936,7 +4100,11 @@ class ControllerTests(unittest.TestCase):
                     return {}
                 self.listener.put({
                     "method": "item/completed",
-                    "params": {"item": {"type": "agentMessage", "text": json.dumps(payload, ensure_ascii=False)}},
+                    "params": {"threadId": "app-thread-progress", "turnId": "turn-progress", "item": {"type": "commandExecution", "exitCode": 0}},
+                })
+                self.listener.put({
+                    "method": "item/completed",
+                    "params": {"threadId": "app-thread-progress", "turnId": "turn-progress", "item": {"type": "agentMessage", "text": json.dumps(payload, ensure_ascii=False)}},
                 })
                 self.listener.put({
                     "method": "turn/completed",
@@ -3951,7 +4119,7 @@ class ControllerTests(unittest.TestCase):
         with mock.patch.object(server, "CODEX_BIN", "/mock/codex"), \
                 mock.patch.object(server, "_ensure_task_app_thread", return_value=server.get_task_copy(task_id)), \
                 mock.patch.object(server, "AppServerClient", return_value=client), \
-                mock.patch.object(server.time, "monotonic", side_effect=[0, 4, 4, 8, 8]):
+                mock.patch.object(server.time, "monotonic", side_effect=[0, 4, 4, 8, 8, 12, 12]):
             result, _ = server.run_app_server_structured(
                 task_id,
                 "execution",
@@ -3992,7 +4160,7 @@ class ControllerTests(unittest.TestCase):
                 if method != "turn/start":
                     return {}
                 for _ in range(2):
-                    self.listener.put({"method": "item/completed", "params": {"item": {"type": "commandExecution", "exitCode": 0}}})
+                    self.listener.put({"method": "item/completed", "params": {"threadId": "app-thread-hard-limit", "turnId": "turn-hard-limit", "item": {"type": "commandExecution", "exitCode": 0}}})
                 return {"turn": {"id": "turn-hard-limit"}}
 
             def interrupt(self, _thread_id, _turn_id):
@@ -4417,8 +4585,9 @@ class ControllerTests(unittest.TestCase):
         self.assertEqual(item["status"], "approved")
 
         server.TASKS[task_id]["archivedAt"] = "2026-08-10T12:30:00+08:00"
-        with self.assertRaisesRegex(server.WorkflowError, "先恢复"):
-            server.review_knowledge_candidate(task_id, candidates[0]["id"], "ignored")
+        reviewed = server.review_knowledge_candidate(task_id, candidates[0]["id"], "ignored")
+        self.assertEqual(reviewed["knowledge"]["candidates"][0]["status"], "ignored")
+        self.assertTrue(reviewed["archivedAt"])
 
     def test_shared_memory_publish_requires_approval_and_redacts_local_roots(self) -> None:
         task_id = self.seed_committed_knowledge_task("00000000-0000-0000-0000-000000000077")
@@ -4535,9 +4704,9 @@ class ControllerTests(unittest.TestCase):
         self.assertIn('/api/knowledge', app_js)
         self.assertIn('data-knowledge-review', app_js)
         self.assertIn('data-knowledge-unpublish', app_js)
-        self.assertIn('/unpublish', app_js)
+        self.assertIn('/api/knowledge/${encodeURIComponent(entryId)}/${command}', app_js)
         self.assertIn('取消共享', app_js)
-        self.assertIn("不会自动修改项目文档、Skill 或 Git", app_js)
+        self.assertIn("保留或发布经验不会创建、安装或执行 Skill / 自动化。", app_js)
         self.assertIn('id="knowledgeCenterButton"', index_html)
 
     def test_health_advertises_codex_app_and_quick_mode(self) -> None:

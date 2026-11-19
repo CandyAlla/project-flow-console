@@ -20,8 +20,9 @@ class ErrorDisplayTests(unittest.TestCase):
         names = (
             "escapeHTML", "formatTime", "currentStageId", "callout", "sectionError",
             "eventLogDetails", "hasSourceReadStep", "sourceReadyForDiscussion",
-            "renderDiscuss", "renderDiscussionContent", "estimateProgress", "renderProgress",
-            "renderSourceConfiguration", "sourceConfigurationLocked", "isLarkLink",
+            "renderDiscuss", "renderDiscussionContent", "discussionBlockingIssues", "discussionHasBlockers", "discussionReadyForPlan", "renderTechnicalChecks", "estimateProgress", "renderProgress",
+            "renderTaskRuleContract", "textItems",
+            "renderSourceConfiguration", "sourceConfigurationLocked", "parseSourceUrls", "sourceUrls", "isLarkLink",
         )
         functions = []
         for name in names:

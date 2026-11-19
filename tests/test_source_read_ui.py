@@ -18,12 +18,12 @@ class SourceReadUiTests(unittest.TestCase):
     def setUpClass(cls) -> None:
         source = APP_PATH.read_text(encoding="utf-8")
         names = (
-            "escapeHTML", "isLarkLink", "formatTime", "formatDateTime", "currentStageId",
+            "escapeHTML", "parseSourceUrls", "sourceUrls", "isLarkLink", "containsLarkLink", "formatTime", "formatDateTime", "currentStageId",
             "callout", "sectionError", "eventLogDetails", "estimateProgress", "renderProgress",
             "hasSourceReadStep", "sourceReadyForDiscussion", "sourceReadDraft", "sourceReadItems",
-            "captureSourceReadDraft", "confirmSourceReadCoverage", "sourceDocumentLink", "sourceSnapshotDetails", "sourceAttachmentNotice",
-            "previousDiscussionDetails", "renderSourceRead", "renderDiscuss",
-            "renderDiscussionContent", "questionFieldset", "staticCheck", "importSourceRead",
+            "captureSourceReadDraft", "confirmSourceReadCoverage", "sourceDocumentLink", "renderSourceDocuments", "sourceSnapshotDetails", "sourceAttachmentNotice",
+            "previousDiscussionDetails", "renderSourceRead", "renderDiscuss", "renderTaskRuleContract", "textItems",
+            "renderDiscussionContent", "discussionBlockingIssues", "discussionHasBlockers", "discussionReadyForPlan", "renderTechnicalChecks", "questionFieldset", "staticCheck", "importSourceRead",
             "continueSourceRead", "retrySourceRead", "newSourceReadingOptions", "renderSourceInputOptions",
             "sourceConfigurationLocked", "renderSourceConfiguration", "configureSourceReading",
             "startDiscussion", "copySourceReadPrompt",
@@ -41,7 +41,7 @@ class SourceReadUiTests(unittest.TestCase):
 const input = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
 let task = input.task;
 const ui = { module: "flow", viewStage: "discuss", discussionNote: "", answers: {}, customAnswers: {} };
-const busy = false;
+let busy = false;
 const health = { readers: { chromeMcp: { ready: false, status: "unverified", automatic: false, message: "后台读取尚未验证" } } };
 const sourceReadDrafts = new Map();
 const localStorageWrites = [];
@@ -187,6 +187,20 @@ let post = async (url, payload) => { requests.push({ url, payload }); return { t
         self.assertIn('id="generatePlan"', html)
         self.assertIn('id="retrySourceRead"', html)
         self.assertIn("本次讨论使用的需求材料", html)
+        # Controls come first; source material is a collapsed reference below them.
+        self.assertLess(html.index('id="generatePlan"'), html.index("本次讨论使用的需求材料"))
+        self.assertIn('<section class="section source-read-summary" data-section-title="本次讨论使用的需求材料"><details><summary>', html)
+
+    def test_started_discussion_places_rules_after_controls(self) -> None:
+        task = self.task("ready")
+        task["sourceRead"]["snapshot"] = self.snapshot()
+        task["ruleContract"] = {"schema_version": 1, "revision": 2, "status": "confirmed",
+                                "rules": [{"id": "r1", "statement": "规则一", "applies_to": [], "excludes": [],
+                                           "expected_behavior": "保持", "source": "需求"}], "checks": []}
+        html = self.evaluate("renderDiscuss()", task)
+        self.assertEqual(html.count('class="section task-rule-contract"'), 1)
+        self.assertLess(html.index('id="generatePlan"'), html.index("task-rule-contract"))
+        self.assertNotIn("<details open", html.split("task-rule-contract", 1)[1])
 
     def test_started_discussion_keeps_unread_attachments_notice_visible(self) -> None:
         task = self.task("ready")
@@ -250,6 +264,131 @@ let post = async (url, payload) => { requests.push({ url, payload }); return { t
         task["source"]["url"] = "javascript:bad()"
         self.assertEqual(self.evaluate("sourceDocumentLink()", task), "")
 
+    def test_multiple_source_links_split_deduplicate_and_require_all_lark_hosts(self) -> None:
+        first = "https://example.feishu.cn/docx/First?from=link#section"
+        second = "https://example.larksuite.com/wiki/Second"
+        for separator in ("\n", " ", "。 ", "，", "；", ",", ";"):
+            with self.subTest(separator=separator):
+                value = separator.join([first, second, first])
+                setup = f"const value = {json.dumps(value)};"
+                result = self.evaluate("({urls: parseSourceUrls(value), lark: isLarkLink(value)})", self.task(), setup)
+                self.assertEqual(result, {"urls": [first, second], "lark": True})
+        self.assertFalse(self.evaluate('isLarkLink(["https://example.feishu.cn/docx/First", "https://example.org/spec"])', self.task()))
+
+    def test_multi_link_creation_rejects_invalid_text_before_posting(self) -> None:
+        cases = (
+            "https://example.feishu.cn/docx/a 还有说明 https://example.feishu.cn/docx/b",
+            "https://example.feishu.cn/docx/a\njavascript:bad()",
+            "https://example.feishu.cn/docx/a\x00",
+            "https://example.feishu.cn/docx/a\x0b",
+            "https://example.feishu.cn/docx/a\x85https://example.feishu.cn/docx/b",
+            "https:///example.feishu.cn/docx/a",
+            "https://user:password@example.feishu.cn/docx/a",
+            "https://example.feishu.cn:bad/docx/a",
+            "https://example.feishu.cn/docx/a。",
+            "\n".join(f"https://example.feishu.cn/docx/doc{i}" for i in range(11)),
+        )
+        for value in cases:
+            with self.subTest(value=value):
+                setup = f"""
+Object.assign(ui, {{title: "多文档需求", intakeMode: "new", workflowMode: "standard", sourceType: "link", sourceUrl: {json.dumps(value)}, sourceReader: "lark_cli", attachmentPolicy: "optional", sourceText: "", baseBranch: "main"}});
+"""
+                result = self.evaluate("startDiscussion().then(() => ({requests, toasts}))", self.task(), setup)
+                self.assertEqual(result["requests"], [])
+                self.assertTrue(result["toasts"][0][1])
+
+    def test_multiple_link_create_preserves_text_and_uses_lark_reader(self) -> None:
+        value = "https://example.feishu.cn/docx/First。 https://example.feishu.cn/wiki/Second"
+        setup = f"""
+Object.assign(ui, {{title: "多文档需求", intakeMode: "new", workflowMode: "standard", sourceType: "link", sourceUrl: {json.dumps(value)}, sourceReader: "lark_cli", attachmentPolicy: "optional", sourceText: "", baseBranch: "main"}});
+"""
+        result = self.evaluate("startDiscussion().then(() => requests)", self.task(), setup)
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]["payload"]["sourceUrl"], value)
+        self.assertEqual(result[0]["payload"]["sourceReader"], "lark_cli")
+
+    def test_multi_document_status_links_escape_errors_and_keep_failed_read_gated(self) -> None:
+        task = self.task("blocked", "idle")
+        urls = [task["source"]["url"], "https://example.feishu.cn/wiki/Second"]
+        task["source"].update(reader="lark_cli", urls=urls)
+        task["sourceRead"]["documents"] = [
+            {"url": urls[0], "title": "第一份规则", "status": "ready"},
+            {"url": urls[1], "title": "<第二份>", "status": "blocked", "error": "没有权限 <token>"},
+        ]
+        result = self.evaluate("({html: renderDiscuss(), links: sourceDocumentLink(), ready: sourceReadyForDiscussion()})", task)
+        self.assertFalse(result["ready"])
+        self.assert_read_gate(result["html"])
+        self.assertNotIn('id="continueSourceRead"', result["html"])
+        for url in urls:
+            self.assertIn(f'href="{url}"', result["links"])
+        self.assertIn("第一份规则", result["html"])
+        self.assertIn("读取完成", result["html"])
+        self.assertIn("读取未完成", result["html"])
+        self.assertIn("&lt;第二份&gt;", result["html"])
+        self.assertIn("没有权限 &lt;token&gt;", result["html"])
+
+    def test_multi_document_snapshot_must_cover_all_current_sources(self) -> None:
+        task = self.task("ready", "idle")
+        urls = [task["source"]["url"], "https://example.feishu.cn/wiki/Second"]
+        task["source"]["urls"] = urls
+        task["sourceRead"]["snapshot"] = self.snapshot()
+        for coverage_urls in (None, [urls[0]], list(reversed(urls)), urls):
+            with self.subTest(coverage_urls=coverage_urls):
+                if coverage_urls is None:
+                    task["sourceRead"]["snapshot"].pop("urls", None)
+                else:
+                    task["sourceRead"]["snapshot"]["urls"] = coverage_urls
+                result = self.evaluate("({ready: sourceReadyForDiscussion(), html: renderDiscuss()})", task)
+                self.assertEqual(result["ready"], coverage_urls == urls)
+                self.assertEqual('id="continueSourceRead"' in result["html"], coverage_urls == urls)
+
+    def test_single_document_snapshot_from_different_source_cannot_continue(self) -> None:
+        task = self.task("ready", "idle")
+        task["sourceRead"]["snapshot"] = self.snapshot()
+        for url in ("https://example.feishu.cn/wiki/Changed", "invalid"):
+            with self.subTest(url=url):
+                task["source"]["url"] = url
+                self.assertFalse(self.evaluate("sourceReadyForDiscussion()", task))
+
+    def test_interrupted_document_is_shown_as_stopped(self) -> None:
+        task = self.task("interrupted", "idle")
+        task["sourceRead"]["documents"] = [{"url": task["source"]["url"], "status": "interrupted", "error": "读取已停止"}]
+        html = self.evaluate("renderSourceDocuments()", task)
+        self.assertIn("已停止", html)
+        self.assertNotIn("等待读取", html)
+
+    def test_legacy_multiple_source_links_are_all_displayed_and_copied(self) -> None:
+        task = self.task()
+        urls = [task["source"]["url"], "https://example.feishu.cn/wiki/Second"]
+        task["source"]["url"] = "。 ".join(urls)
+        result = self.evaluate("copySourceReadPrompt().then(() => ({links: sourceDocumentLink(), prompt: copied[0]}))", task)
+        for url in urls:
+            self.assertIn(f'href="{url}"', result["links"])
+            self.assertIn(url, result["prompt"])
+        self.assertIn("逐份保留标题、原始链接与章节边界", result["prompt"])
+        self.assertIn("完整来源链接列表（urls）", result["prompt"])
+        self.assertIn("只有全部文档正文及章节完整", result["prompt"])
+
+    def test_multi_document_manual_import_uses_first_source_url(self) -> None:
+        for legacy in (False, True):
+            with self.subTest(legacy=legacy):
+                task = self.task()
+                urls = [task["source"]["url"], "https://example.feishu.cn/wiki/Second"]
+                if legacy:
+                    task["source"]["url"] = "。 ".join(urls)
+                else:
+                    task["source"]["urls"] = urls
+                fields = {
+                    "sourceReadTitle": {"value": "两份需求"}, "sourceReadBody": {"value": "两份完整正文"},
+                    "sourceReadSections": {"value": "第一份\n第二份"}, "sourceReadMissingSections": {"value": ""},
+                    "sourceReadMissingAttachments": {"value": ""}, "sourceReadComplete": {"checked": True},
+                }
+                result = self.evaluate("importSourceRead().then(() => requests)", task, fields=fields)
+                self.assertEqual(result[0]["payload"]["url"], urls[0])
+                self.assertEqual(result[0]["payload"]["urls"], urls)
+                html = self.evaluate("renderDiscuss()", task)
+                self.assertIn("逐份对照全部文档目录", html)
+
     def test_form_drafts_are_task_scoped_and_not_written_to_local_storage(self) -> None:
         fields = {
             "sourceReadTitle": {"value": "用户输入标题"}, "sourceReadBody": {"value": "本地正文草稿"},
@@ -292,6 +431,7 @@ post = async (url, payload) => {
                 self.assertEqual(request["payload"]["coverage"], "complete" if complete else "partial")
                 self.assertEqual(request["payload"]["sections"], ["规则", "表格"])
                 self.assertEqual(request["payload"]["url"], self.task()["source"]["url"])
+                self.assertNotIn("urls", request["payload"])
                 self.assert_read_gate(result["html"])
                 self.assertEqual('id="continueSourceRead"' in result["html"], complete)
 
@@ -349,6 +489,9 @@ const lark = newSourceReadingOptions();
             ("https://feishu.cn.attacker.org/doc", "lark_cli", "optional", True, "manual_import"),
             ("ftp://example.feishu.cn/docx/a", "lark_cli", "optional", True, "manual_import"),
             ("https://example.feishu.cn/docx/a", "codex_read_only", "optional", True, "manual_import"),
+            ("https://example.feishu.cn/docx/a\nhttps://example.org/doc", "auto", "optional", True, "manual_import"),
+            ("https://example.feishu.cn/docx/a\nhttps://example.org/doc", "lark_cli", "optional", True, "manual_import"),
+            ("https://example.feishu.cn/docx/a\nhttps://example.org/doc", "codex_read_only", "optional", True, "manual_import"),
             ("https://example.org/doc", "codex_read_only", "required", True, "manual_import"),
             ("https://example.org/doc", "manual_import", "optional", False, "manual_import"),
         )
