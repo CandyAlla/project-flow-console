@@ -13,6 +13,7 @@ import director_acceptance
 import director_device_acceptance
 import director_discussion_recovery
 import director_handoff
+import director_check_recovery
 import director_receipt_recovery
 import lark_source
 import source_reading
@@ -567,6 +568,9 @@ def _step(c, task, authorized):
             retry = director_receipt_recovery.handle(c, task, authorized, _launch)
             if retry is not None:
                 return retry
+            work = director_check_recovery.handle(c, task, authorized, _launch)
+            if work is not None:
+                return work
         return "blocked", execution.get("error") or recovery.get("reviewRepairBlockedReason") or recovery.get("reason") or "当前实施或审查有待处理项，请查看执行记录。"
     return "waiting", "等待关联任务完成本轮执行、独立审查及验收。"
 

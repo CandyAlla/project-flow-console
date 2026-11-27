@@ -11,11 +11,50 @@ import copy
 import re
 from typing import Any
 
+import director_check_recovery
+import task_rules
 from blocker_recovery import normalize_blockers
 
 ISSUE_ID = "standard_independent_review"
 KIND = "required_standard_review_step"
 REASON = "仅待执行标准独立 Review，作为实施阻塞不适用；Review 尚未执行或通过。"
+
+
+def director_review_requirements(task, checks):
+    """Allow the read-only review explicitly required by a locally recoverable check.
+
+    Opening a review does not consume any failed or skipped verification row.
+    Both the current server projection and the director's exact accepted claim
+    must identify the same unresolved issues.
+    """
+    execution = task.get("execution") or {}
+    claim = execution.get("directorCheckRecovery") or {}
+    auto = execution.get("automaticRecovery") or {}
+    run = (execution.get("blockerRecheck") or {}).get("run") or {}
+    if (claim.get("attempted") is not True or not claim.get("basis")
+            or task.get("activeJob") != "execution" or auto.get("status") != "checking"
+            or not claim.get("generation") or claim["generation"] != auto.get("generation")
+            or not claim.get("runId") or claim["runId"] != run.get("runId")
+            or not task.get("directorRequirementId") or task.get("stage") != "execute"
+            or execution.get("phase") != "implementation" or execution.get("flowMode", "standard") != "standard"
+            or execution.get("mode", "standard") != "standard" or not (task.get("plan") or {}).get("approved")
+            or not task_rules.current_digest(task) or task_rules.validate_binding(task)):
+        return []
+    rows = director_check_recovery.local_checks(execution, review_task=task)
+    ids = sorted(row["recovery_issue_id"] for row in rows)
+    aliases = director_check_recovery.review_handoff_ids(execution, rows, checks)
+    if (not ids or ids != claim.get("issues")
+            or ids != sorted(c["id"] for c in checks if c.get("status") in {"actionable", "open"} and c["id"] not in aliases)):
+        return []
+    obligations = []
+    reported = {check["id"]: check for check in execution["blockerRecheck"]["reportedResult"]["checks"]}
+    for row in rows:
+        binding = row.get("binding") or {}
+        if director_check_recovery.bound_review_check(task, row):
+            if not director_check_recovery.requests_review_now(reported[row["recovery_issue_id"]]):
+                return []
+            obligations.append({key: binding[key] for key in ("check_id", "scope", "pass_criteria")})
+    return obligations
 
 
 def _canonical(value: str) -> str:

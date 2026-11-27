@@ -268,6 +268,7 @@ def build_blocker_recheck_prompt(
 3. 已授权关联依赖可以只读定位其任务和 worktree，核实代码及接口是否存在。上游代码存在不等于当前消费侧完成；有明确且已授权的定向集成下一步时标记 actionable，不再当成缺产品决定，也不得写入上游或自动 merge。
 4. 未完成的实现不能写 resolved；可继续在原批准范围内实施的具体缺口标记 actionable，说明位置和下一步。确实缺少必要外部证据、产品决定或权限且无法在已有范围继续时标记 open。
    尚未执行独立 Review、人工验收或 Commit 是后续流程步骤，不是代码待修问题；只在 summary/next_action 说明，由服务端续接，不要为这些步骤新增 open/actionable 问题。Review 已报告的真实缺陷仍逐项保留，不能以此规则忽略 needs_fix 或失败检查。
+   若已有必需实施检查的批准通过标准明确要求独立审查，且现在已具备派审条件，该检查的 next_action 写“安排独立审查。”，在 finding/evidence 交代审查范围及留待验收的事项。若必须先取得产品决定、权限或设备证据，写明真实先决条件并保持 open。继续逐项报告其他失败。
 5. 按项目策略应由用户运行且尚未运行的编译、设备、SDK/后台验证，若没有已知真实失败或实现缺口，标记 pending_verification 并给出验收动作；不伪造通过，也不把常规待验收重复当作实施前阻塞。既有或无关失败须给出对照证据，不能仅凭声称就忽略。
    已知人工编译或运行失败若已有可定位的修前、修后证据，能核实对应源码修正已经具备，且剩余复测按策略须由用户执行、不影响继续其他实施检查和 Review，可归为 pending_verification。这里只转移流程归属，不关闭故障：原样保留错误、文件、候选版本、修正证据及复测步骤，必须生成必测人工用例，实际通过前不得批准验收或声称已修复验证完成。修正依据不明、当前同版本仍有失败、实现尚未修正或必需实施 verification 仍 failed 时，不得借此降级或解除检查门禁。
    用户报告的现象与已确认违反需求的缺陷应分开判断。若最新澄清表明测试样本是否属于批准范围尚不确定，先引用原需求与对应实现核对适用前提；没有独立缺陷证据且不影响继续实施/Review 时，可保留原反馈为 pending_verification，明确未复现、未关闭，并给出范围内/范围外各自预期。不得把“可能不适用”写成 resolved，也不得仅因用户要求继续就降级已有失败证据或明确实现缺口。待验证项仍须进入后续验收，不得丢弃。
@@ -363,6 +364,8 @@ def recheck_fingerprint(task: dict[str, Any], context: dict[str, Any], feedback:
         basis["baseline_log_assessment"] = context["baseline_log_assessment"]
     if context.get("baseline_skill_assessment"):
         basis["baseline_skill_assessment"] = context["baseline_skill_assessment"]
+    if context.get("baseline_ic50_assessment"):
+        basis["baseline_ic50_assessment"] = context["baseline_ic50_assessment"]
     if context.get("save_upgrade_assessment"):
         basis["save_upgrade_assessment"] = context["save_upgrade_assessment"]
     execution = task.get("execution") or {}

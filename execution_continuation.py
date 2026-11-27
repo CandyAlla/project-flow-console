@@ -6,6 +6,8 @@ Legacy tasks keep their existing policy until the user starts execution again.
 """
 from __future__ import annotations
 
+import director_check_recovery
+
 POLICY = "until_review_v1"
 BATCH_STEPS = 6
 
@@ -157,6 +159,8 @@ def run(c, task_id: str) -> None:
             continue
         if not c.automatic_recovery_eligible(task, active=True):
             return
+        if director_check_recovery.wait_for_required_review(c, task, generation):
+            return
         direct = c.prepare_direct_check_recovery(task_id, generation)
         if not direct:
             with c.mutate_task(task_id) as live:
@@ -172,7 +176,11 @@ def run(c, task_id: str) -> None:
                     automatic = live["execution"]["automaticRecovery"]
                     if automatic.get("generation") != generation or not c.automatic_recovery_authorized(live, active=True):
                         return
-                    if external_gap(current["execution"]):
+                    if director_check_recovery.local_checks(current["execution"]):
+                        automatic.update(status="waiting_for_change", stopReason="local_check_evidence",
+                            fingerprint=c.automatic_recovery_fingerprint(live),
+                            reason="检查仍缺本地复测或归属证据，保留原门禁并等待核对。")
+                    elif external_gap(current["execution"]):
                         automatic.update(status="waiting_for_change", stopReason="external_input",
                             fingerprint=c.automatic_recovery_fingerprint(live),
                             reason="仍缺本地无法取得的必要输入；已保留具体缺口，其余工作和已确认决定不重做。")
@@ -184,6 +192,8 @@ def run(c, task_id: str) -> None:
                 or not c.automatic_recovery_authorized(task, active=True)):
             return
         execution = task["execution"]
+        if not direct and director_check_recovery.wait_for_required_review(c, task, generation):
+            return
         if c.resume_rechecked_verification(task_id, fast=execution.get("flowMode") == "fast"):
             continue  # A Review finding can return to implementation in this batch.
         with c.mutate_task(task_id) as live:

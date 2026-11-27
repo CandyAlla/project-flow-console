@@ -20,6 +20,7 @@ import save_upgrade_checks
 import baseline_ab_split_checks
 import baseline_reordered_bank_checks
 import baseline_coin_wallet_checks
+import baseline_ic50_checks
 import check_specs
 import verification_results
 import task_rules
@@ -38,6 +39,7 @@ _ASSESSORS = {
     baseline_ab_split_checks.KIND: baseline_ab_split_checks,
     baseline_reordered_bank_checks.KIND: baseline_reordered_bank_checks,
     baseline_coin_wallet_checks.KIND: baseline_coin_wallet_checks,
+    baseline_ic50_checks.KIND: baseline_ic50_checks,
 }
 _ROUTES = ("blocking", "verification", "notice", "passed")
 

@@ -59,6 +59,8 @@ import save_upgrade_checks
 import baseline_ab_split_checks
 import baseline_reordered_bank_checks
 import baseline_coin_wallet_checks
+import baseline_ic50_checks
+import director_check_recovery
 import check_results
 import execution_transport
 import write_ownership
@@ -6467,6 +6469,7 @@ BASELINE_CHECK_ASSESSORS = (
     ("baselineAbSplitAssessment", "baseline_ab_split_assessment", baseline_ab_split_checks, "scope_requires_ab_split"),
     ("baselineReorderedBankAssessment", "baseline_reordered_bank_assessment", baseline_reordered_bank_checks, "scope_requires_reordered_bank"),
     ("baselineCoinWalletAssessment", "baseline_coin_wallet_assessment", baseline_coin_wallet_checks, "scope_requires_coin_wallet"),
+    ("baselineIc50Assessment", "baseline_ic50_assessment", baseline_ic50_checks, "scope_requires_legacy_checks"),
 )
 
 
@@ -7134,6 +7137,11 @@ def prepare_direct_check_recovery(task_id: str, generation: str) -> bool:
     blocking_verification_checks(task, result)
     rows = execution["checkResults"]["items"]
     blocked = [row for row in rows if row.get("route") == "blocking"]
+    if (director_check_recovery.sole_review_check(task, blocked)
+            and not (execution.get("reviewBeforeRequiredCheck") or {}).get("passed")):
+        # Ask for a current classification of the review dependency before
+        # consuming its evidence and dispatching more implementation work.
+        return False
     if not blocked or any(
         row.get("reason_category") not in {"failed", "missing_result", "missing_evidence", "stale_evidence"}
         or not (row.get("binding") or {}).get("required")
@@ -8782,6 +8790,7 @@ def resume_rechecked_verification(task_id: str, *, fast: bool = False) -> bool:
     blocking_verification_checks(task, result)
     current_rows = execution["checkResults"]["items"]
     checks = blocker_recovery.reconcile_check_issues(original_checks, current_rows, close_current=True)
+    director_check_recovery.restore_pending_upgrade(task, checks, current_rows, source_dir=task_dir(task_id))
     review_step = {"observations": [], "requires_standard_review": False}
     if any(isinstance(item, dict) and item.get("id") == workflow_review_gate.ISSUE_ID
            and item.get("status") in {"actionable", "pending_verification"} for item in checks):
@@ -8814,7 +8823,11 @@ def resume_rechecked_verification(task_id: str, *, fast: bool = False) -> bool:
                    and not unrelated_open
                    and any(item.get("status") == "actionable" for item in checks)
                    and bool(required_gaps) and not failed_blockers)
+    director_obligations = workflow_review_gate.director_review_requirements(task, checks)
+    if director_obligations:
+        review_only, fast = True, False
     if not checks or any((item.get("status") not in {"resolved", "pending_verification"}
+                          and not (director_obligations and item.get("status") == "open")
                           and not (review_only and item.get("status") == "actionable"))
                          or not item.get("evidence") for item in checks):
         return False
@@ -8844,12 +8857,18 @@ def resume_rechecked_verification(task_id: str, *, fast: bool = False) -> bool:
         recovery_guard_fields = ("enabled", "generation", "status")
         recovery_guard = {key: (execution.get("automaticRecovery") or {}).get(key)
                           for key in recovery_guard_fields}
+        director_claim = execution.get("directorCheckRecovery") if director_obligations else None
         result_fingerprint = execution_result_fingerprint(task)
         evidence_context = verification_evidence_context(task)
         requirement_revision = commit_business_recheck.requirement_revision(DEVICE_CONTROLLER, task)
-        required_ids = [{"id": row.get("checkId") or row.get("check") or row.get("id"),
+        outstanding_required = list(required_gaps)
+        if director_obligations:
+            outstanding_required.extend(row for row in failed_blockers
+                                        if (row.get("binding") or {}).get("required") is True
+                                        and row["binding"].get("phase") == "implementation")
+        required_ids = [{"id": row.get("check_id") or row.get("checkId") or row.get("check") or row.get("id"),
                          "scope": row.get("scope"), "status": row.get("status")}
-                        for row in required_gaps]
+                        for row in outstanding_required]
         review_scope = execution_delivery_paths(task, worktree_change_snapshot(worktree), [])
         cacheable_scope = bool(review_scope) and review_scope == compact_strings(review_scope, 80, 1200)
         input_binding = required_check_review_binding(task, before, review_scope)
@@ -8859,6 +8878,7 @@ def resume_rechecked_verification(task_id: str, *, fast: bool = False) -> bool:
                     or live.get("stage") != task.get("stage")
                     or live.get("activeJob") != task.get("activeJob")
                     or live["execution"].get("status") != execution.get("status")
+                    or (director_claim and live["execution"].get("directorCheckRecovery") != director_claim)
                     or recovery_guard != {key: (live["execution"].get("automaticRecovery") or {}).get(key)
                                           for key in recovery_guard_fields}
                     or (live.get("verification") or {}).get("approved")
@@ -8871,6 +8891,7 @@ def resume_rechecked_verification(task_id: str, *, fast: bool = False) -> bool:
             latest_review = live["execution"].get("review") or {}
             if (cacheable_scope and audit.get("passed") is True and audit.get("verdict") == "pass"
                     and audit.get("finishedAt") and audit.get("inputBinding") == input_binding
+                    and (not director_obligations or audit.get("directorReviewRequirements") == director_obligations)
                     and audit.get("reviewResult") == latest_review
                     and latest_review.get("verdict") == "pass" and not latest_review.get("findings")
                     and live["execution"].get("reviewStatus") == "complete"
@@ -8894,13 +8915,20 @@ def resume_rechecked_verification(task_id: str, *, fast: bool = False) -> bool:
                 "recheckFingerprint": blocker_recovery.recheck_fingerprint(task, recheck.get("baseline") or {}),
                 "priorReview": copy.deepcopy(live["execution"].get("review")),
             }
+            if director_obligations:
+                live["execution"]["reviewBeforeRequiredCheck"]["directorReviewRequirements"] = director_obligations
             add_event(live, "必需实施检查仍缺证；仅启动独立 Review，验收与提交门禁保持关闭。", "warning")
         # This is a new full-scope review. The prior review may have used an
         # empty or restricted file list; retain it in the audit above, but do
         # not let its findings narrow the new review prompt.
+        review_feedback = str(execution.get("feedback") or "")
+        if director_obligations:
+            review_feedback += ("\n请逐项独立核对以下已批准的实施检查，记录审查范围、实际查证的事实、发现和待验证部分。"
+                                "保留原始失败、尚缺的实施证据及后续真机验收要求。\n"
+                                + json.dumps(director_obligations, ensure_ascii=False))
         review = run_review(task_id, {},
                             changed_files=review_scope,
-                            acceptance_feedback=str(execution.get("feedback") or ""),
+                            acceptance_feedback=review_feedback,
                             timeout_seconds=REVIEW_TIMEOUT_SECONDS)
         after = git_status(worktree)
         with mutate_task(task_id) as live:
@@ -8911,6 +8939,7 @@ def resume_rechecked_verification(task_id: str, *, fast: bool = False) -> bool:
                     or live["execution"].get("review") != execution.get("review")
                     or live["execution"].get("phase") != "review"
                     or live["execution"].get("status") != "running"
+                    or (director_claim and live["execution"].get("directorCheckRecovery") != director_claim)
                     or after["digest"] != before["digest"]
                     or result_fingerprint != execution_result_fingerprint(live)
                     or evidence_context != verification_evidence_context(live)
@@ -8921,12 +8950,13 @@ def resume_rechecked_verification(task_id: str, *, fast: bool = False) -> bool:
                                           for key in recovery_guard_fields}):
                 raise WorkflowError("Review 期间输入、代码或任务状态变化；原门禁保留，需对当前状态重新核实。")
             binding_errors = task_rules.review_binding(live, review)
-            passed = review.get("verdict") == "pass" and not binding_errors
+            passed = (review.get("verdict") == "pass" and not binding_errors
+                      and (not director_obligations or not review.get("findings")))
             review_gate_id = workflow_review_gate.ISSUE_ID
             if passed:
                 audit_evidence = [
                     f"标准独立Review已完成并绑定当前规则；审查清单包含{len(review_scope)}个当前任务文件。",
-                    f"Review verdict={review.get('verdict')}；finding_count={len(review.get('findings') or [])}；SV05及其他人工验收门禁保持未关闭。",
+                    f"Review verdict={review.get('verdict')}；finding_count={len(review.get('findings') or [])}；其余实施检查与人工验收门禁保持未关闭。",
                 ]
                 for issue in (live["execution"].get("recovery") or {}).get("issues") or []:
                     if isinstance(issue, dict) and (issue.get("id") == review_gate_id
@@ -8971,7 +9001,7 @@ def resume_rechecked_verification(task_id: str, *, fast: bool = False) -> bool:
                     "status": "waiting_for_change", "reason": "独立 Review 已完成，等待必需实施检查的新证据。"})
                 if passed:
                     live["execution"]["automaticRecovery"]["fingerprint"] = automatic_recovery_fingerprint(live)
-            add_event(live, "独立 Review 已完成；SV05 等必需实施检查仍未通过，未进入人工验收或提交。"
+            add_event(live, "独立 Review 已完成；必需实施检查仍未通过，未进入人工验收或提交。"
                       if passed else "独立 Review 未通过；保留发现与必需实施检查门禁。", "warning")
         return True
     require_plan_unblocked(task)
