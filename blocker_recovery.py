@@ -132,6 +132,25 @@ _EXPLICIT_ID = re.compile(r"^([A-Za-z][A-Za-z0-9_.-]{0,255})\s*[:：]\s*(.+)$", 
 _WRAPPER_FINDINGS = {"Agent明确报告实施被阻塞", "Agent尚未完成全部实施"}
 
 
+_DISPLAY_FIELDS = ("title", "plain_finding")
+_CHECK_FIELDS = {"id", "status", "finding", "evidence", "next_action"}
+
+
+def schema_for_recheck(schema: dict[str, Any], *, native: bool) -> dict[str, Any]:
+    """Ask for plain-language display text without making it a workflow gate.
+
+    Native strict output needs every property listed as required, so the model
+    always returns the two fields there. Prompt-mode and stored reports keep them
+    optional: a missing headline falls back in the page and never rejects a check.
+    """
+    result = copy.deepcopy(schema)
+    check = result.get("properties", {}).get("checks", {}).get("items", {})
+    fields = [name for name in _DISPLAY_FIELDS if name in check.get("properties", {})]
+    if native and fields:
+        check["required"] = list(dict.fromkeys([*check.get("required", []), *fields]))
+    return result
+
+
 def _clean_finding(value: Any) -> str:
     text = _text(value)
     while True:
@@ -175,6 +194,8 @@ def normalize_blockers(blocking_issues: Any, technical_checks: Any = None, *,
             "evidence": list(dict.fromkeys(_text(value) for value in evidence if _text(value))),
             "next_action": _text(data.get("next_action")),
         }
+        # Display-only text travels with the issue; it never decides status.
+        entry.update({name: _text(data.get(name)) for name in _DISPLAY_FIELDS if _text(data.get(name))})
         existing = by_id.get(identity)
         if existing is None:
             by_id[identity] = entry
@@ -183,6 +204,7 @@ def normalize_blockers(blocking_issues: Any, technical_checks: Any = None, *,
             if is_technical:
                 existing["finding"] = entry["finding"]
             existing["next_action"] = entry["next_action"] or existing["next_action"]
+            existing.update({name: entry[name] for name in _DISPLAY_FIELDS if name in entry})
     values = list(by_id.values())
     facts = [item for item in values if re.sub(r"\s+", "", item["finding"]).rstrip("。.!！") not in _WRAPPER_FINDINGS]
     normalized = facts or values
@@ -277,8 +299,11 @@ def validate_recheck_result(
     seen: set[str] = set()
     has_open = False
     for check in result["checks"]:
-        if not isinstance(check, dict) or set(check) != {"id", "status", "finding", "evidence", "next_action"}:
+        if (not isinstance(check, dict) or not _CHECK_FIELDS <= set(check)
+                or set(check) - _CHECK_FIELDS - set(_DISPLAY_FIELDS)):
             raise ValueError("每项复核必须包含 id、status、finding、evidence、next_action，且不得有额外字段。")
+        if any(not isinstance(check.get(name, ""), str) for name in _DISPLAY_FIELDS):
+            raise ValueError("复核的 title 和 plain_finding 必须为文本。")
         identity = _text(check["id"])
         if not identity or identity != check["id"] or identity in seen:
             raise ValueError("复核 ID 不能为空、重复或包含首尾空白。")
@@ -338,11 +363,15 @@ def recheck_fingerprint(task: dict[str, Any], context: dict[str, Any], feedback:
         basis["baseline_log_assessment"] = context["baseline_log_assessment"]
     if context.get("baseline_skill_assessment"):
         basis["baseline_skill_assessment"] = context["baseline_skill_assessment"]
+    if context.get("save_upgrade_assessment"):
+        basis["save_upgrade_assessment"] = context["save_upgrade_assessment"]
     execution = task.get("execution") or {}
     result = execution.get("result") or {}
     problems = {"blockers": execution.get("completionBlockers") or [], "issues": result.get("issues") or [],
-                "failed_checks": [item for item in result.get("verification") or [] if item.get("status") == "failed"]}
-    return hashlib.sha256(_json({"basis": basis, "inputs": inputs, "problems": problems,
+                "failed_checks": [item for item in result.get("verification") or [] if item.get("status") == "failed"],
+                "review": execution.get("review") or execution.get("previousReview") or {}}
+    return hashlib.sha256(_json({"routing_revision": "unproven-closure-stays-open-v1",
+                                "basis": basis, "inputs": inputs, "problems": problems,
                                 "attachments": execution.get("attachments") or []}).encode()).hexdigest()
 
 
@@ -352,6 +381,46 @@ def same_recheck_basis(previous: dict[str, Any], context: dict[str, Any]) -> boo
         baseline.get(key, "") == context.get(key, "")
         for key in ("worktree", "head", "code_digest", "plan_digest", "attachment_digest")
     )
+
+
+def readonly_verification(execution: dict[str, Any]) -> bool:
+    """Intent belongs to one explicitly selected recovery generation."""
+    return (execution.get("automaticRecovery") or {}).get("readOnlyVerification") is True
+
+
+def review_blockers(execution: dict[str, Any]) -> list[dict[str, Any]]:
+    """Expose retained Review defects to the explicit, read-only verify route.
+
+    A stable identity is based on the finding itself, not its array position or
+    moving line number. The full Review is separately bound by the fingerprint.
+    These observations never supersede the original independent Review.
+    """
+    if not readonly_verification(execution):
+        return []
+    review = execution.get("review") or execution.get("previousReview") or {}
+    if review.get("verdict") != "needs_fix":
+        return []
+    findings = review.get("findings") or []
+    entries = []
+    for finding in findings:
+        if not isinstance(finding, dict):
+            continue
+        title, detail, path = (_text(finding.get(key)) for key in ("title", "detail", "file"))
+        if not title or not detail or not path:
+            continue
+        identity = {"title": title, "detail": detail, "file": path,
+                    "severity": finding.get("severity") or finding.get("priority")}
+        entries.append({
+            "id": "review-finding-" + hashlib.sha256(_json(identity).encode()).hexdigest()[:20],
+            "finding": title + "：" + detail,
+            "evidence": [f"原独立 Review：{path}:{finding.get('line', '?')}；尚未由新 Review 关闭。"],
+            "next_action": "只读核对当前修复和受影响检查，再通过正常独立 Review。",
+        })
+    if len(entries) != len(findings) or not entries:
+        entries.append({"id": "review-report-incomplete", "finding": "原 Review 要求修复，但发现记录不完整。",
+                        "evidence": ["保留原 needs_fix 报告，未将缺失信息当作已解决。"],
+                        "next_action": "核实原 Review 记录并补齐具体发现；不得跳过审查。"})
+    return normalize_blockers(entries)
 
 
 def current_recheck_blockers(execution: dict[str, Any], context: dict[str, Any], *, check_rows: Any = None) -> list[dict[str, Any]]:
@@ -367,6 +436,7 @@ def current_recheck_blockers(execution: dict[str, Any], context: dict[str, Any],
     sources = list(previous.get("blockers") or []) + list(execution.get("completionBlockers") or [])
     sources += [item for item in (execution.get("result") or {}).get("issues") or []
                 if isinstance(item, dict) and item.get("status") in {"open", "actionable"}]
+    sources += review_blockers(execution)
     entries = {item["id"]: item for item in normalize_blockers(sources, check_rows=check_rows)}
     current = previous.get("status") == "complete" and same_recheck_basis(previous, context)
     for check in checks:

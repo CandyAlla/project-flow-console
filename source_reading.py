@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 
 READERS = frozenset({"manual_import", "chrome_mcp", "lark_cli"})
 METHODS = frozenset({"manual_import", "desktop_import", "automated"})
-DEFAULT_READERS = frozenset({"auto", "manual_import", "lark_cli", "codex_read_only"})
+DEFAULT_READERS = frozenset({"auto", "auto_lark_cli", "manual_import", "lark_cli", "codex_read_only"})
 ATTACHMENT_POLICIES = frozenset({"optional", "required"})
 SETTINGS_FIELDS = frozenset({"defaultReader", "attachmentPolicy"})
 MAX_BODY_LENGTH = 2_000_000
@@ -115,7 +115,7 @@ def normalize_settings(value: Any = None) -> dict[str, str]:
         raise SourceReadError("sourceReading 必须是对象，且仅支持 defaultReader 和 attachmentPolicy。")
     reader = value.get("defaultReader", "auto")
     if not isinstance(reader, str) or reader not in DEFAULT_READERS:
-        raise SourceReadError("默认文档读取通道无效，仅支持 auto、manual_import、lark_cli 或 codex_read_only。")
+        raise SourceReadError("默认文档读取通道无效，仅支持 auto、auto_lark_cli、manual_import、lark_cli 或 codex_read_only。")
     return {
         "defaultReader": reader,
         "attachmentPolicy": normalize_attachment_policy(value.get("attachmentPolicy", "optional")),

@@ -19,6 +19,10 @@ class AnalysisContractError(ValueError):
     """A report does not describe the supplied material reliably."""
 
 
+class AnalysisMaterialError(AnalysisContractError):
+    """The supplied material or source reader cannot support validation."""
+
+
 def report_schema() -> dict[str, Any]:
     """Return a fresh schema supported by the project's structured decoder."""
     return json.loads((Path(__file__).parent / "schemas" / "version-analysis.schema.json").read_text(encoding="utf-8"))
@@ -26,28 +30,28 @@ def report_schema() -> dict[str, Any]:
 
 def _materials(requirements: Any, documents: Any) -> tuple[dict[str, dict], dict[str, dict]]:
     if not isinstance(requirements, list) or not requirements:
-        raise AnalysisContractError("版本分析必须包含实际需求清单。")
+        raise AnalysisMaterialError("版本分析必须包含实际需求清单。")
     requirement_map: dict[str, dict] = {}
     for item in requirements:
         key = item.get("id") if isinstance(item, dict) else None
         if not isinstance(key, str) or not key.strip() or key in requirement_map:
-            raise AnalysisContractError("版本需求标识为空或重复。")
+            raise AnalysisMaterialError("版本需求标识为空或重复。")
         for field in ("title", "description", "priority"):
             if field in item and not isinstance(item[field], str):
-                raise AnalysisContractError("版本需求材料字段格式无效。")
+                raise AnalysisMaterialError("版本需求材料字段格式无效。")
         requirement_map[key] = item
     if not isinstance(documents, list):
-        raise AnalysisContractError("版本文档清单格式无效。")
+        raise AnalysisMaterialError("版本文档清单格式无效。")
     document_map: dict[str, dict] = {}
     for item in documents:
         key = item.get("id") if isinstance(item, dict) else None
         if not isinstance(key, str) or not re.fullmatch(r"D[0-9]{3,}", key) or key in document_map:
-            raise AnalysisContractError("版本文档标识无效或重复。")
+            raise AnalysisMaterialError("版本文档标识无效或重复。")
         owners = item.get("requirementIds")
         if (not isinstance(item.get("body"), str) or not isinstance(owners, list)
                 or not owners or any(not isinstance(value, str) or value not in requirement_map for value in owners)
                 or len(set(owners)) != len(owners)):
-            raise AnalysisContractError("文档正文或需求归属格式无效。")
+            raise AnalysisMaterialError("文档正文或需求归属格式无效。")
         document_map[key] = item
     return requirement_map, document_map
 
@@ -74,6 +78,27 @@ def _quote_form(text: str) -> str:
 def _quote_in(quote: str, material: str) -> bool:
     """Only line-ending and XML/HTML entity spelling may differ, never meaning."""
     return quote in material or _quote_form(quote) in _quote_form(material)
+
+
+def rejected_document_quotes(report: dict, documents: list[dict]) -> list[dict]:
+    """Return rejected quote samples solely as diagnostics for a new analysis."""
+    bodies = {doc["id"]: doc["body"] for doc in documents}
+    samples = []
+    pending = [report]
+    while pending and len(samples) < 12:
+        node = pending.pop()
+        if isinstance(node, list):
+            pending.extend(reversed(node))
+        elif isinstance(node, dict):
+            source, quote = node.get("sourceId"), node.get("quote")
+            if node.get("kind") == "document" and isinstance(source, str) and isinstance(quote, str):
+                if source not in bodies or not _quote_in(quote, bodies[source]):
+                    sample = {"sourceId": source[:80], "quote": quote[:240]}
+                    if sample not in samples:
+                        samples.append(sample)
+            else:
+                pending.extend(reversed(node.values()))
+    return samples
 
 
 def _execution_batches(requirement_map: dict[str, dict], dependencies: list[dict], priorities: list[dict]) -> dict[str, Any]:
@@ -172,7 +197,7 @@ def _evidence_validator(
             else:
                 path = _code_path(source)
                 if code_reader is None:
-                    raise AnalysisContractError("当前没有代码读取证据，不能接受代码引用。")
+                    raise AnalysisMaterialError("当前没有代码读取证据，不能接受代码引用。")
                 if path not in code_cache:
                     try:
                         content = code_reader(path)
@@ -180,7 +205,7 @@ def _evidence_validator(
                             raise ValueError("non-text source")
                         digest = hashlib.sha256(content.encode("utf-8")).hexdigest()
                     except Exception as exc:
-                        raise AnalysisContractError("无法核验项目内代码证据，请重新分析。") from exc
+                        raise AnalysisMaterialError("无法核验项目内代码证据，请重新分析。") from exc
                     code_cache[path], code_digests[path] = content, digest
                 lines = code_cache[path].splitlines(keepends=True)
                 if not 1 <= start <= end <= len(lines) or not _quote_in(quote, "".join(lines[start - 1:end])):

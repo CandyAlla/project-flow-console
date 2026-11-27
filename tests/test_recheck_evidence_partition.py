@@ -129,7 +129,7 @@ class RecheckEvidencePartitionFlowTests(unittest.TestCase):
                     payload['verification'].append({**copy.deepcopy(failed),'command':'not executed','evidence':'Separate unverified failure'})
                     return payload,None
                 with mock.patch.object(server,'run_codex_structured',side_effect=response):
-                    self.assertTrue(server.recheck_execution_blockers(task_id,''))
+                    self.assertFalse(server.recheck_execution_blockers(task_id,''))
                 task=server.get_task_copy(task_id)
                 a_rows=[row for row in task['execution']['result']['verification'] if row['check_id']=='a']
                 self.assertGreaterEqual(len(a_rows),2)
@@ -147,7 +147,7 @@ class RecheckEvidencePartitionFlowTests(unittest.TestCase):
                                       'status':'failed','command':'unobserved','evidence':''}]
             return payload,None
         with mock.patch.object(server,'run_codex_structured',side_effect=response):
-            self.assertTrue(server.recheck_execution_blockers(task_id,''))
+            self.assertFalse(server.recheck_execution_blockers(task_id,''))
         task=server.get_task_copy(task_id)
         row=next(row for row in task['execution']['result']['verification'] if row['check_id']=='unknown-negative')
         self.assertEqual(row['status'],'failed')

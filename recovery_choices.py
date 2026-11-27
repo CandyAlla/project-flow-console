@@ -48,7 +48,8 @@ def _context(task: dict[str, Any]) -> str | None:
     # revision-bound recovery choices available once the task is idle so the
     # user does not need to manipulate task state or lose a resumable blocker.
     if execution.get("phase") in {"implementation", "blocker_recheck", "stopping"} and (
-            execution.get("completionBlockers") or _mapping(execution.get("recovery")).get("issues")):
+            execution.get("completionBlockers") or _mapping(execution.get("recovery")).get("issues")
+            or _review(task).get("verdict") == "needs_fix"):
         return "implementation"
     return None
 
@@ -134,7 +135,7 @@ def validate(task: dict[str, Any], choice: Any, note: Any) -> dict[str, Any]:
         raise ValueError("这个恢复选项需要填写具体资料或说明后再继续。")
     instructions = {
         "repair": "核对现有事实，在本任务已批准范围内落实可执行的修复；仍缺必要输入时保留具体缺口。",
-        "verify": "先核对用户所说的现有修复，更新受影响的检查证据；无需为了产生改动而改代码。有必要修复时仅处理本任务已批准范围，完成后重新检查。",
+        "verify": "只读核对用户所说的现有修复，实际执行必要检查并更新受影响证据，再按原门禁继续独立 Review。若仍需修改或缺证据，保留具体问题，不在本轮转入实施。",
         "supplement": "结合下列用户原始补充核对当前问题，继续当前已批准范围内的处理；资料不足时准确指出尚缺的最小输入。",
         "scope_check": "依据已批准的适用条件核对所述情况；正常排除或不适用必须有可定位证据后才移除对应阻塞，不改变原业务规则。",
     }

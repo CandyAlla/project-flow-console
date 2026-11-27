@@ -36,6 +36,16 @@
           },
           "next_action": {
             "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 60,
+            "description": "面向非技术读者的人话标题，不含 ID、哈希、代码标识符或英文状态词。"
+          },
+          "plain_finding": {
+            "type": "string",
+            "maxLength": 150,
+            "description": "面向非技术读者，一两句话说明现在卡在哪、对任务有什么影响；完整技术说明仍保留在 finding。"
           }
         },
         "required": [

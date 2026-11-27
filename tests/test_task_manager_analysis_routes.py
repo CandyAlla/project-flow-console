@@ -65,6 +65,20 @@ class AnalysisRouteTests(unittest.TestCase):
                 (self.root / "settings.json").write_text('{"enabled":true}')
             factory.assert_not_called()
 
+    def test_managed_version_refresh_pins_server_selected_commit(self):
+        from director_store import DirectorStore
+        DirectorStore(self.root).configure("sample", "1.0", enabled=True)
+        catalog = self.manager.state("sample")
+        catalog["requirements"].append({**catalog["requirements"][0], "id": "r2"})
+        selected = {**self.project, "dispatchBranch": "feature/1.0"}
+        with mock.patch("task_manager_analysis.get_service", return_value=self.service), \
+                mock.patch.object(task_manager.Manager, "state", return_value=catalog), \
+                mock.patch("director_scheduler.dispatch_baseline", return_value=(selected, "a" * 40)):
+            reply = self.call("/api/task-manager/analysis/start", {
+                "projectId": "sample", "version": "1.0", "dispatch_commit": "b" * 40})
+        self.assertEqual(reply.status, 200)
+        self.service.start.assert_called_once_with(selected, catalog, "1.0", dispatch_commit="a" * 40)
+
     def test_get_and_cancel_are_scoped_and_empty_version_is_valid(self):
         with mock.patch("task_manager_analysis.get_service", return_value=self.service):
             result = self.call("/api/task-manager/analysis?project=sample&version=")

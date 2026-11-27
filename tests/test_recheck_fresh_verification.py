@@ -95,7 +95,7 @@ class RecheckFreshVerificationTests(unittest.TestCase):
                 task_id = self.seed()
                 before = copy.deepcopy(server.TASKS[task_id]['execution']['result'])
                 with mock.patch.object(server, 'run_codex_structured', side_effect=lambda *_a, **_k: self.response(task_id, **kwargs)):
-                    self.assertTrue(server.recheck_execution_blockers(task_id, ''))
+                    self.assertFalse(server.recheck_execution_blockers(task_id, ''))
                 self.assertEqual(server.TASKS[task_id]['execution']['result'], before)
                 report = server.TASKS[task_id]['execution']['blockerRecheck']
                 self.assertEqual(len(report['verificationAdoptionDiagnostics']), 2)
@@ -134,7 +134,7 @@ class RecheckFreshVerificationTests(unittest.TestCase):
             result['verification'][0]['scope'] = 'device runtime'
             return result, None
         with mock.patch.object(server, 'run_codex_structured', side_effect=response):
-            self.assertTrue(server.recheck_execution_blockers(task_id, ''))
+            self.assertFalse(server.recheck_execution_blockers(task_id, ''))
         task = server.TASKS[task_id]
         statuses = {row['check_id']: row['status'] for row in task['execution']['result']['verification']}
         self.assertEqual(statuses, {'a':'failed', 'b':'passed'})
@@ -149,7 +149,7 @@ class RecheckFreshVerificationTests(unittest.TestCase):
             server.TASKS[task_id]['execution']['blockerRecheck']['run']['commandExecutions'][0]['exitCode'] = 1
             return result, None
         with mock.patch.object(server, 'run_codex_structured', side_effect=response):
-            self.assertTrue(server.recheck_execution_blockers(task_id, ''))
+            self.assertFalse(server.recheck_execution_blockers(task_id, ''))
         task = server.TASKS[task_id]
         self.assertTrue(any(row['check_id'] == 'a' and row['status'] == 'failed'
                             for row in task['execution']['result']['verification']))
@@ -158,7 +158,7 @@ class RecheckFreshVerificationTests(unittest.TestCase):
     def test_optimistic_classification_cannot_erase_actual_failed_results(self):
         task_id = self.seed()
         with mock.patch.object(server, 'run_codex_structured', side_effect=lambda *_a, **_k: self.response(task_id, status='failed')):
-            self.assertTrue(server.recheck_execution_blockers(task_id, ''))
+            self.assertFalse(server.recheck_execution_blockers(task_id, ''))
         task = server.get_task_copy(task_id)
         self.assertTrue(all(row['status'] == 'failed' for row in task['execution']['result']['verification']))
         self.assertEqual(task['execution']['blockerRecheck']['adoptedVerification']['closedChecks'], [])
@@ -168,6 +168,96 @@ class RecheckFreshVerificationTests(unittest.TestCase):
         review.assert_not_called()
         self.assertFalse(task['verification']['approved'])
 
+    def test_optimistic_closure_stops_standard_and_quick_jobs_before_implementation(self):
+        for worker in (server.execution_job, server.quick_execution_job):
+            with self.subTest(worker=worker.__name__):
+                task_id = self.seed()
+                before = copy.deepcopy(server.TASKS[task_id]['execution']['result'])
+                def optimistic_response(*_args, **_kwargs):
+                    report, thread = self.response(task_id, updates=False)
+                    for issue in report['checks']:
+                        issue.update(title='已完成', plain_finding='全部问题已解决')
+                    return report, thread
+                with mock.patch.object(server, 'run_codex_structured',
+                        side_effect=optimistic_response) as recheck, \
+                        mock.patch.object(server, 'run_implementation') as implementation, \
+                        mock.patch.object(server, 'run_app_server_structured') as quick, \
+                        mock.patch.object(server, 'run_review') as review:
+                    worker(task_id, '')
+                recheck.assert_called_once()
+                implementation.assert_not_called()
+                quick.assert_not_called()
+                review.assert_not_called()
+                task = server.get_task_copy(task_id)
+                report = task['execution']['blockerRecheck']
+                self.assertTrue(report['reportedResult']['can_continue'])
+                self.assertTrue(all(row['title'] == '已完成' for row in report['reportedResult']['checks']))
+                self.assertFalse(report['result']['can_continue'])
+                self.assertTrue(all(row['status'] == 'open' for row in report['result']['checks']))
+                self.assertTrue(all(row['title'] == '检查还缺有效证据' for row in report['result']['checks']))
+                self.assertTrue(all('没有采用' in row['plain_finding'] for row in report['result']['checks']))
+                self.assertEqual(task['execution']['result'], before)
+                self.assertFalse(task['verification']['approved'])
+
+    def test_negative_recheck_is_reused_only_with_the_same_save_upgrade_evidence(self):
+        task_id = self.seed()
+        current_context = server.execution_recheck_context
+        assessment = {}
+
+        def context(task, status):
+            basis = current_context(task, status)
+            if assessment:
+                basis['save_upgrade_assessment'] = copy.deepcopy(assessment)
+            return basis
+
+        with mock.patch.object(server, 'execution_recheck_context', side_effect=context), \
+                mock.patch.object(server, 'run_codex_structured',
+                                  side_effect=lambda *_a, **_k: self.response(task_id, updates=False)) as recheck:
+            self.assertFalse(server.recheck_execution_blockers(task_id, ''))
+            self.assertEqual(recheck.call_count, 1)
+            self.assertFalse(server.recheck_execution_blockers(task_id, ''))
+            self.assertEqual(recheck.call_count, 1)
+
+            assessment.update(kind='manual_save_upgrade_verification', route='verification',
+                              manual_cases=[{'index': 7, 'signature': 'upgrade-paths'}])
+            self.assertFalse(server.recheck_execution_blockers(task_id, ''))
+            self.assertEqual(recheck.call_count, 2)
+            self.assertFalse(server.recheck_execution_blockers(task_id, ''))
+            self.assertEqual(recheck.call_count, 2)
+
+            assessment['manual_cases'][0]['signature'] = 'revised-upgrade-paths'
+            self.assertFalse(server.recheck_execution_blockers(task_id, ''))
+            self.assertEqual(recheck.call_count, 3)
+
+    def test_old_optimistic_cache_is_not_reused_after_routing_revision(self):
+        task_id = self.seed()
+        with mock.patch.object(server, 'run_codex_structured',
+                side_effect=lambda *_a, **_k: self.response(task_id, updates=False)):
+            self.assertFalse(server.recheck_execution_blockers(task_id, ''))
+        task = server.TASKS[task_id]
+        execution = task['execution']
+        previous = execution['blockerRecheck']
+        previous['result']['can_continue'] = True
+        for issue in previous['result']['checks']:
+            issue['status'] = 'actionable'
+        execution.update(status='running', phase='implementation', forceBlockerRecheck=False)
+        serialize = server.blocker_recovery._json
+        def legacy_payload(value):
+            if isinstance(value, dict) and 'routing_revision' in value:
+                value = {key: item for key, item in value.items() if key != 'routing_revision'}
+            return serialize(value)
+        with mock.patch.object(server.blocker_recovery, '_json', side_effect=legacy_payload):
+            previous['requestFingerprint'] = server.blocker_recovery.recheck_fingerprint(task, previous['baseline'])
+        self.assertNotEqual(previous['requestFingerprint'],
+                            server.blocker_recovery.recheck_fingerprint(task, previous['baseline']))
+        with mock.patch.object(server, 'run_codex_structured',
+                side_effect=lambda *_a, **_k: self.response(task_id, updates=False)) as recheck:
+            self.assertFalse(server.recheck_execution_blockers(task_id, ''))
+        recheck.assert_called_once()
+        current = server.TASKS[task_id]['execution']['blockerRecheck']
+        self.assertFalse(current['result']['can_continue'])
+        self.assertTrue(all(issue['status'] == 'open' for issue in current['result']['checks']))
+
     def test_recheck_cannot_migrate_other_legacy_failure_by_supersedes(self):
         task_id = self.seed()
         def response(*_args, **_kwargs):
@@ -175,7 +265,7 @@ class RecheckFreshVerificationTests(unittest.TestCase):
             result['verification'][0]['supersedes'] = ['legacy:unrelated-failure']
             return result, None
         with mock.patch.object(server, 'run_codex_structured', side_effect=response):
-            self.assertTrue(server.recheck_execution_blockers(task_id, ''))
+            self.assertFalse(server.recheck_execution_blockers(task_id, ''))
         task = server.TASKS[task_id]
         self.assertTrue(any(row['check_id'] == 'a' and row['status'] == 'failed'
                             for row in task['execution']['result']['verification']))

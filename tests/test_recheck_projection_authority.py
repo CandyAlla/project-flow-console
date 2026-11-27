@@ -68,15 +68,32 @@ class CurrentProjectionAuthorityTests(unittest.TestCase):
         task_id = self.seed()
         before = copy.deepcopy(server.TASKS[task_id]["execution"]["result"])
         with mock.patch.object(server, "run_codex_structured", side_effect=lambda *a, **k: classified(task_id, "resolved")):
-            self.assertTrue(server.recheck_execution_blockers(task_id, ""))
+            self.assertFalse(server.recheck_execution_blockers(task_id, ""))
         task = server.TASKS[task_id]
         recheck = task["execution"]["blockerRecheck"]
         self.assertTrue(all(item["status"] == "resolved" for item in recheck["reportedResult"]["checks"]))
-        self.assertTrue(all(item["status"] == "actionable" for item in recheck["result"]["checks"]))
+        self.assertTrue(all(item["status"] == "open" for item in recheck["result"]["checks"]))
+        self.assertFalse(recheck["result"]["can_continue"])
         self.assertEqual(task["execution"]["result"], before)
         with mock.patch.object(server, "run_review") as review:
             self.assertFalse(server.resume_rechecked_verification(task_id))
         review.assert_not_called()
+
+    def test_explicit_actionable_fix_still_resumes_implementation(self):
+        task_id = self.seed()
+        before = copy.deepcopy(server.TASKS[task_id]["execution"]["result"])
+        def actionable(*args, **kwargs):
+            report, thread = classified(task_id, "actionable")
+            for issue in report["checks"]:
+                issue["next_action"] = "Repair the identified source defect and rerun this check"
+            return report, thread
+        with mock.patch.object(server, "run_codex_structured", side_effect=actionable):
+            self.assertTrue(server.recheck_execution_blockers(task_id, ""))
+        task = server.TASKS[task_id]
+        self.assertEqual(task["execution"]["result"], before)
+        self.assertTrue(all(item["status"] == "actionable"
+                            for item in task["execution"]["blockerRecheck"]["result"]["checks"]))
+        self.assertFalse(task["verification"]["approved"])
 
     def test_guidance_does_not_change_required_contract_or_pass_skipped_checks(self):
         task_id = self.seed(); task = server.TASKS[task_id]

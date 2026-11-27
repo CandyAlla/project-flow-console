@@ -1,4 +1,4 @@
-"""Optional personal manager HTTP adapter; never participates in task execution."""
+"""Local version catalog, analysis and opt-in director controls."""
 from __future__ import annotations
 
 import copy
@@ -39,6 +39,14 @@ def handles(path: str) -> bool:
 
 def _preview_key(root: Path, project_id: str, token: str) -> tuple[str, str, str]:
     return str(root.resolve()), project_id, token
+
+
+def _analysis_profile(root, profile, version):
+    from director_store import active_versions
+    if (profile["id"], version) in active_versions(root, profile["id"]):
+        from director_scheduler import analysis_profile
+        return analysis_profile(profile, version)
+    return profile
 
 
 def handle(
@@ -98,6 +106,8 @@ def handle(
                 "nativeBrowserFocus": native_focus_enabled(root),
                 "htmlAnalysisReports": True,
                 "requirementProgress": True,
+                "versionDirector": True,
+                "directorQueueUpdate": True,
             })
             return
         if method == "GET" and path == API_PREFIX + "state":
@@ -106,6 +116,26 @@ def handle(
             if len(values) != 1:
                 raise ManagerError("请选择一个项目。")
             handler.send_json(Manager(root).state(valid_project(values[0])))
+            return
+        if method == "GET" and path == API_PREFIX + "director":
+            from director_store import DirectorStore
+
+            query = parse_qs(parsed.query, keep_blank_values=True)
+            if len(query.get("projectId", [])) != 1 or len(query.get("version", [])) != 1:
+                raise ManagerError("请选择一个项目和版本。")
+            project_id = valid_project(query["projectId"][0])
+            state = DirectorStore(root).state(project_id, query["version"][0])
+            handler.send_json(state)
+            return
+        if method == "GET" and path == API_PREFIX + "director/resolutions":
+            from director_store import DirectorStore
+
+            query = parse_qs(parsed.query, keep_blank_values=True)
+            if len(query.get("projectId", [])) != 1 or len(query.get("version", [])) != 1:
+                raise ManagerError("请选择一个项目和版本。")
+            project_id = valid_project(query["projectId"][0])
+            handler.send_json({"ok": True, "resolutions": list(
+                DirectorStore(root).resolutions(project_id, query["version"][0]).values())})
             return
         if method == "GET" and path == API_PREFIX + "analysis":
             from task_manager_analysis import get_service
@@ -120,7 +150,9 @@ def handle(
                 run_options["run_id"] = query["runId"][0]
             project_id = valid_project(query["project"][0])
             service = get_service(root, runtime_base, slot_dir=analysis_slot_dir, max_jobs=analysis_max_jobs)
-            result = service.get(project_id, query["version"][0], Manager(root).state(project_id), project_configs[project_id], **run_options)
+            version = query["version"][0]
+            result = service.get(project_id, version, Manager(root).state(project_id),
+                                 _analysis_profile(root, project_configs[project_id], version), **run_options)
             handler.send_json({"ok": True, "analysis": result})
             return
         if method != "POST":
@@ -132,6 +164,41 @@ def handle(
         payload = raw[0] if isinstance(raw, tuple) else raw
         if not isinstance(payload, dict):
             raise ManagerError("请求 JSON 必须是对象。")
+        if path in {API_PREFIX + "director/settings", API_PREFIX + "director/select", API_PREFIX + "director/queue"}:
+            from director_store import DirectorStore
+
+            project_id = valid_project(payload.get("projectId"))
+            version = payload.get("version")
+            store = DirectorStore(root)
+            if path.endswith("/queue"):
+                result = store.update_queue(project_id, version, payload.get("changes"))
+            elif path.endswith("/select"):
+                if type(payload.get("selected")) is not bool:
+                    raise ManagerError("请选择加入或移出派活队列。")
+                result = store.select(project_id, version, payload.get("requirementId"), payload["selected"])
+            else:
+                fields = {"enabled", "autoEnroll", "owner"} & payload.keys()
+                if not fields or any(type(payload[k]) is not bool for k in fields - {"owner"}):
+                    raise ManagerError("请提供有效的总监托管设置。")
+                if "owner" in fields and not isinstance(payload["owner"], str):
+                    raise ManagerError("负责人应为文本。")
+                result = store.configure(project_id, version, enabled=payload.get("enabled"),
+                                         auto_enroll=payload.get("autoEnroll"), owner=payload.get("owner"))
+            handler.send_json(result)
+            return
+        if path == API_PREFIX + "director/resolve":
+            from director_store import DirectorStore
+
+            project_id = valid_project(payload.get("projectId"))
+            if not isinstance(payload.get("choice"), str) or not isinstance(payload.get("note", ""), str):
+                raise ManagerError("请选择一种排期方式。")
+            order = payload.get("orderIds") or []
+            if not isinstance(order, list) or any(not isinstance(i, str) for i in order):
+                raise ManagerError("先后顺序应为需求标识列表。")
+            result = DirectorStore(root).resolve(project_id, payload.get("version"), payload.get("requirementIds"),
+                                                 payload["choice"], order, payload.get("note", ""))
+            handler.send_json({"ok": True, "resolutions": list(result.values())})
+            return
         if path in {API_PREFIX + "analysis/start", API_PREFIX + "analysis/cancel"}:
             from task_manager_analysis import get_service
 
@@ -140,7 +207,19 @@ def handle(
             if path.endswith("/start"):
                 if not isinstance(payload.get("version"), str):
                     raise ManagerError("请选择要分析的版本。")
-                result = service.start(project_configs[project_id], Manager(root).state(project_id), payload["version"])
+                version = payload["version"]
+                catalog = Manager(root).state(project_id)
+                profile = project_configs[project_id]
+                from director_store import active_versions
+                options = {}
+                if (project_id, version) in active_versions(root, project_id) and sum(
+                        row.get("version") == version for row in catalog["requirements"]) > 1:
+                    from director_scheduler import dispatch_baseline
+                    profile, commit = dispatch_baseline(profile, version)
+                    options["dispatch_commit"] = commit
+                else:
+                    profile = _analysis_profile(root, profile, version)
+                result = service.start(profile, catalog, version, **options)
             else:
                 result = service.cancel(project_id, str(payload.get("runId") or ""))
             handler.send_json({"ok": True, "analysis": result})

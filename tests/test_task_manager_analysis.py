@@ -214,6 +214,100 @@ class AnalysisLifecycleTests(unittest.TestCase):
         self.assertIn("_unvalidatedReport", run)
         self.assertNotIn("_unvalidatedReport", self.latest())
 
+    def rejected_doc_report(self, *args):
+        result = report(*args)
+        result["requirementReviews"][0]["evidence"].append({
+            "kind": "document", "sourceId": "D001", "quote": "cap超过8分钟",
+            "lineStart": 0, "lineEnd": 0})
+        return result
+
+    def retry_report(self, run_id, authorized=lambda: True):
+        return self.service.start(self.config, self.state, "1.18.0", rejected_run_id=run_id, authorized=authorized)
+
+    def test_old_document_rejection_rereads_originals_and_identifies_bad_quote_in_fresh_attempt(self):
+        self.service.reader = mock.Mock(side_effect=lambda url, ctx: material(url, body="cap超过<span>8分钟</span>"))
+        self.service.model = self.rejected_doc_report
+        failed = self.wait(self.start()["runId"])
+        self.assertIsNone(failed["report"])
+        failed.pop("_modelReportRejected")
+        failed.update(_modelThreadId=SECOND, _modelConnectionFingerprint="old",
+                      _modelMaterialDigest=analysis.document_material_fingerprint(failed["documents"]))
+        self.service._persist(failed)
+        self.assertTrue(self.latest()["canRetryRejectedReport"])
+        def corrected(*args):
+            context = args[-1]
+            self.assertFalse(context.resume_session_id)
+            self.assertEqual(json.loads(context.report_correction)["rejectedQuotes"],
+                             [{"sourceId": "D001", "quote": "cap超过8分钟"}])
+            value = self.rejected_doc_report(*args)
+            value["requirementReviews"][0]["evidence"][-1]["quote"] = "8分钟"
+            return value
+        self.service.model = corrected
+        current = self.wait(self.retry_report(failed["runId"])["runId"])
+        self.assertEqual(current["status"], "completed", current["error"])
+        self.assertEqual(current["_directorReportRetryOf"], failed["runId"])
+        self.assertEqual(current["documents"][0]["body"], "cap超过<span>8分钟</span>")
+        self.assertEqual(self.service.reader.call_count, 2)
+        self.assertEqual(self.service.runs[failed["runId"]]["report"], None)
+        self.assertEqual(self.retry_report(failed["runId"])["runId"], current["runId"])
+
+    def test_director_report_retry_budget_survives_restart_and_manual_attempts_and_tracks_changed_inputs(self):
+        self.service.model = self.rejected_doc_report
+        first = self.wait(self.start()["runId"])
+        self.assertEqual(self.retry_report(first["runId"], lambda: False)["runId"], first["runId"])
+        self.assertEqual(len(self.service.runs), 1)
+        second = self.wait(self.retry_report(first["runId"])["runId"])
+        self.assertNotEqual(second["runId"], first["runId"])
+        self.assertIsNone(second["report"])
+        self.service = self.make_service(model=self.rejected_doc_report)
+        self.assertFalse(self.latest()["canRetryRejectedReport"])
+        self.assertEqual(self.retry_report(second["runId"])["runId"], second["runId"])
+        manual = self.wait(self.start()["runId"])
+        self.assertEqual(self.retry_report(manual["runId"])["runId"], manual["runId"])
+        self.service.reader = lambda url, ctx: material(url, body="A genuinely changed source document")
+        old_diagnostics = []
+        self.service.model = lambda *args: (old_diagnostics.append(args[-1].report_correction) or self.rejected_doc_report(*args))
+        changed = self.wait(self.start()["runId"])
+        self.assertEqual(old_diagnostics, [""])
+        self.assertTrue(self.latest()["canRetryRejectedReport"])
+        self.assertNotEqual(self.wait(self.retry_report(changed["runId"])["runId"])["runId"], changed["runId"])
+
+    def test_director_skips_unproven_errors_and_reuses_concurrent_analysis(self):
+        self.service.model = self.rejected_doc_report
+        failed = self.wait(self.start()["runId"])
+        failed.pop("_modelReportRejected")
+        failed.pop("_unvalidatedReport")
+        self.service._persist(failed)
+        self.assertFalse(self.latest().get("canRetryRejectedReport"))
+        self.assertEqual(self.retry_report(failed["runId"])["runId"], failed["runId"])
+        failed = self.wait(self.start()["runId"])
+        entered, release = threading.Event(), threading.Event()
+        self.addCleanup(release.set)
+        self.service.model = lambda *args: (entered.set(), release.wait(3), report(*args))[-1]
+        active = self.start()
+        self.assertTrue(entered.wait(2))
+        second_service = self.make_service()
+        concurrent = second_service.start(self.config, self.state, "1.18.0", rejected_run_id=failed["runId"], authorized=lambda: True)
+        self.assertEqual(concurrent["runId"], active["runId"])
+        release.set()
+        self.assertEqual(self.wait(active["runId"])["status"], "completed")
+
+    def test_source_reader_and_infrastructure_failures_do_not_trigger_a_report_retry(self):
+        self.service.validator = mock.Mock(side_effect=RuntimeError("validator infrastructure"))
+        original = self.wait(self.start()["runId"])
+        self.assertIn("_unvalidatedReport", original)
+        self.assertFalse(self.latest()["canRetryRejectedReport"])
+        self.service.validator = None
+        def code_path_unavailable(*args):
+            value = report(*args)
+            value["requirementReviews"][0]["evidence"][-1]["sourceId"] = "absent.py"
+            return value
+        self.service.model = code_path_unavailable
+        failed = self.wait(self.start()["runId"])
+        self.assertIn("无法核验项目内代码证据", failed["error"])
+        self.assertFalse(self.latest()["canRetryRejectedReport"])
+        self.assertEqual(self.retry_report(failed["runId"])["runId"], failed["runId"])
+
     def test_binding_revision_and_version_group_changes_do_not_make_content_stale(self):
         self.wait(self.start()["runId"])
         self.state["revision"] += 1
@@ -224,6 +318,187 @@ class AnalysisLifecycleTests(unittest.TestCase):
         self.assertFalse(self.latest()["stale"])
         self.state["requirements"][0]["description"] += "changed rule"
         self.assertTrue(self.latest()["stale"])
+
+    def test_dispatch_commit_uses_exact_tree_even_as_source_changes_and_survives_restart(self):
+        sha = self.git("rev-parse", "HEAD").decode().strip()
+        self.git("branch", "release", sha)
+        self.config["dispatchBranch"] = "release"
+        (self.repo / "code.py").write_text("WORKING = 3\n")
+        (self.repo / "untracked.txt").write_text("not committed")
+        registered = self.git("worktree", "list", "--porcelain")
+        snapshots = []
+
+        def model(requirements, documents, code, context):
+            snapshot = Path(code["repoRoot"])
+            snapshots.append(snapshot)
+            self.assertNotEqual(snapshot, self.repo)
+            self.assertEqual((snapshot / "code.py").read_bytes(), b"VALUE = 1\r\n")
+            self.assertFalse((snapshot / "untracked.txt").exists())
+            self.assertEqual(self.git("worktree", "list", "--porcelain"), registered)
+            self.git("add", "code.py")
+            self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "Next")
+            self.git("branch", "-f", "release", "HEAD")
+            return report(requirements)
+
+        self.service.model = model
+        started = self.service.start(self.config, self.state, "1.18.0", dispatch_commit=sha)
+        run = self.wait(started["runId"])
+        self.assertEqual(run["status"], "completed", run["error"])
+        self.assertEqual((run["codeContext"]["repoRoot"], run["codeContext"]["branch"], run["codeContext"]["dispatchCommit"]),
+                         (str(self.repo.resolve()), "release", sha))
+        self.assertFalse(snapshots[0].exists())
+        restored = self.make_service()
+        self.assertFalse(restored.get("sample", "1.18.0", self.state, self.config)["stale"])
+        self.assertTrue(restored.get("sample", "1.18.0", self.state, {**self.config, "dispatchBranch": "main"})["stale"])
+        self.assertFalse(restored.get("sample", "1.18.0", self.state, {"id": "sample", "repoRoot": str(self.repo)})["stale"])
+        changed = copy.deepcopy(self.state)
+        changed["requirements"][0]["description"] = "different product rule"
+        self.assertTrue(restored.get("sample", "1.18.0", changed, self.config)["stale"])
+        self.git("branch", "-D", "release")
+        self.assertTrue(restored.get("sample", "1.18.0", self.state, self.config)["stale"])
+
+    def test_dispatch_report_remains_viewable_from_registered_repo_after_pausing_or_removing_checkout(self):
+        checkout = self.base / "release-checkout"
+        self.git("worktree", "add", "-q", "-b", "release", str(checkout))
+        profile = {**self.config, "repoRoot": str(checkout), "dispatchBranch": "release"}
+        sha = self.git("rev-parse", "HEAD").decode().strip()
+        mutable = self.wait(self.service.start(profile, self.state, "1.18.0")["runId"])
+        fixed = self.wait(self.service.start(profile, self.state, "1.18.0", dispatch_commit=sha)["runId"])
+        self.assertEqual(fixed["status"], "completed", fixed["error"])
+
+        def view(run, config):
+            return self.service.get("sample", "1.18.0", self.state, config, run_id=run["runId"])
+
+        # A paused director's analysis page opens the registered main checkout.
+        self.assertFalse(view(fixed, self.config)["stale"])
+        self.assertTrue(view(mutable, self.config)["stale"])
+        separate = self.base / "separate-clone"
+        self.git("clone", "--quiet", "--local", "--branch", "release", str(self.repo), str(separate))
+        other = view(fixed, {**self.config, "repoRoot": str(separate)})
+        self.assertTrue(other["stale"])
+        self.assertIn("固定派发版本所属的本地 Git 仓库已变化。", other["staleReasons"])
+        slots = self.base / "slots"
+        slots.mkdir()
+        self.service.slot_dir, self.service.max_jobs = slots, 1
+        with (slots / "slot-1.lock").open("a+") as held:
+            fcntl.flock(held.fileno(), fcntl.LOCK_EX)
+            refresh = self.service.start(profile, self.state, "1.18.0", dispatch_commit=sha)
+            self.service.cancel("sample", refresh["runId"])
+            self.wait(refresh["runId"])
+        self.assertEqual(view(refresh, self.config)["status"], "cancelled")
+        self.assertIsNone(self.service.last_dispatch_report("sample", "1.18.0", self.state))
+        # Simulate process exit after the user's cancellation was saved but before the worker acknowledged it.
+        self.service._update(refresh["runId"], status="analyzing", phase="cancelling")
+        restarted = self.make_service()
+        self.assertEqual(restarted.get("sample", "1.18.0", self.state, self.config)["status"], "cancelled")
+        self.assertIsNone(restarted.last_dispatch_report("sample", "1.18.0", self.state))
+        self.git("worktree", "remove", str(checkout))
+        self.assertFalse(view(fixed, self.config)["stale"])
+
+    def test_dispatch_snapshot_rejects_unresolved_lfs_and_external_links_before_model(self):
+        self.service.model = mock.Mock()
+        pointer = "version https://git-lfs.github.com/spec/v1\noid sha256:" + "a" * 64 + "\nsize 500\n"
+        tracked = self.repo / "asset.bin"
+        tracked.write_text(pointer)
+        for expected in ["LFS", "符号链接"]:
+            with self.subTest(expected=expected):
+                self.git("add", "asset.bin")
+                self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", expected)
+                sha = self.git("rev-parse", "HEAD").decode().strip()
+                started = self.service.start(self.config, self.state, "1.18.0", dispatch_commit=sha)
+                failed = self.wait(started["runId"])
+                self.assertEqual(failed["status"], "error")
+                self.assertIn(expected, failed["error"])
+                self.assertIsNone(failed["report"])
+                self.service.model.assert_not_called()
+            if not tracked.is_symlink():
+                tracked.unlink()
+                tracked.symlink_to(self.repo / "code.py")
+
+    def test_dispatch_snapshot_materializes_local_submodule_at_recorded_commit(self):
+        child = self.base / "upstream"
+        child.mkdir()
+        subprocess.run(["git", "init", "-q", "-b", "main", str(child)], check=True)
+        (child / "sdk.txt").write_text("pinned SDK")
+        subprocess.run(["git", "-C", str(child), "add", "sdk.txt"], check=True)
+        subprocess.run(["git", "-C", str(child), "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                        "commit", "-qm", "SDK"], check=True)
+        self.git("-c", "protocol.file.allow=always", "submodule", "add", "-q", str(child), "SDK")
+        self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "Pin SDK")
+        sha = self.git("rev-parse", "HEAD").decode().strip()
+        (self.repo / "SDK/sdk.txt").write_text("local edits")
+
+        def read_sdk(requirements, documents, code, context):
+            self.assertEqual((Path(code["repoRoot"]) / "SDK/sdk.txt").read_text(), "pinned SDK")
+            result = report(requirements)
+            result["requirementReviews"][0]["evidence"].append(
+                {"kind": "code", "sourceId": "SDK/sdk.txt", "quote": "pinned SDK", "lineStart": 1, "lineEnd": 1})
+            return result
+
+        self.service.model = read_sdk
+        started = self.service.start(self.config, self.state, "1.18.0", dispatch_commit=sha)
+        run = self.wait(started["runId"])
+        self.assertEqual(run["status"], "completed", run["error"])
+        self.assertEqual((self.repo / "SDK/sdk.txt").read_text(), "local edits")
+        self.git("submodule", "deinit", "--force", "--", "SDK")
+        view = self.base / "planning-view"
+        analysis.create_dispatch_object_view(self.repo, view, sha)
+        sdk_commit = subprocess.check_output(["git", "-C", str(view), "rev-parse", "HEAD:SDK"], text=True).strip()
+        self.assertEqual(subprocess.check_output(["git", "-C", str(view), "show", sdk_commit + ":sdk.txt"]), b"pinned SDK")
+        self.assertEqual({entry.name for entry in view.iterdir()}, {".git"})
+        started = self.service.start(self.config, self.state, "1.18.0", dispatch_commit=sha)
+        stored = self.wait(started["runId"])
+        self.assertEqual(stored["status"], "completed", stored["error"])
+        (self.repo / ".git/modules/SDK").rename(self.base / "offline-objects")
+        self.service.model = mock.Mock()
+        started = self.service.start(self.config, self.state, "1.18.0", dispatch_commit=sha)
+        failed = self.wait(started["runId"])
+        self.assertEqual(failed["status"], "error")
+        self.assertIn("子模块在本地不可读：SDK", failed["error"])
+        self.service.model.assert_not_called()
+
+    def test_dispatch_history_recovers_latest_validated_relations_across_failed_refresh(self):
+        self.wait(self.start()["runId"])
+        self.service.reader = lambda url, ctx: material(url, missingAttachments=["图片未读取"])
+        self.service.model = lambda *args: {**report(*args), "summary": "newest validated report"}
+        latest = self.wait(self.start()["runId"])
+        self.assertEqual(latest["status"], "partial")
+        self.service.model = self.rejected_doc_report
+        failure = self.wait(self.start()["runId"])
+        self.assertEqual(failure["status"], "error")
+        self.assertIn("_unvalidatedReport", failure)
+
+        restored = self.make_service()
+        recovered = restored.last_dispatch_report("sample", "1.18.0", self.state)
+        self.assertEqual(recovered, latest["report"])
+        recovered["summary"] = "local changes"
+        self.assertEqual(restored.last_dispatch_report("sample", "1.18.0", self.state), latest["report"])
+        self.assertIsNone(restored.last_dispatch_report("sample", "other", self.state))
+        with self.assertRaises(analysis.AnalysisError):
+            restored.last_dispatch_report("other", "1.18.0", self.state)
+        self.assertEqual(self.latest()["runId"], failure["runId"])
+
+    def test_dispatch_history_stops_at_changed_and_reverted_scope(self):
+        self.wait(self.start()["runId"])
+        original = copy.deepcopy(self.state)
+        self.state["requirements"][0]["description"] += " revised"
+        self.assertIsNone(self.service.last_dispatch_report("sample", "1.18.0", self.state))
+        self.wait(self.start()["runId"])
+        self.assertIsNone(self.service.last_dispatch_report("sample", "1.18.0", original))
+
+    def test_dispatch_history_recovers_during_refresh_and_stops_immediately_on_cancel(self):
+        previous = self.wait(self.start()["runId"])
+        entered, release = threading.Event(), threading.Event()
+        self.addCleanup(release.set)
+        self.service.reader = lambda url, ctx: (entered.set(), release.wait(5), material(url))[-1]
+        started = self.start()
+        self.assertTrue(entered.wait(3))
+        self.assertEqual(self.service.last_dispatch_report("sample", "1.18.0", self.state), previous["report"])
+        self.service.cancel("sample", started["runId"])
+        self.assertIsNone(self.service.last_dispatch_report("sample", "1.18.0", self.state))
+        release.set()
+        self.assertEqual(self.wait(started["runId"])["status"], "cancelled")
+        self.assertIsNone(self.service.last_dispatch_report("sample", "1.18.0", self.state))
 
     def test_source_scope_change_and_new_pending_requirement_make_result_stale(self):
         self.wait(self.start()["runId"])
@@ -463,6 +738,7 @@ class AnalysisProcessTests(unittest.TestCase):
                 context.resume_connection_fingerprint = analysis.model_connection_fingerprint(str(executable), mode="api")
                 self.assertEqual(analysis._run_model(requirements, [], {"repoRoot": str(root)}, context), result)
                 context.resume_connection_fingerprint = "connection-changed-after-material-check"
+                context.report_correction = '{"sourceId": "D001", "quote": "rejected sample"}'
                 analysis._run_model(requirements, [], {"repoRoot": str(root)}, context)
             command, prompt = captured[0]
             self.assertIn("resume", command)
@@ -481,6 +757,8 @@ class AnalysisProcessTests(unittest.TestCase):
             self.assertNotIn("UNIQUE_FULL_MATERIAL", prompt)
             self.assertNotIn("resume", captured[1][0])
             self.assertIn("UNIQUE_FULL_MATERIAL", captured[1][1])
+            self.assertIn(context.report_correction, captured[1][1])
+            self.assertIn("同一正文内的连续短片段", captured[1][1])
             self.assertEqual([value["_modelThreadId"] for value in metadata if "_modelThreadId" in value], [SECOND, SECOND])
             self.assertNotIn("never-log", json.dumps(metadata))
 

@@ -48,6 +48,11 @@ def cases_for(task: dict) -> list:
     return copy.deepcopy(((task.get("execution") or {}).get("result") or {}).get("manual_cases") or [])
 
 
+def require_cases(c, task: dict) -> None:
+    if not cases_for(task):
+        raise c.WorkflowError("缺少测试用例，请先补齐提交后的真机验收范围。")
+
+
 def case_digest(task: dict) -> str:
     cases = cases_for(task)
     if task.get("ruleContract"):
@@ -97,7 +102,7 @@ def after_commit(task: dict, now: str) -> None:
         task["bugfix"].update({"status": "verify", "resultCommit": task["git"]["commitId"]})
 
 
-def set_mode(c, task_id: str, mode: str, platforms=None) -> dict:
+def set_mode(c, task_id: str, mode: str, platforms=None, *, return_task: bool = True) -> dict | None:
     try:
         mode = normalize_mode(mode)
         if platforms is not None:
@@ -111,7 +116,7 @@ def set_mode(c, task_id: str, mode: str, platforms=None) -> dict:
             raise c.WorkflowError("此任务已有真机验收历史，返修时继续沿用原模式。")
         selected = required_platforms(task) if platforms is None else platforms
         if task.get("acceptanceMode", MANUAL) == mode and selected == required_platforms(task):
-            return copy.deepcopy(task)
+            return copy.deepcopy(task) if return_task else None
         task["acceptanceMode"] = mode
         task["acceptancePlatforms"] = selected
         verification = task.setdefault("verification", {})
@@ -125,10 +130,15 @@ def set_mode(c, task_id: str, mode: str, platforms=None) -> dict:
         elif task.get("stage") == "bugfix" and (task.get("bugfix") or {}).get("status") == "commit":
             task["bugfix"]["status"] = "verify"
         c.add_event(task, "验收模式已切换为：" + ("提交后真机自动验收。" if mode == DEVICE else "提交前人工验收。"))
-    return c.get_task_copy(task_id)
+    return c.get_task_copy(task_id) if return_task else None
 
 
 def require_implementation(c, task: dict, *, for_device: bool = False) -> None:
+    if for_device:
+        # A newer failed/read-only review must block device acceptance even
+        # though the previous delivery and Review remain in the history.
+        import commit_business_recheck
+        commit_business_recheck.require_current(c, task)
     execution = task.get("execution") or {}
     review = execution.get("review") or {}
     result = execution.get("result") or {}
@@ -208,8 +218,7 @@ def require_implementation(c, task: dict, *, for_device: bool = False) -> None:
         blockers.insert(0, f"{len(stale_checks)} 项检查证据已过期或缺少有效依据；历史 passed 保留。{action}")
     if blockers:
         reject(blockers)
-    if not cases_for(task):
-        raise c.WorkflowError("缺少测试用例，请先补齐提交后的真机验收范围。")
+    require_cases(c, task)
 
 
 def latest_runs(task: dict, device_kind="real") -> dict:

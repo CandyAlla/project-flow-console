@@ -34,22 +34,21 @@ _CSV_METADATA_KEYS = (
 )
 
 
-def _validate_url(url: str) -> None:
+def supports_document_url(url: str) -> bool:
     try:
         if not isinstance(url, str) or any(char.isspace() or ord(char) < 32 for char in url):
-            raise ValueError
+            return False
         parsed = urlsplit(url)
         hostname = (parsed.hostname or "").lower().rstrip(".")
-        if (
-            parsed.scheme not in {"http", "https"}
-            or parsed.username is not None or parsed.password is not None
-            or parsed.port not in {None, 80, 443}
-            or not any(hostname == suffix or hostname.endswith("." + suffix) for suffix in LARK_HOST_SUFFIXES)
-            or not _DOCUMENT_PATH.fullmatch(parsed.path)
-        ):
-            raise ValueError
+        return (
+            parsed.scheme in {"http", "https"}
+            and parsed.username is None and parsed.password is None
+            and parsed.port in {None, 80, 443}
+            and any(hostname == suffix or hostname.endswith("." + suffix) for suffix in LARK_HOST_SUFFIXES)
+            and _DOCUMENT_PATH.fullmatch(parsed.path) is not None
+        )
     except (TypeError, ValueError):
-        raise SourceReadError("飞书文档链接无效；需要可信飞书站点的 docx 或 wiki 文档链接。") from None
+        return False
 
 
 def _data(result: Any) -> dict[str, Any]:
@@ -136,7 +135,8 @@ def fetch_document(url: str, call: Callable[[list[str]], dict[str, Any]]) -> dic
     Coverage describes the document body; unread attachments remain explicit.
     The caller applies the task's attachment policy to these observed gaps.
     """
-    _validate_url(url)
+    if not supports_document_url(url):
+        raise SourceReadError("飞书文档链接无效；需要可信飞书站点的 docx 或 wiki 文档链接。")
     response = call(["docs", "+fetch", "--doc", url, "--as", "user", "--doc-format", "xml", "--detail", "full"])
     document = _data(response).get("document")
     if not isinstance(document, dict):

@@ -787,6 +787,11 @@ def main() -> int:
     projects, errors = REGISTRY.discover()
     args.runtime_root.mkdir(parents=True, exist_ok=True)
     server = ThreadingHTTPServer(("127.0.0.1", args.port), HubHandler)
+    from director_scheduler import wake_project_workers
+    director_stop = threading.Event()
+    director = threading.Thread(target=wake_project_workers, args=(REGISTRY.runtime_base, WORKERS, director_stop),
+                                name="version-director-workers", daemon=True)
+    director.start()
     def stop_from_signal(_signum: int, _frame: Any) -> None:
         raise KeyboardInterrupt
     signal.signal(signal.SIGTERM, stop_from_signal)
@@ -802,6 +807,8 @@ def main() -> int:
     except KeyboardInterrupt:
         pass
     finally:
+        director_stop.set()
+        director.join()
         analysis = sys.modules.get("task_manager_analysis")
         if analysis is not None:
             analysis.shutdown_all()

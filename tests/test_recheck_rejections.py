@@ -39,7 +39,7 @@ class RecheckRejectionTests(unittest.TestCase):
             return result, None
 
         with mock.patch.object(server, 'run_codex_structured', side_effect=response):
-            self.assertTrue(server.recheck_execution_blockers(task_id, ''))
+            self.assertFalse(server.recheck_execution_blockers(task_id, ''))
         task = server.get_task_copy(task_id)
         self.assertEqual(len(calls), 2)
         self.assertTrue(any(row['id'].startswith('rejected-check-') for row in calls[1]))
@@ -222,7 +222,7 @@ class RecheckRejectionTests(unittest.TestCase):
             return self.response(task_id, status='failed')
 
         with mock.patch.object(server, 'run_codex_structured', side_effect=response):
-            self.assertTrue(server.recheck_execution_blockers(task_id, ''))
+            self.assertFalse(server.recheck_execution_blockers(task_id, ''))
         self.assertTrue(any(item['id'].startswith('rejected-check-') for item in seen))
         observation = server.TASKS[task_id]['execution']['recheckDiagnosticsHistory'][0]
         self.assertEqual(observation['kind'], 'legacy_rejection')
