@@ -21,7 +21,7 @@ class ErrorDisplayTests(unittest.TestCase):
             "escapeHTML", "formatTime", "currentStageId", "callout", "sectionError",
             "eventLogDetails", "hasSourceReadStep", "sourceReadyForDiscussion",
             "renderDiscuss", "renderDiscussionContent", "discussionBlockingIssues", "discussionHasBlockers", "discussionReadyForPlan", "renderTechnicalChecks", "estimateProgress", "renderProgress",
-            "renderTaskRuleContract", "textItems",
+            "renderTaskRuleContract", "textItems", "visibleDiscussionQuestions",
             "renderSourceConfiguration", "sourceConfigurationLocked", "parseSourceUrls", "sourceUrls", "isLarkLink",
         )
         functions = []

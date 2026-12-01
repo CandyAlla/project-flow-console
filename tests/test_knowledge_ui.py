@@ -73,7 +73,7 @@ let withAction = async action => action();
 const post = async (url, payload) => { requests.push({ url, payload }); return response; };
 let apiForProject = async (projectId, url, options) => { requests.push({ projectId, url, payload: options?.body ? JSON.parse(options.body) : null }); return response; };
 const showToast = (...args) => toasts.push(args);
-const refreshKnowledgeCenter = async () => { refreshed.push("center"); };
+let refreshKnowledgeCenter = async () => { refreshed.push("center"); };
 const loadHubSection = async section => { refreshed.push(section); };
 const upsertTaskSummary = () => {};
 const saveUi = () => {};
@@ -499,6 +499,47 @@ resolveRequest({candidates: [{id: "project-a-entry"}]});
         self.assertEqual(result["requests"][0]["projectId"], "project-a")
         self.assertEqual(result["knowledgeCandidates"], [{"id": "project-b-entry"}])
         self.assertFalse(result["knowledgeLoading"])
+
+    def test_version_switch_refreshes_location_through_poll_and_recovers_from_missing_checkout(self) -> None:
+        setup = '''
+let pollTimer, nextPoll, workspaceRefreshPending = false, taskSummaries = [], summaryReads = 0;
+const refreshTaskSummaries = async () => { summaryReads++; };
+const renderShell = () => {}, stageEditorFocused = () => false;
+window.clearTimeout = () => {};
+window.setTimeout = fn => { nextPoll = fn; return 1; };
+const initial = {enabled:true,path:"Doc/knowledge",branch:"release-old",worktree:"/repo/old"};
+const next = {...initial,branch:"release-new",worktree:"/repo/new"};
+const candidates = knowledgeCandidates;
+health.knowledgeRepository = initial;
+const replies = [{candidates,knowledgeRepository:next}, Error("指定版本缺少工作树"), {candidates,knowledgeRepository:next}, {candidates}];
+const api = async () => { const result = replies.shift(); if(result instanceof Error) throw result; return result; };
+refreshKnowledgeCenter = refreshKnowledgeCenterActual;
+schedulePoll();
+'''
+        exercise = '''(async () => {
+const views = [];
+for(let i=0;i<4;i++) {
+  workspaceRefreshPending = false;
+  await nextPoll();
+  views.push({html:renderKnowledgeCenter(),changed:workspaceRefreshPending,count:knowledgeCandidates.length});
+}
+return {views,summaryReads,toasts};
+})()'''
+        result = self.evaluate(exercise, [self.candidate(status="pending")], setup)
+        switched, missing, recovered, legacy = result["views"]
+        self.assertTrue(switched["changed"])
+        self.assertIn("release-new", switched["html"])
+        self.assertNotIn("release-old", switched["html"])
+        self.assertIn("指定版本缺少工作树", missing["html"])
+        self.assertNotIn("release-new", missing["html"])
+        self.assertEqual(missing["count"], 0)
+        self.assertIn("release-new", recovered["html"])
+        self.assertNotIn("经验库读取失败", recovered["html"])
+        self.assertEqual(recovered["count"], 1)
+        self.assertFalse(legacy["changed"])
+        self.assertIn("release-new", legacy["html"])
+        self.assertEqual(result["summaryReads"], 4)
+        self.assertEqual(result["toasts"], [])
 
     def test_imported_source_metadata_is_visible_escaped_and_checked_for_project_scope(self) -> None:
         candidate = self.candidate(origin="imported", source={

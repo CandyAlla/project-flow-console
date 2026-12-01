@@ -20,7 +20,7 @@ class DeviceAcceptanceUiTests(unittest.TestCase):
         names = (
             "escapeHTML", "callout", "flowStages", "deviceStageReached", "currentStageId",
             "activeFlowStageId", "isCompletedStage", "isCompletedStageView", "isReadOnlyStageView",
-            "renderSteps", "summaryFromTask", "taskStateLabel", "jobLabel", "renderAcceptanceModeControl",
+            "renderSteps", "summaryFromTask", "queueStateFor", "taskStateLabel", "jobLabel", "renderAcceptanceModeControl",
             "changeTaskAcceptanceMode", "deviceRequiredPlatforms", "deviceCasePlan", "deviceCaseReadiness", "deviceReadyCaseIndexes", "deviceCasePlanError", "renderDeviceCaseReadiness", "deviceAcceptanceDraft", "deviceAcceptanceStatus", "deviceEvidenceUrl",
             "renderDeviceEvidence", "deviceRunCurrent", "deviceCaseReviewAllowed", "deviceRunPartial", "renderDeviceStep", "renderDeviceRun", "renderDeviceAcceptance",
             "captureDeviceAcceptanceFields", "startDeviceAcceptance", "reviewDeviceCase", "openDeviceBugfix",

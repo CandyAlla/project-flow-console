@@ -8,7 +8,7 @@ profiles, credentials, or remote services.
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -51,6 +51,39 @@ def enabled(root: Path | str) -> bool:
         return isinstance(value, dict) and value.get("enabled") is True
     except (OSError, UnicodeError, ValueError):
         return False
+
+
+def project_versions(runtime_base: Path, project_id: str, *, include_catalog: bool = False) -> tuple[str, list[str]]:
+    """Read the current version and, for the picker, the local catalog in the same snapshot."""
+    root = manager_root(runtime_base)
+    database = root / "manager.sqlite3"
+    if not enabled(root) or not database.exists():
+        return "", []
+    project = _project(project_id)
+    versions = []
+    try:
+        with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True, timeout=2)) as connection:
+            connection.execute("BEGIN")
+            rows = connection.execute(
+                "SELECT version FROM version_prefs WHERE project_id=? AND status='current' LIMIT 2",
+                (project,),
+            ).fetchall()
+            if include_catalog:
+                versions = [row[0] for row in connection.execute(
+                    "SELECT version FROM version_prefs WHERE project_id=? "
+                    "UNION SELECT json_extract(data, '$.version') FROM requirements WHERE project_id=?",
+                    (project, project),
+                ) if row[0]]
+    except sqlite3.DatabaseError as exc:
+        raise ManagerError("无法读取「我的版本任务」中的当前版本。") from exc
+    if len(rows) > 1:
+        raise ManagerError("请在「我的版本任务」中重新指定一个当前版本。")
+    return (rows[0][0] if rows else ""), versions
+
+
+def current_version(runtime_base: Path, project_id: str) -> str:
+    current, _ = project_versions(runtime_base, project_id)
+    return current
 
 
 def _now() -> str:

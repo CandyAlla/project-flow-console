@@ -13,7 +13,7 @@ class ManualCompletionUiTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         source = (Path(__file__).resolve().parents[1] / "app.js").read_text()
-        names = ("escapeHTML", "formatDateTime", "summaryFromTask", "taskStateLabel", "hubTaskStateLabel",
+        names = ("escapeHTML", "formatDateTime", "summaryFromTask", "queueStateFor", "taskStateLabel", "hubTaskStateLabel",
                  "taskNotificationKey", "taskNotificationSnapshot", "taskNotificationMessage", "renderManualCompletion")
         cls.functions = "\n".join(re.search(rf"^  (?:async )?function {name}\([^\n]*\) \{{.*?^  \}}", source, re.M | re.S).group() for name in names)
 

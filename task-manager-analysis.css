@@ -4,7 +4,7 @@ html{scroll-behavior:smooth;scroll-padding-top:90px}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;font-size:16px;line-height:1.8;overflow-wrap:anywhere}
 a{color:var(--blue);text-decoration-thickness:1px;text-underline-offset:3px}
 a:hover{text-decoration:underline}
-a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid #cf902a;outline-offset:4px}
+a:focus-visible,button:focus-visible,summary:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #cf902a;outline-offset:4px}
 button{font:inherit;cursor:pointer;border:1px solid #bac8d7;background:white;color:var(--blue);border-radius:5px;padding:7px 12px}
 button:hover:not(:disabled){background:#edf3fb}
 button:disabled{opacity:.55;cursor:default}
@@ -47,6 +47,36 @@ tbody tr:last-child>*{border-bottom:0}
 .decision{background:white;border:1px solid var(--line);border-radius:7px;padding:27px;margin:22px 0;scroll-margin-top:88px}
 .decision-heading{display:flex;align-items:flex-start;gap:14px}
 .decision-heading>div{min-width:0;flex:1}
+.decision-heading{list-style:none;color:var(--ink)}
+.decision-heading::-webkit-details-marker{display:none}
+.decision-title{min-width:0;flex:1}
+.decision-title .stage{display:block}
+.decision-name{display:block;font-size:20px;font-weight:650;line-height:1.5}
+.decision-toggle{font-size:12px;color:var(--muted);font-weight:400;white-space:nowrap;padding-top:5px}
+.decision[open]>.decision-heading{padding-bottom:16px;border-bottom:1px solid var(--line)}
+.decision-body{padding-top:0}
+.decision-body>.related{margin-top:12px}
+.decision .decide{border:0;padding:0;margin:22px 0}
+.question{min-width:0;border:0;border-top:1px solid var(--line);padding:18px 0 8px;margin:18px 0}
+.question legend{max-width:100%;padding:0 10px 0 0;font-weight:650;font-size:16px;white-space:pre-wrap}
+.answer-choices{display:grid;gap:8px}
+.answer-choice{display:flex;align-items:flex-start;gap:10px;border:1px solid var(--line);border-radius:6px;padding:12px 14px;cursor:pointer;line-height:1.5}
+.answer-choice:hover{background:#f7f9fc}
+.answer-choice:has(input:checked){border-color:var(--blue);background:#eef4fc;box-shadow:inset 3px 0 var(--blue)}
+.answer-choice input{flex:0 0 auto;margin:5px 0 0;accent-color:var(--blue)}
+.answer-choice span{min-width:0}
+.answer-choice strong{font-size:15px;font-weight:550}
+.answer-choice small{display:block;color:var(--muted);font-size:13px;margin-top:4px;white-space:pre-wrap}
+.answer-choice em{font-style:normal;font-size:11px;color:var(--blue);margin-left:10px}
+.answer-note{margin-top:12px;font-size:14px}
+.answer-note textarea{display:block;width:100%;resize:vertical;min-height:92px;border:1px solid #bac8d7;border-radius:5px;padding:10px;font:inherit;color:var(--ink);background:#fff}
+.answer-summary{font-size:13px;color:var(--muted);margin:10px 0 0;white-space:pre-wrap}
+.clear-answer{font-size:12px;padding:3px 8px;margin-top:10px}
+.draft-status{font-size:13px;color:var(--muted);padding:10px 0;margin-bottom:0}
+.report-support{border-top:1px solid var(--line);padding-top:18px}
+.report-support>summary{font-size:16px}
+.report-support>div{padding-top:24px}
+.agenda-index{margin-bottom:0}
 .number{color:var(--blue);font-size:24px;font-weight:700;line-height:1.5}
 .stage{color:var(--amber);font-size:12px;margin-bottom:3px}
 .back{font-size:12px;white-space:nowrap;color:var(--muted);margin-top:8px}
@@ -96,9 +126,17 @@ code{font-size:12px;overflow-wrap:anywhere;white-space:pre-wrap}
   .report-header{padding:26px 0 20px}h1{font-size:26px}h2{font-size:22px}h3{font-size:18px}.lead{font-size:17px}.report-nav{gap:12px 18px}.decision{padding:20px 16px}.decision-heading{gap:9px;flex-wrap:wrap}.back{margin-left:34px;margin-top:0}.scenario{padding:13px}.number{font-size:22px}
   .agenda-table{display:block;min-width:0}.agenda-table thead{display:none}.agenda-table tbody,.agenda-table tr,.agenda-table th,.agenda-table td{display:block;width:auto!important}.agenda-table tr{border-bottom:1px solid var(--line)}.agenda-table tr:last-child{border-bottom:0}.agenda-table th,.agenda-table td{border:0}.agenda-table th{padding-bottom:5px}.agenda-table td{padding-top:0}.agenda-table td:last-child{font-size:13px;color:var(--muted)}
   th,td{padding:12px}.compact{padding:16px}.scope-meta{grid-template-columns:72px minmax(0,1fr)}
+  .decision-name{font-size:18px}.decision-toggle{width:100%;padding-left:34px}.answer-choice{padding:11px 10px}.question legend{font-size:15px}
 }
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 @page{size:A4;margin:15mm}
 @media print{
   body{background:white;font-size:11pt;line-height:1.65}.wrap{max-width:none;padding:0}.page-controls,#page-status,#page-error,.report-nav,.back{display:none!important}.report-header{padding:0 0 14px}h1{font-size:23pt}h2{font-size:18pt}h3{font-size:15pt}main{padding-top:16px}.decision{padding:16px 0;border:0;border-top:1px solid #aaa;border-radius:0;margin:18px 0}.decision-heading,h2,h3,h4{break-after:avoid}.scenario,.known,.decide,.proposal,.deliver,.evidence-item{break-inside:avoid}.table-scroll{overflow:visible;border:0}table,.agenda-table,.coverage-table{min-width:0;font-size:10pt}th,td{padding:8px}a{color:inherit;text-decoration:none}.evidence{font-size:9pt}.compact{padding:14px 0;border:0}.related,.meta{font-size:10pt}.report-header,.scenario,.warning{print-color-adjust:exact;-webkit-print-color-adjust:exact}
 }
+.resolve{margin:16px 0;padding:12px 16px;border-left:3px solid #3775e3;background:#f3f7fd}
+.resolve strong{display:block;margin-bottom:4px}
+.resolve-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.resolve-actions button{font:inherit;font-size:14px;padding:6px 12px;border:1px solid #3775e3;border-radius:6px;background:#fff;color:#1f4fa3;cursor:pointer}
+.resolve-actions button:disabled{opacity:.5;cursor:default}
+@media print{.resolve-actions{display:none}}
+@media print{.answer-choice input,.answer-note,.clear-answer,.draft-status,.decision-toggle{display:none}.answer-choice{padding:6px 8px;break-inside:avoid}.answer-summary{color:#1d2b3c}.decision-heading{break-after:avoid}.decision-name{font-size:15pt}.question{break-inside:auto}.question legend{break-after:avoid}}

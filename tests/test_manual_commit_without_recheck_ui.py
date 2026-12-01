@@ -15,7 +15,7 @@ class ManualCommitWithoutRecheckUiTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         business.CommitBusinessRecheckUiTests.setUpClass.__func__(cls)
-        for name in ("summaryFromTask", "statusText", "hubTaskStateLabel", "activeFlowStageId", "isReadOnlyStageView",
+        for name in ("summaryFromTask", "queueStateFor", "statusText", "hubTaskStateLabel", "activeFlowStageId", "isReadOnlyStageView",
                      "isCompletedStage", "renderPendingTaskContent", "lockPendingTaskActions", "approveVerification",
                      "effectiveManualCases", "requiredManualIndexes", "isRequiredManualCase", "allManualCasesAreGate"):
             cls.functions += "\n" + re.search(

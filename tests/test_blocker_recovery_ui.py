@@ -22,12 +22,12 @@ class BlockerRecoveryUiTests(unittest.TestCase):
             parts.append(re.search(rf"^  const {name} = .*?^  [\}}\]];", source, re.MULTILINE | re.DOTALL).group())
         for name in (
             "taskViewSnapshot", "uiStorageKey", "saveUi", "activateTaskView", "setTask",
-            "clearSubmittedTaskDraft", "captureVisibleFields", "withAction", "collectAnswers",
+            "clearSubmittedTaskDraft", "captureVisibleFields", "withAction", "collectAnswers", "visibleDiscussionQuestions",
             "discussionBlockingIssues", "verifyBlockers", "executionCompletionBlockers",
             "executionRecoveryState", "executionAttentionLabel", "executionRecoveryAction",
             "automaticRecoveryState", "automaticRecoveryLabel", "renderAutomaticRecovery",
             "transportRecoveryState", "canRetryExecutionTransport", "retryExecutionTransport", "renderUnifiedCheckResults",
-            "taskStateLabel", "hubTaskStateLabel", "summaryFromTask", "taskNotificationKey", "taskNotificationSnapshot", "taskNotificationMessage",
+            "taskStateLabel", "hubTaskStateLabel", "summaryFromTask", "queueStateFor", "taskNotificationKey", "taskNotificationSnapshot", "taskNotificationMessage",
             "canPauseAutomaticRecovery", "pauseAutomaticRecovery",
             "executionRecoverySubmitDisabled", "updateExecutionRecoveryInput",
             "executionRecoveryChoices", "syncExecutionRecoveryChoice", "executionRecoveryChoiceLocked",

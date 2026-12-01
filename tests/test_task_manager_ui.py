@@ -59,9 +59,116 @@ const view = manager.deriveView(state,entries,'p','1.0','all','');
 assert.deepEqual(view.counts,{total:4,accepted:1,attention:0,unlinked:1});
 assert.deepEqual(view.visible.map(row=>row.requirement.id),['a','b','c','d']);
 assert.equal(view.rows[2].status.blocked,false);
-assert.equal(view.groups.planned[0].name,'2.0');
+assert.deepEqual(view.groups.planned.map(item=>item.name),['1.0','2.0']);
+assert.deepEqual(view.groups.current,[]);
 assert.deepEqual(manager.deriveView(state,entries,'p','1.0','unlinked','').visible.map(row=>row.requirement.id),['b']);
 assert.equal(manager.deriveView(state,entries,'p','1.0','all','丙').visible[0].requirement.id,'c');
+""")
+
+    def test_unconfigured_version_can_be_set_current_in_one_change(self) -> None:
+        self.run_js("""
+for(const oldVersion of ['', '2.1.0']) {
+ const elements=new Map(), handlers={}, writes=[];
+ const element=id=>{
+  if(!elements.has(id))elements.set(id,{classList:{toggle(){}},setAttribute(){},addEventListener(){},querySelector(){return null;},querySelectorAll(){return [];}});
+  return elements.get(id);
+ };
+ const state={sources:[{id:'s'}],requirements:['2.1.0','2.2.0','2.3.0'].map(version=>({version,id:version})),versionPrefs:oldVersion?{[oldVersion]:'current'}:{}};
+ const doc={getElementById:element,querySelectorAll:()=>[],addEventListener(name,fn){handlers[name]=fn;}};
+ const win={document:doc,location:{href:'http://local/manager'},history:{replaceState(){}},setInterval:()=>1,clearInterval(){},addEventListener(){},
+  async fetch(path,options){
+   let payload;
+   if(path.endsWith('/context'))payload={projects:[{id:'p'}],mode:'single'};
+   else if(path.includes('/state?'))payload=state;
+   else if(path==='/api/tasks')payload={tasks:[]};
+   else if(path==='/api/task-manager/version'){
+    writes.push(JSON.parse(options.body));
+    state.versionPrefs={'2.2.0':'current',...(oldVersion?{[oldVersion]:'planned'}:{})};payload=state;
+   }else throw Error('Unexpected '+path);
+   return {ok:true,status:200,json:async()=>payload};
+  }};
+ const controller=manager.mount(win);await tick();await tick();
+ const button={dataset:{version:'2.2.0'},hasAttribute(){return false;}};
+ await handlers.click({target:{closest:selector=>selector==='button'?button:null}});
+ const header=()=>element('version-header').innerHTML;
+ assert.match(header(),/<select id="version-status"/);
+ assert.match(header(),/<option value="planned" selected>后续版本/);
+ assert.match(header(),/<option value="current" *>设为当前版本/);
+ handlers.change({target:{id:'version-status',value:'current'}});await tick();
+ assert.deepEqual(writes,[{projectId:'p',version:'2.2.0',status:'current'}]);
+ assert.match(header(),/<option value="current" selected>当前版本/);
+ const {groups}=manager.deriveView(controller.model.state,{},'p','','all','');
+ assert.deepEqual(groups.current.map(item=>item.key),['2.2.0']);
+ assert.deepEqual(groups.planned.map(item=>item.key),['2.1.0','2.3.0']);
+}
+""")
+
+    def test_sidebar_picker_cancels_saves_and_discards_other_project_responses(self) -> None:
+        html = APP_PATH.with_suffix(".html").read_text(encoding="utf-8")
+        sidebar = html.split('<aside class="version-sidebar"', 1)[1].split("</aside>", 1)[0]
+        self.assertRegex(sidebar, r'<button\b[^>]*id="choose-current-version"[^>]*>选择版本</button>')
+        self.assertRegex(html, r'id="current-version-cancel"[^>]*data-close-dialog="current-version-dialog"')
+        self.run_js("""
+const elements = new Map(), listeners = {}, reads = [], writes = [];
+function element(id) {
+  if (!elements.has(id)) elements.set(id, {
+    id, value:'', innerHTML:'', handlers:{}, dataset:{}, classList:{toggle(){}},
+    addEventListener(type, fn){ this.handlers[type] = fn; }, setAttribute(){},
+    closest(selector){ return selector === 'button' ? this : null; }, hasAttribute(){return false;},
+    querySelector(){return null;}, querySelectorAll(){return [];},
+    showModal(){this.open = true;}, close(){this.open = false; this.handlers.close?.({target:this});}
+  });
+  return elements.get(id);
+}
+const doc = {getElementById:element, querySelectorAll:()=>[], addEventListener(type,fn){listeners[type]=fn;}};
+const states = {a:{sources:[], requirements:[],versionPrefs:{'2.2.0':'current'}},
+                b:{sources:[], requirements:[],versionPrefs:{'3.0.0':'current'}}};
+let pendingRead;
+const win = {document:doc,location:{href:'http://local/manager'},history:{replaceState(){}},
+  setInterval:()=>1,clearInterval(){},addEventListener(){},
+  async fetch(path, options) {
+    let data;
+    if(path.endsWith('/context')) data={projects:[{id:'a'},{id:'b'}],mode:'hub'};
+    else if(path.includes('/state?')) data=states[new URL(path,win.location.href).searchParams.get('project')];
+    else if(path.endsWith('/tasks')) data={tasks:[]};
+    else if(path.endsWith('/knowledge/versions')) {
+      reads.push(path);
+      const version=path.includes('/a/')?'2.2.0':'3.0.0';
+      data={enabled:true,currentVersion:version,versions:[
+        {version,available:true,worktree:'/fixture/current'},
+        {version:'2.3.0',available:false,worktree:'',reason:'工作树尚未检出'}]};
+      if(pendingRead) {const gate=pendingRead; pendingRead=null; await gate.promise;}
+    } else if(path==='/api/task-manager/version') {
+      const body=JSON.parse(options.body); writes.push(body);
+      data=states[body.projectId]; data.versionPrefs={'2.2.0':'planned',[body.version]:'current'};
+    } else throw Error('Unexpected route '+path);
+    return {ok:true,status:200,json:async()=>data};
+  }};
+async function fire(id, type) {
+  const target=element(id), event={target,preventDefault(){}};
+  await target.handlers[type]?.(event);
+  if(type!=='submit') await listeners[type]?.(event);
+  await tick();
+}
+const controller=manager.mount(win); await tick(); await tick();
+const dialog=element('current-version-dialog'), select=element('current-version-select');
+const open=()=>fire('choose-current-version','click');
+await open();
+assert.equal(dialog.open,true); assert.equal(select.value,'2.2.0');
+select.value='2.3.0'; await fire(select.id,'change');
+assert.match(element('current-version-detail').textContent,/工作树/);
+assert.equal(element('current-version-save').disabled,false);
+element('current-version-cancel').dataset.closeDialog='current-version-dialog';
+await fire('current-version-cancel','click'); assert.equal(dialog.open,false); assert.deepEqual(writes,[]);
+await open(); assert.equal(select.value,'2.2.0');
+select.value='2.3.0'; await fire(select.id,'change'); await fire('current-version-form','submit');
+assert.deepEqual(writes,[{projectId:'a',version:'2.3.0',status:'current'}]);
+assert.equal(controller.model.state.versionPrefs['2.3.0'],'current'); assert.equal(dialog.open,false);
+const delayed=deferred(); pendingRead=delayed; const readA=open(); await tick();
+element('project-select').value='b'; await fire('project-select','change'); await open();
+assert.equal(select.value,'3.0.0'); delayed.resolve(); await readA;
+assert.equal(select.value,'3.0.0'); assert.equal(dialog.open,true);
+assert.equal(reads.at(-1),'/api/projects/b/knowledge/versions'); assert.equal(writes.length,1);
 """)
 
     def test_wrong_project_and_missing_task_require_repair_without_clearing_binding(self) -> None:
@@ -645,7 +752,7 @@ const element=id=>{
   setAttribute(){},querySelector(){return null;},querySelectorAll(){return [];},addEventListener(name,fn){this.handlers[name]=fn;}});
  return elements.get(id);
 };
-let state={revision:1,sources:[{id:'s'}],requirements:[{id:'req',version:'1.18.0',title:'我的需求',binding:null}],pendingChanges:[]};
+let state={revision:1,sources:[{id:'s'}],requirements:[{id:'req',version:'1.18.0',title:'我的需求',owner:'张岚',binding:null}],pendingChanges:[]};
 const doc={hidden:false,getElementById:element,querySelectorAll:()=>[],addEventListener(name,fn){docHandlers[name]=fn;}};
 const win={document:doc,location:{href:'http://local/manager'},history:{replaceState(){}},setInterval(fn){poll=fn;return 1;},clearInterval(){},addEventListener(name,fn){winHandlers[name]=fn;},
  BroadcastChannel:class {constructor(){channel=this;}postMessage(){}close(){}},

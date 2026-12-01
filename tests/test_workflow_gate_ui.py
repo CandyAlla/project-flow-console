@@ -31,6 +31,22 @@ const uiStorageKey = projectId => `workflow-test:${projectId}`;
             "discussion": {"status": "ready", "result": {"ready_for_plan": ready, "questions": questions or []}},
         }
 
+    def test_restored_discussion_only_renders_and_collects_still_unanswered_questions(self):
+        options = [{"label": "按现有方式", "value": "keep"}]
+        questions = [{"id": "scope", "question": "旧问题已答", "options": options},
+                     {"id": "time", "question": "仍待答的问题", "options": options}]
+        task = self.task(False, questions)
+        task["discussion"]["generation"] = "same"
+        task["directorDiscussionRecovery"] = {"restoredGeneration": "same", "pendingQuestionIds": ["time"]}
+        rendered = self.evaluate("({html:renderDiscussionContent(), answers:collectAnswers(), ready:discussionReadyForPlan()})",
+                                 task, "ui.answers.time='keep';")
+        self.assertIn("仍待答的问题", rendered["html"])
+        self.assertNotIn("旧问题已答", rendered["html"])
+        self.assertEqual(rendered["answers"], {"time": "按现有方式"})
+        self.assertFalse(rendered["ready"])
+        task["discussion"]["generation"] = "next"
+        self.assertIn("旧问题已答", self.evaluate("renderDiscussionContent()", task))
+
     def test_both_forward_actions_are_disabled_until_discussion_is_resolved(self):
         for task in (self.task(False), self.task(True, [{"id": "D08", "question": "待确认", "options": []}])):
             html = self.evaluate("renderDiscussionContent()", task)

@@ -84,6 +84,14 @@ assert.equal(page.managerHref(scope),'/manager?project=p%26other%3Dx&version=');
 for(const query of ['?project=p','?version=1','?project=p&project=q&version=1','?project=p&version=1&version=2','?project=p&version=1&runId=','?project=p&version=1&runId=a&runId=b']) assert.throws(()=>page.parseScope(query));
 """)
 
+    def test_fixed_report_exposes_the_dispatch_base_and_legacy_reports_do_not(self) -> None:
+        self.run_js(r"""
+const run=fixture();
+assert.ok(!page.renderReport(run,{}).includes('新任务派发基准'));
+run.codeContext.dispatchCommit='0123456789abcdef'.repeat(2)+'01234567';
+assert.ok(page.renderReport(run,{}).includes('新任务派发基准 <code>0123456789ab</code>'));
+""")
+
     def test_brief_has_decisions_original_values_and_collapsed_evidence(self) -> None:
         html = self.run_js(r"""
 const run=withBrief(), html=page.renderReport(run,{projectName:'示例项目'});
@@ -164,10 +172,33 @@ const controller=page.createPageController(async(path,options)=>{calls.push({pat
 await controller.refresh();await controller.refresh();
 assert.equal(controller.model.projectName,'示例项目');
 assert.equal(controller.model.run.runId,'run-1');
-assert.deepEqual(calls.map(x=>x.path),['/api/task-manager/context','/api/task-manager/analysis?project=p&version=1.18.0&runId=run-1','/api/task-manager/analysis?project=p&version=1.18.0&runId=run-1']);
+assert.deepEqual(calls.map(x=>x.path),['/api/task-manager/context','/api/task-manager/analysis?project=p&version=1.18.0&runId=run-1','/api/task-manager/director/resolutions?projectId=p&version=1.18.0','/api/task-manager/analysis?project=p&version=1.18.0&runId=run-1','/api/task-manager/director/resolutions?projectId=p&version=1.18.0']);
 assert.ok(calls.every(x=>x.options.method==='GET'&&!x.options.body));
 assert.equal(calls[1].options.headers['X-Requirement-Flow-Token'],'PRIVATE_ROOT_TOKEN');
 assert.ok(!JSON.stringify(controller.model).includes('PRIVATE_ROOT_TOKEN'));
+""")
+
+    def test_controller_records_schedule_choice_and_export_has_no_buttons(self) -> None:
+        self.run_js(r"""
+const calls=[], scope={projectId:'p',version:'1.18.0',runId:'run-1'};
+let saved=[];
+const controller=page.createPageController(async(path,options)=>{
+ calls.push({path,options});
+ if(path.endsWith('/context')) return context();
+ if(path.endsWith('/director/resolve')){const body=JSON.parse(options.body);saved=[{requirementIds:body.requirementIds,choice:body.choice,orderIds:body.orderIds}];return response({ok:true,resolutions:saved});}
+ if(path.includes('/director/resolutions')) return response({ok:true,resolutions:saved});
+ return response({ok:true,analysis:fixture()});
+},scope);
+await controller.refresh();
+assert.equal(await controller.resolve(['a','b'],'serial',['b','a']),true);
+const post=calls.find(x=>x.path.endsWith('/director/resolve'));
+assert.equal(post.options.method,'POST');
+assert.equal(post.options.headers['X-Requirement-Flow-Token'],'PRIVATE_ROOT_TOKEN');
+assert.deepEqual(JSON.parse(post.options.body),{projectId:'p',version:'1.18.0',requirementIds:['a','b'],choice:'serial',orderIds:['b','a']});
+assert.deepEqual(controller.model.resolutions.map(x=>x.choice),['serial']);
+assert.ok(!JSON.stringify(controller.model).includes('PRIVATE_ROOT_TOKEN'));
+const exported=page.downloadHTML(controller.model.run,{projectName:'示例项目'},'');
+assert.ok(!exported.includes('data-resolve'));
 """)
 
     def test_controller_rejects_wrong_scope_and_preserves_last_snapshot_on_failures(self) -> None:

@@ -8,6 +8,7 @@ from __future__ import annotations
 from contextlib import contextmanager, ExitStack
 import copy
 from datetime import datetime, timezone
+from functools import lru_cache
 import hashlib
 import json
 import os
@@ -51,6 +52,9 @@ _SOURCE_SUFFIXES = {".cs", ".py", ".js", ".ts", ".tsx", ".jsx", ".html", ".css",
                     ".sql", ".sh", ".bash", ".zsh", ".gradle", ".props", ".targets", ".csproj", ".asset", ".prefab", ".unity"}
 _SERVICES: dict[str, "AnalysisService"] = {}
 _SERVICES_LOCK = threading.RLock()
+_PROGRESS_FIELDS = ("runId", "projectId", "version", "status", "phase", "createdAt", "updatedAt",
+                    "progress", "coverage", "modelProgress", "error")
+_PROGRESS_HEADER_BYTES = 32 * 1024
 
 
 class AnalysisError(ManagerError):
@@ -84,6 +88,65 @@ def _version(value: Any) -> str:
     if not isinstance(value, str) or len(value) > 500 or any(ord(char) < 32 for char in value):
         raise AnalysisError("分析版本标识无效。")
     return value.strip()
+
+
+def _progress_summary(run: dict) -> dict:
+    progress = run.get("progress") or {}
+    coverage = run.get("coverage") or {}
+    model = run.get("modelProgress")
+    return {
+        **{key: run.get(key) for key in ("runId", "projectId", "version", "status", "phase", "createdAt", "updatedAt")},
+        "completed": progress.get("completed"), "total": progress.get("total"),
+        "requirementCount": coverage.get("totalRequirements"), "readDocuments": coverage.get("readDocuments"),
+        "failedDocuments": len(coverage.get("failedDocumentIds") or []),
+        "error": str(run.get("error") or "")[:1000],
+        "modelActivity": ({key: model.get(key) for key in ("startedAt", "lastActivityAt", "phase",
+                                                            "commandCount", "completedCommandCount")}
+                          if isinstance(model, dict) else None),
+    }
+
+
+@lru_cache(maxsize=64)
+def _read_progress(path: Path, inode: int, mtime_ns: int, size: int) -> dict | None:
+    # File identity keys the cached result. Writers atomically replace the whole run.
+    with path.open("rb") as stream:
+        header = stream.readline(_PROGRESS_HEADER_BYTES)
+        if header.endswith(b"\n"):
+            try:
+                fields = json.loads(header + b"}")
+            except ValueError:
+                pass
+            else:
+                if fields.get("runId") and "status" in fields:
+                    return _progress_summary(fields)
+        # An analysis already running during upgrade still writes the old format.
+        # Read only this exact run, once per changed revision.
+        if os.fstat(stream.fileno()).st_size > 32 * 1024 * 1024:
+            return None
+        stream.seek(0)
+        run = json.load(stream)
+        return _progress_summary(run) if isinstance(run, dict) else None
+
+
+def director_progress(root: Path, snapshot: dict) -> dict | None:
+    if not snapshot["enabled"]:
+        return None
+    ids = {item.get("analysisRunId") for item in snapshot["items"]
+           if item["selected"] and item["status"] == "waiting"}
+    records = []
+    for run_id in ids:
+        if not isinstance(run_id, str) or not _UUID.fullmatch(run_id):
+            continue
+        path = root / "analysis" / (run_id + ".json")
+        try:
+            stat = path.stat()
+            record = _read_progress(path, stat.st_ino, stat.st_mtime_ns, stat.st_size)
+        except (OSError, ValueError, TypeError, AttributeError):
+            continue
+        if record and (record.get("runId"), record.get("projectId"), record.get("version")) == (
+                run_id, snapshot["projectId"], snapshot["version"]):
+            records.append(record)
+    return max(records, key=lambda row: row.get("createdAt") or "", default=None)
 
 
 def _material(state: dict[str, Any], version: str) -> tuple[list[dict], dict]:
@@ -796,7 +859,15 @@ class AnalysisService:
         try:
             with temporary.open("x", encoding="utf-8") as handle:
                 os.chmod(temporary, 0o600)
-                json.dump(run, handle, ensure_ascii=False)
+                # Put actual counters on the first line of the same JSON object.
+                # All readers, including older workers, see the original fields.
+                fields = {key: run[key] for key in _PROGRESS_FIELDS if key in run}
+                handle.write(json.dumps(fields, ensure_ascii=False)[:-1] + "\n")
+                for key, value in run.items():
+                    if key not in fields:
+                        handle.write(", " + json.dumps(key) + ": ")
+                        json.dump(value, handle, ensure_ascii=False)
+                handle.write("}")
                 handle.flush()
                 os.fsync(handle.fileno())
             os.replace(temporary, destination)

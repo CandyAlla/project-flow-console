@@ -109,6 +109,7 @@
   let hubDataLoading = false;
   let pendingProjectDraft = null;
   let configuringProjectId = "";
+  let versionSelection = null;
   let task = null;
   const deviceArtifactUrls = new Set();
   const deviceArtifactCache = new Map();
@@ -180,6 +181,12 @@
   const addProjectButtonEl = document.querySelector("#addProjectButton");
   const addProjectDialogEl = document.querySelector("#addProjectDialog");
   const projectConfigDialogEl = document.querySelector("#projectConfigDialog");
+  const versionDialog = document.querySelector("#versionDialog");
+  const versionSelect = document.querySelector("#versionSelect");
+  const versionError = document.querySelector("#versionError");
+  const retryVersionButton = document.querySelector("#retryVersionButton");
+  const saveVersionButton = document.querySelector("#saveVersionButton");
+  const cancelVersionButton = document.querySelector("#cancelVersionButton");
   const worktreeManagerDialogEl = document.querySelector("#worktreeManagerDialog");
   const worktreeManagerListEl = document.querySelector("#worktreeManagerList");
   const worktreeManagerSummaryEl = document.querySelector("#worktreeManagerSummary");
@@ -279,6 +286,15 @@
   document.querySelector("#previewProjectButton")?.addEventListener("click", previewProject);
   document.querySelector("#confirmAddProjectButton")?.addEventListener("click", confirmAddProject);
   document.querySelector("#saveProjectConfigButton")?.addEventListener("click", saveProjectConfig);
+  document.querySelector("#selectVersionButton")?.addEventListener("click", () => openVersionSelection());
+  versionSelect?.addEventListener("change", renderVersionChoice);
+  document.querySelector("#versionSelectionForm")?.addEventListener("submit", saveVersionSelection);
+  cancelVersionButton?.addEventListener("click", () => versionDialog.close());
+  retryVersionButton?.addEventListener("click", () => {
+    if (versionDialogCurrent(versionSelection)) openVersionSelection(versionSelection.target.hub ? versionSelection.target.projectId : "");
+  });
+  versionDialog?.addEventListener("cancel", (event) => { if (versionSelection?.saving) event.preventDefault(); });
+  versionDialog?.addEventListener("close", () => { if (!versionDialog.open) versionSelection = null; });
 
   const taskViewKeys = [
     "managerRequirementId", "managerCreatedTaskId", "managerBindingPending",
@@ -499,7 +515,8 @@
 
   function hubTaskStateLabel(item) {
     if (item.archivedAt) return "已归档";
-    if (item.manualCompletion?.at && !item.activeJob) return "已完成（人工标记）";
+    const queueState = queueStateFor(item);
+    if (item.manualCompletion?.at && queueState === "done") return "已完成（人工标记）";
     const transport = !item.verificationApproved && !item.committed && ["execute", "bugfix"].includes(item.stage)
       ? ({ retry_scheduled: "等待自动重试", retrying: "自动重试中", retry_exhausted: "自动重试待处理", continuation_scheduled: "等待后台继续处理" })[item.automaticRecoveryStatus] : "";
     if (transport) return transport;
@@ -510,11 +527,11 @@
       if (!["running", "queued"].includes(item.state) && item.executionPhase === "review") return Number(item.reviewRepairAttempts) > 0
         ? count ? `返修后仍有 ${count} 项问题` : "返修后仍有问题" : `${item.automaticReviewRecoveryEligible === true && item.automaticRecoveryStatus === "armed" ? "Review 待自动返修" : "Review 待返修"}${count ? ` · ${count} 项问题` : ""}`;
     }
-    if (item.state === "queued") return "排队中";
-    if (item.state === "running") return "正在运行";
-    if (item.committed && item.verificationApproved !== true) return item.acceptanceMode === "device_after_commit" ? "待真机验收" : "待人工验收";
-    if (item.state === "done") return "已完成";
-    if (item.state === "error") return "需要处理";
+    if (queueState === "queued") return "排队中";
+    if (queueState === "running") return "正在运行";
+    if (queueState === "pendingTesting") return item.acceptanceMode === "device_after_commit" ? "待真机验收" : "待人工验收";
+    if (queueState === "done") return "已完成";
+    if (item.state === "error" || item.hasExecutionBlockers) return "需要处理";
     return "等待操作";
   }
 
@@ -551,8 +568,8 @@
             <div class="project-card-path"><span>Git 仓库</span><div>${repository}</div></div>
             <div class="project-card-path"><span>本地目录</span><div><code title="${escapeHTML(project.repoRoot)}">${escapeHTML(project.repoRoot)}</code><button class="small" type="button" data-hub-open-local="${escapeHTML(project.id)}">打开目录</button></div></div>
           </div>
-          <div class="project-card-counts"><div><strong>${counts.active || 0}</strong><span>活动</span></div><div><strong>${counts.running || 0}</strong><span>运行</span></div><div><strong>${counts.attention || 0}</strong><span>待处理</span></div><div><strong>${counts.done || 0}</strong><span>完成</span></div></div>
-          <div class="project-card-actions"><button class="small" type="button" data-hub-config="${escapeHTML(project.id)}">配置</button><button class="small" type="button" data-hub-project="${escapeHTML(project.id)}">进入项目</button><button class="small primary" type="button" data-hub-new-task="${escapeHTML(project.id)}">新建需求</button></div>
+          <div class="project-card-counts"><div><strong>${counts.active || 0}</strong><span>活动</span></div><div><strong>${Number(counts.running || 0) + Number(counts.queued || 0)}</strong><span>运行 / 排队</span></div><div><strong>${counts.attention || 0}</strong><span>待处理</span></div><div><strong>${counts.pendingTesting || 0}</strong><span>待测试</span></div><div><strong>${counts.done || 0}</strong><span>完成</span></div></div>
+          <div class="project-card-actions">${project.knowledgeVersionSelection !== false ? `<button class="small" type="button" data-hub-version="${escapeHTML(project.id)}">选择版本</button>` : ""}<button class="small" type="button" data-hub-config="${escapeHTML(project.id)}">配置</button><button class="small" type="button" data-hub-project="${escapeHTML(project.id)}">进入项目</button><button class="small primary" type="button" data-hub-new-task="${escapeHTML(project.id)}">新建需求</button></div>
         </article>`;
       }).join("")}</div>${errorList}`;
     } else if (hubDataLoading) {
@@ -565,7 +582,7 @@
       hubKnowledgeCategory = category.id;
       const categoryTabs = `<div class="knowledge-category-tabs" role="group" aria-label="按适用范围选择经验">${categories.map((item) => `<button type="button" class="hub-tab ${item.id === category.id ? "active" : ""}" data-knowledge-category="${escapeHTML(item.id)}" aria-pressed="${item.id === category.id}">${escapeHTML(item.label)} <span>${item.items.length}</span></button>`).join("")}</div>`;
       const visible = filterKnowledgeCandidates(category.items, hubKnowledgeFilter);
-      content = `${renderKnowledgeGuide()}${categoryTabs}${renderKnowledgeTransferToolbar(hubKnowledge, "hub")}${renderKnowledgeFilters(category.items, true)}${visible.length
+      content = `${renderKnowledgeGuide(false)}${categoryTabs}${renderKnowledgeTransferToolbar(hubKnowledge, "hub")}${renderKnowledgeFilters(category.items, true)}${visible.length
         ? `<div class="knowledge-grid">${visible.map((item) => renderKnowledgeCandidate(item, true, true)).join("")}</div>`
         : '<p class="task-empty">当前分类与状态下没有经验。可切换状态，或从已完成任务提炼、从文件导入。</p>'}${errorList}`;
     }
@@ -632,6 +649,11 @@
       });
       return;
     }
+    const versionButton = event.target.closest("[data-hub-version]");
+    if (versionButton) {
+      await openVersionSelection(versionButton.dataset.hubVersion);
+      return;
+    }
     const configButton = event.target.closest("[data-hub-config]");
     if (configButton) {
       openProjectConfigDialog(configButton.dataset.hubConfig);
@@ -652,6 +674,95 @@
     document.querySelector("#addProjectPreview").hidden = true;
     document.querySelector("#confirmAddProjectButton").disabled = true;
     addProjectDialogEl.showModal();
+  }
+
+  function versionDialogCurrent(selection) {
+    if (!selection || versionSelection !== selection || !versionDialog.open) return false;
+    if (selection.view === hubView && selection.navigation === projectSelectionVersion) return true;
+    versionDialog.close();
+    return false;
+  }
+
+  function renderVersionChoice() {
+    const selection = versionSelection;
+    const choice = selection?.data?.versions.find(item => item.version === versionSelect.value);
+    let detail = choice?.worktree || "";
+    if (choice && !choice.available) {
+      const next = choice.version === selection.data.currentVersion ? "经验库将在对应工作树就绪后可用。" : "仍可设为当前版本，经验库将在对应工作树就绪后可用。";
+      detail = [choice.reason || "版本工作树暂不可用", next].join(" ");
+    }
+    document.querySelector("#versionWorktree").textContent = detail;
+    saveVersionButton.disabled = !selection?.data?.enabled || selection.saving || !choice
+      || choice.version === selection.data.currentVersion;
+  }
+
+  async function openVersionSelection(projectId = "") {
+    const target = knowledgeProjectTarget(projectId);
+    const selection = { target, view: hubView, navigation: projectSelectionVersion, data: null, saving: false };
+    versionSelection = selection;
+    document.querySelector("#versionProject").textContent = target.projectName;
+    versionError.hidden = retryVersionButton.hidden = true;
+    versionSelect.innerHTML = '<option value="">正在读取版本…</option>';
+    versionSelect.disabled = saveVersionButton.disabled = true;
+    cancelVersionButton.disabled = false;
+    document.querySelector("#versionWorktree").textContent = "";
+    if (!versionDialog.open) versionDialog.showModal();
+    try {
+      const path = "/api/knowledge/versions";
+      const data = target.hub ? await apiForProject(target.projectId, path) : await api(path);
+      if (!versionDialogCurrent(selection)) return;
+      selection.data = data;
+      const options = data.versions.map(item => {
+        const label = item.available ? item.version : `${item.version} · 工作树未就绪`;
+        return `<option value="${escapeHTML(item.version)}">${escapeHTML(label)}</option>`;
+      });
+      versionSelect.innerHTML = '<option value="">请选择版本</option>' + options.join("");
+      versionSelect.value = data.versions.some(item => item.version === data.currentVersion) ? data.currentVersion : "";
+      versionSelect.disabled = !data.enabled || !data.versions.length;
+      document.querySelector("#versionProject").textContent = `${target.projectName} · 当前版本 ${data.currentVersion || "尚未设置"}`;
+      renderVersionChoice();
+      if (!data.enabled || !data.versions.length) {
+        document.querySelector("#versionWorktree").textContent = data.enabled ? "暂无版本，请先接入版本需求或在本机检出版本工作树。" : "此项目尚未启用手动版本选择。";
+      }
+    } catch (error) {
+      if (!versionDialogCurrent(selection)) return;
+      versionSelect.innerHTML = '<option value="">版本列表不可用</option>';
+      versionError.textContent = error.message || "读取版本失败。";
+      versionError.hidden = retryVersionButton.hidden = false;
+    }
+  }
+
+  async function saveVersionSelection(event) {
+    event.preventDefault();
+    const selection = versionSelection;
+    if (!versionDialogCurrent(selection) || selection.saving || saveVersionButton.disabled) return;
+    const version = versionSelect.value;
+    if (!selection.data?.enabled || !selection.data.versions.some(item => item.version === version)) return;
+    selection.saving = true;
+    versionSelect.disabled = saveVersionButton.disabled = cancelVersionButton.disabled = true;
+    versionError.hidden = retryVersionButton.hidden = true;
+    try {
+      const { target } = selection;
+      const result = await postKnowledgeToProject(target, "/api/knowledge/versions", { version });
+      if (!versionDialogCurrent(selection)) return;
+      if (result.currentVersion !== version) throw new Error("当前版本已变化，请重新打开选择框核对。");
+      const choice = result.versions?.find(item => item.version === version);
+      if (health?.project?.id === target.projectId && health.knowledgeRepository && choice) {
+        health.knowledgeRepository = { ...health.knowledgeRepository, branch: choice.branch || "", worktree: choice.worktree || "" };
+        if (choice.available) delete health.knowledgeRepository.error;
+        else health.knowledgeRepository.error = choice.reason || "版本工作树暂不可用。";
+      }
+      versionDialog.close();
+      showToast(`${target.projectName} 当前版本已设为 ${version}。`);
+      if (hubView === "project" && isKnowledgeTargetCurrent(target) && ui.module === "knowledge-center") await refreshKnowledgeCenter();
+    } catch (error) {
+      if (!versionDialogCurrent(selection)) return;
+      selection.saving = false;
+      versionSelect.disabled = cancelVersionButton.disabled = false;
+      renderVersionChoice();
+      versionError.textContent = error.message || "保存版本失败。";
+      versionError.hidden = retryVersionButton.hidden = false;
+    }
   }
 
   function openProjectConfigDialog(projectId) {
@@ -1452,13 +1563,18 @@
 
   function summaryFromTask(value) {
     const review = value.execution?.review || value.execution?.previousReview || {};
+    const execution = value.execution || {};
+    const executionStatus = execution.status || "";
+    const bugfixStatus = value.bugfix?.status || "";
+    const manualCommitRegistered = value.git?.committed && value.git?.commitSource === "manual"
+      && (["commit", "verify"].includes(value.stage) || value.stage === "bugfix" && ["commit", "verify"].includes(bugfixStatus));
     let state = "attention";
     if (value.archivedAt) state = "archived";
-    else if (value.activeJob) state = value.jobState === "queued" ? "queued" : "running";
-    else if (value.manualCompletion?.at) state = "done";
+    else if (value.activeJob || ["running", "queued"].includes(value.jobState) || ["running", "queued"].includes(value.deviceAcceptance?.status)) state = value.jobState === "queued" ? "queued" : "running";
+    else if (typeof value.manualCompletion?.at === "string" && value.manualCompletion.at.trim()) state = "done";
     else if (value.git?.committed && !((value.acceptanceMode === "device_after_commit" || value.git.commitSource === "manual") && value.verification?.approved !== true)) state = "done";
     else if ([value.sourceRead, value.discussion, value.plan, value.worktree, value.execution].some((section) => ["blocked", "error", "interrupted", "partial"].includes(section?.status))) state = "error";
-    return {
+    const summary = {
       id: value.id,
       title: value.title,
       createdAt: value.createdAt,
@@ -1469,6 +1585,12 @@
       jobState: value.jobState || "idle",
       sourceReadStatus: value.sourceRead?.status || "",
       executionPhase: value.execution?.phase || "",
+      executionStatus,
+      bugfixStatus,
+      hasExecutionBlockers: value.hasExecutionBlockers === true || [executionStatus, execution.phase].some((status) => ["blocked", "error", "interrupted", "partial", "needs_attention"].includes(status))
+        || Boolean(execution.completionBlockers?.length || execution.blockers?.length)
+        || execution.review?.verdict === "needs_fix" || !manualCommitRegistered && (Boolean(execution.checkResults?.counts?.blocking)
+        || (execution.checkResults?.items || []).some((item) => item?.route === "blocking")),
       automaticRecoveryStatus: value.execution?.automaticRecovery?.status || "",
       reviewVerdict: review.verdict || "",
       reviewFindingCount: Array.isArray(review.findings) ? review.findings.length : 0,
@@ -1481,6 +1603,7 @@
       committed: Boolean(value.git?.committed),
       acceptanceMode: value.acceptanceMode || "manual_before_commit",
       verificationApproved: value.verification?.approved === true,
+      queueState: value.queueState || "",
       deviceAcceptanceStatus: value.deviceAcceptance?.status || "idle",
       knowledge: {
         status: value.knowledge?.status || "idle",
@@ -1495,6 +1618,22 @@
         sessionCount: Object.values(value.agentMemory?.sessions || {}).filter(Boolean).length
       }
     };
+    summary.queueState = queueStateFor(summary);
+    return summary;
+  }
+
+  function queueStateFor(item) {
+    if (item.archivedAt) return "archived";
+    if (["running", "queued"].includes(item.state)) return item.state;
+    if (item.activeJob || ["running", "queued"].includes(item.jobState) || ["running", "queued"].includes(item.deviceAcceptanceStatus)) return item.jobState === "queued" ? "queued" : "running";
+    if (["running", "queued"].includes(item.queueState)) return item.queueState;
+    if (typeof item.manualCompletion?.at === "string" && item.manualCompletion.at.trim()) return "done";
+    if (["done", "attention", "pendingTesting"].includes(item.queueState)) return item.queueState;
+    // Old services and locally refreshed details use the same queue rules.
+    if (item.state === "error" || item.hasExecutionBlockers || ["blocked", "error", "interrupted", "partial", "needs_attention"].includes(item.executionStatus) || ["blocked", "error", "interrupted", "partial", "needs_attention"].includes(item.executionPhase) || (item.hasExecutionBlockers === undefined && item.reviewVerdict === "needs_fix")) return "attention";
+    if (item.verificationApproved === true) return item.state === "done" ? "done" : "attention";
+    if ((item.stage === "verify" || item.stage === "bugfix" && item.bugfixStatus === "verify") && item.acceptanceMode !== "device_after_commit") return "pendingTesting";
+    return item.committed ? "pendingTesting" : "attention";
   }
 
   function upsertTaskSummary(value) {
@@ -1513,23 +1652,38 @@
     return result;
   }
 
-  async function refreshKnowledgeCenter() {
-    if (!token || knowledgeLoading) return;
-    const target = knowledgeProjectTarget();
-    knowledgeLoading = true;
-    knowledgeError = "";
-    render();
+  async function refreshKnowledgeCenter({ background = false } = {}) {
+    if (!token || (knowledgeLoading && (background || !knowledgeLoading.background))) return false;
+    const target = { ...knowledgeProjectTarget(), background };
+    const projectVersion = projectSelectionVersion;
+    const isCurrent = () => knowledgeLoading === target && projectVersion === projectSelectionVersion && isKnowledgeTargetCurrent(target);
+    knowledgeLoading = target;
+    if (!background) render();
     try {
       const result = target.hub ? await apiForProject(target.projectId, "/api/knowledge") : await api("/api/knowledge");
-      if (!isKnowledgeTargetCurrent(target)) return;
-      knowledgeCandidates = Array.isArray(result.candidates) ? result.candidates : [];
+      if (!isCurrent()) return false;
+      const candidates = Array.isArray(result.candidates) ? result.candidates : [];
+      const repository = result.knowledgeRepository;
+      const changed = !knowledgeLoaded || Boolean(knowledgeError)
+        || (repository && JSON.stringify(repository) !== JSON.stringify(health?.knowledgeRepository))
+        || JSON.stringify(candidates) !== JSON.stringify(knowledgeCandidates);
+      if (health && repository) health.knowledgeRepository = repository;
+      knowledgeCandidates = candidates;
+      knowledgeError = "";
       knowledgeLoaded = true;
+      return changed;
     } catch (error) {
-      if (isKnowledgeTargetCurrent(target)) knowledgeError = error.message || "无法读取经验候选。";
+      if (!isCurrent()) return false;
+      const message = error.message || "无法读取经验候选。";
+      const changed = knowledgeError !== message || knowledgeCandidates.length > 0;
+      knowledgeError = message;
+      knowledgeCandidates = [];
+      knowledgeLoaded = false;
+      return changed;
     } finally {
-      if (isKnowledgeTargetCurrent(target)) {
+      if (isCurrent()) {
         knowledgeLoading = false;
-        render();
+        if (!background && ui.module === "knowledge-center") render();
       }
     }
   }
@@ -1992,14 +2146,9 @@
         await refreshTaskSummaries({ notify: true, isCurrent });
         if (!isCurrent()) return;
         if (ui.module === "knowledge-center" && !knowledgeLoading) {
-          const knowledgeResult = await api("/api/knowledge");
+          const changed = await refreshKnowledgeCenter({ background: true });
           if (!isCurrent()) return;
-          const nextCandidates = Array.isArray(knowledgeResult.candidates) ? knowledgeResult.candidates : [];
-          if (JSON.stringify(nextCandidates) !== JSON.stringify(knowledgeCandidates)) {
-            knowledgeCandidates = nextCandidates;
-            knowledgeLoaded = true;
-            workspaceRefreshPending = true;
-          }
+          if (changed) workspaceRefreshPending = true;
         }
         const selectedSummary = taskSummaries.find((item) => item.id === selectedId);
         const selectedExecutionPhase = selectedSummary?.executionPhase ?? (selectedId === task?.id ? task?.execution?.phase || "" : "");
@@ -2039,7 +2188,7 @@
           lockPendingTaskActions();
           scheduleTaskDetailRefresh();
         }
-        if (workspaceRefreshPending && !stageEditorFocused()) render();
+        if (workspaceRefreshPending && (ui.module === "knowledge-center" || !stageEditorFocused())) render();
         else renderShell();
       } catch (error) {
         if (isCurrent()) showToast(error.message, true);
@@ -2529,7 +2678,8 @@
 
   function taskStateLabel(item) {
     if (item.archivedAt) return "已归档";
-    if (item.manualCompletion?.at && !item.activeJob) return "已完成（人工标记）";
+    const queueState = queueStateFor(item);
+    if (item.manualCompletion?.at && queueState === "done") return "已完成（人工标记）";
     const executionPhase = item.executionPhase || (item.id === task?.id ? task.execution?.phase || "" : "");
     const transport = !item.verificationApproved && !item.committed && ["execute", "bugfix"].includes(item.stage)
       ? ({ retry_scheduled: "等待自动重试", retrying: "自动重试中", retry_exhausted: "自动重试待处理", continuation_scheduled: "等待后台继续处理" })[item.automaticRecoveryStatus] : "";
@@ -2542,14 +2692,14 @@
         ? count ? `返修后仍有 ${count} 项问题` : "返修后仍有问题" : `${item.automaticReviewRecoveryEligible === true && item.automaticRecoveryStatus === "armed" ? "Review 待自动返修" : "Review 待返修"}${count ? ` · ${count} 项问题` : ""}`;
     }
     const bugfixExecution = item.activeJob === "execution" && item.stage === "bugfix";
-    if (item.state === "queued") return "排队中";
-    if (item.state === "running") {
+    if (queueState === "queued") return "排队中";
+    if (queueState === "running") {
       if (bugfixExecution) return executionPhase === "review" ? "Bug Review 中" : "Bug 修改中";
       return `${jobLabel(item.activeJob)}中`;
     }
-    if (item.committed && item.verificationApproved !== true) return item.acceptanceMode === "device_after_commit" ? "待真机验收" : "待测试";
-    if (item.state === "done") return "已完成";
-    if (item.state === "error") return "需要处理";
+    if (queueState === "pendingTesting") return item.acceptanceMode === "device_after_commit" ? "待真机验收" : "待测试";
+    if (queueState === "done") return "已完成";
+    if (item.state === "error" || item.hasExecutionBlockers) return "需要处理";
     const sourceStatus = item.sourceReadStatus || (item.id === task?.id ? task.sourceRead?.status : "");
     if (item.stage === "discuss" && sourceStatus && sourceStatus !== "ready") return "等待读取文档";
     return "等待操作";
@@ -2559,14 +2709,12 @@
     renderTaskNotificationButton();
     const activeTasks = taskSummaries.filter((item) => !item.archivedAt);
     const archivedTasks = taskSummaries.filter((item) => item.archivedAt);
-    const isPendingTesting = (item) => item.committed && item.verificationApproved !== true
-      && !item.manualCompletion?.at && !item.activeJob && !["running", "queued"].includes(item.state);
     const groups = {
       all: activeTasks,
-      running: activeTasks.filter((item) => ["running", "queued"].includes(item.state)),
-      attention: activeTasks.filter((item) => ["attention", "error"].includes(item.state) && !isPendingTesting(item)),
-      pendingTesting: activeTasks.filter(isPendingTesting),
-      done: activeTasks.filter((item) => item.state === "done" && !isPendingTesting(item))
+      running: activeTasks.filter((item) => ["running", "queued"].includes(queueStateFor(item))),
+      attention: activeTasks.filter((item) => queueStateFor(item) === "attention"),
+      pendingTesting: activeTasks.filter((item) => queueStateFor(item) === "pendingTesting"),
+      done: activeTasks.filter((item) => queueStateFor(item) === "done")
     };
     const activeFilter = groups[ui.taskFilter] ? ui.taskFilter : "all";
     const labels = { all: "全部", running: "运行", attention: "待处理", pendingTesting: "待测试", done: "完成" };
@@ -2581,6 +2729,9 @@
     knowledgeCenterButtonEl.textContent = ui.module === "knowledge-center" ? "返回任务" : "经验库";
     knowledgeCenterButtonEl.setAttribute("aria-pressed", ui.module === "knowledge-center" ? "true" : "false");
     knowledgeCenterButtonEl.disabled = busy || !health?.features?.knowledge;
+    const selectVersionButton = document.querySelector("#selectVersionButton");
+    if (selectVersionButton) selectVersionButton.hidden = !health?.features?.knowledgeVersionSelection
+      || (hubMode && currentProjectId !== health.project?.id);
     archiveViewButtonEl.textContent = ui.showArchived ? "返回队列" : `查看归档${archivedTasks.length ? ` ${archivedTasks.length}` : ""}`;
     archiveViewButtonEl.setAttribute("aria-pressed", ui.showArchived ? "true" : "false");
     const managementReady = taskManagementReady();
@@ -2607,7 +2758,7 @@
       const lockTitle = item.activeJob
         ? "任务正在执行，完成后才能操作"
         : managementReady ? "" : "等待当前后台任务结束后安全更新本地服务";
-      return `<article class="task-card ${selected ? "active" : ""}" data-state="${escapeHTML(isPendingTesting(item) ? "pendingTesting" : item.state)}">
+      return `<article class="task-card ${selected ? "active" : ""}" data-state="${escapeHTML(queueStateFor(item) === "pendingTesting" ? "pendingTesting" : item.state)}">
         <button type="button" class="task-card-main" data-task-open="${escapeHTML(item.id)}" ${selected ? 'aria-current="true"' : ""}>
           <span class="task-card-title">${escapeHTML(item.title)}</span>
           <span class="task-card-meta"><span>${escapeHTML(intake ? `${stage} · ${intake}` : stage)}</span><span>${escapeHTML(formatDateTime(item.archivedAt || item.updatedAt))}</span></span>
@@ -3280,6 +3431,14 @@
     }).join("")}</details></section>`;
   }
 
+  function visibleDiscussionQuestions() {
+    const questions = task?.discussion?.result?.questions || [];
+    const recovery = task?.directorDiscussionRecovery;
+    if (!recovery?.restoredGeneration || recovery.restoredGeneration !== task.discussion.generation
+        || task.discussion.status !== "ready" || !Array.isArray(recovery.pendingQuestionIds)) return questions;
+    return questions.filter(question => recovery.pendingQuestionIds.includes(question.id));
+  }
+
   function renderDiscussionContent() {
     const section = task.discussion;
     if (task.activeJob === "plan" || ["queued", "running"].includes(task.plan?.status)) {
@@ -3293,7 +3452,7 @@
       return `<section class="section">${callout(`<strong>讨论阶段未完成：</strong>${escapeHTML(sectionError(section))}`, "danger")}</section><div class="actions"><div class="actions-secondary"><button id="newTaskButton" type="button">返回新建需求</button></div><div class="actions-primary"><button class="primary" id="retryDiscussion" type="button" ${busy || task.activeJob ? "disabled" : ""}>重试讨论</button></div></div>${eventLogDetails()}`;
     }
     const result = section.result || {};
-    const questions = result.questions || [];
+    const questions = visibleDiscussionQuestions();
     const messages = (section.messages || []).map(message => {
       const note = typeof message?.note === "string" ? message.note.trim() : "";
       const answers = Object.values(message?.answers || {}).filter(value => typeof value === "string" && value.trim()).map(value => value.trim());
@@ -3370,7 +3529,7 @@
   }
 
   function collectAnswers() {
-    const questions = task?.discussion?.result?.questions || [];
+    const questions = visibleDiscussionQuestions();
     const answers = {};
     for (const [index, question] of questions.entries()) {
       const id = String(question.id || `q${index + 1}`);
@@ -5036,8 +5195,8 @@
     return states.filter(Boolean).join(" · ");
   }
 
-  function renderKnowledgeGuide() {
-    const repository = health?.knowledgeRepository;
+  function renderKnowledgeGuide(showLocation = true) {
+    const repository = showLocation && health?.knowledgeRepository;
     const location = repository?.enabled ? `<p class="knowledge-repository-location">默认项目经验库：<code>${escapeHTML(repository.path || "Doc/knowledge")}</code>${repository.worktree ? `<br>仓库：<code>${escapeHTML(repository.worktree)}</code>` : ""}${repository.branch ? ` · 分支 <code>${escapeHTML(repository.branch)}</code>` : ""}。每条经验的实际写入位置以卡片为准。</p>` : "";
     return `<div class="knowledge-guide"><p><strong>保留是保存，发布才可供后续任务检索。</strong> 项目经验可保留到项目仓库；Git 提交、推送与发布分别进行。跨项目通用经验仍保留到本地。</p><ol class="knowledge-journey" aria-label="经验从提炼到复用的流程"><li><span>1</span><div><strong>提炼本次经验</strong><small>任务完成后生成候选，等待审核</small></div></li><li><span>2</span><div><strong>经验库</strong><small>保留 → 保存内容<br>Git → 提交和共享仓库文件<br>发布 → 后续任务可检索</small></div></li><li><span>3</span><div><strong>本任务参考的经验</strong><small>后续任务判断是否适用，再核对落实结果</small></div></li></ol>${location}</div>`;
   }
@@ -5193,7 +5352,7 @@
         : visible.length
           ? `<div class="knowledge-grid">${visible.map((item) => renderKnowledgeCandidate(item, true)).join("")}</div>`
           : callout("<strong>当前筛选下没有经验。</strong> 可切换状态或范围，也可从已完成任务提炼、从文件导入。");
-    return `<section class="section"><div class="knowledge-toolbar"><div><h3>经验库</h3><p class="section-copy">这里汇总任务提炼、导入和项目仓库中的经验。仓库经验随 Git 拉取更新后自动识别；保留、Git 共享和发布分别记录。</p></div><button id="refreshKnowledgeCenter" type="button" ${knowledgeLoading ? "disabled" : ""}>刷新</button></div>${renderKnowledgeGuide()}${renderKnowledgeTransferToolbar(knowledgeCandidates)}${renderKnowledgeFilters(knowledgeCandidates)}${body}</section>`;
+    return `<section class="section"><div class="knowledge-toolbar"><div><h3>经验库</h3><p class="section-copy">这里汇总任务提炼、导入和项目仓库中的经验。仓库经验随 Git 拉取更新后自动识别；保留、Git 共享和发布分别记录。</p></div><button id="refreshKnowledgeCenter" type="button" ${knowledgeLoading ? "disabled" : ""}>刷新</button></div>${renderKnowledgeGuide(!knowledgeError)}${renderKnowledgeTransferToolbar(knowledgeCandidates)}${renderKnowledgeFilters(knowledgeCandidates)}${body}</section>`;
   }
 
   function staticCheck(title, detail) {
@@ -5922,7 +6081,7 @@
     if (busy || task?.activeJob) return;
     if (hasSourceReadStep() && !sourceReadyForDiscussion()) return showToast("请先完成文档读取与覆盖确认。", true);
     captureVisibleFields();
-    const questions = task?.discussion?.result?.questions || [];
+    const questions = visibleDiscussionQuestions();
     if (generatePlan && !discussionReadyForPlan()) {
       return showToast("请先提交回答并继续讨论，等问题和待查事项处理完后再生成方案。", true);
     }

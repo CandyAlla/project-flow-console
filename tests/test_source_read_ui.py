@@ -22,7 +22,7 @@ class SourceReadUiTests(unittest.TestCase):
             "callout", "sectionError", "eventLogDetails", "estimateProgress", "renderProgress",
             "hasSourceReadStep", "sourceReadyForDiscussion", "sourceReadDraft", "sourceReadItems",
             "captureSourceReadDraft", "confirmSourceReadCoverage", "sourceDocumentLink", "renderSourceDocuments", "sourceSnapshotDetails", "sourceAttachmentNotice",
-            "previousDiscussionDetails", "renderSourceRead", "renderDiscuss", "renderTaskRuleContract", "textItems",
+            "previousDiscussionDetails", "renderSourceRead", "renderDiscuss", "renderTaskRuleContract", "textItems", "visibleDiscussionQuestions",
             "renderDiscussionContent", "discussionBlockingIssues", "discussionHasBlockers", "discussionReadyForPlan", "renderTechnicalChecks", "questionFieldset", "staticCheck", "importSourceRead",
             "continueSourceRead", "retrySourceRead", "newSourceReadingOptions", "renderSourceInputOptions",
             "sourceConfigurationLocked", "renderSourceConfiguration", "configureSourceReading",

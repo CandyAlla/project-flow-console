@@ -49,6 +49,11 @@ def _analysis_profile(root, profile, version):
     return profile
 
 
+def _director_snapshot(root: Path, state: dict) -> dict:
+    from task_manager_analysis import director_progress
+    return {**state, "analysisProgress": director_progress(root, state)}
+
+
 def handle(
     handler: Any,
     *,
@@ -108,6 +113,7 @@ def handle(
                 "requirementProgress": True,
                 "versionDirector": True,
                 "directorQueueUpdate": True,
+                "directorAnalysisProgress": True,
             })
             return
         if method == "GET" and path == API_PREFIX + "state":
@@ -125,7 +131,7 @@ def handle(
                 raise ManagerError("请选择一个项目和版本。")
             project_id = valid_project(query["projectId"][0])
             state = DirectorStore(root).state(project_id, query["version"][0])
-            handler.send_json(state)
+            handler.send_json(_director_snapshot(root, state))
             return
         if method == "GET" and path == API_PREFIX + "director/resolutions":
             from director_store import DirectorStore
@@ -184,7 +190,7 @@ def handle(
                     raise ManagerError("负责人应为文本。")
                 result = store.configure(project_id, version, enabled=payload.get("enabled"),
                                          auto_enroll=payload.get("autoEnroll"), owner=payload.get("owner"))
-            handler.send_json(result)
+            handler.send_json(_director_snapshot(root, result))
             return
         if path == API_PREFIX + "director/resolve":
             from director_store import DirectorStore

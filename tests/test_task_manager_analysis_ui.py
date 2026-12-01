@@ -270,7 +270,7 @@ assert.ok(!html.includes('代码实现仍需检查'));
     def test_mount_analyzes_full_version_and_preserves_view_navigation_and_busy_state(self) -> None:
         self.run_js("""
 const elements=new Map(),handlers={},calls=[],timers=clock(),starting=deferred();
-const requirements=[{id:'a',projectId:'p',version:'1.18.0',title:'显示我'}, {id:'b',projectId:'p',version:'1.18.0',title:'被搜索隐藏'}, {id:'c',projectId:'p',version:'1.17.0',title:'旧版本'}];
+const requirements=[{id:'a',projectId:'p',version:'1.18.0',title:'显示我',owner:'张岚'}, {id:'b',projectId:'p',version:'1.18.0',title:'被搜索隐藏',owner:'张岚'}, {id:'c',projectId:'p',version:'1.17.0',title:'旧版本',owner:'张岚'}];
 const element=id=>{
  if(!elements.has(id))elements.set(id,{id,value:'',innerHTML:'',textContent:'',hidden:false,open:false,scrollTop:0,disabled:false,handlers:{},classList:{toggle(){}},
   setAttribute(){},querySelector(){return null;},querySelectorAll(){return [];},addEventListener(name,fn){this.handlers[name]=fn;},showModal(){this.open=true;},close(){this.open=false;this.handlers.close?.();}});

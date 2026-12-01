@@ -33,7 +33,8 @@ class RepositoryKnowledgeFlowTests(unittest.TestCase):
         self.other = self.root / "other-branch"
         self.git("worktree", "add", "-b", "old-release", str(self.other))
         patcher = mock.patch.multiple(server, REPO_ROOT=self.repo, DOCS_ROOT=self.root, WORKSPACE_ROOT=self.root,
-            TASK_ROOT=self.root / "runtime" / "tasks", PROJECT_ID="fixture", PROJECT_NAME="Fixture",
+            RUNTIME_BASE=self.root / "runtime", TASK_ROOT=self.root / "runtime" / "tasks",
+            PROJECT_ID="fixture", PROJECT_NAME="Fixture",
             PROJECT_KEY="github.com/test/fixture", REPOSITORY_URL="https://github.com/test/fixture.git",
             PROJECT_PROFILE={"knowledgeRepository": {"enabled": True, "worktree": str(self.repo)}},
             MEMORY_SETTINGS={"enabled": False}, SKILL_CHAINS={}, TASKS={}, ACTIVE_THREADS={},

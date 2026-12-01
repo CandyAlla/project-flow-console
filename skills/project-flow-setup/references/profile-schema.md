@@ -40,6 +40,7 @@ python3 server.py --profile /absolute/path/to/profile.json
 | `memory.timeoutMs` | integer | Best-effort request timeout, 200–10000 ms |
 | `knowledgeRepository.enabled` | boolean | Optional opt-in for retaining project knowledge in `Doc/knowledge`; an existing valid manifest is automatically discovered without this setting |
 | `knowledgeRepository.worktree` | absolute path | Optional default knowledge-library/migration checkout in the same Git repository as `repoRoot`; a task's bound Worktree takes precedence for its own retention and recall |
+| `knowledgeRepository.followTaskManagerVersion` | boolean | Resolve the project library from the version explicitly marked current in the local task manager. Matches an exact checked-out `worktree/feature-<version>` or `feature/<version>` branch. Bound tasks use their own checkout. |
 | `port` | integer | Localhost port from `1024` to `65535` |
 
 Skill names must be lowercase kebab-case. Profiles cannot declare shell commands, hooks, environment mutation, fetch/push behavior, or arbitrary providers.

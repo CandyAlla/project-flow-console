@@ -45,6 +45,10 @@ Doc/knowledge/
 
 项目 Profile 可选配置 `knowledgeRepository: {"enabled": true, "worktree": "/absolute/project-worktree"}`。`worktree` 必须属于 `repoRoot` 的同一 Git 仓库；只影响经验库与未绑定 Worktree 的任务，不修改项目开发根目录。未配置时，拉取到包含合法 manifest 的仓库即可自动发现，无需导入原机器的 task.json。
 
+Pawdoku 开启了 `knowledgeRepository.followTaskManagerVersion`。在「我的版本任务」左栏的「我的版本」旁点击「选择版本」，选中目标版本并保存。首页项目卡片和项目的「需求队列」也可以修改同一个设置。选择器列出本项目任务管理器中登记的版本和本机已检出的标准版本分支。每个版本会显示对应的工作树，尚未检出时也可以先设为当前版本。
+
+项目经验库使用与当前版本匹配的 `worktree/feature-<版本>` 或 `feature/<版本>` 工作树。还未指定当前版本时使用项目默认目录。已指定的版本没有对应工作树，或同时匹配多个工作树时，项目经验库会提示原因，仍可打开任务和调整版本。
+
 任务绑定了 Worktree 时，检索严格使用该 Worktree 的文件。旧分支没有经验目录、绑定路径不存在或来源条目删除时，不回退到其他分支的新版本。仓库经验直接进入控制台已有召回/提供/采用/验证记录；启用仓库经验的任务不再混入 Memory Hub 中无法区分分支的项目条目，跨项目 Team 经验仍按原规则检索。独立 Codex Memory Plugin 目前仍连接 Memory Hub，不会自动扫描这个目录。
 
 保留项目候选会写入任务实际 Worktree。显式迁移接口 `POST /api/knowledge/migrate-project-knowledge` 只把已保留的项目专属经验写入配置目标根；迁移保留原候选历史，重复迁移幂等，不迁移待审/忽略/跨项目条目，不自动发布。首次关联遇到同 ID 不同内容，或来源任务忙碌时逐项报告失败；已关联仓库条目的后续编辑不会被重复迁移覆盖。正常 GET、刷新页面、Git 拉取不会触发迁移或修改文件。

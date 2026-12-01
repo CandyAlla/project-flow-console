@@ -331,6 +331,49 @@ class VersionAnalysisContractTests(unittest.TestCase):
         result["agenda"][0]["decisions"].append("新的问题")
         self.assertEqual(brief, before)
 
+    def test_decision_options_are_optional_and_validate_against_questions(self):
+        brief = self.brief()
+        # A report may omit options for a question whose alternatives are not
+        # supported by the supplied material; existing reports remain valid.
+        self.assertEqual(validate_decision_brief(brief, self.requirements, self.documents, [self.conflict()]), brief)
+        brief["agenda"][0]["decisionOptions"] = [{
+            "decisionIndex": 0,
+            "options": [
+                {"label": "采用蓝色按钮", "consequence": "继续满足 R1 的现有正文。"},
+                {"label": "采用红色按钮", "consequence": "需要同步修改 R1 的验收口径。"},
+            ],
+            "recommendedIndex": -1,
+        }]
+        result = validate_decision_brief(brief, self.requirements, self.documents, [self.conflict()])
+        self.assertEqual(result["agenda"][0]["decisionOptions"][0]["recommendedIndex"], -1)
+
+    def test_decision_options_reject_unknown_questions_duplicates_blank_or_bad_recommendations(self):
+        mutations = [
+            lambda b: b["agenda"][0].update(decisionOptions=[{
+                "decisionIndex": 1, "options": [{"label": "A", "consequence": "a"}, {"label": "B", "consequence": "b"}], "recommendedIndex": -1}]),
+            lambda b: b["agenda"][0].update(decisionOptions=[{
+                "decisionIndex": 0, "options": [{"label": "A", "consequence": "a"}, {"label": " A ", "consequence": "b"}], "recommendedIndex": -1}]),
+            lambda b: b["agenda"][0].update(decisionOptions=[{
+                "decisionIndex": 0, "options": [{"label": "A", "consequence": " "}, {"label": "B", "consequence": "b"}], "recommendedIndex": -1}]),
+            lambda b: b["agenda"][0].update(decisionOptions=[{
+                "decisionIndex": 0, "options": [{"label": "A", "consequence": "a"}, {"label": "B", "consequence": "b"}], "recommendedIndex": 2}]),
+            lambda b: b["agenda"][0].update(decisionOptions=[
+                {"decisionIndex": 0, "options": [{"label": "A", "consequence": "a"}, {"label": "B", "consequence": "b"}], "recommendedIndex": -1},
+                {"decisionIndex": 0, "options": [{"label": "C", "consequence": "c"}, {"label": "D", "consequence": "d"}], "recommendedIndex": -1},
+            ]),
+        ]
+        for mutation in mutations:
+            brief = self.brief()
+            mutation(brief)
+            with self.subTest(brief=brief), self.assertRaises(AnalysisContractError):
+                validate_decision_brief(brief, self.requirements, self.documents, [self.conflict()])
+
+    def test_prompt_explains_selectable_options_without_turning_recommendation_into_approval(self):
+        prompt = build_analysis_prompt(self.requirements, self.documents)
+        self.assertIn("decisionOptions", prompt)
+        self.assertIn("没有充分依据推荐时为 -1", prompt)
+        self.assertIn("建议不是用户已批准的决定", prompt)
+
     def test_decision_brief_and_report_share_code_evidence_cache_and_digests(self):
         source = "// snapshot\r\nRenderBlue();\r\n"
         code = ref("code", "src/Button.cs", "RenderBlue();", 2, 2)

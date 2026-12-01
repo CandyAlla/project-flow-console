@@ -273,11 +273,11 @@
     .project-card-path a:hover { text-decoration: underline; }
     .project-card-path button { flex: 0 0 auto; padding: 4px 7px; font-size: .7rem; }
     .project-path-empty { color: var(--muted); font-size: .74rem; }
-    .project-card-counts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; border: 1px solid var(--line); background: var(--line); }
+    .project-card-counts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1px; border: 1px solid var(--line); background: var(--line); }
     .project-card-counts div { padding: 9px 8px; background: #fbfcfe; text-align: center; }
     .project-card-counts strong, .project-card-counts span { display: block; }
     .project-card-counts span { color: var(--muted); font-size: .68rem; }
-    .project-card-actions { display: flex; justify-content: flex-end; gap: 7px; }
+    .project-card-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 7px; }
     .hub-list { display: grid; gap: 8px; }
     .hub-list-item { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(140px, .6fr) auto; gap: 14px; align-items: center; padding: 14px 15px; border: 1px solid var(--line); background: #fbfcfe; }
     .hub-list-item strong, .hub-list-item span { display: block; min-width: 0; }
@@ -404,6 +404,7 @@
     .task-card-state strong { color: #465568; font-size: .75rem; }
     .task-card[data-state="running"] .task-card-state strong { color: var(--accent); }
     .task-card[data-state="queued"] .task-card-state strong { color: var(--warning); }
+    .task-card[data-state="pendingTesting"] .task-card-state strong { color: var(--warning); }
     .task-card[data-state="error"] .task-card-state strong { color: var(--danger); }
     .task-card[data-state="done"] .task-card-state strong { color: var(--ok); }
     .task-card[data-state="archived"] .task-card-state strong { color: #6c5c87; }
@@ -1853,6 +1854,7 @@
         <div class="task-sidebar-actions">
           <button class="small ghost" id="taskNotificationsButton" type="button" aria-pressed="false">开启任务通知</button>
           <button class="small ghost" id="knowledgeCenterButton" type="button">经验库</button>
+          <button class="small ghost" id="selectVersionButton" type="button" hidden>选择版本</button>
           <button class="small ghost" id="worktreeManagerButton" type="button">清理 Worktree</button>
           <button class="small ghost" id="archiveViewButton" type="button">查看归档</button>
           <button class="small primary" id="createTaskButton" type="button">＋ 新建</button>
@@ -1862,7 +1864,7 @@
         <button class="task-filter active" type="button" data-task-filter="all">全部</button>
         <button class="task-filter" type="button" data-task-filter="running">运行</button>
         <button class="task-filter" type="button" data-task-filter="attention">待处理</button>
-        <button class="task-filter" type="button" data-task-filter="pendingTesting" title="已提交，尚未完成测试验收">待测试</button>
+        <button class="task-filter" type="button" data-task-filter="pendingTesting" title="已进入测试验收阶段，尚未完成验收">待测试</button>
         <button class="task-filter" type="button" data-task-filter="done">完成</button>
       </div>
       <div class="task-list" id="taskList" aria-label="需求任务列表"></div>
@@ -1937,6 +1939,28 @@
       <div class="project-dialog-actions">
         <button id="previewProjectButton" value="preview" type="button">先扫描预览</button>
         <button class="primary" id="confirmAddProjectButton" value="confirm" type="button" disabled>确认添加</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="project-dialog" id="versionDialog" aria-labelledby="versionDialogTitle">
+    <form id="versionSelectionForm">
+      <div class="project-dialog-head">
+        <div><h2 id="versionDialogTitle">选择当前版本</h2><p id="versionProject"></p></div>
+      </div>
+      <div class="project-dialog-body">
+        <div class="field">
+          <label for="versionSelect">项目版本</label>
+          <select id="versionSelect" aria-describedby="versionWorktree" disabled></select>
+          <p class="hint" id="versionWorktree" aria-live="polite" style="overflow-wrap:anywhere"></p>
+        </div>
+        <p class="hint">保存后，「我的版本任务」和项目经验库会使用所选版本。已绑定工作树的任务继续使用自己的工作树。</p>
+        <p id="versionError" role="alert" class="callout danger" hidden></p>
+        <button id="retryVersionButton" type="button" class="small" hidden>重新读取版本</button>
+      </div>
+      <div class="project-dialog-actions">
+        <button id="cancelVersionButton" type="button">取消</button>
+        <button id="saveVersionButton" type="submit" class="primary" disabled>保存</button>
       </div>
     </form>
   </dialog>

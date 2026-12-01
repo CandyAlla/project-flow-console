@@ -76,6 +76,8 @@ import commit_business_repair
 import commit_operations
 import evidence_reuse
 import task_rules
+import task_queue
+import task_manager
 import discussion_rule_repair
 import approved_plan
 import project_skills
@@ -708,9 +710,14 @@ def validate_project_profile(value: Any, *, require_repo: bool = True) -> dict[s
     if knowledge_config is not None:
         if not isinstance(knowledge_config, dict) or not isinstance(knowledge_config.get("enabled", True), bool):
             raise WorkflowError("knowledgeRepository 必须为对象，enabled 必须为布尔值。")
+        follow_version = knowledge_config.get("followTaskManagerVersion", False)
+        if not isinstance(follow_version, bool):
+            raise WorkflowError("knowledgeRepository.followTaskManagerVersion 必须为布尔值。")
         knowledge_config = {"enabled": knowledge_config.get("enabled", True),
                             "worktree": str(_profile_path(knowledge_config["worktree"], "knowledgeRepository.worktree"))
                             if knowledge_config.get("worktree") else ""}
+        if follow_version:
+            knowledge_config["followTaskManagerVersion"] = True
         if require_repo and knowledge_config["worktree"] and not same_knowledge_repository(Path(knowledge_config["worktree"]), repo):
             raise WorkflowError("knowledgeRepository.worktree 必须是当前项目的有效 Git Worktree 根目录。")
         profile["knowledgeRepository"] = knowledge_config
@@ -913,9 +920,57 @@ def knowledge_repository_root(task: dict[str, Any] | None = None) -> Path:
     configured = PROJECT_PROFILE.get("knowledgeRepository") or {}
     raw = ((task or {}).get("worktree") or {}).get("path")
     root = Path(raw or configured.get("worktree") or REPO_ROOT).expanduser().resolve()
+    if not raw and configured.get("followTaskManagerVersion"):
+        try:
+            version = task_manager.current_version(RUNTIME_BASE, PROJECT_ID)
+        except task_manager.ManagerError as exc:
+            raise WorkflowError(str(exc)) from exc
+        if version:
+            return version_worktree(version, version_worktrees().get(version, []))
     if not same_knowledge_repository(root):
         raise WorkflowError("项目经验所在 Worktree 已不存在或不属于当前 Git 仓库，请先选择有效 Worktree；不会改读其他分支。")
     return root
+
+
+def knowledge_version_selection_enabled(profile: dict[str, Any], runtime_base: Path) -> bool:
+    config = profile.get("knowledgeRepository") or {}
+    return bool(config.get("enabled", True) and config.get("followTaskManagerVersion")
+                and task_manager.enabled(task_manager.manager_root(runtime_base)))
+
+
+def knowledge_versions_payload(selection: str | None = None) -> dict[str, Any]:
+    enabled = knowledge_version_selection_enabled(PROJECT_PROFILE, RUNTIME_BASE)
+    result = {"ok": True, "enabled": enabled, "currentVersion": "", "versions": []}
+    if not enabled:
+        if selection is not None:
+            raise WorkflowError("当前项目未启用任务版本选择。")
+        return result
+    try:
+        current, catalog = task_manager.project_versions(RUNTIME_BASE, PROJECT_ID, include_catalog=True)
+        worktrees = version_worktrees()
+        numbered = {v: tuple(map(int, v.split("."))) for v in set(catalog).union(worktrees)
+                    if re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", v)}
+        versions = set(catalog).union(numbered)
+        for version in sorted(versions, key=lambda v: (numbered.get(v, ()), v), reverse=True):
+            matches = worktrees.get(version, [])
+            item = {"version": version, "available": False, "branch": "", "worktree": "", "reason": ""}
+            try:
+                root = version_worktree(version, matches)
+                item.update(available=True, worktree=str(root), branch=matches[0]["branch"])
+            except WorkflowError as exc:
+                item["reason"] = str(exc)
+            result["versions"].append(item)
+        if selection is not None:
+            if selection not in versions:
+                raise WorkflowError("请选择列表中的项目版本。")
+            if selection != current:
+                manager = task_manager.Manager(task_manager.manager_root(RUNTIME_BASE))
+                saved = manager.set_version(PROJECT_ID, selection, "current")
+                current = next((v for v, status in saved["versionPrefs"].items() if status == "current"), "")
+        result["currentVersion"] = current
+        return result
+    except task_manager.ManagerError as exc:
+        raise WorkflowError(str(exc)) from exc
 
 
 def knowledge_repository_enabled(root: Path) -> bool:
@@ -936,6 +991,17 @@ def knowledge_repository_mode(task: dict[str, Any] | None = None) -> bool:
     # Project discovery enables isolation for older task branches too. This
     # never changes the checkout selected by knowledge_repository_root(task).
     return any(manifest.exists() or manifest.is_symlink() for manifest in manifests)
+
+
+def project_knowledge_location() -> dict[str, Any]:
+    location = {"enabled": knowledge_repository_mode(), "path": "Doc/knowledge", "worktree": "", "branch": ""}
+    if location["enabled"]:
+        try:
+            root = knowledge_repository_root()
+            location.update(worktree=str(root), branch=_profile_git(["branch", "--show-current"], root))
+        except (WorkflowError, OSError) as exc:
+            location["error"] = safe_log(exc, 1000)
+    return location
 
 
 def repository_source_state(task: dict[str, Any], entry_id: str) -> dict[str, Any]:
@@ -1726,6 +1792,8 @@ def feedback_attachment_paths(task_id: str, attachments: Any) -> list[Path]:
 
 def save_task_locked(task: dict[str, Any]) -> None:
     task.pop("detailState", None)  # Transient loading status belongs to responses only.
+    task.pop("queueState", None)
+    task.pop("hasExecutionBlockers", None)
     task.pop("ruleContractView", None)
     task.pop("knowledgeUsageView", None)  # Derived read model; never persist a stale UI projection.
     if isinstance(task.get("execution"), dict):
@@ -1771,6 +1839,13 @@ def get_task_snapshot(task_id: str) -> dict[str, Any]:
     while projections that could imply a fresh checkout observation are removed.
     """
     result = get_task_state_copy(task_id)
+    # Keep the queue projection in the lightweight first response.  The
+    # snapshot intentionally omits live check details below, but omitting the
+    # classification too would make a task briefly change buckets while the
+    # background evidence refresh is still pending.
+    snapshot_state = task_state(result)
+    snapshot_queue_state = task_queue.queue_state(result, snapshot_state)
+    snapshot_blockers = task_queue.has_execution_blockers(result)
     result["detailState"] = {"status": "pending"}
     for field in ("knowledgeUsageView", "currentSkillResolution", "ruleContractView"):
         result.pop(field, None)
@@ -1789,6 +1864,8 @@ def get_task_snapshot(task_id: str) -> dict[str, Any]:
             device.pop(field, None)
         if isinstance(device.get("casePlan"), dict):
             device["casePlan"].pop("maintenanceRecheckRequired", None)
+    result["queueState"] = snapshot_queue_state
+    result["hasExecutionBlockers"] = snapshot_blockers
     return result
 
 
@@ -2111,6 +2188,7 @@ def task_summary(task: dict[str, Any]) -> dict[str, Any]:
     execution = task.get("execution") or {}
     review = execution.get("review") or {}
     automatic = execution.get("automaticRecovery") or {}
+    state = task_state(task)
     return {
         "id": task.get("id", ""),
         "title": task.get("title", "未命名需求"),
@@ -2127,7 +2205,11 @@ def task_summary(task: dict[str, Any]) -> dict[str, Any]:
         "reviewRepairAttempts": int(automatic.get("repairs") or 0) if automatic.get("repairKind") == "review" else 0,
         "automaticReviewRecoveryEligible": automatic_review_recovery_eligible(task),
         "sourceReadStatus": (task.get("sourceRead") or {}).get("status", ""),
-        "state": task_state(task),
+        "state": state,
+        "queueState": task_queue.queue_state(task, state),
+        "executionStatus": execution.get("status", ""),
+        "bugfixStatus": (task.get("bugfix") or {}).get("status", ""),
+        "hasExecutionBlockers": task_queue.has_execution_blockers(task),
         "manualCompletion": copy.deepcopy(task.get("manualCompletion")) if isinstance(task.get("manualCompletion"), dict) else {},
         "archivedAt": task.get("archivedAt", ""),
         "worktree": {
@@ -2164,7 +2246,7 @@ def list_task_summaries() -> list[dict[str, Any]]:
         return [copy.deepcopy(task_summary(task)) for task in ordered]
 
 
-def list_knowledge_candidates() -> list[dict[str, Any]]:
+def list_knowledge_candidates(*, repository_root: Path | None = None) -> list[dict[str, Any]]:
     with LOCK:
         tasks = copy.deepcopy(list(TASKS.values()))
     result: list[dict[str, Any]] = []
@@ -2176,8 +2258,8 @@ def list_knowledge_candidates() -> list[dict[str, Any]]:
                 continue
             result.append(knowledge_candidate_view(candidate, task, usage_records))
     result.extend(knowledge_candidate_view(item, usage_records=usage_records) for item in read_imported_knowledge())
-    if knowledge_repository_mode():
-        root = knowledge_repository_root()
+    if repository_root is not None or knowledge_repository_mode():
+        root = repository_root or knowledge_repository_root()
         repository_items = repository_knowledge.scan(root, project_key=PROJECT_KEY)
         # The configured project library also sees knowledge obtained by Git pull.
         sources = {item.get("sourceEntryId") for item in repository_items if item.get("sourceEntryId")}
@@ -12134,15 +12216,9 @@ def health_payload() -> dict[str, Any]:
     memory_configured = bool(memory_client.enabled and memory_client.api_key())
     if MEMORY_SETTINGS.get("enabled") and not memory_configured:
         warnings.append(f"共享记忆已启用，但缺少 {MEMORY_SETTINGS.get('apiKeyEnv')}；本地工作流仍可继续。")
-    repository_health = {"enabled": knowledge_repository_mode(), "path": "Doc/knowledge",
-                         "worktree": str((PROJECT_PROFILE.get("knowledgeRepository") or {}).get("worktree") or REPO_ROOT), "branch": ""}
-    if repository_health["enabled"]:
-        try:
-            root = knowledge_repository_root()
-            repository_health.update({"worktree": str(root), "branch": _profile_git(["branch", "--show-current"], root)})
-        except (WorkflowError, OSError) as exc:
-            repository_health["error"] = safe_log(exc, 1000)
-            warnings.append(repository_health["error"])
+    repository_health = project_knowledge_location()
+    if repository_health.get("error"):
+        warnings.append(repository_health["error"])
     return {
         "ok": REPO_ROOT.is_dir() and WORKTREE_SCRIPT.is_file() and codex_ready,
         "service": f"{PRODUCT_NAME} Controller",
@@ -12172,6 +12248,7 @@ def health_payload() -> dict[str, Any]:
             "quickMode": True,
             "larkCliReader": True,
             "knowledge": True,
+            "knowledgeVersionSelection": knowledge_version_selection_enabled(PROJECT_PROFILE, RUNTIME_BASE),
             "sharedMemory": bool(MEMORY_SETTINGS.get("enabled")),
         },
         "sourceReading": source_settings(),
@@ -12382,8 +12459,17 @@ class WorkflowHandler(BaseHTTPRequestHandler):
             if path == "/api/tasks":
                 self.send_json({"ok": True, "tasks": list_task_summaries(), "scheduler": scheduler_payload()})
                 return
+            if path == "/api/knowledge/versions":
+                self.send_json(knowledge_versions_payload())
+                return
             if path == "/api/knowledge":
-                self.send_json({"ok": True, "candidates": list_knowledge_candidates(), "usageRecords": list_knowledge_usage_records()})
+                location = project_knowledge_location()
+                if location.get("error"):
+                    raise WorkflowError(location["error"])
+                root = Path(location["worktree"]) if location["enabled"] else None
+                self.send_json({"ok": True, "knowledgeRepository": location,
+                                "candidates": list_knowledge_candidates(repository_root=root),
+                                "usageRecords": list_knowledge_usage_records()})
                 return
             operation = re.fullmatch(r"/api/tasks/([0-9a-f-]+)/commit-operation(?:/([0-9a-f-]+))?", path)
             if operation:
@@ -12473,6 +12559,11 @@ class WorkflowHandler(BaseHTTPRequestHandler):
                 return
             if path == "/api/knowledge/import":
                 self.send_json(import_knowledge_package(payload))
+                return
+            if path == "/api/knowledge/versions":
+                if not isinstance(payload.get("version"), str):
+                    raise WorkflowError("请选择一个项目版本。")
+                self.send_json(knowledge_versions_payload(payload["version"]))
                 return
             if path == "/api/knowledge/migrate-project-knowledge":
                 if payload:

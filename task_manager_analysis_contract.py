@@ -272,6 +272,20 @@ def _validate_decision_brief(
         if (any(not agenda[field].strip() for field in ("title", "reason", "scenario", "proposal", "deliverable"))
                 or any(not question.strip() for question in agenda["decisions"])):
             raise AnalysisContractError("易读结论议题必须说明场景、讨论理由、待决问题、建议和拍板产物。")
+        option_indexes: set[int] = set()
+        for choice in agenda.get("decisionOptions", []):
+            index, recommendation = choice["decisionIndex"], choice["recommendedIndex"]
+            if (type(index) is not int or not 0 <= index < len(agenda["decisions"])
+                    or index in option_indexes):
+                raise AnalysisContractError("问题选项必须对应本议题中真实且不重复的问题序号。")
+            option_indexes.add(index)
+            labels = [" ".join(option["label"].split()).casefold() for option in choice["options"]]
+            if (any(not label for label in labels) or len(set(labels)) != len(labels)
+                    or any(not option["consequence"].strip() for option in choice["options"])):
+                raise AnalysisContractError("问题选项必须有不重复的答案和简短影响说明。")
+            if (type(recommendation) is not int
+                    or not -1 <= recommendation < len(choice["options"])):
+                raise AnalysisContractError("问题建议选项必须为有效选项序号；没有建议时使用 -1。")
         for fact in agenda["knownFacts"]:
             if not fact["text"].strip():
                 raise AnalysisContractError("易读结论中的已知事实不能为空。")
@@ -416,7 +430,11 @@ priorities.urgency 只能为 high/medium/low/undetermined，并解释影响和�
 
 scenario 用具体且标清条件的例子解释交叉，不将假设说成已发生事实。knownFacts 是 {text,evidence} 数组，每条已知事实必须引用本议题真实需求、相关 PRD 或实际代码；只凭标题不能宣称产品规则已定，未知事实可留空数组。decisions 只写尚需确认的问题，既有规则不要重复提交拍板；文档内部不同段落不一致时，先讲清各自已写内容。proposal 始终是建议，不冒充用户已批准决定；deliverable 说明确认后应留下什么规则或例子。讨论顺序、原优先级和实施依赖分别表达，不把 code_overlap 全部改写为规则冲突，不覆盖或弱化 findings 的确定程度及适用条件。
 
+新分析的每个议题还要提供 decisionOptions 数组，供读者逐题选择。每项为 {decisionIndex,options,recommendedIndex}：decisionIndex 从 0 开始对应本议题 decisions 中的问题，同一问题只能出现一次；options 为 2–4 个 {label,consequence}，label 是可直接选择的具体答案，consequence 用一句短话说明选择后的业务影响或需要补充的工作。选项应互斥、可比较，并保留题目中的平台、人群与触发条件；不要只给“同意/不同意”而隐藏其所指方案。recommendedIndex 从 0 开始指向建议选项，没有充分依据推荐时为 -1；建议不是用户已批准的决定，不能预设用户已经选择。每个能依据材料清楚说明方案的问题都应提供选项；材料不足以区分可行方案时保留原问题，不为凑选项虚构产品规则，对应问题可以不进入数组。旧报告缺少 decisionOptions 时保持原文，不据此推导答案。“补充答案”和“暂不决定”由页面统一提供，不占业务选项。
+
 deliverySteps 每项为 {title,description,agendaIds}，只描述确认规则、并行实施与联合验收等建议步骤，引用已有议题 ID；不能绕过 dependencies 另造硬依赖或把未确认建议写成正式排期。除逐字 evidence.quote 可保留原文格式外，易读结论各文字字段只写普通文本，不输出 HTML、脚本、事件处理器、样式或 Markdown 代码围栏。页面由工具渲染，模型不提供可执行页面。
+
+表达要求（读者是产品、策划和开发，不是分析器本身）：lead 用两三句大白话先说结论（有没有必然冲突、最该先定哪几件事），再简短说原因。title 写成读者一看就懂的具体问题，例如“DDA 与兜底关卡同时命中时听谁的”，不要写“统一……的触发、消费和恢复规则”这类抽象概括。scenario 用“玩家做了什么、系统会怎样、哪里有问题”的具体例子，不堆叠“假设……”长句。每句话只讲一件事，单句尽量不超过 60 字；“不代表、尚未、不等于”这类免责措辞只在确有必要的那一句说一次，不要在每个字段重复。pending、cap、rescue、eCPM 等内部术语首次出现时附一句中文解释。decisions 写成能用“是/否”或“选 A 还是 B”回答的问题，每个议题不超过 4 条。summary 同样先结论后原因，不超过 200 字。以上只调整措辞，不得因此减少证据引用、确定程度标注或限制说明。
 
 只返回符合 version-analysis.schema.json 的单个 JSON 对象：summary、requirementReviews、findings、dependencies、priorities、questions、limitations、decisionBrief。不得输出 Markdown 包装或额外字段。
 

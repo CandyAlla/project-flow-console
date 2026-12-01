@@ -24,7 +24,7 @@ from typing import Any
 from urllib.parse import quote, unquote, urlparse
 
 import server as controller
-import device_acceptance
+import task_queue
 
 
 TOOL_DIR = Path(__file__).resolve().parent
@@ -69,25 +69,13 @@ def bounded_env_int(name: str, default: int, minimum: int, maximum: int) -> int:
 
 
 def task_state(task: dict[str, Any]) -> str:
-    if task.get("archivedAt"):
-        return "archived"
-    if (task.get("activeJob") or task.get("jobState") in {"queued", "running"}
-            or (task.get("deviceAcceptance") or {}).get("status") in {"queued", "running"}):
-        return "queued" if task.get("jobState") == "queued" else "running"
-    if controller.manual_completion_active(task):
-        return "done"
-    if task.get("git", {}).get("committed"):
-        return "attention" if device_acceptance.pending(task) else "done"
-    sections = [task.get(name) for name in ("sourceRead", "discussion", "plan", "worktree", "execution")]
-    if any(isinstance(section, dict) and section.get("status") in {"blocked", "error", "interrupted", "partial"} for section in sections):
-        return "error"
-    return "attention"
+    return controller.task_state(task)
 
 
 def runtime_summary(project_id: str, runtime_base: Path = TOOL_DIR / ".runtime") -> dict[str, int]:
     counts = {
         "total": 0, "active": 0, "running": 0, "queued": 0,
-        "attention": 0, "done": 0, "archived": 0, "knowledgePending": 0,
+        "attention": 0, "pendingTesting": 0, "done": 0, "archived": 0, "knowledgePending": 0,
     }
     task_root = runtime_base / project_id / "tasks"
     for path in task_root.glob("*/task.json"):
@@ -97,7 +85,7 @@ def runtime_summary(project_id: str, runtime_base: Path = TOOL_DIR / ".runtime")
             continue
         if not isinstance(task, dict):
             continue
-        state = task_state(task)
+        state = task_queue.queue_state(task, task_state(task))
         counts["total"] += 1
         if state == "archived":
             counts["archived"] += 1
@@ -178,6 +166,7 @@ class ProjectRegistry:
                         "repositoryUrl": profile.get("repositoryUrl", ""),
                         "repositoryKey": profile.get("repositoryKey", ""),
                         "memory": profile.get("memory", {}),
+                        "knowledgeVersionSelection": controller.knowledge_version_selection_enabled(profile, self.runtime_base),
                         "docsRoot": profile["docsRoot"],
                         "worktreesRoot": profile["worktreesRoot"],
                         "htmlTaskRoot": profile["htmlTaskRoot"],
