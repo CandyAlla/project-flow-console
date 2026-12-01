@@ -24,6 +24,7 @@ python3 server.py --profile /absolute/path/to/profile.json
 | `planRelativeDir` | relative path | Destination inside each Worktree; no `..` |
 | `projectFacts` | string array | Repository-relative read entrypoints; no `..` |
 | `planTemplate` | string | Optional repository-relative planning template |
+| `structuredPlan` | boolean | Optional pilot. Set `true` to render the Markdown draft and HTML companion locally from one structured response. Defaults to `false`. |
 | `sourceReading.defaultReader` | string | Optional: `auto` (default), `manual_import`, `lark_cli`, or `codex_read_only`; resolved for each new link task |
 | `sourceReading.attachmentPolicy` | string | Optional: `optional` (default) or `required`; copied into each new link task |
 | `skills` | object | Arrays for `discussion`, `plan`, `execution`, `acceptanceFix`, `review` |

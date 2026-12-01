@@ -80,6 +80,7 @@ import task_queue
 import task_manager
 import discussion_rule_repair
 import approved_plan
+import plan_blueprint
 import project_skills
 from knowledge_usage_schema import schema_for_usage
 
@@ -747,6 +748,8 @@ def validate_project_profile(value: Any, *, require_repo: bool = True) -> dict[s
     plan_template = _safe_relative_profile_path(
         profile.get("planTemplate"), "planTemplate", allow_empty=True
     )
+    if "structuredPlan" in profile and type(profile["structuredPlan"]) is not bool:
+        raise WorkflowError("structuredPlan 必须为布尔值。")
 
     skills = profile.get("skills") or {}
     if not isinstance(skills, dict):
@@ -4874,6 +4877,8 @@ def _run_codex_structured(
         schema = task_rules.schema_for_rules(schema, enabled=bool(get_task_copy(task_id).get("ruleContract")),
                                             discussion=operation == "discussion",
                                             digest=task_rules.current_digest(get_task_copy(task_id)))
+        if operation == "plan" and PROJECT_PROFILE.get("structuredPlan") is True:
+            schema = plan_blueprint.schema(schema)
         schema = collaboration_report.schema_for_report(schema)
         schema = manual_case_output_schema(schema, get_task_copy(task_id))
         if operation == "discussion":
@@ -5966,13 +5971,17 @@ def plan_job(task_id: str, answers: dict[str, str], note: str) -> None:
     if not thread_id:
         raise WorkflowError("找不到可恢复的 discussion Codex 会话。")
     code_context = planning_code_context(task)
+    plan_basis = discussion_input_basis(task, code_context)
+    plan_request = {"answers": copy.deepcopy(answers), "note": note}
+    paths = task["paths"]
     with mutate_task(task_id) as live:
+        approved = bool(live["plan"].get("approved"))
         live["plan"].pop("queuedRequestInputs", None)
         live["plan"].update({"status": "running", "error": "", "logs": [],
-                             "requestInputs": {"answers": copy.deepcopy(answers), "note": note}})
+                             "requestInputs": plan_request})
         live["stage"] = "plan"
         live["maxStageIndex"] = max(live["maxStageIndex"], STAGE_INDEX["plan"])
-    paths = task["paths"]
+    structured_plan = PROJECT_PROFILE.get("structuredPlan") is True
     prompt = f"""
 用户已结束 discussion-only，并授权生成 Plan 草案。最终回答如下：
 {json.dumps(answers, ensure_ascii=False, indent=2)}
@@ -5989,7 +5998,7 @@ def plan_job(task_id: str, answers: dict[str, str], note: str) -> None:
 {shared_memory_context(task, 'plan', f"{task.get('title', '')} {note} {json.dumps(answers, ensure_ascii=False)}")}
 </shared-memory>
 
-使用 {skill_chain_text('plan', task)} 生成 {PROJECT_NAME} 的 Solution Plan 与同口径的自包含逻辑验收 HTML。{'读取 ' + PROJECT_PROFILE['planTemplate'] + '；' if PROJECT_PROFILE.get('planTemplate') else ''}此时只产出分析层，不直接实施。
+使用 {skill_chain_text('plan', task)} 生成 {PROJECT_NAME} 的{'结构化 Solution Plan' if structured_plan else ' Solution Plan 与同口径的自包含逻辑验收 HTML'}。{'读取 ' + PROJECT_PROFILE['planTemplate'] + '；' if PROJECT_PROFILE.get('planTemplate') else ''}此时只产出分析层，不直接实施。
 {planning_evidence_policy()}
 {planning_code_context_prompt(code_context)}
 当前已完成讨论的结论与核实记录：
@@ -5998,7 +6007,8 @@ ready_for_plan 表示已有足够依据生成实施方案，不代表已经实�
 delivery_kind 描述用户最终要交付的成果：功能、修复、配置或资源修改使用 implementation；只有用户需求本身仅为文档才使用 documentation。当前阶段仅生成 Plan 不代表文档任务。
 用户选择的交付目标：{(task.get('intake') or {}).get('deliveryKind', '按原始需求判断')}；不得将功能需求降级为仅文档交付。
 这是控制台草案阶段，当前 Codex 会话保持 read-only；不要自行写文件。服务端会在结构化结果返回后落地草案，并在用户批准、创建 Worktree 后把 Markdown 写入执行仓库。
-
+""".strip()
+    prompt += "\n\n" + (plan_blueprint.INSTRUCTION if structured_plan else f"""
 Markdown 最终目标：{paths['planRelative']}
 Companion HTML：{paths['htmlRelative']}
 Markdown 标题与正文必须使用明确的需求名称，不得出现 UUID、任务短 ID、task-xxxx 或无业务含义的占位标题。Markdown front matter 使用 status: proposed，并包含 companion_html。HTML 要响应式、320px 可读、打印友好；只展示主流程、分支、范围、风险和验收，不机械复制整份 Markdown。HTML 不依赖远程资源。
@@ -6008,14 +6018,24 @@ HTML 必须包含一张与本需求对应的「逻辑蓝图」，用实际绘制
 使用内联 SVG 与 CSS 绘制蓝图，节点文字保持可读，并提供 SVG title/desc 和相邻的完整文字等价说明，涵盖全部节点、连接、条件与结果；图下按节点名称或编号补充职责、边界和对应验收项。多图的 marker/title/desc ID 必须全页唯一，SVG 引用仅用同文档片段。正文在 320px 宽度不得横向溢出；窄屏可重排、拆图或仅让蓝图容器原生滚动，并提示滚动方向，不能把整张宽图缩成无法阅读的小字。打印使用白底并保留完整图、全部关键节点与分支，不裁切滚动画布，响应式多版图只打印一版。
 HTML 预览的 Content-Security-Policy 禁止脚本：不要依赖 JavaScript、Mermaid 运行时、Canvas、foreignObject、iframe 或远程字体/图片/CDN；需要折叠说明时使用原生 details/summary，核心流程始终可见。只提供真实可用的原生控件或锚点，不添加依赖脚本而无法使用的缩放、拖拽、全屏或定位按钮，也不为装饰复制工具栏。
 只按给定 JSON Schema 返回 markdown 与完整 html，以及页面摘要所需字段。
-""".strip()
+""".strip())
     output = structured_output_path(task_id, "plan")
     payload, thread_id = run_planning_read(task, code_context, "plan", "plan.schema.json", output, prompt)
     payload.update(merge_collaboration_fields((task.get("plan") or {}).get("result") or {}, payload))
     if (task.get("intake") or {}).get("deliveryKind"):
         payload["delivery_kind"] = task["intake"]["deliveryKind"]
-    markdown = payload.get("markdown", "").strip()
-    html = normalize_generated_html(payload.get("html", ""))
+    if structured_plan:
+        render_started = time.perf_counter()
+        try:
+            markdown, html = plan_blueprint.render(payload, task["title"], paths["htmlRelative"],
+                                                   rules=task_rules.view(task))
+        except ValueError as exc:
+            raise WorkflowError(str(exc)) from exc
+        add_job_log(task_id, "plan", f"Plan Markdown 与 HTML 本地渲染耗时 {round((time.perf_counter() - render_started) * 1000)} ms。")
+        payload["markdown"] = markdown
+    else:
+        markdown = payload.get("markdown", "").strip()
+        html = normalize_generated_html(payload.get("html", ""))
     payload["html"] = html
     if not markdown or "<html" not in html.lower():
         raise WorkflowError("Plan 结果缺少 Markdown 或完整 HTML。")
@@ -6026,16 +6046,27 @@ HTML 预览的 Content-Security-Policy 禁止脚本：不要依赖 JavaScript、
     draft_path = task_dir(task_id) / "plan-draft.md"
     html_path = Path(paths["htmlAbsolute"])
     HTML_TASK_ROOT.mkdir(parents=True, exist_ok=True)
-    draft_path.write_text(markdown + "\n", encoding="utf-8")
-    html_path.write_text(html + "\n", encoding="utf-8")
     with mutate_task(task_id) as live:
-        if task_rules.current_digest(live) != task_rules.current_digest(task):
-            raise WorkflowError("生成 Plan 期间讨论规则已更新，未采用旧规则方案，请重新生成。")
+        require_current_discussion(live, plan_basis)
+        if (live["plan"].get("requestInputs") != plan_request
+                or live.get("paths") != paths or bool(live["plan"].get("approved")) != approved):
+            raise WorkflowError("生成 Plan 期间发布位置或请求已变更，未采用旧方案。")
+        artifacts = {}
+        for key, path, value in (("markdown", draft_path, markdown), ("html", html_path, html)):
+            content = (value + "\n").encode("utf-8")
+            temporary = path.with_name(path.name + ".tmp")
+            temporary.write_bytes(content)
+            temporary.replace(path)
+            artifacts[key] = hashlib.sha256(content).hexdigest()
         live["discussion"].update({"threadId": thread_id, "codeContext": code_context})
         live["plan"].update({
             "status": "ready", "result": payload, "markdown": markdown, "draftPath": str(draft_path),
             "htmlPath": str(html_path), "htmlUrl": paths["htmlUrl"], "error": "",
         })
+        if structured_plan:
+            live["plan"]["localArtifactDigests"] = artifacts
+        else:
+            live["plan"].pop("localArtifactDigests", None)
         if task_rules.current_digest(task):
             live["plan"]["ruleContractDigest"] = task_rules.current_digest(task)
         add_event(live, "Plan Markdown 草案与逻辑验收 HTML 已生成。", "ok")
@@ -6211,6 +6242,19 @@ def direct_execution_with_clarification(task_id: str, note: str) -> None:
     prepare_direct_execution(task_id, _discussion_job=True)
 
 
+def require_current_plan_artifacts(plan: dict[str, Any]) -> None:
+    digests = plan.get("localArtifactDigests")
+    if digests is None:
+        return
+    for name, field in (("markdown", "draftPath"), ("html", "htmlPath")):
+        try:
+            current = hashlib.sha256(Path(plan[field]).read_bytes()).hexdigest()
+        except (KeyError, OSError, TypeError, ValueError):
+            current = ""
+        if not current or current != digests.get(name):
+            raise WorkflowError("Plan 草案与验收页的发布版本已变化，请重新生成同一版本再继续。")
+
+
 def approve_plan(task_id: str) -> dict[str, Any]:
     task = get_task_copy(task_id)
     ensure_flow_action_allowed(task, "plan/approve")
@@ -6219,12 +6263,14 @@ def approve_plan(task_id: str) -> dict[str, Any]:
     preview = worktree_preview(task)
     with mutate_task(task_id) as live:
         ensure_flow_action_allowed(live, "plan/approve")
-        plan_fields = ("status", "approved", "result", "markdown", "draftPath", "finalPath", "ruleContractDigest")
+        plan_fields = ("status", "approved", "result", "markdown", "draftPath", "finalPath", "ruleContractDigest",
+                       "htmlPath", "localArtifactDigests")
         if live.get("activeJob") or any(live["plan"].get(key) != task["plan"].get(key) for key in plan_fields):
             raise WorkflowError("Plan 状态已变化，请刷新后再批准。")
         digest = task_rules.current_digest(live)
         if digest and live["plan"].get("ruleContractDigest") != digest:
             raise WorkflowError("讨论规则已变化，请更新 Plan 后再批准；原规则与问题记录保留。")
+        require_current_plan_artifacts(live["plan"])
         task_rules.confirm(live, now_iso())
         live["plan"]["approved"] = True
         knowledge_usage.seal_actions(live)
@@ -6272,6 +6318,7 @@ def worktree_preview(task: dict[str, Any]) -> str:
 
 
 def bind_plan_to_worktree(task: dict[str, Any], worktree_path: Path) -> Path:
+    require_current_plan_artifacts(task["plan"])
     source = Path(task["plan"]["draftPath"])
     if not source.is_file():
         raise WorkflowError("Plan 草案文件不存在。")

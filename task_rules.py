@@ -558,6 +558,12 @@ def prompt(task: dict) -> str:
             + json.dumps(value, ensure_ascii=False, indent=2))
 
 
+def check_responsibility_label(check: dict) -> str:
+    if check.get("executor") == "independent_review":
+        return "独立 Review"
+    return "实施自检" if check["phase"] == "implementation" else "人工/设备验收"
+
+
 def markdown(task: dict) -> str:
     value = view(task)
     if value is None:
@@ -580,7 +586,7 @@ def markdown(task: dict) -> str:
     for check in value["checks"]:
         lines.append("| " + " | ".join(cell(item) for item in (
             check["check_id"], check["rule_ids"], check["scope"],
-            "实施自检" if check["phase"] == "implementation" else "人工/设备验收",
+            check_responsibility_label(check),
             "是" if check["required"] else "否", check["pass_criteria"])) + " |")
     for check in value["checks"]:
         if check.get("input_dependencies") is not None:
