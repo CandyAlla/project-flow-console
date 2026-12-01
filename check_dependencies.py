@@ -161,6 +161,11 @@ def _revision_manifest(root: Path, paths: list[str], revision: str) -> dict[str,
         metadata, raw_path = record.split(b"\t", 1)
         mode, kind, object_id = metadata.decode("ascii").split()
         path = os.fsdecode(raw_path)
+        # ls-tree -t also emits ancestors of explicitly named files. Match
+        # the working manifest, which observes only declared inputs and their
+        # descendants.
+        if not any(path == value or path.startswith(value + "/") for value in paths):
+            continue
         if len(entries) + len(blobs) >= MAX_FILES:
             raise ValueError("检查依赖文件过多，无法确认基线内容。")
         if kind == "tree":

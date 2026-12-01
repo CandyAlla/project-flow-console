@@ -269,6 +269,9 @@ class TaskRulesTests(unittest.TestCase):
             for enabled in (False, True):
                 native = collaboration_report.schema_for_report(
                     rules.schema_for_rules(schema_for_usage(schema, False), enabled=enabled, discussion=stage == "discussion"))
+                if stage == "discussion":
+                    import discussion_presentation
+                    native = discussion_presentation.schema_for_discussion(native, native=True)
                 assert_strict(native)
                 self.assertEqual(field in native["properties"], enabled or stage == "discussion")
             self.assertEqual(schema, original)

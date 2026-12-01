@@ -368,6 +368,79 @@ def required_contract_rows(task: dict[str, Any], result: dict[str, Any], context
     return _required_rows(_text(task.get("id")), basis, checks, rules, contract, errors)
 
 
+def _retire_replaced_rows(rows, checks, rules, contract, contract_errors, current_context):
+    """Project proven approved replacement chains without merging identities.
+
+    Only the current validated contract grants replacement authority. A model
+    row's ``supersedes``/route fields, or a pass elsewhere in the same scope,
+    cannot retire anything. Each historical edge needs its own approval proof.
+    """
+    if contract_errors or contract.get("status") != "confirmed" or rules.binding_errors():
+        return
+    current_context = current_context if isinstance(current_context, dict) else {}
+    reuse_revision = _text(current_context.get("reuse_context_revision"))
+    # Ordinary full-source freshness predates external-material fingerprints.
+    # Retiring a different failed identity requires that stronger current basis.
+    if not reuse_revision:
+        return
+    try:
+        replacements = rules.approved_check_replacements()
+    except ValueError:
+        return  # Missing or ambiguous approval history cannot release old gates.
+    by_identity = {}
+    for row in rows:
+        index = row.get("verification_index")
+        original = checks[index] if type(index) is int and 0 <= index < len(checks) else None
+        if (not isinstance(original, dict)
+                or not isinstance(original.get("check_id"), str)
+                or not isinstance(original.get("scope"), str)):
+            continue
+        # Use the explicit raw pair; display identities may normalize text or
+        # generate a legacy ID, neither of which establishes replacement scope.
+        identity = (original["check_id"], original["scope"])
+        by_identity.setdefault(identity, []).append((row, original))
+    for old, proof in replacements.items():
+        identity = proof["target"]
+        candidates = by_identity.get(identity, [])
+        # Ambiguous/conflicting duplicate results must first be reconciled by
+        # the ledger's existing evidence rules, never selected for convenience.
+        if len(candidates) != 1:
+            continue
+        replacement, original = candidates[0]
+        binding = rules.check_binding(*identity)
+        recorded = original.get("verification_context")
+        if (not binding or replacement.get("binding") != binding
+                or original.get("status") != "passed" or replacement.get("route") != "passed"
+                or replacement.get("freshness", {}).get("status") != "current"
+                or not _text(original.get("evidence")) or not isinstance(recorded, dict)
+                or not _text(recorded.get("run_id"))
+                or recorded.get("rule_contract_digest") != rules.digest
+                or recorded.get("reuse_context_revision") != reuse_revision):
+            continue
+        for row, old_original in by_identity.get(old, []):
+            if old_original.get("status") not in ("passed", "failed", "skipped"):
+                continue
+            row["route"] = "notice"
+            row["reason_category"] = "superseded_check"
+            path = [proof["approval_chain"][0]["from"],
+                    *[edge["to"] for edge in proof["approval_chain"]]]
+            description = " → ".join(f"{item['check_id']}（{item['scope']}）" for item in path)
+            row["reason"] = (
+                f"当前批准契约及完整历史已确认替代链：{description}；"
+                "替代检查具有当前有效的通过证据。原状态与失败记录保留，不再作为当前门禁。")
+            row["next_action"] = (
+                f"按替代检查 {identity[0]}（{identity[1]}）的当前证据继续；"
+                "保留原账本，不把原失败记为修复或通过。")
+            row["superseded_by"] = {
+                "check_id": identity[0], "scope": identity[1],
+                "record_id": replacement["record_id"],
+                "verification_index": replacement["verification_index"],
+                "rule_contract_digest": rules.digest,
+                "evidence": copy.deepcopy(replacement["evidence"]),
+                "approval_chain": copy.deepcopy(proof["approval_chain"]),
+            }
+
+
 def build(task: dict[str, Any], result: dict[str, Any], context: dict[str, Any], *,
           assessments: Any = (), verification_context: Any = None) -> dict[str, Any]:
     """Project every ledger row independently; this function does no scanning.
@@ -519,6 +592,7 @@ def build(task: dict[str, Any], result: dict[str, Any], context: dict[str, Any],
             "binding": binding,
             "context": {"task_id": task_id, "current": copy.deepcopy(basis), "reported": reported_context},
         })
+    _retire_replaced_rows(rows, checks, rules, rule_contract, contract_errors, verification_context)
     rows.extend(_required_rows(task_id, basis, checks, rules, rule_contract, contract_errors))
     rows = recovery_issue_identity.annotate_rows(rows)
     counts = {route: sum(row["route"] == route for row in rows) for route in _ROUTES}

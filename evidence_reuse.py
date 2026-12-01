@@ -27,7 +27,7 @@ def _digest(value):
 def executor_revision(c):
     """Bind the implementation that interpreted/validated the original run."""
     root = Path(__file__).resolve().parent
-    names = ("evidence_reuse.py", "server.py", "verification_results.py", "check_dependencies.py",
+    names = ("evidence_reuse.py", "server.py", "verification_results.py", "check_dependencies.py", "approved_plan.py",
              "task_rules.py", "commit_business_recheck.py", "commit_business_repair.py",
              "schemas/execution.schema.json", "schemas/review.schema.json")
     try:

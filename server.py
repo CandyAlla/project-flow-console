@@ -7767,11 +7767,13 @@ def verification_evidence_context(task: dict[str, Any], worktree: Path | None = 
                 if path_within(candidate.resolve(), root.resolve()):
                     excluded.append(str(candidate.resolve().relative_to(root.resolve())))
         basis = plan_context or execution_recheck_context(task, git_status(root))
+        reuse_revision = verification_reuse_revision(task, basis)
         return {"worktree": str(root.resolve()),
                 "source_revision": verification_results.source_fingerprint(root, excluded),
                 "plan_revision": str(basis.get("plan_digest") or ""),
                 "rule_contract_digest": task_rules.current_digest(task),
-                "reuse_context_revision": verification_reuse_revision(task, basis),
+                "reuse_context_revision": reuse_revision,
+                "approved_plan_revision": verification_results.approved_plan_revision(task, reuse_revision),
                 "check_dependencies": check_dependencies.observe(task, root)}
     except (KeyError, OSError, ValueError, WorkflowError, subprocess.SubprocessError):
         # An unreadable checkout is unknown evidence, never a cached pass.

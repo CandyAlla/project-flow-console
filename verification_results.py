@@ -206,6 +206,31 @@ def _context(value: Any) -> dict[str, str]:
     }
 
 
+def approved_plan_revision(task: dict[str, Any], reuse_revision: str) -> str:
+    """Bind scoped checks to approved intent, not later worktree progress notes.
+
+    External materials, user input and attachments remain bound by the caller's
+    reuse revision. This does not change the full Plan fingerprint used by
+    concurrent-run guards, legacy checks or Review.
+    """
+    import approved_plan
+    import task_rules
+
+    try:
+        if not _text(reuse_revision) or task_rules.validate_binding(task):
+            return ""
+        rules = task_rules.current_digest(task)
+        plan = approved_plan.context(task)
+        if not rules or plan.get("status") != "approved_saved_body" or not plan.get("sha256"):
+            return ""
+        value = {"approved_body": plan["sha256"], "rule_contract_digest": rules,
+                 "reuse_context_revision": reuse_revision}
+        return "approved-plan-v1:" + hashlib.sha256(
+            json.dumps(value, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+    except (KeyError, TypeError, ValueError):
+        return ""
+
+
 def context_for_check(context: Any, item: dict[str, Any], *, binding: dict | None = None) -> dict[str, str]:
     """Select one runner-owned observation, never the item's claimed inputs.
 
@@ -234,6 +259,15 @@ def context_for_check(context: Any, item: dict[str, Any], *, binding: dict | Non
         result["dependency_revision"] = _text(observed.get("dependency_revision"))
         if observed.get("error"):
             result["dependency_error"] = _text(observed.get("error"))
+        # The new runner always supplies this key, even when approval cannot be
+        # established. Never convert that absence into a smaller trusted basis.
+        # Old contexts remain conservative and keep their original Plan hash.
+        if isinstance(context, dict) and "approved_plan_revision" in context:
+            approved = _text(context["approved_plan_revision"])
+            if re.fullmatch(r"approved-plan-v1:[a-f0-9]{64}", approved):
+                result["plan_revision"] = approved
+            else:
+                result["dependency_error"] = "缺少可唯一核对的批准 Plan 与材料依据"
     return result
 
 

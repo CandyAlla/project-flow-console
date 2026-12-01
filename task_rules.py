@@ -64,6 +64,13 @@ def proposal_schema() -> dict:
                     "rule_ids": {"type": "array", "minItems": 1, "maxItems": 100, "items": _ID},
                     "scope": _TEXT, "phase": {"type": "string", "enum": ["implementation", "acceptance"]},
                     "required": {"type": "boolean"}, "pass_criteria": _TEXT,
+                    "supersedes": {"type": "array", "maxItems": 32, "items": {
+                        "type": "object", "additionalProperties": False,
+                        "required": ["check_id", "scope"],
+                        "properties": {"check_id": _ID, "scope": _TEXT}},
+                        "description": "Exact old check identities explicitly replaced by this proposal. Requires change_reason, preserves requiredness, phase and covered rules; the revised contract still requires approval. Omitted checks otherwise carry forward."},
+                    "change_reason": {"anyOf": [{"type": "string", "maxLength": 4000}, {"type": "null"}],
+                        "description": "Existing user decision or source explaining replacement of an old check; null when no replacement is proposed. Not approval or execution evidence."},
                     "input_dependencies": {"anyOf": [{
                         "type": "object", "additionalProperties": False,
                         "required": ["paths", "complete"],
@@ -84,6 +91,10 @@ def schema_for_rules(schema: dict, *, enabled: bool, discussion: bool = False,
     """Make new request fields native-strict without changing stored schemas."""
     result = copy.deepcopy(schema)
     properties = result.get("properties", {})
+    if discussion and "rule_contract" in properties:
+        # One owner for stored proposals and generated requests. Inline copies
+        # must not silently keep an older check contract after a rule update.
+        properties["rule_contract"] = proposal_schema()
     required = list(result.get("required", []))
     for field in ("rule_contract", "rule_contract_digest"):
         include = (discussion or enabled) and field == ("rule_contract" if discussion else "rule_contract_digest")
@@ -153,6 +164,12 @@ def _proposal(value: Any) -> dict:
             inputs["paths"] = check_dependencies.normalize_paths(inputs["paths"])
         if check.get("baseline_policy") == "record_if_unchanged" and not check_dependencies.declaration(check):
             raise ValueError("历史失败保留策略必须有完整且待批准的检查输入依赖。")
+        supersedes = [(item["check_id"], item["scope"]) for item in check.get("supersedes", [])]
+        if (len(set(supersedes)) != len(supersedes) or key in supersedes
+                or any(not scope.strip() for _, scope in supersedes)):
+            raise ValueError("检查替代关系不得重复、自指或缺少完整范围。")
+        if supersedes and not str(check.get("change_reason") or "").strip():
+            raise ValueError("替代检查必须说明已有用户决定或原始材料依据。")
     return parsed
 
 
@@ -173,6 +190,11 @@ def _content_digest(rules: list, checks: list) -> str:
             check["input_dependencies"]["paths"] = sorted(check["input_dependencies"]["paths"])
         if check.get("baseline_policy", "block") == "block":
             check.pop("baseline_policy", None)
+        for field in ("supersedes", "change_reason"):
+            if not check.get(field):
+                check.pop(field, None)
+        if check.get("supersedes"):
+            check["supersedes"].sort(key=lambda item: (item["check_id"], item["scope"]))
     content = {"schema_version": 1, "rules": sorted(rules, key=lambda item: item["id"]),
                "checks": sorted(checks, key=lambda item: (item["check_id"], item["scope"]))}
     return hashlib.sha256(json.dumps(content, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
@@ -203,6 +225,104 @@ def _rule_lineage(contract: dict) -> dict[str, str]:
         if identity not in current:
             raise ValueError("旧规则缺少明确的当前替代关系。")
     return links
+
+
+def _approved_check_replacements(contract: dict) -> dict:
+    """Prove replacement paths from complete, already validated snapshots.
+
+    A draft may explain an intermediate edit but cannot approve an edge. Each
+    new edge must retire a check from the preceding confirmed snapshot; later
+    versions of a chain member must keep its phase, necessity and rule coverage.
+    This is a read-only proof for gate projection, never a ledger migration.
+    """
+    snapshots = [*contract["history"], contract]
+    if (contract["status"] != "confirmed" or len(snapshots) != contract["revision"]
+            or any(item["revision"] != index + 1 for index, item in enumerate(snapshots))):
+        raise ValueError("检查替代需要完整连续的规则历史与当前批准记录。")
+    approved = [item for item in snapshots if item["status"] == "confirmed"]
+    if any(not isinstance(item.get("confirmed_at"), str) or not item["confirmed_at"].strip()
+           for item in approved):
+        raise ValueError("检查替代历史缺少明确的批准时间记录。")
+    involved = set()
+    for snapshot in approved:
+        for check in snapshot["checks"]:
+            if check.get("supersedes"):
+                involved.add((check["check_id"], check["scope"]))
+                involved.update((ref["check_id"], ref["scope"]) for ref in check["supersedes"])
+    links, rule_links, last_versions = {}, {}, {}
+    previous_checks, previous_snapshot = {}, None
+
+    def resolve(refs):
+        resolved = set()
+        for identity in refs:
+            # _load has already rejected rule cycles/branching for the whole
+            # history. Use only links known at this revision, not future edits.
+            while identity in rule_links:
+                identity = rule_links[identity]
+            resolved.add(identity)
+        return resolved
+
+    def preserves(original, replacement):
+        if (original["phase"] != replacement["phase"]
+                or original["required"] != replacement["required"]
+                or not resolve(original["rule_ids"]) <= set(replacement["rule_ids"])):
+            raise ValueError("已批准替代链必须保留原检查阶段、必需性和规则覆盖。")
+
+    for snapshot in snapshots:
+        for rule in snapshot["rules"]:
+            for previous in rule.get("supersedes", []):
+                if previous != rule["id"]:
+                    rule_links[previous] = rule["id"]
+        if snapshot["status"] != "confirmed":
+            continue
+        current = {(check["check_id"], check["scope"]): check for check in snapshot["checks"]}
+        if current.keys() & links.keys():
+            raise ValueError("已批准退役的检查重新活跃，不能据此沿用替代链。")
+        for identity, check in current.items():
+            if identity in involved and identity in last_versions:
+                preserves(last_versions[identity], check)
+            inherited = {(ref["check_id"], ref["scope"])
+                         for ref in previous_checks.get(identity, {}).get("supersedes", [])}
+            refs = {(ref["check_id"], ref["scope"]) for ref in check.get("supersedes", [])}
+            if not inherited <= refs:
+                raise ValueError("已批准的检查替代关系在后续版本中缺失。")
+            for old in refs:
+                if old in current:
+                    raise ValueError("原检查仍然活跃，不能同时视为已批准退役。")
+                if old in links:
+                    if links[old]["target"] != identity or old not in inherited:
+                        raise ValueError("检查替代存在分支或无法确认的历史引用。")
+                    continue
+                if old not in previous_checks or previous_snapshot is None:
+                    raise ValueError("检查替代缺少上一批准版本中的原检查，不能用草案补足。")
+                preserves(previous_checks[old], check)
+                links[old] = {"target": identity, "approval": {
+                    "from": {"check_id": old[0], "scope": old[1]},
+                    "to": {"check_id": identity[0], "scope": identity[1]},
+                    "source_revision": previous_snapshot["revision"],
+                    "source_digest": previous_snapshot["digest"],
+                    "approved_revision": snapshot["revision"], "approved_digest": snapshot["digest"],
+                    "confirmed_at": snapshot["confirmed_at"], "change_reason": check["change_reason"],
+                }}
+            last_versions[identity] = check
+        for old in previous_checks.keys() - current.keys():
+            if old not in links or links[old]["approval"]["approved_revision"] != snapshot["revision"]:
+                raise ValueError("批准历史中的检查消失但没有明确替代，不能补推退役关系。")
+        previous_checks, previous_snapshot = current, snapshot
+    result = {}
+    for old in links:
+        identity, seen, chain = old, set(), []
+        while identity in links:
+            if identity in seen:
+                raise ValueError("检查替代历史存在循环。")
+            seen.add(identity)
+            edge = links[identity]
+            chain.append(copy.deepcopy(edge["approval"]))
+            identity = edge["target"]
+        if identity not in previous_checks or old in previous_checks:
+            raise ValueError("检查替代链没有唯一的当前活跃末端。")
+        result[old] = {"target": identity, "approval_chain": chain}
+    return result
 
 
 def _load(task: dict, *, lineage: bool = True) -> dict | None:
@@ -290,7 +410,37 @@ def update_from_discussion(task: dict, payload: dict, at: str) -> dict | None:
         check = copy.deepcopy(previous)
         check["rule_ids"] = list(dict.fromkeys(replacements.get(identity, identity) for identity in check["rule_ids"]))
         checks[(check["check_id"], check["scope"])] = check
-    checks.update({(check["check_id"], check["scope"]): copy.deepcopy(check) for check in proposal["checks"]})
+    # Replacement is a draft change of intent, never a rewrite of old evidence.
+    # Explicit lineage prevents contradictory old/new scopes accumulating and
+    # prevents a later cumulative proposal from reviving a retired check.
+    retired_checks = {(ref["check_id"], ref["scope"])
+                      for snapshot in [*(old or {}).get("history", []), old or {}]
+                      for check in snapshot.get("checks", []) for ref in check.get("supersedes", [])}
+    proposed_checks = {(check["check_id"], check["scope"]): copy.deepcopy(check) for check in proposal["checks"]}
+    if retired_checks & proposed_checks.keys():
+        raise ValueError("已替代的检查不得重新启用，请沿用当前检查身份。")
+    replaced_checks = set()
+    for key, check in proposed_checks.items():
+        previous = checks.get(key, {})
+        inherited = previous.get("supersedes", [])
+        if inherited:
+            check["supersedes"] = [*inherited, *[ref for ref in check.get("supersedes", []) if ref not in inherited]]
+            if not check.get("change_reason"):
+                check["change_reason"] = previous.get("change_reason")
+        for ref in check.get("supersedes", []):
+            identity = (ref["check_id"], ref["scope"])
+            if ref in inherited and identity not in checks:
+                continue
+            original = checks.get(identity)
+            if original is None or identity in proposed_checks or identity in replaced_checks:
+                raise ValueError("替代检查必须唯一指向当前旧检查，不能同时保留相反口径。")
+            if (check["phase"] != original["phase"] or check["required"] != original["required"]
+                    or not set(original["rule_ids"]) <= set(check["rule_ids"])):
+                raise ValueError("检查替代须保留阶段、必需性和原规则覆盖，不能借替代降低门禁。")
+            replaced_checks.add(identity)
+    for identity in replaced_checks:
+        checks.pop(identity)
+    checks.update(proposed_checks)
     if any(not set(check["rule_ids"]) <= set(rules) for check in checks.values()):
         raise ValueError("检查引用了不存在或已被替代的规则。")
     digest = _content_digest(list(rules.values()), list(checks.values()))
@@ -501,6 +651,12 @@ class ReadSnapshot:
         return {**copy.deepcopy(check), "rule_contract_digest": self.digest,
                 "rule_contract_revision": self._contract["revision"]}
 
+    def approved_check_replacements(self) -> dict:
+        """Return proven paths, or fail closed without changing rule bindings."""
+        if self._binding_errors or self._contract is None:
+            raise ValueError("当前规则绑定无效，无法核对已批准检查替代链。")
+        return _approved_check_replacements(self._contract)
+
     def resolve_rule_ids(self, refs: Any) -> list[str]:
         if not isinstance(refs, list) or any(not isinstance(ref, str) or not ref for ref in refs):
             raise ValueError("规则引用必须是明确的 ID 数组。")
@@ -545,6 +701,8 @@ def prompt(task: dict) -> str:
             "纯措辞调整沿用原规则即可，无需让用户重新确认。数值、否定、条件或代码标识等真实变化，"
             "须依据已有用户输入、原始材料或核实证据说明本次调整；不得只补空白或空泛确认来充当依据。\n"
             "implementation 检查用于实施自检；acceptance 检查安排到人工/设备验收。"
+            "检查口径被已有决定替代时，在新检查 supersedes 中列出旧 check_id 和完整 scope，并填写 change_reason；"
+            "保留阶段、必需性和规则覆盖，提交完整新标准等待原批准流程。未明确替代的旧检查继续保留。"
             "规划确定性本地检查时先核对输入，在 input_dependencies 中列出可确认完整的仓库相对文件/目录依赖，包括检查器、配置、资源和消费者；"
             "仅在可明确完整覆盖时 complete=true，目录包含递归新增及忽略文件。无法完整界定时填 null，沿用全库依据。"
             "该依赖须随 Plan 获批；执行报告不得临时缩小范围。baseline_policy 默认 block；"
