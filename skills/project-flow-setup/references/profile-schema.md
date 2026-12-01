@@ -89,6 +89,7 @@ The entire `sourceReading` object is optional. Omitting it is equivalent to:
 | Default reader | Lark links | Other links |
 |---|---|---|
 | `auto` | `manual_import` | `codex_read_only` with `optional`; `manual_import` with `required` |
+| `auto_lark_cli` | `lark_cli` when every URL is a supported document or wiki link. Mixed sources and unsupported Lark links use `manual_import`. | `codex_read_only` with `optional`, `manual_import` with `required` |
 | `manual_import` | `manual_import` | `manual_import` |
 | `lark_cli` | `lark_cli` | Falls back to `manual_import` |
 | `codex_read_only` | Falls back to `manual_import` | `codex_read_only` with `optional`; falls back to `manual_import` with `required` |

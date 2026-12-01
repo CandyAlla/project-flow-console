@@ -120,6 +120,40 @@ class SourceReadFlowTests(unittest.TestCase):
             with self.subTest(reader=requested, policy=policy), self.assertRaises(server.WorkflowError):
                 server.resolve_source_reader(url, requested, policy)
 
+    def test_project_automatic_lark_reader_on_new_link_tasks(self) -> None:
+        doc = "https://team.feishu.cn/docx/Abc123?from=board"
+        wiki = "https://team.larksuite.com/wiki/Wiki12/"
+        public = "https://example.org/product"
+        cases = (
+            ([doc], None, "optional", "lark_cli", "sourceRead"),
+            ([doc, wiki], "auto", "required", "lark_cli", "sourceRead"),
+            ([doc], "manual_import", "optional", "manual_import", None),
+            ([public], None, "optional", "codex_read_only", "discussion"),
+            ([public], None, "required", "manual_import", None),
+            ([doc, public], None, "optional", "manual_import", None),
+            (["https://team.feishu.cn/sheets/Sheet1"], None, "optional", "manual_import", None),
+            (["https://team.feishu.cn:9000/docx/Abc123"], None, "optional", "manual_import", None),
+            (["https://feishu.cn.example.org/docx/Abc123"], None, "optional", "codex_read_only", "discussion"),
+        )
+        profile = {"sourceReading": {"defaultReader": "auto_lark_cli"}}
+        with mock.patch.object(server, "PROJECT_PROFILE", profile):
+            for urls, requested, policy, reader, job in cases:
+                with self.subTest(urls=urls, requested=requested, policy=policy), mock.patch.object(server, "launch_job") as launch:
+                    payload = {"title": "读取 PRD", "sourceType": "link",
+                               "sourceUrl": "\n".join(urls), "attachmentPolicy": policy}
+                    if requested is not None:
+                        payload["sourceReader"] = requested
+                    task = server.create_task(payload)
+                    self.assertEqual(task["source"]["reader"], reader)
+                    self.assertEqual(task["source"]["url"], urls[0])
+                    self.assertEqual(task["source"].get("urls", [task["source"]["url"]]), urls)
+                    if job:
+                        launch.assert_called_once()
+                        self.assertEqual(launch.call_args.args[:2], (task["id"], job))
+                    else:
+                        launch.assert_not_called()
+                        self.assertEqual(task["sourceRead"]["errorCode"], "manual_import_required")
+
     def test_manual_import_accepts_non_lark_sources_and_records_generic_method(self) -> None:
         with mock.patch.object(server, "launch_job") as launch:
             task = server.create_task({"title": "外部文档", "sourceType": "link", "sourceUrl": "https://docs.example.com/spec", "sourceReader": "manual_import"})

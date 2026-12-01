@@ -402,10 +402,16 @@
     catch (_) { return []; }
   }
 
-  function isLarkLink(value) {
+  function hasLarkDocumentPath(url) {
+    return /^\/(docx|wiki)\/[A-Za-z0-9]{1,200}\/?$/.test(url.pathname);
+  }
+
+  function isLarkLink(value, documentsOnly = false) {
     try {
       return parseSourceUrls(value).every(value => {
-        const hostname = new URL(value).hostname.toLowerCase().replace(/\.$/, "");
+        const url = new URL(value);
+        if (documentsOnly && (!["", "80", "443"].includes(url.port) || !hasLarkDocumentPath(url))) return false;
+        const hostname = url.hostname.toLowerCase().replace(/\.$/, "");
         return ["feishu.cn", "larksuite.com", "larkoffice.com"].some((suffix) => hostname === suffix || hostname.endsWith(`.${suffix}`));
       });
     } catch (_) {
@@ -2897,7 +2903,11 @@
     const requested = ui.sourceReader && ui.sourceReader !== "auto" ? ui.sourceReader : defaults.defaultReader || "auto";
     const lark = isLarkLink(ui.sourceUrl);
     const hasLark = containsLarkLink(ui.sourceUrl);
-    let reader = requested === "auto" ? (hasLark || attachmentPolicy === "required" ? "manual_import" : "codex_read_only") : requested;
+    let reader = requested;
+    if (requested === "auto" || requested === "auto_lark_cli") {
+      reader = hasLark || attachmentPolicy === "required" ? "manual_import" : "codex_read_only";
+      if (requested === "auto_lark_cli" && isLarkLink(ui.sourceUrl, true)) reader = "lark_cli";
+    }
     if (reader === "chrome_mcp") reader = "manual_import";
     if (reader === "lark_cli" && !lark) reader = "manual_import";
     if (reader === "codex_read_only" && (hasLark || attachmentPolicy === "required")) reader = "manual_import";
@@ -5801,7 +5811,7 @@
     if (ui.sourceType === "link") {
       try {
         const urls = parseSourceUrls(ui.sourceUrl);
-        if (newSourceReadingOptions().reader === "lark_cli" && urls.some(value => !/^\/(docx|wiki)\/[A-Za-z0-9]{1,200}\/?$/.test(new URL(value).pathname))) {
+        if (newSourceReadingOptions().reader === "lark_cli" && !urls.every(value => hasLarkDocumentPath(new URL(value)))) {
           throw new Error("官方 Lark CLI 需要飞书 / Lark 的 docx 或 wiki 文档链接，每行一个。");
         }
       } catch (error) { return showToast(error.message, true); }

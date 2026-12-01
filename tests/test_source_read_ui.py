@@ -18,7 +18,7 @@ class SourceReadUiTests(unittest.TestCase):
     def setUpClass(cls) -> None:
         source = APP_PATH.read_text(encoding="utf-8")
         names = (
-            "escapeHTML", "parseSourceUrls", "sourceUrls", "isLarkLink", "containsLarkLink", "formatTime", "formatDateTime", "currentStageId",
+            "escapeHTML", "parseSourceUrls", "sourceUrls", "isLarkLink", "containsLarkLink", "hasLarkDocumentPath", "formatTime", "formatDateTime", "currentStageId",
             "callout", "sectionError", "eventLogDetails", "estimateProgress", "renderProgress",
             "hasSourceReadStep", "sourceReadyForDiscussion", "sourceReadDraft", "sourceReadItems",
             "captureSourceReadDraft", "confirmSourceReadCoverage", "sourceDocumentLink", "renderSourceDocuments", "sourceSnapshotDetails", "sourceAttachmentNotice",
@@ -480,6 +480,36 @@ const lark = newSourceReadingOptions();
         self.assertEqual(result["second"], {"reader": "codex_read_only", "attachmentPolicy": "optional"})
         self.assertEqual(result["lark"], {"reader": "manual_import", "attachmentPolicy": "optional"})
         self.assertEqual((result["requested"], result["policy"]), ("auto", ""))
+
+    def test_automatic_lark_project_default_follows_the_form_link_and_preserves_explicit_choices(self) -> None:
+        first = "https://team.feishu.cn/docx/First?from=link#section"
+        second = "https://team.larkoffice.com/wiki/Second/"
+        public = "https://example.org/requirements"
+        multi = first + "\n" + second
+        cases = (
+            (first, "optional", "auto", "lark_cli"),
+            (multi, "required", "auto", "lark_cli"),
+            (public, "optional", "auto", "codex_read_only"),
+            (public, "required", "auto", "manual_import"),
+            (first + "\n" + public, "optional", "auto", "manual_import"),
+            ("https://team.feishu.cn/base/Bitable", "optional", "auto", "manual_import"),
+            ("https://team.feishu.cn:8080/docx/Test", "optional", "auto", "manual_import"),
+            ("https://feishu.cn.example.org/docx/Test", "optional", "auto", "codex_read_only"),
+            (first, "optional", "manual_import", "manual_import"),
+        )
+        for url, policy, selected, expected in cases:
+            with self.subTest(url=url, policy=policy, selected=selected):
+                setup = """
+health.sourceReading = {defaultReader: "auto_lark_cli"};
+health.readers.larkCli = {ready: true};
+Object.assign(ui, {title: "需求", intakeMode: "new", sourceType: "link", sourceText: "", baseBranch: "main"});
+""" + f"Object.assign(ui, {json.dumps(dict(sourceUrl=url, attachmentPolicy=policy, sourceReader=selected))});"
+                result = self.evaluate("startDiscussion().then(() => ({requests, html: renderSourceInputOptions(), selected: ui.sourceReader}))", self.task(), setup)
+                self.assertEqual(len(result["requests"]), 1)
+                body = result["requests"][0]["payload"]
+                self.assertEqual((body["sourceUrl"], body["sourceReader"], body["attachmentPolicy"]), (url, expected, policy))
+                self.assertIn(f'data-source-reader="{expected}" checked', result["html"])
+                self.assertEqual(result["selected"], selected)
 
     def test_source_options_restrict_capabilities_and_keep_manual_available(self) -> None:
         scenarios = (

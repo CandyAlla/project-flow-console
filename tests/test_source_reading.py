@@ -44,7 +44,7 @@ class SourceReadingTests(unittest.TestCase):
         self.assertEqual(reading.normalize_settings(), expected)
 
     def test_supported_settings_are_normalized_without_mutating_input(self) -> None:
-        for reader in ("auto", "manual_import", "lark_cli", "codex_read_only"):
+        for reader in ("auto", "auto_lark_cli", "manual_import", "lark_cli", "codex_read_only"):
             for policy in ("optional", "required"):
                 with self.subTest(reader=reader, policy=policy):
                     source = {"defaultReader": reader, "attachmentPolicy": policy}

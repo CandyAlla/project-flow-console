@@ -640,6 +640,7 @@ Profile 可选配置 `sourceReading`；省略时为 `defaultReader: "auto"`、`a
 | `defaultReader` | 飞书 / Lark 链接 | 其他链接 |
 | --- | --- | --- |
 | `auto` | 正文导入 | 附件可选时 Codex 直接只读；附件必读时正文导入 |
+| `auto_lark_cli` | 全部为受支持的飞书文档或知识库链接时选用官方 Lark CLI，其他飞书链接或混合来源使用正文导入 | 附件可选时 Codex 直接只读，附件必读时正文导入 |
 | `manual_import` | 正文导入 | 正文导入 |
 | `lark_cli` | 官方 Lark CLI | 回退为正文导入 |
 | `codex_read_only` | 回退为正文导入 | 附件可选时 Codex 直接只读；附件必读时回退为正文导入 |

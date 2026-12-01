@@ -158,7 +158,7 @@ Lark CLI 由服务进程直接调用，需能在启动控制台的用户及环�
 }
 ```
 
-`defaultReader` 支持 `auto`、`manual_import`、`lark_cli`、`codex_read_only`。`auto` 对 Lark 链接选择导入，对普通公开链接选择 Codex 直接只读；附件必读时选择导入。`lark_cli` 默认值遇其他链接会回退导入；`codex_read_only` 默认值遇 Lark 或附件必读也会回退导入。用户显式选择不适用的组合会报错。配置只包含这些固定选项，不允许自定义命令或路径。
+`auto` 对 Lark 链接选择导入，对普通公开链接在附件可选时选择 Codex 直接只读。`auto_lark_cli` 在所有链接均为受支持的飞书文档或知识库链接时选择官方 Lark CLI，其他情况沿用 `auto` 的规则。`manual_import` 始终选择导入。`lark_cli` 遇其他链接会回退导入，`codex_read_only` 遇 Lark 或附件必读也会回退导入。用户显式选择不适用的组合会报错。配置只接受固定选项。
 
 这些默认值固化到新任务，旧任务不随 Profile 变更收紧；未保存附件策略的旧任务仍为 `optional`。已有独立材料步骤的任务不能改为直接只读来绕过门禁。完整配置与任务规则见 [链接文档读取](../README.md#链接文档读取)及 [Profile Schema](../skills/project-flow-setup/references/profile-schema.md#source-reading-defaults)。
 
