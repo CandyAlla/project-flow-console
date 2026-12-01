@@ -5,6 +5,8 @@ import json
 from pathlib import Path
 import unittest
 
+import check_results
+import task_rules
 from verification_results import legacy_identity, merge_verification
 
 
@@ -55,6 +57,85 @@ class VerificationResultsTests(unittest.TestCase):
                 items, history = merge_verification([old], [new], context=self.context())
                 self.assert_failed(items)
                 self.assertEqual(history, [])
+
+    def test_composite_record_is_not_superseded_by_only_its_first_runner(self):
+        base = 'python3 Tools/Docs/search_maintenance_logs.py --scope task --query current-feature'
+        composite = self.check(command=base + '\npython3 /tmp/postcommit_facts.py',
+                               evidence='exit 1: scan output; attribution exit 0',
+                               result='historical metadata errors')
+        rerun = {**self.check("passed", command=base),
+                 "evidence": "exit 0: query matched the task log", "result": "task log valid"}
+        items, history = merge_verification([composite], [rerun], context=self.context())
+        self.assertEqual([item["status"] for item in items], ["passed", "failed"])
+        self.assertEqual(items[1], composite)
+        self.assertEqual(history, [])
+
+    def test_maintenance_rerun_cannot_clear_a_required_composite_business_failure(self):
+        task = {"id": "composite-business-check", "execution": {}}
+        rule = {"id": "save.restore", "statement": "Restore the saved level",
+                "applies_to": ["saved game"], "excludes": [],
+                "expected_behavior": "The restored snapshot matches the saved level", "source": "User requirement"}
+        required = {"check_id": "linear.v6.history", "scope": "Pawdoku/iOS/linear",
+                    "rule_ids": [rule["id"]], "phase": "implementation", "required": True,
+                    "pass_criteria": "Maintenance log is valid and saved snapshots restore correctly"}
+        task_rules.update_from_discussion(task, {"rule_contract": {"rules": [rule], "checks": [required]}}, "created")
+        task["plan"] = {"ruleContractDigest": task_rules.plan_binding(task)}
+        task_rules.confirm(task, "approved")
+        digest = task_rules.current_digest(task)
+        base = 'python3 Tools/Docs/search_maintenance_logs.py --scope task'
+        composite = self.check(command=base + '\npython3 Tools/verify_v6.py',
+                               evidence='maintenance scan exit 0; verify_v6.py exit 1: snapshot regression',
+                               verification_context={**self.context('run-1', 'old'), 'rule_contract_digest': digest})
+        current = {**self.context(), 'rule_contract_digest': digest, 'worktree': '/private/tmp/composite-check'}
+        result = {'rule_contract_digest': digest, 'verification': [composite]}
+        before = check_results.build(task, result, {}, verification_context=current)
+        self.assertFalse(before['can_continue'])
+        rerun = self.check('passed', command=base, evidence='maintenance scan exit 0', result='Log valid')
+        items, history = merge_verification([composite], [rerun], context=current)
+        after = check_results.build(task, {**result, 'verification': items}, {}, verification_context=current)
+        self.assertEqual([row['route'] for row in after['items']], ['passed', 'blocking'])
+        self.assertFalse(after['can_continue'])
+        self.assertEqual(history, [])
+        # Re-running the entire obligation still has a normal completion path.
+        complete = self.check('passed', command=composite['command'],
+                              evidence='maintenance scan exit 0; verify_v6.py exit 0: all snapshots match')
+        complete_context = {**current, 'run_id': 'complete-run'}
+        items, history = merge_verification(items, [complete], context=complete_context)
+        final = check_results.build(task, {**result, 'verification': items}, {}, verification_context=complete_context)
+        self.assertTrue(final['can_continue'])
+        self.assertEqual([entry['item'] for entry in history], [composite])
+
+    def test_partial_business_rerun_does_not_erase_unobserved_composite_steps(self):
+        base = 'python3 Tools/Docs/search_maintenance_logs.py --scope task'
+        for separator in ('\n', '; ', ' && ', ' || ', ' | ', ' & '):
+            original = self.check(command=base + separator + 'python3 Tools/verify_v6.py',
+                                  evidence='maintenance scan exit 1; V6 outcome unknown')
+            for command in ('python3 Tools/verify_v6.py', base + separator + 'python3 Tools/verify_other.py'):
+                with self.subTest(separator=separator, command=command):
+                    rerun = self.check('passed', command=command, evidence='exit 0: selected checks passed')
+                    items, history = merge_verification([original], [rerun], context=self.context())
+                    self.assertIn(original, items)
+                    self.assert_failed(items)
+                    self.assertEqual(history, [])
+
+    def test_composite_record_with_different_runner_arguments_stays_a_separate_failure(self):
+        composite = self.check(
+            command='python3 Tools/Docs/search_maintenance_logs.py --scope task --query old'
+                    '\npython3 /tmp/postcommit_facts.py')
+        rerun = self.check("passed", command='python3 Tools/Docs/search_maintenance_logs.py --scope task --query new',
+                           evidence="exit 0: other query", result="other query clean")
+        items, history = merge_verification([composite], [rerun], context=self.context())
+        self.assert_failed(items)
+        self.assertEqual(history, [])
+
+    def test_composite_record_never_becomes_a_bridge_to_another_checker(self):
+        composite = self.check(command='python3 Tools/verify_business_rules.py --strict\n'
+                                       'python3 Tools/Docs/search_maintenance_logs.py --scope task')
+        rerun = self.check("passed", command='python3 Tools/Docs/search_maintenance_logs.py --scope task',
+                           evidence="exit 0: scan clean", result="no log errors")
+        items, history = merge_verification([composite], [rerun], context=self.context())
+        self.assert_failed(items)
+        self.assertEqual(history, [])
 
     def test_compatible_legacy_and_typed_records_can_migrate_with_existing_run_evidence(self):
         command = 'python3 Tools/Docs/search_maintenance_logs.py --query old'

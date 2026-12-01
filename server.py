@@ -46,6 +46,9 @@ import post_adoption_reconciliation
 import recheck_rejections
 import recovery_progress
 import execution_continuation
+import review_repair_window
+import review_obligations
+import review_retry_progress
 import check_dependencies
 import check_baselines
 import recovery_choices
@@ -77,6 +80,7 @@ import commit_operations
 import evidence_reuse
 import task_rules
 import task_queue
+import check_scope_correction
 import task_manager
 import discussion_rule_repair
 import approved_plan
@@ -360,9 +364,10 @@ class ExecutionServiceError(WorkflowError):
         self.code = code
 
 
-def structured_result_error(message: str, candidates: list[tuple[str, str]]) -> ExecutionServiceError:
+def structured_result_error(message: str, candidates: list[tuple[str, str]], *, repairable: bool = False) -> ExecutionServiceError:
     error = ExecutionServiceError(message, code="structured_output")
-    error.candidate_reports = execution_transport.candidate_reports(candidates, codex_output.parse_structured_output)
+    error.candidate_reports = execution_transport.candidate_reports(
+        candidates, codex_output.parse_structured_output, repairable=repairable)
     return error
 
 
@@ -1126,7 +1131,7 @@ def knowledge_source_states(task: dict[str, Any], values: list[dict[str, Any]],
 
 
 def knowledge_request_prompt(task_id: str, operation: str, prompt: str) -> str:
-    task = get_task_copy(task_id)
+    task = get_task_state_copy(task_id)
     if not knowledge_usage.has_context(task, prompt):
         context = shared_memory_context(task, operation, f"{task.get('title', '')} {safe_log(prompt, 1500)}")
         prompt += "\n\n" + context
@@ -1931,6 +1936,16 @@ def get_task_copy(task_id: str) -> dict[str, Any]:
             else:
                 result["execution"].pop(field, None)
     execution = result.get("execution") or {}
+    if isinstance(result.get("execution"), dict):
+        assessment = execution.get("reviewObligations") or {}
+        if (assessment.get("raw") == execution.get("review")
+                and review_obligations.required(assessment.get("request"))):
+            # This is the private GET snapshot. Never persist stale projection
+            # errors into the original independent report or its history.
+            errors = current_review_binding(result)
+            if errors:
+                assessment["errors"] = list(dict.fromkeys([*(assessment.get("errors") or []), *errors]))
+        execution["reviewObligationsView"] = review_obligations.view(result)
     execution["pilotDeliveryErrors"] = pilot_delivery_errors(
         result, verify_basis=execution.get("status") == "complete", context_provider=read_context)
     if isinstance(execution.get("result"), dict):
@@ -2481,7 +2496,7 @@ def reconcile_completed_execution_stage(task: dict[str, Any]) -> bool:
         execution.get("flowMode") == "fast" and review.get("verdict") == "skipped"
             and not execution_continuation.enabled(execution)
     )
-    if not review_ready or task_rules.review_binding(task):
+    if not review_ready or current_review_binding(task):
         return False
 
     changed = False
@@ -3075,6 +3090,20 @@ def cancel_task(task_id: str) -> dict[str, Any]:
         if active_job == commit_business_recheck.JOB:
             section["summary"] = "正在停止业务复核；原检查、Review 和提交记录保留。"
         if active_job == "execution":
+            # Keep the phase that the user interrupted; the mode stays intact. The
+            # worker transitions to ``stopping`` while the child process exits,
+            # but a later Continue must still know whether it was a Review-only
+            # retry or an acceptance repair. This marker is consumed by the
+            # next explicit execution request and does not enable auto-resume.
+            if section.get("phase") != "stopping":
+                phase = section.get("phase") or ""
+                # A newly queued repair still carries the previous completed
+                # phase until its worker starts. Its next phase is implementation.
+                if section.get("status") == "queued":
+                    phase = section.get("queuedExecutionPhase") or phase
+                    if phase not in {"review", "implementation", "blocker_recheck"}:
+                        phase = "implementation"
+                section["cancelledFromPhase"] = phase
             section["phase"] = "stopping"
             if section.get("automaticRecovery"):
                 section["automaticRecovery"].update({"enabled": False, "status": "paused",
@@ -3767,7 +3796,8 @@ def write_run_start(task_id, run_id, cwd):
 
 
 def write_run_event(task_id, run_id, event, cwd):
-    if write_ownership.completed_item(event) is None:
+    item = write_ownership.completed_item(event)
+    if item is None:
         return
     # A tool receipt carries a path and its observed post-write fingerprint.
     # Plain shell completion does not establish a path; completed reports may
@@ -3778,7 +3808,15 @@ def write_run_event(task_id, run_id, event, cwd):
         # Losing an observation must never kill or silently orphan the writer.
         return
     with mutate_task(task_id) as task:
-        write_ownership.record(task.setdefault("execution", {}), run_id, event, snapshot, now_iso())
+        execution = task.setdefault("execution", {})
+        at = now_iso()
+        write_ownership.record(execution, run_id, event, snapshot, at)
+        if (item.get("type") == "command_execution" and (execution.get("implementationAttempt") or {}).get("reviewRepairKey")
+                and review_repair_window.matching_checks(execution, item.get("command"))):
+            with contextlib.suppress(OSError, ValueError, WorkflowError, subprocess.SubprocessError):
+                basis = review_repair_basis(task, cwd)
+                if basis:
+                    review_repair_window.command_receipt(execution, run_id, item, basis, at)
 
 
 def repair_legacy_write_ownership(task, directory):
@@ -3935,6 +3973,44 @@ def reattest_user_authorized_source_revision(task_id: str) -> dict[str, Any]:
         live_execution["completionBlockers"] = current_blockers
         live_execution.update({"status": "needs_attention", "phase": "implementation", "error": ""})
         add_event(live, "已按用户授权修复记录与修复后自检截图补登记一处源码归属；原 failed、自检结果和人工验收状态均未改写。", "info")
+    return get_task_copy(task_id)
+
+
+def adopt_interrupted_candidate(task_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+    """Explicitly adopt a reviewed current candidate, never reconstruct its author.
+
+    This authenticated action is separate from automatic recovery. The caller
+    selects exact files and binds the entire reviewed checkout/Plan; subsequent
+    execution, Review and acceptance gates remain responsible for correctness.
+    """
+    if payload.get("confirmCandidateScope") is not True:
+        raise WorkflowError("必须明确采用已核对范围的当前候选；不会自动恢复中断轮次的作者归属。")
+    with mutate_task(task_id) as live:
+        if task_has_active_work(live) or checkout_execution_owner(live):
+            raise WorkflowError("任务或共享工作区仍有执行，不能采用候选改动。")
+        worktree = Path((live.get("worktree") or {}).get("path") or "")
+        if not worktree.is_dir():
+            raise WorkflowError("找不到当前任务 Worktree。")
+        basis = execution_recheck_context(live, git_status(worktree))
+        if payload.get("expectedBasis") != basis:
+            raise WorkflowError("源码、Plan 或需求依据已变化，请重新核对候选范围。")
+        snapshot = worktree_change_snapshot(worktree)
+        # Validate on a private copy: a rejected request must not partially
+        # mutate the live object (mutate_task does not roll back memory).
+        candidate = copy.deepcopy(live)
+        try:
+            record = write_ownership.adopt_interrupted_candidate(
+                candidate, snapshot, payload.get("paths"), payload.get("expectedSnapshot"),
+                at=now_iso(), note=payload.get("note"), evidence=payload.get("evidence"))
+        except ValueError as exc:
+            raise WorkflowError(str(exc)) from exc
+        if (worktree_change_snapshot(worktree) != snapshot
+                or execution_recheck_context(live, git_status(worktree)) != basis):
+            raise WorkflowError("采用期间候选内容或依据发生变化，未更新任务归属。")
+        candidate["execution"]["writeOwnershipAdoptions"][-1]["basis"] = copy.deepcopy(basis)
+        live["execution"] = candidate["execution"]
+        add_event(live, f"按明确请求采用当前候选的 {len(record['paths'])} 个文件；已保留中断及原归属记录，"
+                  "未认定原始作者，未改变检查、Review 或人工验收结果。", "info")
     return get_task_copy(task_id)
 
 
@@ -4694,6 +4770,18 @@ def structured_output_path(task_id: str, operation: str) -> Path:
     return task_dir(task_id) / f"{operation}-{stamp}.json"
 
 
+def record_report_repair(task_id, operation, slot, run_id, source, content, schema_content, repairs):
+    receipt = execution_transport.report_repair_receipt(run_id, source, content, schema_content, repairs)
+    with mutate_task(task_id) as live:
+        execution = live["execution"]
+        run = ((execution.get("blockerRecheck") or {}).get("run")
+               if slot == "blockerRecheck" else execution.get("lastCodexRun")) or {}
+        if run.get("runId") != run_id or run.get("sessionSlot") != slot:
+            return
+        run["reportRepair"] = receipt
+    add_job_log(task_id, operation, "已从本轮原始输出局部修复报告格式。原始输出、变更清单和回执均已保留。", "info")
+
+
 def codex_event_error(event: dict[str, Any]) -> str:
     if event.get("type") not in {"turn.failed", "error"}:
         return ""
@@ -4849,17 +4937,20 @@ def _run_codex_structured(
     command = list(command)
     usage_trace = usage_trace if usage_trace is not None else {}
     presentation_only = operation == "discussionPresentation"
-    usage_stage = knowledge_usage_stage(get_task_copy(task_id), operation, session_slot)
+    request_task = get_task_state_copy(task_id)
+    usage_stage = knowledge_usage_stage(request_task, operation, session_slot)
     if not presentation_only:
         command[-1] = knowledge_request_prompt(task_id, usage_stage, command[-1])
+        request_task = get_task_state_copy(task_id)  # May include a new recall.
+    rules_digest = task_rules.current_digest(request_task)
     if session_slot in {"execution", "review", "blockerRecheck", "commitBusinessChecks"}:
-        command[-1] += "\n\n" + approved_plan_context_prompt(get_task_copy(task_id))
+        command[-1] += "\n\n" + approved_plan_context_prompt(request_task)
     if not presentation_only:
-        command[-1] += execution_transport.structured_output_retry_prompt(
-            get_task_copy(task_id), task_rules.current_digest(get_task_copy(task_id)))
+        command[-1] += execution_transport.structured_output_retry_prompt(request_task, rules_digest)
     schema = None
+    schema_content = ""
     connection_mode = (
-        get_task_copy(task_id).get("execution", {}).get("connectionMode")
+        request_task.get("execution", {}).get("connectionMode")
         if session_slot in {"execution", "review", "blockerRecheck", "commitBusinessChecks"} else None
     )
     try:
@@ -4872,15 +4963,14 @@ def _run_codex_structured(
             schema = json.loads(Path(command[schema_index + 1]).read_text(encoding="utf-8"))
         except (OSError, ValueError, IndexError) as exc:
             raise WorkflowError("无法读取 Codex 结构化输出 Schema。") from exc
-        schema = schema_for_usage(schema, bool(knowledge_usage.prompt_usage_ids(get_task_copy(task_id), command[-1])),
+        schema = schema_for_usage(schema, bool(knowledge_usage.prompt_usage_ids(request_task, command[-1])),
                                   review=session_slot == "review" or operation == "review")
-        schema = task_rules.schema_for_rules(schema, enabled=bool(get_task_copy(task_id).get("ruleContract")),
-                                            discussion=operation == "discussion",
-                                            digest=task_rules.current_digest(get_task_copy(task_id)))
+        schema = task_rules.schema_for_rules(schema, enabled=bool(request_task.get("ruleContract")),
+                                            discussion=operation == "discussion", digest=rules_digest)
         if operation == "plan" and PROJECT_PROFILE.get("structuredPlan") is True:
             schema = plan_blueprint.schema(schema)
         schema = collaboration_report.schema_for_report(schema)
-        schema = manual_case_output_schema(schema, get_task_copy(task_id))
+        schema = manual_case_output_schema(schema, request_task)
         if operation == "discussion":
             schema = discussion_presentation.schema_for_discussion(
                 schema, native=options["structuredOutput"] == "schema")
@@ -4888,10 +4978,15 @@ def _run_codex_structured(
             schema = blocker_recovery.schema_for_recheck(
                 schema, native=options["structuredOutput"] == "schema")
         if session_slot == "review" or operation == "review":
-            schema = challenge_review.schema_for_review(schema, (get_task_copy(task_id).get("execution") or {}).get("reviewMethod") == "challenge")
+            execution = request_task.get("execution") or {}
+            schema = challenge_review.schema_for_review(schema, execution.get("reviewMethod") == "challenge")
+            schema = review_obligations.schema_for_review(schema,
+                execution.get("reviewObligationRequest"))
+            schema = workflow_review_gate.schema_for_review(schema, checks_pending=bool(execution.get("pendingReviewChecks")))
         effective_schema_path = output_path.with_name(output_path.stem + ".schema.json")
         effective_schema_path.parent.mkdir(parents=True, exist_ok=True)
-        effective_schema_path.write_text(json.dumps(schema, ensure_ascii=False), encoding="utf-8")
+        schema_content = json.dumps(schema, ensure_ascii=False)
+        effective_schema_path.write_text(schema_content, encoding="utf-8")
         command[schema_index + 1] = str(effective_schema_path)
         if options["structuredOutput"] == "prompt":
             del command[schema_index:schema_index + 2]
@@ -5072,12 +5167,14 @@ def _run_codex_structured(
             else:
                 live.setdefault("execution", {})["lastCodexRun"] = record
 
+    repairable = session_slot in {"review", "blockerRecheck"}
+
     def invalid_result(message: str, *, structured: bool = False) -> WorkflowError:
         if session_slot in {"execution", "review"}:
             with mutate_task(task_id) as live:
                 key = "requiresFreshSession" if session_slot == "execution" else "requiresFreshReviewSession"
                 live.setdefault("execution", {})[key] = True
-        return structured_result_error(message, candidates) if structured else WorkflowError(message)
+        return structured_result_error(message, candidates, repairable=repairable) if structured else WorkflowError(message)
 
     if schema is not None and session_slot in {"execution", "review", "blockerRecheck", "commitBusinessChecks"} and not tool_completions:
         raise invalid_result(
@@ -5088,8 +5185,8 @@ def _run_codex_structured(
     candidates: list[tuple[str, str]] = []
     if output_path.exists():
         try:
-            file_content = output_path.read_text(encoding="utf-8")
-        except OSError as exc:
+            file_content = output_path.read_bytes().decode("utf-8")
+        except (OSError, UnicodeError) as exc:
             raise WorkflowError(f"无法读取 Codex 结构化结果：{exc}") from exc
         if file_content.strip():
             candidates.append(("输出文件", file_content))
@@ -5112,23 +5209,34 @@ def _run_codex_structured(
     invalid_sources: list[str] = []
     invalid_candidates: list[tuple[str, str]] = []
     validated = []
+    recheck_blockers = ((request_task.get("execution") or {}).get("blockerRecheck") or {}).get("blockers") if session_slot == "blockerRecheck" else None
     for source, content in candidates:
         try:
-            payload, notes = codex_output.parse_structured_output(content, schema)
+            payload, notes, repairs = execution_transport.read_only_report(
+                content, schema, session_slot, blockers=recheck_blockers, rule_digest=rules_digest)
         except codex_output.StructuredOutputError as exc:
             if str(exc).startswith("结构化输出 Schema"):
                 raise invalid_result(str(exc)) from exc
             invalid_sources.append(f"{source}：{str(exc).rstrip('。')}")
             invalid_candidates.append((source, content))
             continue
-        validated.append((payload, notes))
-    if any(execution_transport.has_negative_report(item["report"]) for item in
-           execution_transport.candidate_reports(invalid_candidates, codex_output.parse_structured_output)):
+        validated.append((payload, notes, repairs, source, content))
+    rejected_reports = execution_transport.candidate_reports(
+        invalid_candidates, codex_output.parse_structured_output, repairable=repairable)
+    if any(execution_transport.has_negative_report(item["report"]) for item in rejected_reports):
         raise invalid_result("Codex 结构化结果校验失败；" + "；".join(invalid_sources)
                              + "。被拒来源含待核实负面发现，不能被其他来源的通过报告覆盖。", structured=True)
     if validated:
-        payload, notes = validated[0]
-        if notes:
+        payload, notes, repairs, source, content = validated[0]
+        if repairable and (
+                (repairs and invalid_candidates)
+                or any(other != payload and (repairs or other_repairs or execution_transport.has_negative_report(other))
+                       for other, _, other_repairs, _, _ in validated[1:])):
+            raise invalid_result("Codex 结构化结果校验失败。报告来源的结论或证据不一致，待核实负面发现及原输出均已保留。",
+                                 structured=True)
+        if repairs:
+            record_report_repair(task_id, operation, session_slot, usage_trace["id"], source, content, schema_content, repairs)
+        elif notes:
             add_job_log(task_id, operation, "Codex 结果包装已规范化，并通过本地结构校验。", "warning")
         if session_slot in {"execution", "review"}:
             with mutate_task(task_id) as live:
@@ -5237,9 +5345,11 @@ def run_app_server_structured(
         output_schema = collaboration_report.schema_for_report(output_schema)
         if operation == "review":
             output_schema = challenge_review.schema_for_review(output_schema, (get_task_copy(task_id).get("execution") or {}).get("reviewMethod") == "challenge")
+            output_schema = review_obligations.schema_for_review(output_schema,
+                (get_task_copy(task_id).get("execution") or {}).get("reviewObligationRequest"))
         output_path.parent.mkdir(parents=True, exist_ok=True)
-        output_path.with_name(output_path.stem + ".schema.json").write_text(
-            json.dumps(output_schema, ensure_ascii=False), encoding="utf-8")
+        schema_content = json.dumps(output_schema, ensure_ascii=False)
+        output_path.with_name(output_path.stem + ".schema.json").write_text(schema_content, encoding="utf-8")
         prompt = structured_output_prompt(prompt, output_schema, options)
         inputs: list[dict[str, Any]] = [{"type": "text", "text": prompt}]
         for image_path in feedback_attachment_paths(task_id, attachments):
@@ -5362,7 +5472,7 @@ def run_app_server_structured(
                     live.setdefault("execution", {})["requiresFreshReviewSession"] = True
             raise WorkflowError("后台执行 Thread 本轮没有工具完成记录，不能确认实施结果。")
         try:
-            payload, notes = codex_output.parse_structured_output(last_agent_message, output_schema)
+            payload, notes, repairs = execution_transport.read_only_report(last_agent_message, output_schema, session_slot)
         except codex_output.StructuredOutputError as exc:
             with mutate_task(task_id) as live:
                 live.setdefault("app", {})["requiresFreshSession"] = True
@@ -5371,8 +5481,12 @@ def run_app_server_structured(
             message = f"后台执行 Thread 结果校验失败：{exc} 已有改动已保留；重试将重建后台 Thread 并核对实际文件。"
             if str(exc).startswith("结构化输出 Schema"):
                 raise WorkflowError(message) from exc
-            raise structured_result_error(message, [("最终消息", last_agent_message)]) from exc
-        if notes:
+            raise structured_result_error(message, [("最终消息", last_agent_message)],
+                                          repairable=session_slot == "review") from exc
+        if repairs:
+            record_report_repair(task_id, operation, session_slot, usage_run_id, "最终消息", last_agent_message,
+                                 schema_content, repairs)
+        elif notes:
             add_job_log(task_id, operation, "后台结果包装已规范化，并通过本地结构校验。", "warning")
         with mutate_task(task_id) as live:
             live.setdefault("app", {}).pop("requiresFreshSession", None)
@@ -5422,15 +5536,20 @@ def checkout_execution_owner(task: dict[str, Any]) -> str | None:
                      and Path(other["worktree"]["path"]).resolve() == checkout), None)
 
 
+def require_job_launchable(task: dict[str, Any], job_name: str) -> None:
+    """Validate under LOCK before preparing a request, and again when queueing."""
+    ensure_task_open(task)
+    if SERVER_SHUTTING_DOWN.is_set():
+        raise WorkflowError("服务正在停止，未启动新的后台任务。")
+    if task.get("activeJob"):
+        raise WorkflowError(f"任务正在执行 {task['activeJob']}，请等待完成。")
+    if job_name in {"execution", commit_business_recheck.JOB, commit_operations.JOB} and checkout_execution_owner(task):
+        raise WorkflowError("同一个 Worktree 已有执行任务，请等待完成后继续。")
+
+
 def launch_job(task_id: str, job_name: str, target: Callable[[], None], *, plan_inputs: dict | None = None) -> None:
     with mutate_task(task_id) as task:
-        ensure_task_open(task)
-        if SERVER_SHUTTING_DOWN.is_set():
-            raise WorkflowError("服务正在停止，未启动新的后台任务。")
-        if task.get("activeJob"):
-            raise WorkflowError(f"任务正在执行 {task['activeJob']}，请等待完成。")
-        if job_name in {"execution", commit_business_recheck.JOB, commit_operations.JOB} and checkout_execution_owner(task):
-            raise WorkflowError("同一个 Worktree 已有执行任务，请等待完成后继续。")
+        require_job_launchable(task, job_name)
         task["activeJob"] = job_name
         task["jobState"] = "queued"
         section = commit_business_recheck.state(task) if job_name == commit_business_recheck.JOB else task.get(job_name)
@@ -5538,6 +5657,8 @@ def launch_job(task_id: str, job_name: str, target: Callable[[], None], *, plan_
         finally:
             with mutate_task(task_id) as task:
                 same_execution = execution_generation == (task.get("execution", {}).get("automaticRecovery") or {}).get("generation")
+                if job_name == "execution" and same_execution:
+                    task["execution"].pop("queuedExecutionPhase", None)
                 if job_name == "execution" and same_execution and reconcile_completed_execution_stage(task):
                     add_event(task, "执行结果已完成，进度已自动切换到人工验收。", "ok")
                 if job_name == "execution" and same_execution and task.get("execution", {}).get("status") == "complete":
@@ -5715,6 +5836,9 @@ def run_planning_read(task: dict[str, Any], context: dict[str, str], operation: 
             "以及检查的稳定 check_id、rule_ids、精确 scope、phase、required 和通过标准。"
             "implementation 只放实施结束前必须完成的检查；编译/真机等按项目验证政策留到验收的检查"
             "用 acceptance。已确认的不参与情形写明预期结果；不把规则当作检查通过证据。"
+            "对新检查明确谁产出证据。实施自检填 local_check，必须由另一轮只读审查完成的检查填 independent_review，"
+            "人工验收填 manual_acceptance。复合检查按执行者拆成各有稳定 ID、范围及通过标准的检查，"
+            "分别保留共同关联的规则和前置条件。已有批准项按原范围保留，只有明确替代时才提出拆分。"
             "沿用已有规则 ID，只有明确替代才填 supersedes；不要因本轮没提及就删除旧规则。"
             "保持问题简短，只追问会改变实现的决定；先查代码和已有回答。"
         )
@@ -6778,10 +6902,17 @@ def execution_completion_blockers(task: dict[str, Any], result: dict[str, Any], 
     return unique
 
 
-def hold_incomplete_execution(task: dict[str, Any], result: dict[str, Any], snapshot: dict[str, str], round_paths: list[str], bugfix_active: bool) -> bool:
+def hold_incomplete_execution(task: dict[str, Any], result: dict[str, Any], snapshot: dict[str, str], round_paths: list[str],
+                              bugfix_active: bool, *, allow_review_handoff: bool = False) -> bool:
     blockers = execution_completion_blockers(task, result, snapshot, round_paths)
     execution = task.setdefault("execution", {})
     execution["completionBlockers"] = blockers
+    if allow_review_handoff:
+        execution.pop("pendingReviewChecks", None)
+        checks = workflow_review_gate.pending_review_checks(task, blockers)
+        if checks:
+            execution["pendingReviewChecks"] = checks
+            return False
     issues = copy.deepcopy(result.get("issues") or [])
     known = {item.get("id") for item in issues if isinstance(item, dict)}
     for item in blocker_recovery.normalize_blockers(blockers, check_rows=execution["checkResults"]["items"]):
@@ -6875,8 +7006,10 @@ def restore_legacy_transport_wait(task: dict[str, Any]) -> bool:
 
 def schedule_execution_transport_retry(task: dict[str, Any], exc: Exception) -> bool:
     """Persist bounded retries only for known read-only runner interruptions."""
-    if manual_completion_active(task) or not isinstance(exc, ExecutionServiceError):
+    if manual_completion_active(task):
         return False
+    if not isinstance(exc, ExecutionServiceError):
+        return review_retry_progress.hold(DEVICE_CONTROLLER, task)
     execution = task.get("execution") or {}
     phase = execution.get("phase")
     automatic = execution.get("automaticRecovery") or {}
@@ -6920,6 +7053,12 @@ def schedule_execution_transport_retry(task: dict[str, Any], exc: Exception) -> 
                       "transportFingerprint": blocker_recovery.recheck_fingerprint(task, context, str(automatic.get("feedback") or "")),
                       "transportResultFingerprint": execution_result_fingerprint(task),
                       "maxTransportRetries": len(TRANSPORT_RETRY_DELAYS)})
+    # Keep candidates and their negative findings even when this failed report
+    # exhausts useful Review retries. Stopping must not drop new diagnostics.
+    if review_retry_progress.hold(DEVICE_CONTROLLER, task):
+        failure["retryable"] = False
+        automatic["transportHistory"][-1]["retryable"] = False
+        return True
     continuous = execution_continuation.enabled(execution)
     if continuous:
         automatic["maxTransportRetries"] = None
@@ -7075,7 +7214,8 @@ def automatic_recovery_eligible(task: dict[str, Any], *, active: bool = False) -
                 and ((execution.get("phase") == "implementation"
                       and (execution.get("completionBlockers") or (execution.get("recovery") or {}).get("issues")))
                      or automatic_review_recovery_eligible(task, active=active)
-                     or automatic_rule_review_recovery_eligible(task, active=active)))
+                     or automatic_rule_review_recovery_eligible(task, active=active)
+                     or (execution.get("phase") == "review" and review_retry_progress.stopped(execution))))
 
 
 def automatic_rule_review_recovery_eligible(task: dict[str, Any], *, active: bool = False) -> bool:
@@ -7084,12 +7224,14 @@ def automatic_rule_review_recovery_eligible(task: dict[str, Any], *, active: boo
                 and execution.get("status") == "needs_attention" and execution.get("phase") == "review"
                 and execution.get("reviewStatus") == "complete"
                 and execution.get("reviewBindingErrors") and isinstance(execution.get("result"), dict)
-                and task_rules.current_digest(task) and not task_rules.validate_binding(task)
-                and task_rules.review_binding(task))
+                and not task_rules.validate_binding(task)
+                and current_review_binding(task))
 
 
 def run_automatic_rule_review_recovery(task_id: str) -> None:
     """Retry a stale-rule report once, read-only; retain it and all real failures."""
+    if hold_stalled_review(task_id):
+        return
     task = get_task_copy(task_id)
     if not automatic_rule_review_recovery_eligible(task, active=True):
         return
@@ -7111,7 +7253,7 @@ def run_automatic_rule_review_recovery(task_id: str) -> None:
         if int(state.get("ruleReviewRetries") or 0) >= 1:
             return
         state.update({"ruleReviewRetries": 1, "status": "checking", "repairKind": "rule_review",
-                      "reason": "审查未对应当前已确认规则，正在自动重新审查；保留实施结果和原报告，无需重复点击。"})
+                      "reason": "审查的规则绑定或逐项覆盖不完整，正在自动补齐独立审查；保留实施结果和原报告，无需重复点击。"})
         live["execution"].setdefault("ruleReviewHistory", []).append({
             "time": now_iso(), "generation": generation, "basis": basis,
             "review": copy.deepcopy(live["execution"].get("review")),
@@ -7131,7 +7273,7 @@ def automatic_review_recovery_eligible(task: dict[str, Any], *, active: bool = F
     return bool(automatic_recovery_authorized(task, active=active)
                 and execution.get("status") == "needs_attention" and execution.get("phase") == "review"
                 and execution.get("reviewStatus") == "complete"
-                and not task_rules.review_binding(task)
+                and not current_review_binding(task)
                 and review.get("verdict") == "needs_fix" and review.get("findings"))
 
 
@@ -7190,8 +7332,7 @@ def run_automatic_review_recovery(task_id: str) -> None:
     review = copy.deepcopy(execution["review"])
     progress_before = automatic_recovery_progress_snapshot(task_id)
     feedback = str(automatic.get("feedback") or "")
-    feedback += "\n自动续接本轮 Code Review：逐项核对并修复下列已批准交付范围内的问题，保留原始失败与必测项。不得跳过独立 Review、扩大产品规则、清档或自行执行未授权的 Unity/真机验证。若发现实际需要新决策或外部输入，保留具体缺口并停止该项。\n"
-    feedback += json.dumps(review.get("findings"), ensure_ascii=False)
+    feedback += "\n自动续接本轮 Code Review：逐项核对待修发现，只处理批准交付范围，保留原失败与必测项。修复完成后由控制台启动独立 Review。"
     with mutate_task(task_id) as live:
         state = live["execution"].get("automaticRecovery") or {}
         if (state.get("generation") != generation or not automatic_review_recovery_eligible(live, active=True)
@@ -7322,14 +7463,39 @@ def require_current_review_repair(task: dict[str, Any], guard: dict[str, Any] | 
 
 
 def automatic_recovery_fingerprint(task: dict[str, Any]) -> str:
-    """Only external evidence wakes an idle task; Agent conclusions are not input."""
+    """Wake an idle task on new evidence or an applicable routing policy revision."""
     context = execution_recheck_context(task, git_status(Path(task["worktree"]["path"])))
     inputs = []
     for item in blocker_recovery.latest_user_inputs(task, limit=40):
         value = {"note": item.get("note", ""), "answers": item.get("answers") or {}}
         if value not in inputs:
             inputs.append(value)
-    return hashlib.sha256(json.dumps({"context": context, "inputs": inputs, "policy": RECOVERY_POLICY_VERSION},
+    basis = {"context": context, "inputs": inputs, "policy": RECOVERY_POLICY_VERSION}
+    if review_retry_progress.stopped(task.get("execution") or {}):
+        basis["review_inputs"] = review_retry_basis(task)
+        execution = task["execution"]
+        request = execution.get("reviewObligationRequest") or {}
+        # Retry scoring freezes its original scope. Once stopped, observe all
+        # pending findings, including ones discovered by the last report: an
+        # actual source edit may resume review without rewarding report churn.
+        root = Path(task["worktree"]["path"])
+        paths = set((request.get("basis") or {}).get("finding_files") or {})
+        report = execution.get("review") or execution.get("previousReview") or {}
+        for item in report.get("findings") or []:
+            if review_obligations.finding_id(item):
+                path = write_ownership.relative_path(item["file"], root)
+                if path and not (root / path).is_dir():
+                    paths.add(path)
+        for value in recheck_rejections.pending_review_files(execution):
+            path = write_ownership.relative_path(value, root)
+            if path and not (root / path).is_dir() and not (root / path).is_symlink():
+                try:
+                    check_dependencies.normalize_paths([path])
+                except ValueError:
+                    continue
+                paths.add(path)
+        basis["pending_review_files"] = check_dependencies.manifest(root, sorted(paths)) if paths else {}
+    return hashlib.sha256(json.dumps(basis,
                                     ensure_ascii=False, sort_keys=True).encode()).hexdigest()
 
 
@@ -7458,6 +7624,21 @@ def run_automatic_execution_recovery(task_id: str) -> None:
         raise
 
 
+def prepare_pending_review_recheck(task: dict[str, Any]) -> bool:
+    """Route rejected negative observations through the existing read-only check."""
+    execution = task.get("execution") or {}
+    pending = recheck_rejections.pending_checks(execution)
+    if not pending:
+        return False
+    execution.update(phase="implementation", recheckBlockers=True, forceBlockerRecheck=True)
+    blockers = execution.setdefault("completionBlockers", [])
+    for item in pending:
+        reason = item["id"] + ": " + item["finding"]
+        if reason not in blockers:
+            blockers.append(reason)
+    return True
+
+
 def resume_observed_automatic_recovery(task_id: str, generation: str, fingerprint: str) -> None:
     task = get_task_copy(task_id)
     automatic = task.get("execution", {}).get("automaticRecovery") or {}
@@ -7472,6 +7653,26 @@ def resume_observed_automatic_recovery(task_id: str, generation: str, fingerprin
         return
     with mutate_task(task_id) as live:
         live["execution"]["status"] = "needs_attention"
+    if review_retry_progress.stopped(task.get("execution") or {}):
+        if hold_stalled_review(task_id):
+            return
+        if recheck_rejections.pending_checks(task["execution"]):
+            # A rejected report can contain new negative observations. Verify
+            # them on the current candidate before resuming independent Review.
+            with mutate_task(task_id) as live:
+                if ((live["execution"].get("automaticRecovery") or {}).get("generation") != generation
+                        or not automatic_recovery_authorized(live, active=True)):
+                    return
+                prepare_pending_review_recheck(live)
+            if blocker_recovery.readonly_verification(task["execution"]):
+                execution_job(task_id, str(automatic.get("feedback") or ""))
+            else:
+                run_automatic_execution_recovery(task_id)
+            return
+        execution_job(task_id, "", retry_review_only=True,
+                      acceptance_fix=task["execution"].get("mode") == "acceptance_fix",
+                      attachments=task["execution"].get("attachments") or [])
+        return
     run_automatic_execution_recovery(task_id)
 
 
@@ -7536,13 +7737,27 @@ def automatic_recovery_observer(stop: threading.Event) -> None:
 
 
 def execution_prompt(task: dict[str, Any], feedback: str) -> str:
-    review_context = task.get("execution", {}).get("review")
+    review_context = review_repair_window.pending_review(task.get("execution") or {})
     direct_execution = task.get("plan", {}).get("mode") == "direct"
     contract_label = "本地轻量执行单" if direct_execution else "Plan"
     execution_mode = "澄清后直接执行" if direct_execution else "完整 Plan 实施"
+    repair_scope = ""
+    first_round_checks = ""
+    if review_context.get("verdict") == "needs_fix" and review_context.get("findings"):
+        execution_mode = "Review 定向修复"
+        repair_scope = ("\n先核对当前文件、已有改动和下列发现，只处理仍存在的问题及其直接回归。"
+                        "按需查阅相关批准条款，沿用已有上下文，保留未受影响且仍有效的检查。"
+                        "请为结构化报告预留最后 5 分钟。")
+    elif not (task.get("execution") or {}).get("result"):
+        first_round_checks = (
+            "首次自检从批准规则出发，先核对实际调用入口和状态变化。"
+            "将适用的规则 ID、实际入口或状态、批准的 check_id 和 scope 对齐，实施与自检沿用这组已核实映射。"
+            "若任务涉及跨日、异步回调、恢复、回退或旧配置共存，检查受影响的组合路径，"
+            "并将未授权运行的用例留到相应验收阶段。后续返修按实际受影响范围补查。"
+        )
     return f"""
 执行模式：{execution_mode}；使用 {skill_chain_text('execution', task)}。
-工作区{contract_label}参考文件（可能含实施后补充）：{task['plan']['finalPath']}
+工作区{contract_label}参考文件（可能含实施后补充）：{task['plan']['finalPath']}{repair_scope}
 
 <round-delta>
 新增要求：{safe_block(feedback, 6000) or '无'}
@@ -7565,6 +7780,7 @@ def execution_prompt(task: dict[str, Any], feedback: str) -> str:
 
 批准范围与通过标准按本轮服务端提供的 approved-plan-authority 核对；工作区{contract_label}、当前代码和 Git 用于核实实现与证据，不能凭后追加文字新增批准义务。遵循 Project Profile、项目 Skills 与静态执行契约。验证政策：{VERIFICATION_POLICY}
 {execution_completion_instruction(task)}
+{first_round_checks}
 {collaboration_report.prompt('execution')}
 {prior_collaboration_prompt((task.get('execution') or {}).get('result') or {})}
 {commit_business_repair.prompt(task)}
@@ -7714,14 +7930,7 @@ def ensure_rule_acceptance_cases(task: dict[str, Any], result: dict[str, Any]) -
     for check in task_rules.view(task)["checks"]:
         if not check["required"] or check["phase"] != "acceptance":
             continue
-        case_intent = {key: value for key, value in check.items()
-                       if key not in {"original_phase", "timing_amendment"}}
-        identity = hashlib.sha256(json.dumps(case_intent, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:20]
-        case = {"case_id": "rule-check-" + identity, "title": "规则验收：" + check["check_id"],
-                "priority": "P0", "required": True, "precondition": check["scope"],
-                "steps": ["按当前版本验证：" + check["pass_criteria"]], "expected": check["pass_criteria"],
-                "log_filters": [], "rule_ids": list(check["rule_ids"]),
-                "rule_check_id": check["check_id"], "rule_check_scope": check["scope"]}
+        case = manual_cases.required_rule_case(check)
         if not any(all(existing.get(key) == value for key, value in case.items())
                    for existing in cases if isinstance(existing, dict)):
             cases.append(case)
@@ -7842,15 +8051,60 @@ def require_current_implementation_attempt(task, guard):
         raise WorkflowError("实施期间任务、输入或检查记录已变化；已有改动归属保留，未采用旧报告或启动后续审查。")
 
 
-def run_tracked_implementation(task_id, before_snapshot, *args, **kwargs):
+def review_repair_basis(task, worktree):
+    status = git_status(worktree)
+    context = execution_recheck_context(task, status)
+    revision = verification_reuse_revision(task, context)
+    if not revision:
+        return {}
+    report = review_repair_window.pending_review(task.get("execution") or {})
+    paths = sorted({path for finding in report.get("findings") or []
+                    if isinstance(finding, dict)
+                    and (path := write_ownership.relative_path(finding.get("file"), worktree))})
+    return {"inputs": {key: context[key] for key in ("worktree", "head", "plan_digest", "attachment_digest")}
+            | {"revision": revision, "rules": task_rules.current_digest(task)},
+            "candidate": review_retry_progress.digest({"code": status["digest"],
+                "finding_files": check_dependencies.manifest(worktree, paths) if paths else {},
+                "checks": check_dependencies.observe(task, worktree)})}
+
+
+def run_tracked_implementation(task_id, before_snapshot, prompt, *args, review_repair=False, **kwargs):
     """Keep one process's actual delta before interpreting any report, in every write mode."""
     task = get_task_copy(task_id)
     worktree = Path(task["worktree"]["path"])
     attempt_id = str(uuid.uuid4())
     guard = {"attemptId": attempt_id, "basis": implementation_adoption_basis(task)}
     with mutate_task(task_id) as live:
+        extra = {}
+        if review_repair and execution_continuation.enabled(live["execution"]):
+            if implementation_adoption_basis(live) != guard["basis"] or not automatic_recovery_authorized(live, active=True):
+                raise WorkflowError("定向修复的依据或执行状态已变化，未启动旧轮次。")
+            extra["reviewRepairKey"] = review_repair_window.finding_key(live)
+            with contextlib.suppress(OSError, ValueError, WorkflowError, subprocess.SubprocessError):
+                basis = review_repair_basis(live, worktree)
+                if basis:
+                    extra["reviewRepairBasis"] = basis["inputs"]
+                    prompt = review_repair_window.resume_instruction(
+                        live, review_repair_window.pending_review(live["execution"]), before_snapshot, basis) + prompt
+            window = review_repair_window.reserve(live, attempt_id, before_snapshot, ACCEPTANCE_FIX_HARD_TIMEOUT_SECONDS)
+            if window:
+                extra["reviewRepairWindow"] = window
+                kwargs["hard_timeout_seconds"] = window["hardSeconds"]
+                prompt += review_repair_window.instruction(window["hardSeconds"])
+                add_event(live, f"同一组审查问题连续达到时限并留下已核实的修改，本次获得一次 {window['hardSeconds'] // 60} 分钟的定向收口窗口。", "info")
         previous = live["execution"].get("implementationAttempt")
         if previous:
+            if (extra.get("reviewRepairKey") and previous.get("reviewRepairKey") == extra["reviewRepairKey"]
+                    and previous.get("status") == "running" and previous.get("worktree") == str(worktree)
+                    and extra.get("reviewRepairBasis") and previous.get("reviewRepairBasis") == extra["reviewRepairBasis"]):
+                # Startup may interrupt a repair before its final ownership
+                # capture. Restore only explicit, still-current tool receipts.
+                owned = review_repair_window.observed_files(
+                    previous, live["execution"].get("writeOwnership") or {}, before_snapshot, worktree)
+                previous_snapshot = previous.get("beforeSnapshot") or {}
+                record_task_change_delta(live, {path: previous_snapshot[path] for path in owned if path in previous_snapshot},
+                                         owned, attempt_id=previous["id"])
+                previous.update(status="interrupted", finishedAt=now_iso())
             history = live["execution"].setdefault("implementationAttemptHistory", [])
             history.append(copy.deepcopy(previous))
             del history[:-6]
@@ -7859,9 +8113,10 @@ def run_tracked_implementation(task_id, before_snapshot, *args, **kwargs):
             "id": attempt_id, "status": "running", "mode": live["execution"].get("mode"),
             "worktree": str(worktree), "startedAt": now_iso(),
             "beforeSnapshot": copy.deepcopy(before_snapshot),
+            **extra,
         }
 
-    def capture(status, reported_files=None):
+    def capture(status, reported_files=None, *, hard_timeout=False):
         with LOCK:
             process = ACTIVE_PROCESSES.get(task_id)
             if process is not None and process.poll() is None:
@@ -7882,14 +8137,17 @@ def run_tracked_implementation(task_id, before_snapshot, *args, **kwargs):
                            attributedChangedFiles=live["execution"]["writeOwnershipObservation"]["attributedChangedFiles"],
                            unattributedChangedFiles=live["execution"]["writeOwnershipObservation"]["unattributedChangedFiles"])
             if status == "interrupted":
+                if attempt.get("reviewRepairKey"):
+                    attempt["reviewRepairHardTimeout"] = hard_timeout
                 add_event(live, f"实施中断后已保留 {len(changed)} 个文件的实际变化，并按写入证据区分归属；原失败与验收门禁继续保留。", "warning")
         return after
 
     try:
-        result, thread = run_implementation(task_id, *args, **kwargs)
-    except Exception:
+        result, thread = run_implementation(task_id, prompt, *args, **kwargs)
+    except Exception as exc:
         try:
-            capture("interrupted")
+            capture("interrupted", hard_timeout=isinstance(exc, ExecutionServiceError)
+                    and exc.code == "timeout" and review_repair_window.hard_timeout(exc))
         except Exception as ownership_error:
             with contextlib.suppress(Exception):
                 add_job_log(task_id, "execution", f"实施中断后的文件归属未能保存：{ownership_error}", "warning")
@@ -7907,6 +8165,7 @@ def run_implementation(
     *,
     output_schema: Path | None = None,
     timeout_seconds: int | None = None,
+    hard_timeout_seconds: int | None = None,
     timeout_label: str = "实施阶段",
     allow_docs_root: bool = True,
     attachments: Any = None,
@@ -7937,7 +8196,7 @@ def run_implementation(
         task_id, "execution", command, worktree, output, "execution",
         timeout_seconds=timeout_seconds, timeout_label=timeout_label,
         progress_timeout=bool(timeout_seconds),
-        hard_timeout_seconds=max(timeout_seconds, ACCEPTANCE_FIX_HARD_TIMEOUT_SECONDS) if timeout_seconds else None,
+        hard_timeout_seconds=max(timeout_seconds, hard_timeout_seconds or ACCEPTANCE_FIX_HARD_TIMEOUT_SECONDS) if timeout_seconds else None,
     )
 
 
@@ -8036,6 +8295,97 @@ def pilot_delivery_errors(task: dict[str, Any], *, verify_basis: bool = True,
     return list(dict.fromkeys(errors))
 
 
+def review_obligation_basis(task: dict[str, Any], finding_paths: list[str] | None = None) -> dict[str, Any]:
+    root = Path(task["worktree"]["path"])
+    basis = execution_recheck_context(task, git_status(root))
+    finding_files = check_dependencies.manifest(root, finding_paths) if finding_paths else {}
+    # Bind reviewed working bytes across staging/committing the same candidate.
+    # Git's HEAD and index-status digest remain concurrency guards elsewhere,
+    # but are not evidence that the actual source changed after Review.
+    basis = {key: value for key, value in basis.items() if key not in {"head", "code_digest", "changed_files"}}
+    return {**basis, "source_revision": verification_results.source_fingerprint(root),
+            "finding_files": {path: list(value) for path, value in finding_files.items()},
+            "rule_contract_digest": task_rules.current_digest(task),
+            "requirement_revision": commit_business_recheck.requirement_revision(DEVICE_CONTROLLER, task),
+            "user_inputs": blocker_recovery.latest_user_inputs(task)}
+
+
+def current_review_binding(task: dict[str, Any], review: dict[str, Any] | None = None) -> list[str]:
+    """Delivery gates re-observe closure inputs; a saved basis is not current proof."""
+    execution = task.get("execution") or {}
+    report = review if review is not None else execution.get("review") or {}
+    check_errors = []
+    if (execution.get("pendingReviewChecks") and report.get("verdict") == "pass"
+            and report == execution.get("review")):
+        check_errors.append("独立 Review 尚缺当前有效的逐项检查回执。")
+    assessment = execution.get("reviewObligations") or {}
+    request = assessment.get("request") or {}
+    if not (assessment.get("raw") == report and review_obligations.required(request)):
+        return task_rules.review_binding(task, report) + check_errors
+    try:
+        recorded = assessment.get("basis") or {}
+        paths = sorted((request.get("basis") or {}).get("finding_files") or {})
+        current = review_obligation_basis(task, paths)
+        if "source_revision" not in recorded:
+            # Older receipts retain their full original Git binding. Never
+            # invent a content hash to migrate a saved closure onto new bytes.
+            current.pop("source_revision", None)
+            current.update(execution_recheck_context(task, git_status(Path(task["worktree"]["path"]))))
+    except (KeyError, TypeError, OSError, ValueError, WorkflowError, subprocess.SubprocessError):
+        current = {}
+    return task_rules.review_binding(task, report, current_basis=current) + check_errors
+
+
+def review_retry_basis(task, request=None):
+    execution = task.get("execution") or {}
+    request = request if request is not None else execution.get("reviewObligationRequest") or {}
+    # Observe the original finding files even when Git hides their changes.
+    # Freeze paths at the start of a retry cycle so newly claimed findings do
+    # not change the input fingerprint and buy endless retries.
+    scope = execution.get("reviewRetryScope") or {}
+    finding_paths = scope.get("findingPaths", sorted((request.get("basis") or {}).get("finding_files") or {}))
+    result = execution.get("result") or {}
+    # Empty history normalization and summary prose are not new evidence.
+    evidence = {key: result.get(key) or [] for key in ("verification", "issues", "blockers", "manual_cases")}
+    evidence.update({key: result.get(key) or "" for key in ("outcome", "rule_contract_digest")})
+    return review_retry_progress.digest({"inputs": review_obligation_basis(task, finding_paths),
+        "source_errors": {key: request.get(key) for key in ("errors", "source_records")},
+        "result": evidence, "method": execution.get("reviewMethod", "standard")})
+
+
+def hold_stalled_review(task_id):
+    if not review_retry_progress.stopped(get_task_state_copy(task_id).get("execution") or {}):
+        return False
+    with mutate_task(task_id) as live:
+        return review_retry_progress.hold(DEVICE_CONTROLLER, live)
+
+
+def record_review_retry(task_id, task, basis, attempt, request, errors, payload=None):
+    generation = (task.get("execution", {}).get("automaticRecovery") or {}).get("generation")
+    with mutate_task(task_id) as live:
+        execution = live["execution"]
+        state = execution.get("automaticRecovery") or {}
+        if (state.get("generation") != generation or state.get("status") == "paused"
+                or task_id in CANCEL_REQUESTED or SERVER_SHUTTING_DOWN.is_set() or live.get("archivedAt")
+                or live.get("stage") != task.get("stage")
+                or (live.get("verification") or {}).get("approved") or (live.get("git") or {}).get("committed")):
+            return
+        try:
+            if review_retry_basis(live) != basis:
+                return
+        except (KeyError, OSError, ValueError, WorkflowError, subprocess.SubprocessError):
+            return
+        assessment = execution.get("reviewObligations") or {}
+        actual_basis = (assessment.get("basis") if assessment.get("request") == request
+                        and assessment.get("raw") == payload else {})
+        covered = review_retry_progress.coverage(payload, request, actual_basis,
+                                                  rule_digest=task_rules.current_digest(live))
+        review_retry_progress.record(execution, attempt=attempt, generation=generation, basis=basis,
+            errors=errors, covered=covered,
+            obligation_ids=[item["finding_id"] for item in request.get("obligations") or []],
+            source_errors=request.get("errors") or [], at=now_iso())
+
+
 def run_review(
     task_id: str,
     previous_review: dict[str, Any] | None = None,
@@ -8052,6 +8402,39 @@ def run_review(
 ) -> dict[str, Any]:
     task = get_task_copy(task_id)
     worktree = Path(task["worktree"]["path"])
+    prior = list(prior_commit_findings or [])
+    previous_obligations = (task.get("execution") or {}).get("reviewObligations") or {}
+    previous_request = (task.get("execution") or {}).get("reviewObligationRequest") or {}
+    pending_request = None
+    if review_obligations.required(previous_request) and (
+            previous_obligations.get("errors") or previous_obligations.get("request") != previous_request
+            or current_review_binding(task, previous_obligations.get("raw") or {})):
+        # A malformed or incomplete Review does not erase the original findings
+        # just because its latest report says pass with an empty findings list.
+        pending_request = previous_request
+    # An empty previous_review requests full scope, not disposal of open findings.
+    # Keep the source for obligations separate from the focused-review prompt.
+    obligation_source = previous_review or (task.get("execution") or {}).get("review")
+    obligation_request = review_obligations.request(obligation_source, {}, prior, pending_request=pending_request)
+    finding_paths = sorted({path for item in obligation_request.get("obligations", [])
+                            if (path := write_ownership.relative_path(item["finding"]["file"], worktree))
+                            and not (worktree / path).is_dir()})
+    if review_obligations.required(obligation_request):
+        obligation_request = review_obligations.request(obligation_source, review_obligation_basis(task, finding_paths), prior,
+                                                      pending_request=pending_request)
+    with mutate_task(task_id) as live:
+        execution = live["execution"]
+        generation = (execution.get("automaticRecovery") or {}).get("generation")
+        scope = execution.get("reviewRetryScope")
+        progress = execution.get("reviewRetryProgress") or {}
+        if (not isinstance(scope, dict) or scope.get("generation") != generation
+                or progress and not progress.get("errors")):
+            scope = {"generation": generation, "findingPaths": finding_paths}
+            execution["reviewRetryScope"] = copy.deepcopy(scope)
+        task["execution"]["reviewRetryScope"] = copy.deepcopy(scope)
+        live["execution"]["reviewObligationRequest"] = copy.deepcopy(obligation_request)
+    retry_basis = review_retry_basis(task, obligation_request)
+    retry_attempt = str(uuid.uuid4())
     verification_result = verification_result if verification_result is not None else copy.deepcopy(
         (task.get("execution") or {}).get("result") or {})
     # Bind the context actually supplied to this review, so a later Commit
@@ -8082,6 +8465,30 @@ def run_review(
         changed_files if changed_files is not None else task.get("execution", {}).get("result", {}).get("changed_files"),
         80, 1200,
     )
+    empty_source_recheck = review_obligations.full_review_required(obligation_request)
+    if empty_source_recheck:
+        # A prior empty repair verdict proves no region passed. Recheck the
+        # complete owned task delta in a fresh read-only session, preserving
+        # foreign-file boundaries and the raw invalid source in the request.
+        resume_thread = None
+        if not working_tree_recheck and not committed_head:
+            snapshot = worktree_change_snapshot(worktree)
+            reported_review_files = list(dict.fromkeys([
+                *reported_review_files, *execution_delivery_paths(task, snapshot, [])]))
+    if review_obligations.required(obligation_request) and not working_tree_recheck and not committed_head:
+        snapshot = worktree_change_snapshot(worktree)
+        owned = set(execution_delivery_paths(task, snapshot, []))
+        for item in obligation_request.get("obligations", []):
+            path = write_ownership.relative_path(item["finding"]["file"], worktree)
+            if not path or (worktree / path).is_dir():
+                continue
+            # A repair can remove an added file or restore HEAD. Its original
+            # finding still needs a targeted read, without claiming write ownership.
+            # Foreign dirty files stay outside this repair's review scope.
+            clean = (path not in snapshot and (not (worktree / path).exists()
+                     or execution_continuation.clean_review_target(DEVICE_CONTROLLER, worktree, path)))
+            if (path in owned or clean) and path not in reported_review_files:
+                reported_review_files.append(path)
     if changed_files is not None and reported_review_files and not working_tree_recheck and not committed_head:
         # The approved Plan is part of this delivery even if a later edit made
         # it mixed ownership. Reviewing it is read-only and never adopts it.
@@ -8134,7 +8541,7 @@ def run_review(
 本轮 Agent 声明没有写入文件。禁止扫描 Worktree 的历史未提交改动；只核对本轮反馈、实现说明和验证证据是否自洽。
 """
     focus = ""
-    if previous_review and task_rules.review_binding(task, previous_review):
+    if previous_review and current_review_binding(task, previous_review):
         focus = f"""
 上一份 Review 未绑定当前已确认规则，只能作为历史问题线索，不能证明任何需求区域已通过。按当前规则检查上述本任务交付范围，保留并核对旧发现，禁止扩大到无关文件：
 {safe_block(json.dumps(previous_review.get('findings') or [], ensure_ascii=False, indent=2), 8000)}
@@ -8149,6 +8556,10 @@ def run_review(
 这是人工验收返修的定向复核。只判断下面的人工问题是否解决，并检查本轮修改直接引入的回归；上一轮已经通过的范围视为基线，禁止重新审计整份 Plan：
 {safe_block(acceptance_feedback, 6000)}
 """
+    if empty_source_recheck:
+        focus = ("\n旧报告要求返修但没有具体发现，不能证明任何区域已通过。"
+                 "本轮全新核对上述完整任务白名单及当前批准规则，不仅检查局部修复；"
+                 "用 source_resolutions 逐项说明实际核实的范围和证据，保留真实既有 findings 的逐项复核。\n")
     contract_label = "轻量执行单" if task.get("plan", {}).get("mode") == "direct" else "计划"
     review_target = f"当前已提交 HEAD {committed_head} 的本任务实现" if committed_head else "当前 Worktree 的未提交改动"
     if merge_context:
@@ -8188,6 +8599,8 @@ def run_review(
 </shared-memory>
 {changed_file_scope}
 {focus}
+{review_obligations.prompt(obligation_request)}
+{workflow_review_gate.review_check_prompt((task.get("execution") or {}).get("pendingReviewChecks"))}
 {commit_business_repair.review_prompt(task)}
 {baseline_log_review_context(task)}
 没有可执行 finding 时 verdict=pass；只要存在 P0-P3 finding 就 verdict=needs_fix。只按 JSON Schema 输出。
@@ -8211,13 +8624,38 @@ def run_review(
         plan_path = Path(str(task.get("plan", {}).get("finalPath") or "")).expanduser()
         if plan_path.is_file() and not path_within(plan_path.resolve(), worktree.resolve()) and not path_within(plan_path.resolve(), DOCS_ROOT.resolve()):
             command[command.index("--output-schema"):command.index("--output-schema")] = ["--add-dir", str(plan_path.resolve().parent)]
-    payload, _ = run_codex_structured(
-        task_id, "execution", command, worktree, output, "review",
-        timeout_seconds=timeout_seconds or REVIEW_IDLE_TIMEOUT_SECONDS,
-        timeout_label="Code Review",
-        progress_timeout=True,
-        hard_timeout_seconds=REVIEW_HARD_TIMEOUT_SECONDS,
-    )
+    try:
+        payload, _ = run_codex_structured(
+            task_id, "execution", command, worktree, output, "review",
+            timeout_seconds=timeout_seconds or REVIEW_IDLE_TIMEOUT_SECONDS,
+            timeout_label="Code Review", progress_timeout=True,
+            hard_timeout_seconds=REVIEW_HARD_TIMEOUT_SECONDS,
+        )
+        semantic_errors = review_obligations.semantic_errors(payload)
+        if semantic_errors:
+            # Never publish an empty repair verdict as a business failure. The
+            # normal transport recovery retains its raw candidate and bounds
+            # repeated invalid reports without sending implementation again.
+            raise structured_result_error("；".join(semantic_errors),
+                [("review_semantics", json.dumps(payload, ensure_ascii=False))])
+    except ExecutionServiceError as exc:
+        if exc.code == "structured_output":
+            record_review_retry(task_id, task, retry_basis, retry_attempt, obligation_request, [str(exc)])
+        raise
+    if review_obligations.required(obligation_request):
+        latest = get_task_state_copy(task_id)
+        try:
+            current_basis = review_obligation_basis(latest, finding_paths)
+        except (KeyError, OSError, ValueError, WorkflowError, subprocess.SubprocessError):
+            current_basis = {}
+        assessment = review_obligations.assessment(payload, obligation_request, current_basis,
+            (latest.get("execution") or {}).get("lastCodexRun"))
+        assessment["recordedAt"] = now_iso()
+        with mutate_task(task_id) as live:
+            if live["execution"].get("reviewObligationRequest") != obligation_request:
+                assessment["errors"].append("Review 期间逐项复核请求已变化，需核对当前请求。")
+            live["execution"]["reviewObligations"] = assessment
+            live["execution"].setdefault("reviewObligationsHistory", []).append(copy.deepcopy(assessment))
     if enhanced:
         errors = challenge_review.validate(payload)
         try:
@@ -8232,10 +8670,17 @@ def run_review(
             live["execution"].setdefault("reviewEvidenceHistory", []).append(copy.deepcopy(evidence))
             live["execution"]["requiresFreshReviewSession"] = bool(errors)
         if errors:
+            record_review_retry(task_id, task, retry_basis, retry_attempt, obligation_request, errors, payload)
             raise WorkflowError("挑战审查证据不完整：" + "；".join(errors))
+    retry_errors = current_review_binding(get_task_state_copy(task_id), payload)
+    pending_checks = (task.get("execution") or {}).get("pendingReviewChecks")
+    if pending_checks and payload.get("verdict") == "pass" and not workflow_review_gate.review_check_results(payload, pending_checks, worktree):
+        retry_errors.append("独立 Review 尚缺逐项检查依据。")
+    record_review_retry(task_id, task, retry_basis, retry_attempt, obligation_request, retry_errors, payload)
     # Only complete delta reviews may be reused by Commit. A focused acceptance
     # fix without a complete-scope contract cannot stand in for that review.
-    if reuse_basis and (not focus or (task.get("execution") or {}).get("commitBusinessRepair")) and not acceptance_feedback:
+    if (reuse_basis and not pending_checks and (not focus or (task.get("execution") or {}).get("commitBusinessRepair"))
+            and not acceptance_feedback and not current_review_binding(get_task_state_copy(task_id), payload)):
         try:
             latest = get_task_state_copy(task_id)
             with verification_results.source_snapshot_scope():
@@ -8252,15 +8697,19 @@ def run_review(
 
 def should_retry_review_only(task: dict[str, Any], feedback: str, reset_session: bool) -> bool:
     execution = task.get("execution", {})
+    effective_phase = execution.get("phase")
+    if effective_phase == "stopping":
+        effective_phase = execution.get("cancelledFromPhase") or effective_phase
     if not feedback and not reset_session and commit_business_repair.review_handoff_ready(DEVICE_CONTROLLER, task):
         return True
     return bool(
         not feedback
         and not reset_session
         and (execution.get("status") in {"error", "interrupted"}
-             or (execution.get("status") == "needs_attention" and execution.get("reviewBindingErrors")
+             or (execution.get("status") == "needs_attention"
+                 and (execution.get("reviewBindingErrors") or review_retry_progress.stopped(execution))
                  and not task_rules.validate_binding(task)))
-        and execution.get("phase") == "review"
+        and effective_phase == "review"
         and isinstance(execution.get("result"), dict)
     )
 
@@ -8298,13 +8747,18 @@ def should_continue_acceptance_fix(
         return False
     review = execution.get("review") if isinstance(execution.get("review"), dict) else {}
     phase = execution.get("phase")
+    if phase == "stopping":
+        phase = execution.get("cancelledFromPhase") or phase
     status = execution.get("status")
     return bool(
         retry_review_only
         or review.get("verdict") == "needs_fix"
         or (phase == "review" and status in {"error", "interrupted", "queued"})
         or (
-            phase in {"implementation", "blocker_recheck"}
+            # Old cancelled tasks predate the saved phase marker. Their
+            # explicit acceptance_fix mode still proves the narrow repair
+            # scope, even though it cannot prove that implementation finished.
+            phase in {"implementation", "blocker_recheck", "stopping"}
             and (
                 execution.get("completionBlockers")
                 # launch_job replaces the retryable error status with queued
@@ -8529,9 +8983,11 @@ def _recheck_execution_blockers_once(task_id: str, feedback: str, *, entry_guard
     if not execution.get("recheckBlockers"):
         return True
     require_plan_unblocked(task)
-    previous_recheck = execution.get("blockerRecheck") or {}
+    prior_dispatch_request = execution.get("blockerRecheck") or {}
+    previous_recheck = prior_dispatch_request
     if previous_recheck.get("consumedAt"):
         previous_recheck = {}
+    invalid_previous_report = False
     stale_recheck_blockers = []
     if previous_recheck.get("status") == "complete":
         try:
@@ -8539,6 +8995,7 @@ def _recheck_execution_blockers_once(task_id: str, feedback: str, *, entry_guard
                 previous_recheck.get("result"), previous_recheck.get("blockers") or [],
                 expected_rule_contract_digest=task_rules.current_digest(task))
         except ValueError:
+            invalid_previous_report = True
             # Preserve the stored report, but obtain fresh evidence instead of
             # reusing an incomplete report or one bound to different rules.
             stale_recheck_blockers = blocker_recovery.normalize_blockers(
@@ -8575,9 +9032,16 @@ def _recheck_execution_blockers_once(task_id: str, feedback: str, *, entry_guard
         live["execution"]["checkResults"] = copy.deepcopy(execution["checkResults"])
     # An explicit fresh retry after a stopped read-only check must not inherit
     # can_continue from an older completed request hidden by the interruption.
+    def dependency_observation(evidence):
+        return {"revision": evidence.get("reuse_context_revision"),
+                "checks": evidence.get("check_dependencies") or {}}
+
     rejected_negatives = recheck_rejections.pending_checks(execution)
     reusable = (None if execution.get("forceBlockerRecheck") is True or rejected_negatives
                 else reusable_interrupted_recheck(task, context, feedback))
+    if reusable and isinstance(reusable.get("dependencyObservation"), dict):
+        if reusable["dependencyObservation"] != dependency_observation(verification_evidence_context(task, worktree, context)):
+            reusable = None
     if reusable:
         # Keep the failed request and its error in history. Reusing the prior
         # evidence does not pass any gate: resume_rechecked_verification still
@@ -8585,7 +9049,10 @@ def _recheck_execution_blockers_once(task_id: str, feedback: str, *, entry_guard
         with mutate_task(task_id) as live:
             live_context = execution_recheck_context(live, git_status(worktree))
             reusable = reusable_interrupted_recheck(live, live_context, feedback)
-            if (not reusable or not blocker_recovery.same_recheck_basis({"baseline": context}, live_context)):
+            if (not reusable or not blocker_recovery.same_recheck_basis({"baseline": context}, live_context)
+                    or (isinstance(reusable.get("dependencyObservation"), dict)
+                        and reusable["dependencyObservation"] != dependency_observation(
+                            verification_evidence_context(live, worktree, live_context)))):
                 raise WorkflowError("核实期间输入或代码发生变化，未复用旧结果；新反馈及原记录已保留。")
             reusable.update({"baseline": copy.deepcopy(context), "requestFingerprint": fingerprint,
                              "reusedAt": now_iso(), "reusedFeedback": feedback, "reusedFrom": {
@@ -8601,8 +9068,12 @@ def _recheck_execution_blockers_once(task_id: str, feedback: str, *, entry_guard
         return True
     previous_result = previous_recheck.get("result") or {}
     force_refresh = execution.get("forceBlockerRecheck") is True or bool(rejected_negatives)
+    reuse_context = verification_evidence_context(task, worktree, context) if previous_recheck.get("status") == "complete" else {}
+    previous_observation = previous_recheck.get("dependencyObservation")
+    dependencies_changed = (isinstance(previous_observation, dict)
+                            and previous_observation != dependency_observation(reuse_context))
     if (not force_refresh and previous_recheck.get("status") == "complete"
-            and previous_recheck.get("requestFingerprint") == fingerprint):
+            and previous_recheck.get("requestFingerprint") == fingerprint and not dependencies_changed):
         with mutate_task(task_id) as live:
             recovery = blocker_recovery.recovery_state(previous_checks, unchanged=True)
             live["execution"]["recovery"] = recovery
@@ -8619,7 +9090,7 @@ def _recheck_execution_blockers_once(task_id: str, feedback: str, *, entry_guard
     if stale_recheck_blockers:
         blockers = blocker_recovery.normalize_blockers(blockers + stale_recheck_blockers)
     if (previous_recheck.get("status") == "complete"
-            and (force_refresh or previous_recheck.get("requestFingerprint") != fingerprint)):
+            and (force_refresh or dependencies_changed or previous_recheck.get("requestFingerprint") != fingerprint)):
         # A new user observation (including "still reproduces") can invalidate
         # an earlier resolution even when the source has not changed.
         blockers = blocker_recovery.normalize_blockers(previous_checks + blockers)
@@ -8629,6 +9100,52 @@ def _recheck_execution_blockers_once(task_id: str, feedback: str, *, entry_guard
                 live["execution"]["recovery"] = blocker_recovery.recovery_state(previous_checks)
             return True
         raise WorkflowError("当前没有可重新核实的实施阻塞，请按当前阶段继续。")
+    dispatch = blocker_recovery.recheck_dispatch(
+        task, context, feedback, blockers, prior_dispatch_request,
+        force_requested=execution.get("forceBlockerRecheck") is True,
+        rejected_checks=rejected_negatives, invalid_previous_report=invalid_previous_report)
+    reconciliation = post_adoption_reconciliation.supplement(task)
+    reused_issues = {}
+    if not force_refresh and not reconciliation and previous_recheck.get("status") == "complete":
+        reused_issues = blocker_recovery.reusable_recheck_issues(task, blockers, previous_recheck, dispatch, reuse_context)
+    if reused_issues:
+        dispatch["reusedIssues"] = [{key: value for key, value in item.items() if key != "issue"}
+                                    | {"issueId": identity} for identity, item in reused_issues.items()]
+        dispatch["issues"] = [item for item in dispatch["issues"] if item["issueId"] not in reused_issues]
+    model_blockers = [blocker for blocker in blockers if blocker["id"] not in reused_issues]
+
+    def require_current_reuse(live, current_context):
+        if reused_issues and (
+                live["execution"].get("blockerRecheck") != previous_recheck
+                or execution_result_fingerprint(live) != execution_result_fingerprint(task)
+                or live["execution"].get("forceBlockerRecheck") is True
+                or recheck_rejections.pending_checks(live["execution"])
+                or fingerprint != blocker_recovery.recheck_fingerprint(live, context, feedback)
+                or not blocker_recovery.same_recheck_basis({"baseline": context}, current_context)
+                or reuse_context != verification_evidence_context(live, worktree, current_context)):
+            raise RecheckContextChanged("复用前核实依据发生变化，原检查回执已保留。", kind="input_changed")
+
+    if not model_blockers:
+        with mutate_task(task_id) as live:
+            if ((entry_guard and not entry_guard(live))
+                    or task_id in CANCEL_REQUESTED or SERVER_SHUTTING_DOWN.is_set() or live.get("archivedAt")
+                    or live.get("stage") != task.get("stage") or live.get("activeJob") != task.get("activeJob")
+                    or (live.get("verification") or {}).get("approved") or (live.get("git") or {}).get("committed")):
+                raise RecheckContextChanged("复用前任务状态发生变化，原检查回执已保留。", kind="state_changed")
+            require_current_reuse(live, execution_recheck_context(live, git_status(worktree)))
+            result = {key: copy.deepcopy(previous_result[key]) for key in ("rule_contract_digest",) if key in previous_result}
+            result.update(can_continue=True, summary="全部问题均有当前有效的原检查回执。",
+                          checks=[item["issue"] for item in reused_issues.values()])
+            archive_execution_blocker_recheck(live["execution"])
+            live["execution"]["blockerRecheck"] = {
+                "status": "complete", "finishedAt": now_iso(), "baseline": context,
+                "blockers": blockers, "requestFingerprint": fingerprint, "dispatch": dispatch, "result": result,
+                "acceptedResultFingerprint": execution_result_fingerprint(live),
+                "dependencyObservation": dependency_observation(reuse_context),
+            }
+            live["execution"].update(phase="implementation", error="", recovery=blocker_recovery.recovery_state(result["checks"]))
+            add_event(live, f"{len(reused_issues)} 项阻塞的原检查回执仍有效，本轮未重复调用模型。", "info")
+        return True
     with LOCK:
         related_tasks = [
             {"id": item.get("id"), "title": item.get("title"),
@@ -8641,8 +9158,9 @@ def _recheck_execution_blockers_once(task_id: str, feedback: str, *, entry_guard
         ][:30]
     context["related_tasks"] = related_tasks
     prompt = blocker_recovery.build_blocker_recheck_prompt(
-        task, blockers=blockers, code_context=context, user_feedback=feedback, policy=VERIFICATION_POLICY,
+        task, blockers=model_blockers, code_context=context, user_feedback=feedback, policy=VERIFICATION_POLICY,
     )
+    prompt += "\n\n" + blocker_recovery.audience_prompt()
     prompt += "\n\n" + task_rules.prompt(task)
     prompt += "\n\n" + check_results.approved_criteria_instruction()
     prompt += "\n\n" + check_results.recovery_prompt(task)
@@ -8657,7 +9175,6 @@ def _recheck_execution_blockers_once(task_id: str, feedback: str, *, entry_guard
         "历史阶段约束读取其原始阶段记录核实，后续已授权修改不构成历史违规。"
     )
     prompt += "\n" + feedback_attachment_prompt(execution.get("attachments"))
-    reconciliation = post_adoption_reconciliation.supplement(task)
     prompt += post_adoption_reconciliation.prompt(reconciliation)
     output = structured_output_path(task_id, "blocker-recheck")
     command = [CODEX_BIN, "exec", "--json", "--sandbox", "read-only", "-C", str(worktree)]
@@ -8667,13 +9184,16 @@ def _recheck_execution_blockers_once(task_id: str, feedback: str, *, entry_guard
     with mutate_task(task_id) as live:
         if entry_guard and not entry_guard(live):
             raise RecheckContextChanged("自动续核启动前授权或输入已变化，未恢复旧调用。", kind="state_changed")
+        if reused_issues:
+            require_current_reuse(live, execution_recheck_context(live, git_status(worktree)))
         live["execution"].update({"status": "running", "phase": "blocker_recheck", "error": "", "logs": []})
         archive_execution_blocker_recheck(live["execution"])
         live["execution"]["blockerRecheck"] = {"status": "running", "startedAt": now_iso(), "baseline": context,
-                                                "blockers": blockers, "requestFingerprint": fingerprint}
+                                                "blockers": model_blockers, "requestFingerprint": fingerprint,
+                                                "dispatch": dispatch}
         if reconciliation:
             live["execution"]["blockerRecheck"]["postAdoptionReconciliation"] = reconciliation["adoptionFingerprint"]
-        add_event(live, "先只读核实本次变化与旧阻塞，再继续已批准范围内的剩余工作。", "info")
+        add_event(live, blocker_recovery.recheck_dispatch_message(dispatch), "info")
     recheck_task = get_task_copy(task_id)
     if entry_guard and not entry_guard(recheck_task):
         raise RecheckContextChanged("自动续核启动时授权或输入已变化，未启动新调用。", kind="state_changed")
@@ -8692,7 +9212,7 @@ def _recheck_execution_blockers_once(task_id: str, feedback: str, *, entry_guard
                     and current_recheck.get("startedAt") == recheck_task["execution"]["blockerRecheck"].get("startedAt")):
                 observation = recheck_rejections.diagnostic(
                     raw_report, kind=kind, message=safe_log(exc, 2000), baseline=context,
-                    current_basis=current_basis, run=current_recheck.get("run"), at=now_iso(), blockers=blockers)
+                    current_basis=current_basis, run=current_recheck.get("run"), at=now_iso(), blockers=model_blockers)
                 recheck_rejections.save(live["execution"], observation, raw_report)
                 current_recheck.update({"status": "error", "error": safe_log(exc, 2000)})
 
@@ -8730,6 +9250,8 @@ def _recheck_execution_blockers_once(task_id: str, feedback: str, *, entry_guard
         return current
 
     try:
+        if reused_issues and evidence_before != reuse_context:
+            raise RecheckContextChanged("复用前检查输入发生变化，原检查回执已保留。", kind="input_changed")
         result, _ = run_codex_structured(
             task_id, "execution", command, worktree, output, "blockerRecheck",
             timeout_seconds=BLOCKER_RECHECK_IDLE_TIMEOUT_SECONDS, timeout_label="阻塞复核",
@@ -8739,7 +9261,7 @@ def _recheck_execution_blockers_once(task_id: str, feedback: str, *, entry_guard
         current_task = get_task_copy(task_id)
         current_context = require_current_recheck_evidence(current_task)
         result = blocker_recovery.validate_recheck_result(
-            result, blockers, expected_rule_contract_digest=task_rules.current_digest(task))
+            result, model_blockers, expected_rule_contract_digest=task_rules.current_digest(task))
         post_adoption_reconciliation.validate_report(result, reconciliation)
         adoption = recheck_evidence.partition_updates(
             current_task, result, (current_task["execution"].get("blockerRecheck") or {}).get("run"))
@@ -8758,6 +9280,9 @@ def _recheck_execution_blockers_once(task_id: str, feedback: str, *, entry_guard
     reported_result = copy.deepcopy(result)
     if previous_recheck.get("status") == "complete" and blocker_recovery.same_recheck_basis(previous_recheck, context):
         result["checks"] = blocker_recovery.merge_recheck_checks(previous_checks, result["checks"])
+    elif reused_issues:
+        result["checks"] = blocker_recovery.merge_recheck_checks(
+            [item["issue"] for item in reused_issues.values()], result["checks"])
     with mutate_task(task_id) as live:
         try:
             current_context = require_current_recheck_evidence(live)
@@ -8853,7 +9378,10 @@ def _recheck_execution_blockers_once(task_id: str, feedback: str, *, entry_guard
         result["checks"] = checks
         result["can_continue"] = not any(item["status"] == "open" for item in checks)
         live["execution"].pop("forceBlockerRecheck", None)
-        live["execution"]["blockerRecheck"].update({"status": "complete", "finishedAt": now_iso(), "result": result})
+        live["execution"]["blockerRecheck"].update({
+            "status": "complete", "finishedAt": now_iso(), "result": result,
+            "dependencyObservation": dependency_observation(evidence_before),
+        })
         live["execution"]["blockerRecheck"]["acceptedResultFingerprint"] = execution_result_fingerprint(live)
         recheck_rejections.supersede(live["execution"], at=now_iso(),
                                     run=live["execution"]["blockerRecheck"].get("run"))
@@ -8892,6 +9420,54 @@ def required_check_review_binding(task: dict[str, Any], status: dict[str, Any],
         "result_fingerprint": execution_result_fingerprint(task),
         "completion_blockers": copy.deepcopy(execution.get("completionBlockers") or []),
     }
+
+
+def rechecked_required_review(task: dict[str, Any], checks: list[dict[str, Any]]) -> bool:
+    """Only fresh, complete evidence can retire legacy wrappers before Review."""
+    execution = task.get("execution") or {}
+    recheck = execution.get("blockerRecheck") or {}
+    run = recheck.get("run") or {}
+    rows = [row for row in (execution.get("checkResults") or {}).get("items", [])
+            if row.get("route") == "blocking"]
+    if (not rows or not checks or recheck.get("consumedAt") or task_rules.validate_binding(task)
+            or recheck.get("acceptedResultFingerprint") != execution_result_fingerprint(task)
+            or run.get("sessionSlot") != "blockerRecheck" or not run.get("runId")
+            or not run.get("finishedAt") or not run.get("toolCompletions")
+            or any((execution.get(field) or {}).get("verdict") == "needs_fix"
+                   or (execution.get(field) or {}).get("findings") for field in ("review", "previousReview"))):
+        return False
+    if any(not director_check_recovery.missing_check_evidence(row)
+           or not workflow_review_gate.bound_required_review_check(task, row) for row in rows):
+        return False
+    review_ids = {row["recovery_issue_id"] for row in rows}
+    by_id = {item["id"]: item for item in checks}
+    if review_ids - by_id.keys():
+        return False
+    return all(item.get("evidence") and (
+        item.get("status") in {"resolved", "pending_verification"} if item["id"] not in review_ids
+        else item.get("status") == "actionable" and director_check_recovery.requests_review_now(item)
+    ) for item in checks)
+
+
+def adopt_required_review_checks(task, result, review, checks, worktree, evidence, previous_run_id, snapshot):
+    """Register exact observations only from this completed independent run."""
+    adopted = workflow_review_gate.review_check_results(review, checks, worktree)
+    run = task["execution"].get("lastCodexRun") or {}
+    if (not adopted or run.get("sessionSlot") != "review" or not run.get("runId")
+            or run["runId"] == previous_run_id or not run.get("finishedAt") or not run.get("toolCompletions")):
+        return ["独立 Review 尚缺精确检查范围、源码证据或本轮执行回执，请继续独立审查。"]
+    result["verification"], result["verification_history"] = verification_results.merge_verification(
+        result.get("verification"), adopted,
+        context={**evidence, "run_id": run["runId"], "recorded_at": run["finishedAt"],
+                 "executor": "independent_review"}, history=result.get("verification_history"))
+    blockers = execution_completion_blockers(task, result, snapshot, [])
+    task["execution"]["completionBlockers"] = blockers
+    if blockers:
+        return ["独立 Review 后仍缺当前检查证据，请核对：" + "；".join(blockers)]
+    task["execution"].pop("pendingReviewChecks", None)
+    consume_execution_recheck(task["execution"])
+    task["execution"]["recovery"] = blocker_recovery.recovery_state(result.get("issues") or [])
+    return []
 
 
 def resume_rechecked_verification(task_id: str, *, fast: bool = False) -> bool:
@@ -8934,7 +9510,7 @@ def resume_rechecked_verification(task_id: str, *, fast: bool = False) -> bool:
             fast = False
     required_gaps = [row for row in current_rows if isinstance(row, dict)
                      and row.get("route") == "blocking"
-                     and row.get("status") == "skipped"
+                     and director_check_recovery.missing_check_evidence(row)
                      and row.get("source") in {"required_contract", "reported"}
                      and isinstance(row.get("binding"), dict)
                      and row["binding"].get("required") is True
@@ -8957,6 +9533,9 @@ def resume_rechecked_verification(task_id: str, *, fast: bool = False) -> bool:
     director_obligations = workflow_review_gate.director_review_requirements(task, checks)
     if director_obligations:
         review_only, fast = True, False
+    register_required_review = rechecked_required_review(task, checks)
+    if register_required_review:
+        review_only, fast = True, False
     if not checks or any((item.get("status") not in {"resolved", "pending_verification"}
                           and not (director_obligations and item.get("status") == "open")
                           and not (review_only and item.get("status") == "actionable"))
@@ -8971,6 +9550,8 @@ def resume_rechecked_verification(task_id: str, *, fast: bool = False) -> bool:
     originals = blocker_recovery.normalize_blockers(
         list(execution.get("completionBlockers") or []) + list(result.get("blockers") or [])
         + [item for item in result.get("issues") or [] if item.get("status") in {"open", "actionable"}]
+        + ([item for item in (execution.get("recovery") or {}).get("issues") or []
+            if item.get("status") in {"open", "actionable"}] if register_required_review else [])
         + blocker_recovery.review_blockers(execution),
         check_rows=current_rows,
     )
@@ -8979,7 +9560,7 @@ def resume_rechecked_verification(task_id: str, *, fast: bool = False) -> bool:
     # A required implementation check may remain skipped while an independent
     # code review is still useful. Run that review without changing the
     # execution result, verification state, stage, or any completion gate.
-    if review_only:
+    if review_only and not register_required_review:
         require_plan_unblocked(task)
         worktree = Path(task["worktree"]["path"])
         before = git_status(worktree)
@@ -9026,7 +9607,7 @@ def resume_rechecked_verification(task_id: str, *, fast: bool = False) -> bool:
                     and audit.get("reviewResult") == latest_review
                     and latest_review.get("verdict") == "pass" and not latest_review.get("findings")
                     and live["execution"].get("reviewStatus") == "complete"
-                    and not task_rules.review_binding(live, latest_review)):
+                    and not current_review_binding(live, latest_review)):
                 # Only the exact latest full-scope pass can be reused. This
                 # consumes a recheck, never the outstanding required checks.
                 live["execution"].update(status="needs_attention", phase="implementation")
@@ -9080,7 +9661,7 @@ def resume_rechecked_verification(task_id: str, *, fast: bool = False) -> bool:
                     or recovery_guard != {key: (live["execution"].get("automaticRecovery") or {}).get(key)
                                           for key in recovery_guard_fields}):
                 raise WorkflowError("Review 期间输入、代码或任务状态变化；原门禁保留，需对当前状态重新核实。")
-            binding_errors = task_rules.review_binding(live, review)
+            binding_errors = current_review_binding(live, review)
             passed = (review.get("verdict") == "pass" and not binding_errors
                       and (not director_obligations or not review.get("findings")))
             review_gate_id = workflow_review_gate.ISSUE_ID
@@ -9158,7 +9739,10 @@ def resume_rechecked_verification(task_id: str, *, fast: bool = False) -> bool:
                                if any(item.get("status") == "pending_verification" for item in checks) else None)
     candidate = ensure_rule_acceptance_cases(task, candidate)
     blockers = execution_completion_blockers(task, candidate, snapshot, [])
-    if blockers:
+    candidate_task = {**task, "execution": {**execution, "result": candidate}}
+    required_review_checks = (workflow_review_gate.pending_review_checks(candidate_task, blockers)
+                              if register_required_review else [])
+    if blockers and not required_review_checks:
         # Failed results remain failed. Only the server's current, scoped
         # baseline assessment can establish that a check is unrelated.
         with mutate_task(task_id) as live:
@@ -9218,8 +9802,10 @@ def resume_rechecked_verification(task_id: str, *, fast: bool = False) -> bool:
                         "completionBlockers": copy.deepcopy(execution.get("completionBlockers") or []),
                         "checks": copy.deepcopy(original_checks),
                         "workflowGateObservations": copy.deepcopy(review_step["observations"])})
-        live["execution"].update({"result": candidate, "completionBlockers": [], "phase": "review", "status": "running",
+        live["execution"].update({"result": candidate, "completionBlockers": blockers, "phase": "review", "status": "running",
                                   "reviewInputDigest": before["digest"], "roundChangedFiles": [], "error": ""})
+        if required_review_checks:
+            live["execution"].update(pendingReviewChecks=copy.deepcopy(required_review_checks), flowMode="standard")
         for field, _, _, _ in BASELINE_CHECK_ASSESSORS:
             live["execution"].pop(field, None)
             if execution.get(field):
@@ -9245,7 +9831,8 @@ def resume_rechecked_verification(task_id: str, *, fast: bool = False) -> bool:
                   "findings": [], "verification_gaps": ["独立 Code Review 未运行；尚未人工验收通过。"]}
     else:
         committed_repair = commit_business_repair.committed_review_context(DEVICE_CONTROLLER, get_task_copy(task_id))
-        review = run_review(task_id, prior_review,
+        previous_run_id = (get_task_copy(task_id)["execution"].get("lastCodexRun") or {}).get("runId")
+        review = run_review(task_id, {} if required_review_checks else prior_review,
                             changed_files=committed_repair.pop("changed_files", execution_delivery_paths(task, snapshot, [])),
                             acceptance_feedback=str(execution.get("feedback") or ""),
                             timeout_seconds=ACCEPTANCE_FIX_REVIEW_TIMEOUT_SECONDS, **committed_repair)
@@ -9265,11 +9852,16 @@ def resume_rechecked_verification(task_id: str, *, fast: bool = False) -> bool:
         if (resumed_fingerprint != blocker_recovery.recheck_fingerprint(
                 live, recheck["baseline"], "" if review_step_guard else recheck.get("reusedFeedback", ""))
                 or resumed_result_fingerprint != execution_result_fingerprint(live)
+                or (required_review_checks and required_review_checks != live["execution"].get("pendingReviewChecks"))
                 or not blocker_recovery.same_recheck_basis({"baseline": live_context}, current_context)
                 or resumed_evidence_context != verification_evidence_context(live, plan_context=current_context)
                 or resumed_requirement_revision != commit_business_recheck.requirement_revision(DEVICE_CONTROLLER, live)):
             raise WorkflowError("Review 期间收到新输入或检查结果，原反馈已保留，尚未恢复验收。")
-        rule_review_errors = task_rules.review_binding(live, review)
+        rule_review_errors = current_review_binding(live, review)
+        if required_review_checks and review.get("verdict") == "pass" and not rule_review_errors:
+            rule_review_errors.extend(adopt_required_review_checks(
+                live, live["execution"]["result"], review, required_review_checks, worktree,
+                resumed_evidence_context, previous_run_id, snapshot))
         passed = (review.get("verdict") == "pass" or (not require_review and fast and review.get("verdict") == "skipped")) and not rule_review_errors
         live["execution"].update({"review": review, "reviewStatus": "complete", "flowMode": "fast" if fast else "standard",
                                   "status": "complete" if passed else "needs_attention", "phase": "complete" if passed else "review",
@@ -9279,7 +9871,8 @@ def resume_rechecked_verification(task_id: str, *, fast: bool = False) -> bool:
             commit_business_repair.complete(DEVICE_CONTROLLER, live)
             live["execution"].pop("checkpoint", None)
             live["execution"].pop("resumeFromCheckpoint", None)
-            live["execution"]["recovery"] = blocker_recovery.recovery_state(checks)
+            live["execution"]["recovery"] = blocker_recovery.recovery_state(
+                live["execution"]["result"].get("issues") or [] if required_review_checks else checks)
         if bugfix_active:
             live["bugfix"]["status"] = "verify" if passed else "review"
         else:
@@ -9319,7 +9912,7 @@ def reconcile_review_only_handoff(task_id: str) -> dict[str, Any]:
                 or (automatic.get("enabled") and automatic.get("status") != "paused")
                 or audit.get("passed") is not True or audit.get("verdict") != "pass"
                 or review.get("verdict") != "pass" or execution.get("reviewStatus") != "complete"
-                or task_rules.review_binding(task, review)
+                or current_review_binding(task, review)
                 or not scope_match or int(scope_match.group(1)) < 1
                 or not any(isinstance(item, dict) and item.get("status") == "skipped" for item in required)
                 or (task.get("verification") or {}).get("approved")
@@ -9411,6 +10004,56 @@ def hold_readonly_verification(task_id: str, *, generation: str | None = None) -
         return True
 
 
+def can_handoff_required_review(task: dict[str, Any]) -> bool:
+    execution = task.get("execution") or {}
+    result = execution.get("result")
+    if (task.get("stage") not in {"execute", "bugfix"} or task.get("archivedAt")
+            or (task.get("verification") or {}).get("approved") or (task.get("git") or {}).get("committed")
+            or not (task.get("plan") or {}).get("approved")
+            or execution.get("status") not in {"needs_attention", "running", "queued", "error", "interrupted"}
+            or execution.get("phase") not in {"implementation", "review"}
+            or not isinstance(result, dict)):
+        return False
+    if not any(workflow_review_gate.bound_required_review_check(task, check)
+               and check.get("route") == "blocking"
+               for check in (execution.get("checkResults") or {}).get("items", [])):
+        return False
+    if execution["phase"] == "implementation" and any(
+            (execution.get(field) or {}).get("verdict") == "needs_fix"
+            for field in ("review", "previousReview")):
+        return False
+    blockers = execution_completion_blockers(task, result, worktree_change_snapshot(Path(task["worktree"]["path"])), [])
+    if not workflow_review_gate.pending_review_checks(task, blockers):
+        return False
+    # Old completion text may describe a check that has since passed. Reconcile
+    # only exact persisted identities against the current rows.
+    rows = execution["checkResults"]["items"]
+    known = {row["recovery_issue_id"] for row in rows if row["route"] == "blocking"}
+    recheck = execution.get("blockerRecheck") or {}
+    originals = [
+        *(execution.get("completionBlockers") or []),
+        *(result.get("blockers") or []),
+        *(issue for issue in result.get("issues") or [] if issue.get("status") in {"open", "actionable"}),
+        *(issue for issue in (execution.get("recovery") or {}).get("issues") or []
+          if issue.get("status") in {"open", "actionable"}),
+    ]
+    if not recheck.get("consumedAt"):
+        originals.extend(issue for issue in (recheck.get("result") or {}).get("checks") or []
+                         if issue.get("status") in {"open", "actionable"})
+        if recheck.get("status") in {"error", "running"}:
+            originals.extend(recheck.get("blockers") or [])
+    by_id = {row["recovery_issue_id"]: row for row in rows if row["route"] == "blocking"}
+    for original in originals:
+        for issue in blocker_recovery.normalize_blockers([original], check_rows=rows):
+            if issue["id"] in by_id and not workflow_review_gate.review_gap_issue(task, issue, by_id[issue["id"]]):
+                return False
+    reconciled = blocker_recovery.reconcile_check_issues(
+        [{**issue, "status": "actionable"}
+         for issue in blocker_recovery.normalize_blockers(originals, check_rows=rows)],
+        rows, close_current=True)
+    return not any(issue["id"] not in known and issue.get("status") != "resolved" for issue in reconciled)
+
+
 def execution_job(
     task_id: str,
     feedback: str,
@@ -9433,12 +10076,16 @@ def execution_job(
     require_current_transport_review(task, transport_guard)
     require_current_review_repair(task, repair_guard)
     require_plan_unblocked(task)
+    direct_review = not feedback and can_handoff_required_review(copy.deepcopy(task))
+    direct_review_input = review_repair_input_fingerprint(task) if direct_review else None
+    if direct_review:
+        retry_review_only = True
     repair_handoff = bool(retry_review_only and commit_business_repair.state(task).get("status") == "pending"
                           and (task.get("execution") or {}).get("phase") == "implementation")
     if repair_handoff:
         if feedback or not commit_business_repair.review_handoff_ready(DEVICE_CONTROLLER, task, queued=True):
             raise WorkflowError("返修实施证据已变化，未沿用旧结果启动 Review；请核实当前检查与问题后继续。")
-    else:
+    elif not direct_review:
         entry_execution = task.get("execution") or {}
         if (not retry_review_only and not transport_guard and not repair_guard
                 and entry_execution.get("recheckBlockers")
@@ -9457,12 +10104,11 @@ def execution_job(
     task = get_task_copy(task_id)
     previous_execution = task.get("execution", {})
     previous_review = previous_execution.get("review") if isinstance(previous_execution.get("review"), dict) else None
-    if (retry_review_only and not previous_review
-            and (previous_execution.get("automaticRecovery") or {}).get("repairKind") == "review"
-            and (previous_execution.get("previousReview") or {}).get("verdict") == "needs_fix"):
+    if ((retry_review_only or repair_guard) and not previous_review
+            and review_repair_window.pending_review(previous_execution).get("verdict") == "needs_fix"):
         # A service interruption cleared the in-flight Review, not the original
         # findings that this repair must still prove resolved.
-        previous_review = previous_execution["previousReview"]
+        previous_review = review_repair_window.pending_review(previous_execution)
     bugfix_cycle = task.get("bugfix") or {}
     bugfix_active = bool(
         task.get("stage") == "bugfix"
@@ -9484,10 +10130,19 @@ def execution_job(
     remapped_checks: list[bool] | None = None
     implementation_guard = None
     retry_review_only = bool(retry_review_only and isinstance(previous_execution.get("result"), dict))
+    review_repair = bool(not retry_review_only and (previous_review or {}).get("verdict") == "needs_fix"
+                         and (previous_review or {}).get("findings"))
     with mutate_task(task_id) as live:
         require_generation(live)
         require_current_transport_review(live, transport_guard)
         require_current_review_repair(live, repair_guard)
+        if direct_review and (
+                task_id in CANCEL_REQUESTED or SERVER_SHUTTING_DOWN.is_set() or live.get("archivedAt")
+                or (live.get("verification") or {}).get("approved") or (live.get("git") or {}).get("committed")
+                or live.get("stage") != task.get("stage") or live.get("activeJob") != task.get("activeJob")
+                or direct_review_input != review_repair_input_fingerprint(live)
+                or (live.get("execution") or {}).get("blockerRecheck") != previous_execution.get("blockerRecheck")):
+            raise WorkflowError("独立 Review 交接前任务状态或输入已变化，请按当前问题继续。")
         if not retry_review_only:
             commit_business_recheck.commit_merge_context.begin_implementation(live)
         live["execution"].update({
@@ -9538,9 +10193,10 @@ def execution_job(
             None,
             output_schema=SCHEMA_ROOT / "acceptance-fix.schema.json",
             timeout_seconds=ACCEPTANCE_FIX_TIMEOUT_SECONDS,
-            timeout_label="人工验收返修",
+            timeout_label="Review 定向修复" if review_repair else "人工验收返修",
             allow_docs_root=False,
             attachments=attachments,
+            review_repair=review_repair,
         )
         round_changed_files = changed_paths_between(before_snapshot, after_snapshot)
         reported_files = compact_strings(fix_result.get("changed_files"), 80, 1200)
@@ -9566,9 +10222,10 @@ def execution_job(
             resume_thread,
             output_schema=SCHEMA_ROOT / "acceptance-fix.schema.json",
             timeout_seconds=ACCEPTANCE_FIX_TIMEOUT_SECONDS,
-            timeout_label="Bug 定向修改",
+            timeout_label="Review 定向修复" if review_repair else "Bug 定向修改",
             allow_docs_root=False,
             attachments=bugfix_cycle.get("attachments") or attachments,
+            review_repair=review_repair,
         )
         round_changed_files = changed_paths_between(before_snapshot, after_snapshot)
         reported_files = compact_strings(fix_result.get("changed_files"), 80, 1200)
@@ -9586,14 +10243,11 @@ def execution_job(
     else:
         worktree = Path(task["worktree"]["path"])
         before_snapshot = worktree_change_snapshot(worktree)
-        # Review findings are a bounded repair, including a resumed repair.
-        # Without this deadline network reconnects can hold the worker for hours.
-        review_repair = bool((previous_review or {}).get("verdict") == "needs_fix"
-                             and (previous_review or {}).get("findings"))
         result, _, after_snapshot, implementation_guard = run_tracked_implementation(
             task_id, before_snapshot, execution_prompt(task, feedback), resume_thread, attachments=attachments,
             timeout_seconds=ACCEPTANCE_FIX_TIMEOUT_SECONDS if review_repair else None,
             timeout_label="Review 定向修复" if review_repair else "实施阶段",
+            review_repair=review_repair,
         )
         round_changed_files = changed_paths_between(before_snapshot, after_snapshot)
         reported_files = compact_strings(result.get("changed_files"), 80, 1200)
@@ -9646,8 +10300,16 @@ def execution_job(
             live["execution"]["previousReview"] = live["execution"]["review"]
         live["execution"]["review"] = None
         live["git"] = {**decorate_git_status_for_task(live, review_input_status, after_snapshot), "committed": False, "commitId": ""}
-        if hold_incomplete_execution(live, result, after_snapshot, [] if retry_review_only else round_changed_files, bugfix_active):
+        if hold_incomplete_execution(live, result, after_snapshot, [] if retry_review_only else round_changed_files,
+                                     bugfix_active, allow_review_handoff=True):
             return
+        required_review_checks = copy.deepcopy(live["execution"].get("pendingReviewChecks") or [])
+        if direct_review and not required_review_checks:
+            raise WorkflowError("独立 Review 启动前检查缺口已变化，按当前任务状态重新核实。")
+        if required_review_checks:
+            live["execution"].update(flowMode="standard")
+            if direct_review:
+                consume_execution_recheck(live["execution"])
         if implementation_guard:
             implementation_guard["basis"] = implementation_adoption_basis(live)
         if repair_handoff:
@@ -9685,12 +10347,25 @@ def execution_job(
     review_basis = execution_recheck_context(review_task, review_input_status)
     review_evidence = verification_evidence_context(review_task, review_worktree, review_basis)
     review_requirement = commit_business_recheck.requirement_revision(DEVICE_CONTROLLER, review_task)
+    previous_run_id = (review_task["execution"].get("lastCodexRun") or {}).get("runId")
+    review_result_fingerprint = execution_result_fingerprint(review_task) if required_review_checks else None
 
     def review_inputs_current(live, observed_status):
         current = execution_recheck_context(live, observed_status)
         return (blocker_recovery.same_recheck_basis({"baseline": review_basis}, current)
                 and review_evidence == verification_evidence_context(live, review_worktree, current)
-                and review_requirement == commit_business_recheck.requirement_revision(DEVICE_CONTROLLER, live))
+                and review_requirement == commit_business_recheck.requirement_revision(DEVICE_CONTROLLER, live)
+                and (not required_review_checks or (
+                    required_review_checks == live["execution"].get("pendingReviewChecks")
+                    and review_result_fingerprint == execution_result_fingerprint(live)
+                    and live["execution"].get("phase") == "review"
+                    and live["execution"].get("status") == "running"
+                    and live.get("stage") == review_task.get("stage")
+                    and live.get("activeJob") == review_task.get("activeJob")
+                    and task_id not in CANCEL_REQUESTED and not SERVER_SHUTTING_DOWN.is_set()
+                    and not live.get("archivedAt")
+                    and not (live.get("verification") or {}).get("approved")
+                    and not (live.get("git") or {}).get("committed"))))
 
     with LOCK:
         require_current_implementation_attempt(TASKS[task_id], implementation_guard)
@@ -9718,7 +10393,11 @@ def execution_job(
             live["execution"]["requiresFreshReviewSession"] = True
             save_task_locked(live)
             raise WorkflowError("Review 期间源码或依据发生变化；旧审查报告已保留，未作为当前通过或验收证据。")
-        rule_review_errors = task_rules.review_binding(live, review)
+        rule_review_errors = current_review_binding(live, review)
+        if required_review_checks and review.get("verdict") == "pass" and not rule_review_errors:
+            rule_review_errors.extend(adopt_required_review_checks(
+                live, result, review, required_review_checks, review_worktree,
+                review_evidence, previous_run_id, after_snapshot))
         live["execution"].update({"result": result, "review": review, "error": "；".join(rule_review_errors),
                                   "reviewStatus": "complete", "reviewBindingErrors": rule_review_errors})
         live["git"] = {**decorate_git_status_for_task(live, status), "committed": False, "commitId": ""}
@@ -9816,7 +10495,7 @@ def quick_execution_job(
                 (live.get("execution", {}).get("automaticRecovery") or {}).get("generation") != execution_generation
                 or not automatic_recovery_authorized(live, active=True)):
             raise WorkflowError("快速执行请求已停止或更新，未发布旧轮次结果。")
-    if (task.get("execution") or {}).get("reviewBindingErrors") and task_rules.review_binding(task):
+    if (task.get("execution") or {}).get("reviewBindingErrors") and current_review_binding(task):
         # A stale independent Review cannot be replaced by a fast-mode skip.
         with mutate_task(task_id) as live:
             require_generation(live)
@@ -9824,6 +10503,8 @@ def quick_execution_job(
         return execution_job(task_id, feedback, retry_review_only=not bool(feedback),
                              acceptance_fix=acceptance_fix, attachments=attachments)
     require_plan_unblocked(task)
+    if not feedback and can_handoff_required_review(task):
+        return execution_job(task_id, "", retry_review_only=True, acceptance_fix=acceptance_fix, attachments=attachments)
     entry_execution = task.get("execution") or {}
     if (entry_execution.get("recheckBlockers")
             and entry_execution.get("phase") in {"implementation", "blocker_recheck"}):
@@ -9995,14 +10676,16 @@ def quick_execution_job(
                 "note": "",
                 "revision": int(verification.get("revision") or 0) + 1,
             })
-        if hold_incomplete_execution(live, result, after_snapshot, attempt_changed_files, bugfix_active):
+        if hold_incomplete_execution(live, result, after_snapshot, attempt_changed_files,
+                                     bugfix_active, allow_review_handoff=True):
             live["execution"]["checkpoint"] = {
                 "changedFiles": execution_delivery_paths(live, after_snapshot, attempt_changed_files),
                 "createdAt": now_iso(), "reason": live["execution"]["error"],
             }
             live["execution"]["resumeFromCheckpoint"] = True
             return
-        if execution_continuation.enabled(live["execution"]):
+        review_pending = bool(live["execution"].get("pendingReviewChecks"))
+        if review_pending or execution_continuation.enabled(live["execution"]):
             live["execution"].update(status="running", phase="review", review=None)
             live["execution"].pop("checkpoint", None)
             live["execution"].pop("resumeFromCheckpoint", None)
@@ -10025,7 +10708,7 @@ def quick_execution_job(
                 message = "快速修改与自检完成，进入 Commit；真机验收将在打包后执行。"
             add_event(live, message, "ok")
 
-    if execution_continuation.enabled(get_task_copy(task_id)["execution"]):
+    if review_pending or execution_continuation.enabled(get_task_copy(task_id)["execution"]):
         execution_job(task_id, "", retry_review_only=True, acceptance_fix=acceptance_fix, attachments=attachments)
 
 
@@ -10045,6 +10728,13 @@ def prepare_execution_request(
     review_method: str | None = None,
 ) -> dict[str, Any] | None:
     current = get_task_copy(task_id)
+    current_execution = current.get("execution") or {}
+    stopped_review_retry = ((review_retry_progress.stopped(current_execution)
+                            or current_execution.get("phase") == "stopping"
+                            and current_execution.get("cancelledFromPhase") == "review")
+                           and should_retry_review_only(current, feedback, reset_session))
+    if stopped_review_retry:
+        flow_mode = "standard"
     require_director_checkout_base(current.get("worktree") or {})
     commit_business_repair.require_standard(DEVICE_CONTROLLER, current, flow_mode)
     selected_review = review_method if review_method is not None else (current.get("execution") or {}).get("reviewMethod", "standard")
@@ -10065,6 +10755,7 @@ def prepare_execution_request(
             raise WorkflowError(str(exc)) from exc
         codex_process_spec([CODEX_BIN, "exec", "--help"], mode=connection_mode)
     with mutate_task(task_id) as task:
+        require_job_launchable(task, "execution")
         selection = None
         selection_input_context = None
         if recovery_choice is not None:
@@ -10091,8 +10782,16 @@ def prepare_execution_request(
             raise WorkflowError("任务正在执行，请等待停止后再开始执行或切换任务连接。")
         previous_verification = task.get("verification") if isinstance(task.get("verification"), dict) else {}
         execution = task.setdefault("execution", {})
+        resuming_cancelled_phase = bool(execution.get("phase") == "stopping"
+                and execution.get("status") in {"error", "interrupted", "partial", "needs_attention"}
+                and execution.get("cancelledFromPhase") in {"review", "implementation", "blocker_recheck"})
+        if resuming_cancelled_phase:
+            execution["phase"] = execution["cancelledFromPhase"]
+        execution.pop("cancelledFromPhase", None)
+        if stopped_review_retry and prepare_pending_review_recheck(task):
+            recheck_blockers = force_recheck = True
         previous_recheck = execution.get("blockerRecheck") or {}
-        if execution.get("reviewBindingErrors") and task_rules.review_binding(task):
+        if execution.get("reviewBindingErrors") and current_review_binding(task):
             flow_mode = "standard"
         if previous_recheck.get("consumedAt"):
             previous_recheck = {}
@@ -10100,7 +10799,7 @@ def prepare_execution_request(
             task.get("stage") in {"execute", "bugfix"}
             and not task.get("archivedAt") and not previous_verification.get("approved")
             and not (task.get("git") or {}).get("committed")
-            and execution.get("phase") == "stopping"
+            and (execution.get("phase") == "stopping" or resuming_cancelled_phase)
             and execution.get("status") in {"error", "interrupted"}
             and execution.get("recheckBlockers") is True
             and previous_recheck.get("status") == "error"
@@ -10193,7 +10892,8 @@ def prepare_execution_request(
             execution["resumeFromCheckpoint"] = True
         else:
             execution.pop("resumeFromCheckpoint", None)
-        continuing_acceptance_fix = should_continue_acceptance_fix(execution, reset_session=reset_session)
+        continuing_acceptance_fix = should_continue_acceptance_fix(execution, reset_session=reset_session,
+                                                                  retry_review_only=stopped_review_retry)
         cases = (task.get("execution", {}).get("result") or {}).get("manual_cases") or []
         if acceptance_fix:
             checks = normalize_manual_verification_checks(cases, verification_checks)
@@ -10254,7 +10954,15 @@ def prepare_execution_request(
                 execution["checkBaseline"] = baseline
         archive_completed_commit_business_recheck(execution)
         readonly_verify = bool(selection and selection["id"] == "verify")
+        if acceptance_fix and task.get("stage") == "verify":
+            # This explicit repair request starts a new execution cycle. Do not
+            # widen automatic recovery to historical tasks waiting for acceptance.
+            task["stage"] = "execute"
         arm_automatic_recovery(execution, feedback or str(execution.get("feedback") or ""), continuous=not readonly_verify)
+        execution["queuedExecutionPhase"] = (
+            "blocker_recheck" if recheck_blockers else "review"
+            if flow_mode == "standard" and should_retry_review_only(current, feedback, reset_session)
+            else "implementation")
         if readonly_verify:
             execution["automaticRecovery"].update(readOnlyVerification=True,
                 reason="仅核对已有修复及必要检查，满足全部门禁后继续独立 Review；不自动转入实施。")
@@ -10372,7 +11080,7 @@ def approve_manual_verification(task_id: str, checks: Any, note: str) -> None:
         pilot_errors = pilot_delivery_errors(task)
         if pilot_errors:
             raise WorkflowError("审查或协作证据尚未闭合：" + "；".join(pilot_errors))
-        rule_review_errors = task_rules.review_binding(task)
+        rule_review_errors = current_review_binding(task)
         if rule_review_errors:
             raise WorkflowError("；".join(rule_review_errors))
         result = execution.get("result") or {}
@@ -10607,7 +11315,7 @@ def require_commit_readiness(task: dict[str, Any]) -> None:
     pilot_errors = pilot_delivery_errors(task)
     if pilot_errors:
         raise WorkflowError("审查或协作证据尚未闭合：" + "；".join(pilot_errors))
-    rule_errors = task_rules.review_binding(task)
+    rule_errors = current_review_binding(task)
     if rule_errors:
         raise WorkflowError("需求规则尚未与本轮交付对齐：" + "；".join(rule_errors))
     if device_acceptance.enabled(task):
@@ -12370,6 +13078,7 @@ def health_payload() -> dict[str, Any]:
                          "trackedImplementationRecovery": True, "progressAwareTargetedRepair": True,
                          "serverAuthoritativeRecheck": True,
                          "structuredOutputRecovery": True, "approvedPlanContext": True, "observedWriteOwnership": True,
+                         "explicitInterruptedCandidateAdoption": True,
                         "taskDetailSnapshot": True,
                         "executionRecoveryRouting": True, "automaticExecutionRecovery": True,
                         "continuousExecutionThroughReview": True,
@@ -12640,6 +13349,11 @@ class WorkflowHandler(BaseHTTPRequestHandler):
                 result = remove_project_worktree(str(payload.get("path") or ""))
                 self.send_json({"ok": True, **result})
                 return
+            scope_correction = re.fullmatch(r"/api/tasks/([0-9a-f-]+)/execution/correct-check-scope", path)
+            if scope_correction:
+                audit = check_scope_correction.apply(DEVICE_CONTROLLER, scope_correction.group(1), payload)
+                self.send_json({"ok": True, "correction": audit})
+                return
             commit_recheck = re.fullmatch(r"/api/tasks/([0-9a-f-]+)/commit/recheck", path)
             if commit_recheck:
                 task = commit_check_recheck.refresh(DEVICE_CONTROLLER, commit_recheck.group(1), str(payload.get("digest") or ""))
@@ -12696,6 +13410,10 @@ class WorkflowHandler(BaseHTTPRequestHandler):
             review_handoff_reconcile = re.fullmatch(r"/api/tasks/([0-9a-f-]+)/execution/reconcile-review-handoff", path)
             if review_handoff_reconcile:
                 self.send_json({"ok": True, "task": reconcile_review_only_handoff(review_handoff_reconcile.group(1))})
+                return
+            candidate_adoption = re.fullmatch(r"/api/tasks/([0-9a-f-]+)/execution/adopt-interrupted-candidate", path)
+            if candidate_adoption:
+                self.send_json({"ok": True, "task": adopt_interrupted_candidate(candidate_adoption.group(1), payload)})
                 return
             device_recheck = re.fullmatch(r"/api/tasks/([0-9a-f-]+)/device-acceptance/recheck-commit", path)
             if device_recheck:
@@ -12864,38 +13582,57 @@ class WorkflowHandler(BaseHTTPRequestHandler):
                 flow_mode = str(payload.get("mode") or "standard")
                 if flow_mode not in {"fast", "standard"}:
                     raise WorkflowError("执行模式必须是 fast 或 standard。")
-                if (task.get("execution") or {}).get("reviewBindingErrors") and task_rules.review_binding(task):
+                if (task.get("execution") or {}).get("reviewBindingErrors") and current_review_binding(task):
                     flow_mode = "standard"
                 feedback = str(payload.get("feedback") or "").strip()[:4000]
                 images = decode_feedback_images(payload.get("images"))
                 reset_session = payload.get("resetSession") is True
                 recheck_blockers = payload.get("recheckBlockers") is True
+                if ((review_retry_progress.stopped(task.get("execution") or {})
+                        or (task.get("execution") or {}).get("phase") == "stopping"
+                        and (task.get("execution") or {}).get("cancelledFromPhase") == "review")
+                        and should_retry_review_only(task, feedback, reset_session)):
+                    flow_mode = "standard"
                 retry_review_only = flow_mode == "standard" and should_retry_review_only(task, feedback, reset_session)
                 acceptance_fix = should_run_acceptance_fix(task, feedback, reset_session, bool(images))
                 ensure_flow_action_allowed(task, action, acceptance_fix=acceptance_fix)
                 if images and not (acceptance_fix or recheck_blockers):
                     raise WorkflowError("图片附件只能用于实施阻塞复核或人工验收后的定向返修。")
                 attachment_category = "blocker-recheck" if recheck_blockers and not acceptance_fix else "acceptance-fix"
-                attachments = persist_feedback_images(task_id, images, attachment_category) if images else []
                 with LOCK:
-                    prepare_execution_request(
-                        task_id, reset_session, acceptance_fix, feedback, attachments, flow_mode,
-                        payload.get("checks"),
-                        connection_mode=payload.get("connectionMode"),
-                        recheck_blockers=recheck_blockers,
-                        force_recheck=payload.get("forceRecheck") is True,
-                        review_method=payload.get("reviewMethod"),
-                    )
-                    if flow_mode == "fast":
-                        launch_job(
-                            task_id, "execution",
-                            lambda: quick_execution_job(task_id, feedback, acceptance_fix, attachments),
+                    live = TASKS[task_id]
+                    require_job_launchable(live, "execution")
+                    original = copy.deepcopy(live)
+                    attachments = persist_feedback_images(task_id, images, attachment_category) if images else []
+                    try:
+                        prepare_execution_request(
+                            task_id, reset_session, acceptance_fix, feedback, attachments, flow_mode,
+                            payload.get("checks"),
+                            connection_mode=payload.get("connectionMode"),
+                            recheck_blockers=recheck_blockers,
+                            force_recheck=payload.get("forceRecheck") is True,
+                            review_method=payload.get("reviewMethod"),
                         )
-                    else:
-                        launch_job(
-                            task_id, "execution",
-                            lambda: execution_job(task_id, feedback, retry_review_only, acceptance_fix, attachments),
-                        )
+                        if live["execution"].get("recheckBlockers") and recheck_rejections.pending_checks(live["execution"]):
+                            retry_review_only = False  # Classify candidates before any repair or Review.
+                        if flow_mode == "fast":
+                            launch_job(
+                                task_id, "execution",
+                                lambda: quick_execution_job(task_id, feedback, acceptance_fix, attachments),
+                            )
+                        else:
+                            launch_job(
+                                task_id, "execution",
+                                lambda: execution_job(task_id, feedback, retry_review_only, acceptance_fix, attachments),
+                            )
+                    except WorkflowError:
+                        if not live.get("activeJob"):
+                            # Shutdown can begin after preflight. A rejected
+                            # launch must leave the original repair retryable.
+                            live.clear()
+                            live.update(original)
+                            save_task_locked(live)
+                        raise
                 self.send_json({"ok": True, "task": get_task_copy(task_id)}, HTTPStatus.ACCEPTED)
                 return
             if action == "bugfix":

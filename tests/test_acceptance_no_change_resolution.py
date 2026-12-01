@@ -139,13 +139,14 @@ class AcceptanceNoChangeResolutionTests(unittest.TestCase):
                     self.assertTrue(all(case["required"] for case in task["execution"]["result"]["manual_cases"]))
                     checks = {check["check"]: check for check in task["execution"]["result"]["verification"]}
                     self.assertEqual(checks["合格首装真机"]["status"], "skipped")
-                    if mode == "standard":
-                        review.assert_called_once()
+                    # An explicit request opts both modes into continuous work
+                    # through independent Review, including zero-write repairs.
+                    self.assertEqual(task["execution"]["automaticRecovery"]["policy"], "until_review_v1")
+                    review.assert_called_once()
+                    self.assertEqual(task["execution"]["review"]["verdict"], "pass")
+                    if mode == "standard" or not blocked:
                         self.assertEqual(review.call_args.kwargs["changed_files"], [])
-                        self.assertEqual(review.call_args.kwargs["timeout_seconds"], server.ACCEPTANCE_FIX_REVIEW_TIMEOUT_SECONDS)
-                    else:
-                        review.assert_not_called()
-                        self.assertEqual(task["execution"]["review"]["verdict"], "skipped")
+                    self.assertEqual(review.call_args.kwargs["timeout_seconds"], server.ACCEPTANCE_FIX_REVIEW_TIMEOUT_SECONDS)
 
     def test_zero_write_claim_without_valid_implementation_stays_blocked(self) -> None:
         for mode in ("standard", "fast"):

@@ -28,7 +28,7 @@ def executor_revision(c):
     """Bind the implementation that interpreted/validated the original run."""
     root = Path(__file__).resolve().parent
     names = ("evidence_reuse.py", "server.py", "verification_results.py", "check_dependencies.py", "approved_plan.py",
-             "task_rules.py", "commit_business_recheck.py", "commit_business_repair.py",
+             "task_rules.py", "review_obligations.py", "review_retry_progress.py", "commit_business_recheck.py", "commit_business_repair.py",
              "schemas/execution.schema.json", "schemas/review.schema.json")
     try:
         files = {name: hashlib.sha256((root / name).read_bytes()).hexdigest() for name in names}
@@ -233,7 +233,7 @@ def capture_review(c, task, review, run, paths, basis, verification_result):
     artifact, revision = _artifact(c, task, run), executor_revision(c)
     bound = _review_basis(basis)
     if (not artifact or not revision or not bound or not paths or review.get("verdict") != "pass"
-            or review.get("findings") or task_rules.review_binding(task, review)
+            or review.get("findings") or c.current_review_binding(task, review)
             or run.get("sessionSlot") != "review" or artifact[0] != review):
         return False
     task.setdefault("execution", {})[REVIEW] = {
@@ -258,7 +258,7 @@ def reusable_review(c, task, paths, basis, verification_result):
             or (task.get("execution") or {}).get("requiresFreshReviewSession")
             or (task.get("execution") or {}).get("reviewBindingErrors")
             or review.get("verdict") != "pass" or review.get("findings")
-            or task_rules.review_binding(task, review)):
+            or c.current_review_binding(task, review)):
         return None
     artifact = _artifact(c, task, receipt.get("run"))
     if not artifact or artifact[1] != receipt.get("output") or artifact[0] != review:

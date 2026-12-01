@@ -193,7 +193,7 @@ health.capabilities.automaticReviewRecovery = true;
         task["execution"].update(status="complete", phase="complete", review={"verdict": "pass", "findings": [], "verification_gaps": ["编译尚未执行"]})
         task["execution"]["automaticRecovery"].update(status="ready_for_verification", repairKind="review", repairs=1)
         result = self.run_ui("(() => { const before = JSON.stringify(task); return {html: renderVerification(), summary: taskStateLabel(summaryFromTask(task)), unchanged: before === JSON.stringify(task)}; })()", task)
-        self.assertIn("待人工执行 · skipped", result["html"])
+        self.assertIn("待人工执行 · 未运行", result["html"])
         self.assertNotIn("返修后仍有", result["html"])
         self.assertNotIn("Review 待返修", result["summary"])
         self.assertRegex(result["html"], r'<button[^>]*id="approveVerification"[^>]*disabled')
@@ -233,6 +233,24 @@ health.capabilities.automaticReviewRecovery = true;
                     self.assertEqual(result['review'], task['execution']['review'])
                     self.assertEqual(result['verification'], task['verification'])
                     self.assertEqual(result['mode'], 'fast')
+
+    def test_stopped_format_retry_offers_review_and_sends_standard_from_fast_ui(self):
+        for stage in ('execute', 'bugfix'):
+            with self.subTest(stage=stage):
+                task = self.task(stage)
+                execution = task['execution']
+                execution.update(status='needs_attention', phase='review', review=None,
+                    reviewBindingErrors=[], reviewRetryProgress={'stopped': True}, recoveryChoices=None)
+                execution['automaticRecovery'].update(status='waiting_for_change',
+                    stopReason='review_no_progress', reason='Review report format remained invalid')
+                result = self.run_ui("(() => { const html = task.stage === 'bugfix' ? renderBugfix() : renderExecute(); return executePlan('').then(() => ({html,requests,verification:task.verification})); })()",
+                                     task, ui={'executionMode': 'fast'})
+                self.assertIn('按当前规则重新审查</button>', result['html'])
+                self.assertNotIn('快速处理 Review 发现</button>', result['html'])
+                self.assertEqual(result['requests'], [{'url': '/api/tasks/review-task/execute', 'payload': {
+                    'feedback': '', 'resetSession': False, 'images': [], 'mode': 'standard',
+                    'reviewMethod': 'standard', 'checks': []}}])
+                self.assertEqual(result['verification'], task['verification'])
 
 
 if __name__ == "__main__":

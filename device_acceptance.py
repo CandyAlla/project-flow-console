@@ -161,7 +161,7 @@ def require_implementation(c, task: dict, *, for_device: bool = False) -> None:
         raise c.WorkflowError(message)
 
     blockers = []
-    rule_errors = task_rules.review_binding(task)
+    rule_errors = c.current_review_binding(task)
     if rule_errors:
         blockers.extend(rule_errors)
     implementation_ready = execution.get("status") == "complete"

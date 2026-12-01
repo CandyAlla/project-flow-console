@@ -80,12 +80,12 @@ class BaselineLogUiTests(unittest.TestCase):
 
     def test_verification_keeps_failed_evidence_and_manual_gate(self):
         html = self.evaluate("renderVerification()", self.baseline_task("verify"))
-        self.assertIn("退出 1 · failed", html)
-        self.assertIn("待修正 · failed", html)
+        self.assertIn("退出 1 · 未通过", html)
+        self.assertIn("待修正 · 未通过", html)
         self.assertEqual(html.count("当前处理：提示，不阻塞本任务；原失败记录保留。"), 1)
-        self.assertNotIn("退出 1 · passed", html)
+        self.assertNotIn("退出 1 · 通过", html)
         self.assertRegex(html, r'<button[^>]*id="approveVerification"[^>]*disabled')
-        self.assertIn("等待人工复验 · 1 项必测尚未确认通过", html)
+        self.assertIn("还有 1 项必测用例等你验证", html)
 
     def test_missing_or_unknown_assessment_keeps_current_route_authority(self):
         for assessment in (None, {"kind": "model_claim_only"}):
@@ -95,7 +95,7 @@ class BaselineLogUiTests(unittest.TestCase):
                 html = self.evaluate("renderVerification()", task)
                 self.assertNotIn("历史日志维护问题，不阻塞本任务", html)
                 self.assertEqual(html.count("当前处理：提示，不阻塞本任务；原失败记录保留。"), 1)
-                self.assertIn("退出 1 · failed", html)
+                self.assertIn("退出 1 · 未通过", html)
 
     def test_legacy_identifier_is_in_evidence_only_and_actual_open_issue_remains(self):
         task = self.baseline_task()
@@ -107,12 +107,15 @@ class BaselineLogUiTests(unittest.TestCase):
         })
         html = self.evaluate("renderExecute()", task)
         self.assertNotIn("<strong>legacy-old</strong>", html)
-        self.assertIn("<summary>核实证据</summary><ul><li>记录编号：legacy-old</li>", html)
+        self.assertIn("<summary>技术详情</summary><ul><li>记录编号：legacy-old</li>", html)
         self.assertIn("仍需解决（1）", html)
         self.assertIn("还缺当前广告配置", html)
         self.assertIn("提供当前广告位", html)
         del task["execution"]["baselineLogAssessment"]
-        self.assertIn("<strong>legacy-old</strong>", self.evaluate("renderExecute()", task))
+        # Record IDs never become the headline; they stay readable in the details.
+        plain = self.evaluate("renderExecute()", task)
+        self.assertNotIn("<strong>legacy-old</strong>", plain)
+        self.assertIn("<li>记录编号：legacy-old</li>", plain)
 
     def test_running_review_keeps_progress_and_does_not_approve(self):
         task = self.baseline_task()

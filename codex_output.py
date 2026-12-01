@@ -160,17 +160,9 @@ def _finite_float(value: str) -> float:
     return number
 
 
-def parse_structured_output(
-    content: str, schema: dict[str, Any] | None = None,
-) -> tuple[dict[str, Any], list[str]]:
-    """Decode exactly one object; normalize only explicit, complete outer wrappers."""
+def _unwrap(content: str) -> tuple[str, list[str]]:
     if not isinstance(content, str):
         raise StructuredOutputError("Codex 结构化结果必须是文本。")
-    if schema is not None:
-        try:
-            _check_schema(schema)
-        except RecursionError:
-            raise StructuredOutputError("结构化输出 Schema 嵌套过深。") from None
     notes: list[str] = []
     text = content.strip()
     if text.startswith("\ufeff"):
@@ -191,8 +183,12 @@ def parse_structured_output(
         notes.append("已移除完整的 JSON 代码围栏。")
     if not text:
         raise StructuredOutputError("Codex 结构化结果为空。")
+    return text, notes
+
+
+def _decode_json(text: str) -> Any:
     try:
-        payload = json.loads(
+        return json.loads(
             text, object_pairs_hook=_object_pairs,
             parse_constant=_invalid_constant, parse_float=_finite_float,
         )
@@ -200,6 +196,19 @@ def parse_structured_output(
         raise
     except (ValueError, RecursionError):
         raise StructuredOutputError("Codex 输出必须包含且仅包含一个完整的 JSON 对象；检测到无效格式、额外内容或截断。") from None
+
+
+def parse_structured_output(
+    content: str, schema: dict[str, Any] | None = None,
+) -> tuple[dict[str, Any], list[str]]:
+    """Decode exactly one object; normalize only explicit, complete outer wrappers."""
+    if schema is not None:
+        try:
+            _check_schema(schema)
+        except RecursionError:
+            raise StructuredOutputError("结构化输出 Schema 嵌套过深。") from None
+    text, notes = _unwrap(content)
+    payload = _decode_json(text)
     if not isinstance(payload, dict):
         raise StructuredOutputError("Codex 结构化结果必须是 JSON 对象。")
     if schema is not None:
@@ -208,3 +217,58 @@ def parse_structured_output(
         except RecursionError:
             raise StructuredOutputError("Codex 结构化结果嵌套过深。") from None
     return payload, notes
+
+
+def _without_trailing_commas(text: str) -> str:
+    """Remove commas after complete values only, outside JSON strings."""
+    quoted = escaped = False
+    previous = ""
+    removed = []
+    for index, char in enumerate(text):
+        if quoted:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                quoted = False
+                previous = char
+            continue
+        if char == '"':
+            quoted = True
+        elif char == "," and previous and previous not in "[{,:":
+            closing = index + 1
+            while closing < len(text) and text[closing] in " \r\n\t":
+                closing += 1
+            if closing < len(text) and text[closing] in "}]":
+                removed.append(index)
+        if char not in " \r\n\t":
+            previous = char
+    if not removed:
+        return text
+    boundaries = [-1, *removed, len(text)]
+    return "".join(text[start + 1:end] for start, end in zip(boundaries, boundaries[1:]))
+
+
+def parse_repairable_object(content: str) -> tuple[dict[str, Any], list[str]]:
+    """Decode one complete report with narrowly defined, reversible packaging errors."""
+    text, notes = _unwrap(content)
+    if len(text) > 4_000_000:
+        raise StructuredOutputError("结果超出本地格式修复大小上限。")
+
+    def decode(text: str) -> Any:
+        normalized = _without_trailing_commas(text)
+        if normalized != text:
+            notes.append("移除 JSON 末尾多余逗号")
+        return _decode_json(normalized)
+
+    value = decode(text)
+    if isinstance(value, str):
+        value = decode(value.strip())
+        notes.append("解开一层 JSON 字符串包装")
+    if isinstance(value, list) and len(value) == 1:
+        value = value[0]
+        notes.append("解开单结果数组包装")
+    if not isinstance(value, dict):
+        raise StructuredOutputError("本地格式修复需要一份完整的 JSON 对象。")
+    return value, notes

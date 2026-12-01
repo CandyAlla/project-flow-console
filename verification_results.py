@@ -16,6 +16,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import stat
 import subprocess
 from typing import Any
@@ -201,7 +202,7 @@ def _context(value: Any) -> dict[str, str]:
         key: _text(value.get(key))
         for key in ("run_id", "source_revision", "worktree", "recorded_at", "rule_contract_digest", "plan_revision",
                     "dependency_mode", "input_paths_digest", "dependency_revision", "dependency_error",
-                    "reuse_context_revision")
+                    "reuse_context_revision", "executor")
         if _text(value.get(key))
     }
 
@@ -321,6 +322,19 @@ def _signature(item: dict[str, Any]) -> str:
     return json.dumps(item, ensure_ascii=False, sort_keys=True, default=str)
 
 
+def _compound_command(command: str) -> bool:
+    """Identify batch syntax without executing it or guessing step outcomes."""
+    if "\n" in command or "\r" in command:
+        return True
+    try:
+        lexer = shlex.shlex(command, posix=True, punctuation_chars=";&|")
+        lexer.whitespace_split, lexer.commenters = True, ""
+        return any(word and all(char in ";&|" for char in word) for word in lexer)
+    except ValueError:
+        # An unparseable historical command cannot establish narrowed coverage.
+        return True
+
+
 def _same_check(old: dict[str, Any], new: dict[str, Any]) -> bool:
     requests = []
     for item in (old, new):
@@ -331,7 +345,17 @@ def _same_check(old: dict[str, Any], new: dict[str, Any]) -> bool:
         # specs. A new maintenance scan cannot replace a business failure merely
         # by reusing its display ID/scope; invalid specs never fall back.
         if requests[0] is None or requests[0] != requests[1]:
+            # A composite command also covers its later steps. Recognizing
+            # only its first runner cannot establish which step failed or
+            # prove that a narrower rerun covered the whole obligation.
             return False
+    commands = [_text(item.get("command")) for item in (old, new)]
+    if (not any(request is not None for request in requests)
+            and any(_compound_command(command) for command in commands) and commands[0] != commands[1]):
+        # Unknown compound records have no per-step provenance. Their shared
+        # display identity cannot prove that a subset or a different batch
+        # reran the failed steps; an exact complete rerun remains replaceable.
+        return False
     old_id, new_id = _text(old.get("check_id")), _text(new.get("check_id"))
     old_scope, new_scope = _text(old.get("scope")), _text(new.get("scope"))
     if old_id and new_id:

@@ -15,15 +15,20 @@ class CommitBusinessRepairTests(unittest.TestCase):
     for _name in ("setUp", "ready", "report"):
         locals()[_name] = getattr(base.CommitBusinessRecheckTests, _name)
 
-    def failed(self, *, review_failure=False, bugfix=False):
+    def failed(self, *, review_failure=False, bugfix=False, committed=False):
         identity = self.ready()
+        if committed:
+            server.TASKS[identity].update(stage="verify")
+            server.TASKS[identity]["git"].update(
+                committed=True, commitId=server.command_ok(["git", "rev-parse", "HEAD^"], self.repo),
+                commitSource="controller", message="previous registered delivery", confirmedAt="fixture-time")
         if bugfix:
             server.TASKS[identity].update(stage="bugfix", bugfix={"status": "commit", "description": "original bugfix scope"})
         report = self.report(identity)
         review = None
         if review_failure:
             review = {**self.fixture.review_result(identity), "verdict": "needs_fix",
-                      "findings": [{"priority": "P1", "title": "counter regression", "body": "Daily is counted",
+                      "findings": [{"severity": "P1", "title": "counter regression", "detail": "Daily is counted",
                                     "file": self.fixture.code_path, "line": 1}]}
         else:
             report["verification"][0].update(status="failed", result="Daily wrongly counted")
@@ -86,6 +91,78 @@ class CommitBusinessRepairTests(unittest.TestCase):
             server.require_commit_readiness(task)
         with self.assertRaisesRegex(server.WorkflowError, "快速模式"):
             server.prepare_execution_request(identity, False, flow_mode="fast")
+
+    def test_committed_failure_starts_bug_cycle_and_preserves_registered_delivery(self):
+        identity = self.failed(committed=True)
+        original = copy.deepcopy(server.TASKS[identity])
+        git_before = server.git_status(self.repo)
+        task = self.queue_only(identity)
+        self.assertEqual(task["stage"], "bugfix")
+        self.assertEqual(task["bugfix"]["status"], "running")
+        self.assertEqual(task["bugfix"]["fromCommit"]["commitId"], original["git"]["commitId"])
+        self.assertEqual(task["bugfix"]["fromCommit"]["startHead"], git_before["head"])
+        self.assertEqual(task["bugfix"]["fromCommit"]["message"], original["git"]["message"])
+        self.assertEqual(task["execution"]["commitBusinessRecheckHistory"][-1], original["execution"]["commitBusinessRecheck"])
+        self.assertTrue(any(row["status"] == "failed" for row in task["execution"]["result"]["verification"]))
+        self.assertEqual(task["execution"]["taskChangedFiles"], [])
+        self.assertFalse(task["git"]["committed"])
+        self.assertEqual(task["execution"]["result"]["manual_cases"], original["execution"]["result"]["manual_cases"])
+        self.assertEqual(server.git_status(self.repo)["digest"], git_before["digest"])
+        with self.assertRaises(server.WorkflowError):
+            server.require_commit_readiness(task)
+
+    def test_committed_repair_requires_new_review_and_never_commits_or_accepts(self):
+        identity = self.failed(committed=True)
+        registered = server.TASKS[identity]["git"]["commitId"]
+        head = server.git_status(self.repo)["head"]
+        task, calls = self.repair(identity)
+        self.assertEqual([row["phase"] for row in calls["calls"]], ["execution", "review"])
+        self.assertEqual(task["execution"]["commitBusinessRepair"]["status"], "complete", task["execution"].get("error"))
+        self.assertEqual(task["stage"], "bugfix")
+        self.assertEqual(task["bugfix"]["status"], "commit")
+        self.assertEqual(task["bugfix"]["fromCommit"]["commitId"], registered)
+        self.assertFalse(task["verification"]["approved"])
+        self.assertFalse(task["git"]["committed"])
+        self.assertEqual(server.git_status(self.repo)["head"], head)
+        server.require_commit_readiness(task)
+
+    def test_committed_false_positive_can_close_without_manufacturing_edits(self):
+        identity = self.failed(committed=True, review_failure=True)
+        before = server.git_status(self.repo)
+        task, calls = self.repair(identity, implementation=self.no_write_result)
+        self.assertEqual(task["execution"]["commitBusinessRepair"]["status"], "complete", task["execution"].get("error"))
+        self.assertEqual([row["phase"] for row in calls["calls"]], ["execution", "review"])
+        self.assertIn("当前已提交 HEAD " + before["head"], calls["calls"][1]["prompt"])
+        self.assertEqual(server.git_status(self.repo)["digest"], before["digest"])
+        self.assertFalse(task["verification"]["approved"])
+        self.assertFalse(task["git"]["committed"])
+
+    def test_committed_stale_scope_or_dirty_candidate_never_starts_repair(self):
+        for kind in ("source", "run", "digest", "acceptance", "stage", "active", "original_commit"):
+            with self.subTest(kind=kind):
+                identity = self.failed(committed=True)
+                payload = self.payload(identity)
+                task = server.TASKS[identity]
+                if kind == "source":
+                    path = self.repo / self.fixture.code_path
+                    path.write_text(path.read_text() + "\n// external change\n")
+                    payload["digest"] = server.git_status(self.repo)["digest"]
+                elif kind in {"run", "digest"}:
+                    payload["runId" if kind == "run" else "digest"] = "stale"
+                elif kind == "acceptance":
+                    task["acceptanceMode"] = "manual_before_commit"
+                elif kind == "stage":
+                    task["stage"] = "commit"
+                elif kind == "active":
+                    task["activeJob"] = "execution"
+                elif kind == "original_commit":
+                    task["git"]["commitId"] = "f" * 40
+                before = copy.deepcopy(task)
+                with mock.patch.object(server, "launch_job") as launch:
+                    with self.assertRaises((server.WorkflowError, ValueError)):
+                        server.commit_business_repair.start(server.DEVICE_CONTROLLER, identity, payload)
+                launch.assert_not_called()
+                self.assertEqual(server.TASKS[identity], before)
 
     def test_controller_repair_instruction_is_not_a_new_user_decision(self):
         identity = self.failed()

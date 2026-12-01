@@ -145,6 +145,26 @@ class RecheckContractTests(unittest.TestCase):
                 self.assertEqual(len(payload["checks"][0]["evidence"]), 1)
                 self.assertNotIn("outcome", validated)
 
+    def test_plain_display_text_is_required_for_new_requests_but_optional_in_stored_reports(self):
+        stored = json.loads((Path(__file__).resolve().parents[1] / "schemas/blocker-recheck-v2.schema.json").read_text())
+        before = json.loads(json.dumps(stored))
+        request = recovery.schema_for_recheck(stored, native=True)["properties"]["checks"]["items"]
+        prompt = recovery.schema_for_recheck(stored, native=False)["properties"]["checks"]["items"]
+        self.assertEqual(stored, before)
+        self.assertEqual(set(request["required"]), set(request["properties"]))
+        self.assertNotIn("plain_finding", prompt["required"])
+        self.assertNotIn("title", stored["properties"]["checks"]["items"]["required"])
+        payload = self.result("open", can_continue=False)
+        payload["checks"][0].update(title="还缺广告配置", plain_finding="广告位没给，暂时没法继续。")
+        validated = recovery.validate_recheck_result(payload, self.blockers)
+        self.assertEqual(validated, payload)
+        issue = recovery.normalize_blockers(validated["checks"])[0]
+        self.assertEqual((issue["title"], issue["plain_finding"]), ("还缺广告配置", "广告位没给，暂时没法继续。"))
+        payload["checks"][0]["title"] = 1
+        with self.assertRaises(ValueError):
+            recovery.validate_recheck_result(payload, self.blockers)
+        self.assertIn("plain_finding", recovery.audience_prompt())
+
     def test_dynamic_request_schemas_and_business_validation_agree_on_metadata(self):
         schema = json.loads((Path(__file__).resolve().parents[1] / "schemas/blocker-recheck-v2.schema.json").read_text())
         usage = {"usage_id": "supplied-usage-1", "decision": "action", "reason": "已批准的消费侧接入",

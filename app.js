@@ -2397,11 +2397,17 @@
     const completedNotice = readOnlyStageView
       ? `<section class="completed-stage-notice">${callout(`<strong>${completedStageView ? "已完成阶段" : "非当前阶段"}，只读回看。</strong> 为避免误判进度或重复执行，本阶段的输入和执行入口已锁定。当前进度：${escapeHTML(currentMeta?.label || activeStageId)}。`, "ok")}<button class="primary" id="goActiveStage" data-readonly-view type="button">返回当前阶段</button></section>`
       : "";
+    // Acceptance order: the mode choice the user must make, then the cases, then background material.
+    const referenceLast = !knowledgeCenterActive && !askActive && stageId === "verify";
     const stageView = knowledgeCenterActive
       ? renderKnowledgeCenter()
       : askActive
         ? renderAsk()
-        : `<div class="flow-stage-view ${readOnlyStageView ? "completed-stage-view" : ""}">${renderProjectSkillSources(stageId)}${stageId === "discuss" ? "" : renderTaskRuleContract(stageId)}${renderRequirementEvidence(stageId)}${renderCollaborationEvidence(stageId)}${detailPending && ["execute", "verify", "commit", "bugfix"].includes(stageId) ? renderPendingTaskContent(stageId) : renderers[stageId]()}</div>`;
+        : (() => {
+          const reference = `${renderProjectSkillSources(stageId)}${stageId === "discuss" ? "" : renderTaskRuleContract(stageId)}${renderRequirementEvidence(stageId)}${renderCollaborationEvidence(stageId)}`;
+          const body = detailPending && ["execute", "verify", "commit", "bugfix"].includes(stageId) ? renderPendingTaskContent(stageId) : renderers[stageId]();
+          return `<div class="flow-stage-view ${readOnlyStageView ? "completed-stage-view" : ""}">${referenceLast ? `${body}<section class="section stage-reference-heading"><h3>设置与参考资料</h3><p class="hint">验收时一般不用看；想追溯依据时再展开。</p></section>${reference}` : `${reference}${body}`}</div>`;
+        })();
     if (!knowledgeCenterActive && task?.manualCompletion?.at) {
       stageTitleEl.textContent = "任务已完成（人工标记）";
       stageDescriptionEl.textContent = "已按用户要求结束此任务；原有提交、检查和验收记录保留。";
@@ -2418,7 +2424,13 @@
     const managerBindingNotice = ui.managerBindingPending ? renderManagerBindingNotice() : "";
     stageContentEl.innerHTML = `<div id="taskDetailNotice">${taskDetailNotice()}</div>` + managerBindingNotice + (knowledgeCenterActive
       ? stageView
-      : `${archiveNotice}${renderCodexAppPanel()}${!readOnlyStageView && !askActive ? renderAcceptanceModeControl() : ""}${renderAgentMemory()}${detailPending ? '<p class="hint">本任务参考的经验：正在核对使用记录。</p>' : renderKnowledgeUsage()}${completedNotice}${stageView}`);
+      : (() => {
+        const settings = !readOnlyStageView && !askActive ? renderAcceptanceModeControl() : "";
+        const background = `${renderAgentMemory()}${detailPending ? '<p class="hint">本任务参考的经验：正在核对使用记录。</p>' : renderKnowledgeUsage()}`;
+        return referenceLast
+          ? `${archiveNotice}${settings}${completedNotice}${stageView}${renderCodexAppPanel()}${background}`
+          : `${archiveNotice}${renderCodexAppPanel()}${settings}${background}${completedNotice}${stageView}`;
+      })());
     document.querySelector(".app-shell")?.classList.toggle("verification-layout-active", Boolean(stageContentEl.querySelector(".verification-case-layout")));
     attachHandlers(knowledgeCenterActive ? "knowledge-center" : askActive ? "ask" : stageId);
     if (readOnlyStageView) lockCompletedStageView(stageContentEl);
@@ -2967,8 +2979,8 @@
       memoryBlock("已完成步骤", memory.completedSteps),
       memoryBlock("验证证据", memory.verificationEvidence)
     ].filter(Boolean).join("");
-    return `<details class="agent-memory" id="agentMemoryPanel" ${ui.agentMemoryOpen ? "open" : ""}><summary><span>逻辑 Agent ${escapeHTML(String(memory.logicalAgentId || task.id).slice(0, 8))} 的持久记忆</span><small>记忆 v${escapeHTML(memory.version || 1)} · ${sessionCount} 个会话 · ${escapeHTML(formatDateTime(memory.updatedAt || task.updatedAt))}</small></summary>
-      <div class="agent-memory-body"><p class="hint">以下为各阶段累积记录；历史摘要中的待办不代表当前仍未完成。当前进度以任务状态和人工验收记录为准。</p><p>${escapeHTML(memory.summary || task.title)}</p><p class="agent-next">记忆记录的下一步：${escapeHTML(memory.nextAction || "按当前流程继续。")}</p>
+    return `<details class="agent-memory" id="agentMemoryPanel" ${ui.agentMemoryOpen ? "open" : ""}><summary><span>AI 对本任务的记忆</span><small>更新于 ${escapeHTML(formatDateTime(memory.updatedAt || task.updatedAt))}</small></summary>
+      <div class="agent-memory-body"><p class="hint">AI 在各阶段记下的事实、决定和进展（编号 ${escapeHTML(String(memory.logicalAgentId || task.id).slice(0, 8))} · 第 ${escapeHTML(memory.version || 1)} 版 · ${sessionCount} 个会话）。历史摘要中的待办不代表当前仍未完成。当前进度以任务状态和人工验收记录为准。</p><p>${escapeHTML(memory.summary || task.title)}</p><p class="agent-next">记忆记录的下一步：${escapeHTML(memory.nextAction || "按当前流程继续。")}</p>
       <div class="agent-memory-meta"><div><span>持久会话</span><strong class="mono">${escapeHTML(sessionSummary)}</strong></div><div><span>Plan 指纹</span><strong class="mono">${escapeHTML(memory.fingerprints?.planSha256 ? `${memory.fingerprints.planSha256.slice(0, 12)}…` : "尚未生成")}</strong></div><div><span>Worktree 目标</span><strong class="mono">${escapeHTML(memory.workspace?.worktree || "尚未创建")}</strong></div></div>
       ${blocks ? `<div class="agent-memory-grid">${blocks}</div>` : ""}</div></details>`;
   }
@@ -3647,12 +3659,15 @@
   function reviewPanel(review) {
     if (!review) return "";
     const bindingErrors = review === task?.execution?.review ? textItems(task.execution.reviewBindingErrors) : [];
+    const coverage = review === task?.execution?.review ? task.execution.reviewObligationsView : null;
+    const coverageLabels = {resolved: "本轮已复核", needs_fix: "仍需返修", needs_review: "尚待复审", unverified: "缺少逐项复核记录"};
+    const coverageHtml = coverage?.items?.length ? `<details class="review-obligations" open><summary><strong>既有问题逐项复核</strong></summary><p class="hint">${escapeHTML(coverage.scope || "逐项审查记录不代表运行验收通过。")}${coverage.legacy ? " 历史报告保持原状态，以下仅列出缺少逐项记录的部分。" : ""}</p><ul>${coverage.items.map(item => `<li><strong>${escapeHTML(item.title)}</strong> · ${escapeHTML(coverageLabels[item.status] || coverageLabels.unverified)}<p>${escapeHTML(item.file)}${item.line ? `:${escapeHTML(item.line)}` : ""} · ${escapeHTML(item.detail)}</p>${textItems(item.evidence_refs).length ? `<p>${textItems(item.evidence_refs).map(escapeHTML).join("；")}</p>` : ""}</li>`).join("")}</ul></details>` : "";
     const findings = review.findings || [];
     const skipped = review.verdict === "skipped";
     const passed = review.verdict === "pass" && !bindingErrors.length;
-    const label = bindingErrors.length ? "原报告保留 · 待当前规则重审" : skipped ? "快速自检完成" : passed ? "通过" : "仍需修复";
+    const label = bindingErrors.length ? coverage?.requires_review ? "原报告保留 · 待补齐独立审查" : "原报告保留 · 待当前规则重审" : skipped ? "快速自检完成" : passed ? "通过" : "仍需修复";
     const gaps = (review.verification_gaps || []).filter(Boolean);
-    return `<section class="section"><h3>${skipped ? "快速模式检查" : "代码审查"}</h3>${callout(`<strong>${label}：</strong>${escapeHTML(review.summary)}`, passed ? "ok" : skipped || bindingErrors.length ? "warning" : "danger")}${bindingErrors.length ? `<p class="hint">原报告的结论与发现保持不变；完成当前规则版本的独立审查后才能继续验收。</p><ul class="review-gaps">${bindingErrors.map(item => `<li>${escapeHTML(item)}</li>`).join("")}</ul>` : ""}${findings.length ? `<div class="checklist" style="margin-top:14px">${findings.map((item) => `<div class="check-row"><span>${escapeHTML(item.severity)}</span><div><strong>${escapeHTML(item.title)}</strong><span>${escapeHTML(item.file)}:${escapeHTML(item.line)} · ${escapeHTML(item.detail)}</span></div></div>`).join("")}</div>` : ""}${challengeReviewDetails(review)}${gaps.length ? `<ul class="review-gaps">${gaps.map((item) => `<li>${escapeHTML(item)}</li>`).join("")}</ul>` : ""}</section>`;
+    return `<section class="section"><h3>${skipped ? "快速模式检查" : "代码审查"}</h3>${callout(`<strong>${label}：</strong>${escapeHTML(review.summary)}`, passed ? "ok" : skipped || bindingErrors.length ? "warning" : "danger")}${bindingErrors.length ? `<p class="hint">原报告的结论与发现保持不变；完成当前规则版本的独立审查后才能继续验收。</p><ul class="review-gaps">${bindingErrors.map(item => `<li>${escapeHTML(item)}</li>`).join("")}</ul>` : ""}${findings.length ? `<div class="checklist" style="margin-top:14px">${findings.map((item) => `<div class="check-row"><span>${escapeHTML(item.severity)}</span><div><strong>${escapeHTML(item.title)}</strong><span>${escapeHTML(item.file)}:${escapeHTML(item.line)} · ${escapeHTML(item.detail)}</span></div></div>`).join("")}</div>` : ""}${coverageHtml}${challengeReviewDetails(review)}${gaps.length ? `<ul class="review-gaps">${gaps.map((item) => `<li>${escapeHTML(item)}</li>`).join("")}</ul>` : ""}</section>`;
   }
 
   function executionCompletionBlockers(section = task?.execution) {
@@ -3685,6 +3700,8 @@
         id: String(item.id || ""),
         status: ["open", "actionable", "pending_verification", "resolved"].includes(item.status) ? item.status : "open",
         finding: String(item.finding || ""),
+        title: String(item.title || ""),
+        plain_finding: String(item.plain_finding || ""),
         evidence: textItems(item.evidence),
         next_action: String(item.next_action || "")
       };
@@ -3951,9 +3968,16 @@
       const items = recovery.issues.filter(item => item.status === status);
       if (!items.length) return "";
       const list = `<ul>${items.map(item => {
-        const legacy = (assessment || skillAssessment) && item.id.startsWith("legacy-");
-        const evidence = legacy ? [`记录编号：${item.id}`, ...item.evidence] : item.evidence;
-        return `<li>${item.id && !legacy ? `<strong>${escapeHTML(item.id)}</strong>：` : ""}${escapeHTML(item.finding)}${item.next_action ? `<p>下一步：${escapeHTML(item.next_action)}</p>` : ""}${evidence.length ? `<details><summary>核实证据</summary><ul>${evidence.map(line => `<li>${escapeHTML(line)}</li>`).join("")}</ul></details>` : ""}</li>`;
+        // Readers see a plain headline first; IDs, the full finding and evidence stay one click away.
+        const full = String(item.finding || "");
+        const firstSentence = full.split(/[。！？!?\n]/, 1)[0];
+        const plain = item.plain_finding || (firstSentence.length > 100 ? `${firstSentence.slice(0, 100)}…` : firstSentence) || full;
+        const details = [
+          ...(item.id ? [`记录编号：${item.id}`] : []),
+          ...(plain !== full ? [`完整说明：${full}`] : []),
+          ...(item.evidence || []),
+        ];
+        return `<li>${item.title ? `<strong>${escapeHTML(item.title)}</strong><br>` : ""}${escapeHTML(plain)}${item.next_action ? `<p>下一步：${escapeHTML(item.next_action)}</p>` : ""}${details.length ? `<details><summary>技术详情</summary><ul>${details.map(line => `<li>${escapeHTML(line)}</li>`).join("")}</ul></details>` : ""}</li>`;
       }).join("")}</ul>`;
       return status === "resolved" ? `<details class="recovery-resolved"><summary>${label}（${items.length}）</summary>${list}</details>` : `<div class="recovery-issues" data-recovery-status="${status}"><h4>${label}（${items.length}）</h4>${list}</div>`;
     }).join("");
@@ -3984,7 +4008,8 @@
           ? `<div class="check-rule-binding">${phase || requirement ? `<p>验证阶段：${phase || "待核对"}${requirement ? ` · ${requirement}` : ""}</p>` : ""}${related.length ? `<p>相关规则：${related.map(escapeHTML).join("；")}</p>` : ""}${binding.pass_criteria ? `<p>通过标准：${escapeHTML(binding.pass_criteria)}</p>` : ""}</div>` : "";
         const sourceLabel = item.source === "required_contract" ? "规则要求：尚无执行结果" : `原始结果：${escapeHTML(item.status)}${item.source === "observed" ? " · 服务端复核" : " · 执行记录"}`;
         const category = ({failed: "检查失败", missing_result: "尚未完成检查", missing_evidence: "需要补充检查证据", stale_evidence: "需要更新检查证据", contract_invalid: "需要核对检查要求", pending_acceptance: "等待实际验收", out_of_scope: "范围外历史问题", superseded_check: "已按批准口径替代", invalid_result: "检查记录需修复"})[item.reason_category] || "";
-        return `<li><p><strong>${escapeHTML(item.check || item.reason || item.check_id)}</strong>${category ? ` · ${category}` : ""}</p>${item.check && item.reason ? `<p>${escapeHTML(item.reason)}</p>` : ""}<p>${sourceLabel}</p>${bindingHtml}${item.next_action ? `<p>下一步：${escapeHTML(item.next_action)}</p>` : ""}<details><summary>查看检查证据</summary><p>${escapeHTML(item.check_id)}${item.scope ? ` · ${escapeHTML(item.scope)}` : ""}</p>${textItems(item.evidence).length ? `<ul>${textItems(item.evidence).map(line => `<li>${escapeHTML(line)}</li>`).join("")}</ul>` : ""}</details></li>`;
+        const step = ({repair: "核实失败并定向修复", refresh_evidence: "补齐当前检查证据", independent_review: "接续独立审查", acceptance: "按用例完成运行验收", maintenance: "保留历史问题，另行维护", history: "保留历史记录，按当前标准继续", check_contract: "核对检查要求或记录", investigate: "继续查明原因"})[item.next_step] || "";
+        return `<li><p><strong>${escapeHTML(item.check || item.reason || item.check_id)}</strong>${category ? ` · ${category}` : ""}</p>${item.check && item.reason ? `<p>${escapeHTML(item.reason)}</p>` : ""}<p>${sourceLabel}</p>${step ? `<p>处理方式：${escapeHTML(step)}</p>` : ""}${bindingHtml}${item.next_action ? `<p>下一步：${escapeHTML(item.next_action)}</p>` : ""}<details><summary>查看检查证据</summary><p>${escapeHTML(item.check_id)}${item.scope ? ` · ${escapeHTML(item.scope)}` : ""}</p>${textItems(item.evidence).length ? `<ul>${textItems(item.evidence).map(line => `<li>${escapeHTML(line)}</li>`).join("")}</ul>` : ""}</details></li>`;
       }).join("");
       return `<div class="recovery-issues" data-check-route="${route}"><h4>${label}（${items.length}）</h4><ul>${list}</ul></div>`;
     }).join("");
@@ -4060,8 +4085,10 @@
     const interrupted = ["error", "interrupted", "partial"].includes(section.status);
     const partial = section.status === "partial";
     const checkpoint = partial && section.checkpoint ? `<section class="section"><div class="summary-grid"><div class="summary-item"><span>已保存断点</span><strong>${Number(section.checkpoint.changedFiles?.length || 0)} 个执行文件</strong></div><div class="summary-item"><span>最后活动</span><strong>${escapeHTML(formatDateTime(section.checkpoint.lastActivity || section.checkpoint.createdAt))}</strong></div></div><p class="section-copy">继续时会先读取当前 Git Diff，只补齐未完成修改、自检和验收结果，不会重新执行整份 Plan。</p></section>` : "";
-    const reviewInterrupted = interrupted && section.phase === "review" && Boolean(section.result);
-    const reviewBindingRetry = section.phase === "review" && Boolean(section.result) && textItems(section.reviewBindingErrors).length > 0;
+    const reviewPhase = section.phase === "review" || section.phase === "stopping" && section.cancelledFromPhase === "review";
+    const reviewInterrupted = interrupted && reviewPhase && Boolean(section.result);
+    const reviewBindingRetry = reviewPhase && Boolean(section.result)
+      && (textItems(section.reviewBindingErrors).length > 0 || section.reviewRetryProgress?.stopped === true);
     const recovery = executionRecoveryState(section);
     const recoveryChoices = executionRecoveryChoices(section);
     const implementationBlocked = Boolean(recovery);
@@ -4086,7 +4113,7 @@
       ${recoveryChoices ? renderExecutionRecoveryChoices() : ""}
       <section class="section"><div class="summary-grid"><div class="summary-item"><span>执行目录</span><strong class="mono">${escapeHTML(task.worktree.path)}</strong></div><div class="summary-item"><span>后台执行连接</span><strong>${escapeHTML(connectionLabel)}</strong></div><div class="summary-item"><span>Skill 链</span><strong>${escapeHTML([...(health?.skills?.execution || []), ...(health?.skills?.review || [])].join(" → ") || "通用项目规则")}</strong></div>${task.worktree?.imported ? `<div class="summary-item"><span>接入时 Git 改动</span><strong>${Number(task.git?.entries?.length || 0)} 个文件，Commit 前完整复核</strong></div>` : ""}</div></section>
       ${checkpoint}
-      ${recoveryChoices?.context === "review" ? "" : reviewPanel(section.review)}
+      ${recoveryChoices?.context === "review" ? "" : reviewPanel(section.review || (reviewBindingRetry ? section.previousReview : null))}
       ${implementationBlocked && !recoveryChoices ? renderExecutionRecoveryInput() : ""}
       ${recoveryChoices || reviewBindingRetry ? "" : renderExecutionModeSelector("execution")}
       <div class="actions"><div class="actions-secondary"><span class="hint">${reviewBindingRetry ? "保留已有实现；按标准流程重新执行当前规则的独立 Review。" : recoveryChoices ? "提交选择后沿用既有流程，处理结果由服务端核实后更新。" : reviewInterrupted ? "实现结果已保留；Git 状态未变化时会续接上次 Review，并从剩余范围继续。" : "实施、检查和独立 Review 通过后自动进入验收或 Commit；提交仍由你操作。"}</span>${renderExecutionEvidenceRefresh(recovery)}${canAcceptPartial && !recoveryChoices ? '<button id="acceptPartialExecution">接受当前断点，返回人工验收</button>' : ""}${canResetSession && !recoveryChoices ? `<button class="danger" id="resetExecutionSession">放弃旧${fast ? "后台执行 Thread" : " execution 会话"}，用任务记忆重建</button>` : ""}</div><div class="actions-primary">${recoveryChoices ? "" : implementationBlocked ? renderExecutionRecoveryButton(recovery) : `<button class="primary" id="executePlan">${reviewBindingRetry ? "按当前规则重新审查" : partial && fast ? "继续现有修改并完成自检" : needsReviewFix ? fast ? "快速处理 Review 发现" : "根据 Review 继续执行" : needs ? "继续处理执行待办" : reviewInterrupted && !fast ? "继续上次 Code Review" : interrupted ? fast ? "从断点快速重试" : "重试原 execution 会话" : executeLabel}</button>`}</div></div>${eventLogDetails()}`;
@@ -4144,7 +4171,7 @@
     const expectedLogs = textItems(item.expected_logs);
     const failureSignals = textItems(item.failure_signals);
     return `<article class="test-case ${required ? "required" : "optional"}" id="manual-case-${index}" data-manual-case-index="${index}" tabindex="-1">
-      <div class="test-case-head"><label class="test-case-check"><input type="checkbox" data-check-index="${index}" ${ui.checks[index] ? "checked" : ""}><span><strong>${escapeHTML(item.title)}</strong><small>${required ? "Commit 必测" : "补充回归"} · <span data-manual-case-state="${index}">${ui.checks[index] ? "已确认通过" : "待复验（尚未确认通过）"}</span></small></span></label><span class="priority priority-${escapeHTML(priority.toLowerCase())}">${escapeHTML(priority)}</span></div>
+      <div class="test-case-head"><label class="test-case-check"><input type="checkbox" data-check-index="${index}" ${ui.checks[index] ? "checked" : ""}><span><strong>${escapeHTML(item.title)}</strong><small>${required ? "Commit 必测" : "补充回归"} · <span data-manual-case-state="${index}">${ui.checks[index] ? "已验证通过" : "还没验证"}</span></small></span></label><span class="priority priority-${escapeHTML(priority.toLowerCase())}">${escapeHTML(priority)}</span></div>
       <div class="test-case-body"><p class="precondition"><b>前置条件</b>${escapeHTML(item.precondition || "无特殊前置条件")}</p>
         <div class="test-case-grid"><div><h4>操作步骤</h4><ol>${steps.map((step) => `<li>${escapeHTML(step)}</li>`).join("")}</ol></div><div><h4>通过标准</h4><p>${escapeHTML(item.expected)}</p></div></div>
         <div class="case-evidence"><div><h4>Console / 设备日志筛选</h4><div class="log-filter-list">${filters.length ? filters.map(logFilterToken).join("") : '<span class="hint">本案例未指定日志筛选词</span>'}</div></div>
@@ -4186,9 +4213,9 @@
   }
 
   function verificationStatusText(requiredIndexes) {
-    if (task.verification?.approved === true) return `已记录人工验收通过${task.verification.approvedAt ? ` · ${formatDateTime(task.verification.approvedAt)}` : ""}`;
+    if (task.verification?.approved === true) return `人工验收已通过${task.verification.approvedAt ? ` · ${formatDateTime(task.verification.approvedAt)}` : ""}`;
     const pending = requiredIndexes.filter(index => !ui.checks[index]).length;
-    return requiredIndexes.length && !pending ? "必测项已勾选，等待提交人工验收" : `等待人工复验 · ${pending} 项必测尚未确认通过`;
+    return requiredIndexes.length && !pending ? "必测用例已全部勾选，还差最后一步：点底部按钮确认通过" : `还有 ${pending} 项必测用例等你验证`;
   }
 
   function verificationRouteExplanation(item, index, section = task?.execution) {
@@ -4243,12 +4270,18 @@
       ? "本次结果没有标出必测用例，已将全部人工用例纳入 Commit 门禁；请逐条完成。"
       : "只有标记为“Commit 必测”的用例会阻塞提交；P1/P2 补充回归可按本次发布风险选择执行，并在备注中记录。";
     const approved = task.verification?.approved === true;
-    return `<section class="section" data-section-title="${inBugfix ? "Bug 修改结果概览" : "执行结果概览"}"><div class="callout ${approved ? "ok" : "warning"}"><p><strong data-verification-status>当前验收状态：${escapeHTML(verificationStatusText(requiredIndexes))}</strong></p><p>未勾选表示尚未确认通过，不等于已复现失败。执行摘要保留当时的判断；后续人工批准以当前验收记录为准。</p></div><div class="summary-grid"><div class="summary-item"><span>${inBugfix ? "Bug 修改摘要（执行当时记录）" : "执行摘要（执行当时记录）"}</span><strong>${escapeHTML(result.summary || "实现已完成")}</strong></div><div class="summary-item"><span>检查方式</span><strong>${escapeHTML(reviewLabel)}</strong></div></div></section>
-      ${renderExecutionRecovery(task.execution, true)}
-      ${renderUnifiedCheckResults(task.execution)}
-      ${renderMinimumVerification(result.minimum_manual_verification)}
-      <section class="section"><h3>自动/逻辑验证</h3><div class="checklist">${(result.verification || []).map((item, index) => `<div class="check-row"><span>${item.status === "passed" ? "✓" : item.status === "failed" ? "!" : "–"}</span><div><strong>${escapeHTML(item.check)}</strong><span>${escapeHTML(item.result)} · ${escapeHTML(item.status)}</span>${verificationRouteExplanation(item, index) ? `<span>${escapeHTML(verificationRouteExplanation(item, index))}</span>` : ""}</div></div>`).join("") || '<span class="hint">Codex 未返回自动验证条目。</span>'}</div></section>
+    const autoChecks = result.verification || [];
+    const autoFailed = autoChecks.filter(item => item.status === "failed").length;
+    const overview = `<section class="section" data-section-title="${inBugfix ? "Bug 修改结果概览" : "执行结果概览"}"><div class="summary-grid"><div class="summary-item"><span>${inBugfix ? "Bug 修改摘要（执行当时记录）" : "执行摘要（执行当时记录）"}</span><strong>${escapeHTML(result.summary || "实现已完成")}</strong></div><div class="summary-item"><span>检查方式</span><strong>${escapeHTML(reviewLabel)}</strong></div></div></section>`;
+    const autoCheckList = `<section class="section"><details ${autoFailed ? "open" : ""}><summary><strong>AI 已做的自动检查</strong>（${autoChecks.length} 项${autoFailed ? `，${autoFailed} 项未通过` : autoChecks.length ? "，无失败" : ""}）</summary><p class="hint">这些是实现时自动跑过的检查，供参考；是否通过验收仍以下面的人工用例为准。</p><div class="checklist">${autoChecks.map((item, index) => `<div class="check-row"><span>${item.status === "passed" ? "✓" : item.status === "failed" ? "!" : "–"}</span><div><strong>${escapeHTML(item.check)}</strong><span>${escapeHTML(item.result)} · ${escapeHTML(({ passed: "通过", failed: "未通过", not_run: "未运行", skipped: "未运行" })[item.status] || item.status)}</span>${verificationRouteExplanation(item, index) ? `<span>${escapeHTML(verificationRouteExplanation(item, index))}</span>` : ""}</div></div>`).join("") || '<span class="hint">本次没有自动检查记录。</span>'}</div></details></section>`;
+    // Ask and answer first: what still needs checking, then the cases themselves. Everything else is background.
+    return `<section class="section" data-section-title="验收状态"><div class="callout ${approved ? "ok" : "warning"}"><p><strong data-verification-status>${escapeHTML(verificationStatusText(requiredIndexes))}</strong></p><p>${approved ? "验收结果已记录，可以继续后面的步骤。" : `按下面的用例逐条操作，结果符合“通过标准”就勾选；必测项全部勾完后，点页面底部的“${approveLabel}”。没勾选只表示还没验，不代表有问题；发现问题就在底部写下来并退回返修。`}</p></div></section>
       <div class="verification-case-layout"><section class="section verification-case-content"><div class="section-heading"><div><p class="section-kicker">逐条勾选</p><h3>详细测试用例</h3></div><strong class="gate-progress">${gateLabel} ${completedRequired} / ${requiredIndexes.length}</strong></div><p class="section-copy">${gateHint}</p><div class="test-case-list">${cases.map((item, index) => renderManualCase(item, index, requiredIndexes)).join("")}</div></section>${renderManualCaseNavigation(cases, requiredIndexes)}</div>
+      ${renderUnifiedCheckResults(task.execution)}
+      ${overview}
+      ${renderMinimumVerification(result.minimum_manual_verification)}
+      ${renderExecutionRecovery(task.execution, true)}
+      ${autoCheckList}
       ${renderAcceptanceLogs(result.acceptance_logs)}
       ${renderExecutionModeSelector("acceptance")}
       <section class="section" data-section-title="验收备注与问题"><div class="field"><label for="verificationNote">验收备注或发现的问题</label><textarea id="verificationNote" placeholder="如已复现问题，请记录操作、实际结果、预期结果与证据；尚未复验可先按上方步骤验证……">${escapeHTML(ui.verificationNote)}</textarea>${renderFeedbackImageInput("verification")}<span class="hint">尚未复验时继续完成上方用例，无需因此启动返修。发现实际问题后可提交文字或图片；退回后只处理这条反馈，受影响用例会取消勾选，其他已通过用例会保留。</span></div></section>
@@ -5058,8 +5091,10 @@
       const recovery = executionRecoveryState(section);
       const recoveryChoices = executionRecoveryChoices(section);
       const needsReviewFix = section.phase === "review" && (section.status === "needs_attention" || cycle.status === "review");
-      const retryReviewOnly = interrupted && section.phase === "review" && section.result;
-      const reviewBindingRetry = section.phase === "review" && Boolean(section.result) && textItems(section.reviewBindingErrors).length > 0;
+      const reviewPhase = section.phase === "review" || section.phase === "stopping" && section.cancelledFromPhase === "review";
+      const retryReviewOnly = interrupted && reviewPhase && section.result;
+      const reviewBindingRetry = reviewPhase && Boolean(section.result)
+        && (textItems(section.reviewBindingErrors).length > 0 || section.reviewRetryProgress?.stopped === true);
       const selectedFast = ui.executionMode !== "standard";
       return `${renderAutomaticRecovery(section)}${renderUnifiedCheckResults(section)}<section class="section">${recovery ? renderExecutionRecovery(section) : reviewBindingRetry ? callout("<strong>原 Review 报告保留，需按当前规则重新审查。</strong> 已有实现和待复验项目保留。", "warning") : interrupted ? callout(`<strong>${partial ? "Bug 修改已部分完成" : "Bug 修改中断"}：</strong>${escapeHTML(section.error)}`, partial ? "warning" : "danger") : callout(needsReviewFix ? "<strong>Bug 修复 Review 仍有发现。</strong> 继续只处理本轮 finding，不会重新执行 Plan。" : `<strong>Bug 修改有待处理项。</strong>${escapeHTML(section.error || "继续当前 Bug 的修改与检查。")}`, needsReviewFix ? "danger" : "warning")}</section>
         ${recoveryChoices?.context === "review" ? reviewPanel(section.review || section.previousReview) : ""}
@@ -5535,9 +5570,9 @@
       if (navCompleted) navCompleted.textContent = String(completedAll);
       const index = Number(input.dataset.checkIndex);
       const caseState = document.querySelector(`[data-manual-case-state="${index}"]`);
-      if (caseState) caseState.textContent = input.checked ? "已确认通过" : "待复验（尚未确认通过）";
+      if (caseState) caseState.textContent = input.checked ? "已验证通过" : "还没验证";
       const verificationState = document.querySelector("[data-verification-status]");
-      if (verificationState) verificationState.textContent = `当前验收状态：${verificationStatusText(requiredIndexes)}`;
+      if (verificationState) verificationState.textContent = verificationStatusText(requiredIndexes);
       const navItem = document.querySelector(`[data-manual-case-jump="${index}"]`);
       if (navItem) {
         navItem.classList.toggle("is-complete", input.checked);
@@ -6254,9 +6289,11 @@
     await withAction(async () => {
       const verificationFeedback = task?.stage === "verify" || (task?.stage === "bugfix" && task?.bugfix?.status === "verify");
       const images = verificationFeedback && !resetSession ? feedbackImagesPayload("verification") : [];
-      const reviewOnly = !feedback && !resetSession && task?.execution?.phase === "review"
+      const cancelledReview = task?.execution?.phase === "stopping" && task.execution.cancelledFromPhase === "review";
+      const reviewOnly = !feedback && !resetSession && (task?.execution?.phase === "review" || cancelledReview)
         && ["needs_attention", "error", "interrupted"].includes(task.execution.status)
-        && Boolean(task.execution.result) && textItems(task.execution.reviewBindingErrors).length > 0;
+        && Boolean(task.execution.result)
+        && (cancelledReview || textItems(task.execution.reviewBindingErrors).length > 0 || task.execution.reviewRetryProgress?.stopped === true);
       const result = await post(`/api/tasks/${task.id}/execute`, { feedback, resetSession, images, mode: reviewOnly ? "standard" : ui.executionMode, reviewMethod: ui.reviewMethod || task.execution?.reviewMethod || "standard", checks: ui.checks });
       ui.verificationNote = "";
       clearFeedbackImages("verification");

@@ -33,7 +33,8 @@ class ChallengeReviewFlowTests(unittest.TestCase):
         (self.repo / "plan.md").write_text("# Plan\nReturn true for eligible input.\n")
         before = server.worktree_change_snapshot(self.repo)
         (self.repo / "feature.cs").write_text("class Feature { public bool Eligible => true; }\n")
-        server.record_task_change_delta(self.task, before, server.worktree_change_snapshot(self.repo))
+        server.record_task_change_delta(self.task, before, server.worktree_change_snapshot(self.repo),
+                                        reported_files=["feature.cs"])
         self.task["execution"]["result"] = self.quick_result()
 
     def report(self, finding=False):
@@ -225,10 +226,11 @@ class ChallengeReviewFlowTests(unittest.TestCase):
             server.require_commit_readiness(self.task)
         server.approve_manual_verification(self.task_id, [True], "Explicit isolated fixture acceptance")
         server.require_commit_readiness(self.task)
-        # Existing quick flow is exercised with only the external implementation replaced.
+        # Legacy quick flow without continuous Review keeps its skipped report.
         self.task["stage"] = "execute"
         self.task["execution"].update(reviewMethod="standard", reviewEvidence={}, review=None)
         server.prepare_execution_request(self.task_id, False, flow_mode="fast", review_method="standard")
+        self.task["execution"]["automaticRecovery"].pop("policy", None)
         def implement(*_args, **_kwargs):
             (self.repo / "feature.cs").write_text("class Feature { public bool Eligible => 1 == 1; }\n")
             return self.quick_result(), "fast-thread"

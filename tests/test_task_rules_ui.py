@@ -78,6 +78,14 @@ const post=()=>{throw new Error('Rendering cannot write');},api=()=>{throw new E
         task['execution']['checkResults'] = {'schema_version': 1, 'task_id': task['id'], 'items': rows}
         return task
 
+    def test_acceptance_page_puts_mode_choice_above_the_cases(self):
+        # The mode control lives outside the stage renderer, so assert the composition itself.
+        source = (ROOT / 'app.js').read_text(encoding='utf-8')
+        composition = source.split('return referenceLast', 1)[1].split(';', 1)[0]
+        self.assertIn('${settings}${completedNotice}${stageView}', composition)
+        self.assertLess(composition.index('${settings}'), composition.index('${stageView}'))
+        self.assertLess(composition.index('${stageView}'), composition.index('${renderCodexAppPanel()}'))
+
     def test_central_dispatcher_shows_current_contract_in_each_requested_stage(self):
         for stage in ('discuss', 'plan', 'execute', 'verify', 'commit', 'bugfix'):
             with self.subTest(stage=stage):
@@ -90,7 +98,13 @@ const post=()=>{throw new Error('Rendering cannot write');},api=()=>{throw new E
                 self.assertEqual(rendered.count('class="section task-rule-contract"'), 1)
                 self.assertIn('实际道具库存照常扣除', rendered)
                 self.assertIn('v2 · 已确认', rendered)
-                self.assertLess(rendered.index('本任务规则'), rendered.index(f'<stage-{stage}>'))
+                if stage == 'verify':
+                    # Acceptance leads with the cases to test; rules follow as reference.
+                    self.assertLess(rendered.index(f'<stage-{stage}>'), rendered.index('设置与参考资料'))
+                    self.assertLess(rendered.index('设置与参考资料'), rendered.index('本任务规则'))
+                else:
+                    self.assertNotIn('设置与参考资料', rendered)
+                    self.assertLess(rendered.index('本任务规则'), rendered.index(f'<stage-{stage}>'))
                 panel = rendered.split('data-section-title="本任务规则">', 1)[1]
                 self.assertFalse(panel.startswith('<details open>'))
 

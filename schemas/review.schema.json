@@ -28,6 +28,58 @@
       "type": "array",
       "items": { "type": "string" }
     },
+    "check_reviews": {
+      "type": "array",
+      "maxItems": 200,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "check_id": { "type": "string", "minLength": 1 },
+          "scope": { "type": "string", "minLength": 1 },
+          "status": { "type": "string", "enum": ["passed", "skipped"] },
+          "result": { "type": "string", "minLength": 1 },
+          "evidence_refs": { "type": "array", "maxItems": 16, "items": { "type": "string", "minLength": 1 } }
+        },
+        "required": ["check_id", "scope", "status", "result", "evidence_refs"]
+      }
+    },
+    "finding_resolution_digest": {
+      "type": "string", "pattern": "^[a-f0-9]{64}$",
+      "description": "Controller-provided request_digest for this candidate and its retained findings. Required only when this Review is asked to account for previous findings; an echoed digest is not proof of a fix."
+    },
+    "finding_resolutions": {
+      "type": "array", "maxItems": 200,
+      "description": "Account for every controller-provided previous finding exactly once. Legacy stored reports may omit this field. Missing scope or evidence is needs_review, never an implicit closure or a new implementation defect.",
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "properties": {
+          "finding_id": { "type": "string", "pattern": "^review-finding-[a-f0-9]{20}$" },
+          "status": { "type": "string", "enum": ["resolved", "needs_fix", "needs_review"] },
+          "detail": { "type": "string", "minLength": 1, "maxLength": 4000 },
+          "evidence_refs": {
+            "type": "array", "maxItems": 16,
+            "items": { "type": "string", "minLength": 1, "maxLength": 4000 }
+          }
+        },
+        "required": ["finding_id", "status", "detail", "evidence_refs"]
+      }
+    },
+    "source_resolutions": {
+      "type": "array", "maxItems": 200,
+      "description": "Fresh full-scope independent review of controller-identified historical empty repair reports. Required only for a source_rechecks request; never waives real findings.",
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "properties": {
+          "source_id": { "type": "string", "pattern": "^review-source-[a-f0-9]{20}$" },
+          "status": { "type": "string", "enum": ["rechecked"] },
+          "detail": { "type": "string", "minLength": 1, "maxLength": 4000 },
+          "evidence_refs": { "type": "array", "minItems": 1, "maxItems": 16,
+            "items": { "type": "string", "minLength": 1, "maxLength": 4000 } }
+        },
+        "required": ["source_id", "status", "detail", "evidence_refs"]
+      }
+    },
     "challenge": {
       "type": "object",
       "description": "Optional stored record for an explicitly selected challenge-style independent Review; it is required only for that request and never substitutes for runtime or manual acceptance.",

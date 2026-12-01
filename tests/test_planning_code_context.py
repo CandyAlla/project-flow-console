@@ -84,6 +84,32 @@ class PlanningCodeContextTests(unittest.TestCase):
             command = server.planning_read_command(task, changed, schema, output, "prompt")
             self.assertNotIn("resume", command)
 
+    def test_manually_created_device_task_receives_selected_platform_in_discussion_and_plan(self):
+        task_id, task = self.selected_branch_task()
+        self.assertNotIn("directorRequirementId", task)
+        server.set_acceptance_mode(task_id, "device_after_commit", ["android"], return_task=False)
+        context = server.planning_code_context(task)
+        policy = {"directorAcceptanceMode": "device_after_commit", "directorUnitTests": True}
+        with mock.patch.dict(server.PROJECT_PROFILE, {"verification": policy}), \
+                mock.patch.object(server, "run_codex_structured", return_value=({}, None)) as run:
+            for stage in ("discussion", "plan"):
+                with self.subTest(stage=stage):
+                    server.run_planning_read(task, context, stage, f"{stage}.schema.json", self.root / "result.json", "")
+                    prompt = run.call_args.args[2][-1]
+                    self.assertIn("为 Android 写出必测用例的操作、预期结果及取证方式", prompt)
+                    self.assertNotIn("为 Android、iOS", prompt)
+                    self.assertNotIn("[自动测试:", prompt)
+
+    def test_device_planning_policy_preserves_existing_unittest_eligibility(self):
+        import director_acceptance
+        policy = {"directorAcceptanceMode": "device_after_commit", "directorUnitTests": True}
+        self.assertEqual(director_acceptance.planning_instruction({"acceptanceMode": "manual_before_commit"}, policy), "")
+        device_task = {"acceptanceMode": "device_after_commit", "acceptancePlatforms": ["ios"]}
+        self.assertEqual(director_acceptance.planning_instruction(device_task, {"directorUnitTests": True}), "")
+        director_task = {"directorRequirementId": "requirement", "acceptanceMode": "manual_before_commit"}
+        self.assertIn("[自动测试:", director_acceptance.planning_instruction(director_task, policy))
+        self.assertEqual(director_acceptance.planning_instruction(director_task, {"directorUnitTests": False}), "")
+
     def test_ready_worktree_is_used_and_dirty_changes_invalidate_resume_context(self):
         task_id = self.seed_execution_task()
         task = server.TASKS[task_id]

@@ -116,9 +116,14 @@ class CodexOutputTests(unittest.TestCase):
             if kind == "array":
                 return [example(schema["items"]) for _ in range(max(1, schema.get("minItems", 0)))]
             if kind == "string":
-                if schema.get("pattern") == "^[a-f0-9]{64}$":
-                    return "a" * 64
-                return "sample-task-result" if "pattern" in schema else "x" * max(1, schema.get("minLength", 0))
+                patterns = {
+                    "^[a-f0-9]{64}$": "a" * 64,
+                    "^review-finding-[a-f0-9]{20}$": "review-finding-" + "a" * 20,
+                    "^review-source-[a-f0-9]{20}$": "review-source-" + "a" * 20,
+                }
+                if "pattern" in schema:
+                    return patterns.get(schema["pattern"], "sample-task-result")
+                return "x" * max(1, schema.get("minLength", 0))
             if kind in ("integer", "number"):
                 return schema.get("minimum", 1)
             if kind == "boolean":

@@ -83,6 +83,40 @@ def _legacy_id(message: str) -> str:
     return "legacy-" + hashlib.sha256(re.sub(r"\s+", " ", message.strip()).encode()).hexdigest()[:20]
 
 
+def _closeable(row: dict[str, Any], rows: list[dict[str, Any]]) -> bool:
+    """Whether one current row can close an issue for its exact check+scope.
+
+    Mirrors the closure proof below: current freshness, real evidence, a
+    passed/observed route, and no independent failure of the same pair.
+    """
+    if not isinstance(row, dict):
+        return False
+    if (row.get("freshness") or {}).get("status") != "current":
+        return False
+    evidence = row.get("evidence")
+    evidence = evidence if isinstance(evidence, list) else [evidence]
+    if not any(_text(value) for value in evidence):
+        return False
+    if row.get("route") not in {"passed", "notice"}:
+        return False
+    if not (row.get("status") == "passed" or row.get("source") == "observed"):
+        return False
+    pair = (row.get("check_id"), row.get("scope"))
+    return not any(other.get("route") == "blocking" for other in rows
+                   if (other.get("check_id"), other.get("scope")) == pair)
+
+
+def _base_identity(identity: str) -> str:
+    """Split one historical record ID from its (check_id, scope) group.
+
+    ``annotate_rows`` appends a record digest to independent failures so they
+    stay separate. Once that exact record is gone from the active ledger, the
+    suffix names nothing; the group prefix still names the one check+scope.
+    """
+    match = re.fullmatch(r"(check-gap-[0-9a-f]{64})-[0-9a-f]{64}(?:-[0-9]+)?", identity)
+    return match.group(1) if match else ""
+
+
 def _exact_scoped_server_finding(finding: str, row: dict[str, Any]) -> bool:
     """Require the full server envelope without guessing a scope boundary.
 
@@ -164,6 +198,15 @@ def reconcile(issues: Any, check_rows: Any, *, close_current: bool = False) -> l
             matches = [row for row in by_check.get(identity, [])
                        if finding and (finding == blocker_message(row)
                                        or _exact_scoped_server_finding(finding, row))]
+        if not matches and _base_identity(identity):
+            # This exact historical record no longer exists in the active
+            # ledger. Bind the stale label only when exactly one current row
+            # owns the same check+scope and that row is itself closeable. Two
+            # rows stay ambiguous, and an unresolved row is never rebound: an
+            # orphan label must not keep or clear a real failure.
+            group = aliases.get(_base_identity(identity)) or []
+            if len(group) == 1 and _closeable(group[0], rows):
+                matches = group
         unique = {}
         for candidate in matches:
             key = candidate["recovery_issue_id"]

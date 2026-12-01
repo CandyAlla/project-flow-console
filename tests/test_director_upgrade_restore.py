@@ -5,7 +5,9 @@ import tempfile
 import unittest
 
 import baseline_log_checks
+import blocker_recovery
 import director_check_recovery as recovery
+import execution_transport
 import recovery_issue_identity
 import save_upgrade_checks
 
@@ -78,6 +80,47 @@ class RestoreLocalUpgradeTests(unittest.TestCase):
                     path.write_bytes(self.path.read_bytes())
                     recheck["run"]["outputPath"] = str(path)
                 self.assertEqual(self.restore(task)["status"], "open")
+
+    def test_missing_routing_flag_remains_traceable_to_the_current_raw_report(self):
+        recheck = self.task["execution"]["blockerRecheck"]
+        self.report["verification"] = None
+        self.report["checks"][0].update(
+            finding="必须实测覆盖升级", evidence=["本轮扫描回执"], next_action="完成实际升级",
+            title="覆盖升级", plain_finding="仍需实测",
+        )
+        recheck["blockers"] = [{"id": self.id}]
+        schema = blocker_recovery.schema_for_recheck(blocker_recovery._RECHECK_SCHEMA, native=True)
+        self.path.with_suffix(".schema.json").write_text(json.dumps(schema))
+        raw = {name: value for name, value in self.report.items() if name != "can_continue"}
+        self.path.write_text(json.dumps(raw))
+        self.assertEqual(self.restore()["status"], "pending_verification")
+        self.path.write_text(json.dumps({**raw, "summary": "不同结论"}))
+        self.assertEqual(self.restore()["status"], "open")
+
+    def test_format_repair_receipt_is_replayed_against_original_schema_and_report(self):
+        recheck = self.task["execution"]["blockerRecheck"]
+        self.report["checks"][0].update(
+            finding="必须实测覆盖升级", evidence=["本轮扫描回执"], next_action="完成实际升级",
+        )
+        recheck["blockers"] = [{"id": self.id}]
+        schema = json.loads((Path(blocker_recovery.__file__).parent / "schemas/blocker-recheck-v2.schema.json").read_text())
+        schema_content = json.dumps(schema)
+        schema_path = self.path.with_suffix(".schema.json")
+        schema_path.write_text(schema_content)
+        wrapped = copy.deepcopy(self.report)
+        wrapped["checks"][0]["evidence_note"] = ""
+        raw = "[" + json.dumps(wrapped) + ",]"
+        self.path.write_text(raw)
+        payload, _, repairs = execution_transport.read_only_report(raw, schema, "blockerRecheck", blockers=recheck["blockers"])
+        self.assertEqual(payload, self.report)
+        recheck["run"]["reportRepair"] = execution_transport.report_repair_receipt(
+            recheck["run"]["runId"], "输出文件", raw, schema_content, repairs)
+        self.assertEqual(self.restore()["status"], "pending_verification")
+        self.path.write_text(raw + "\n")
+        self.assertEqual(self.restore()["status"], "open")
+        self.path.write_text(raw)
+        schema_path.write_text(schema_content + "\n")
+        self.assertEqual(self.restore()["status"], "open")
 
     def test_current_row_must_uniquely_cover_the_exact_original_scope(self):
         for rows in [[{**self.row, "freshness": {"status": "stale"}}],

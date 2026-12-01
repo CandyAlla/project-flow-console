@@ -2,9 +2,10 @@
 
 Run: python3 -m unittest discover -s tests -p 'test_task_rules_flow.py' -v
 
-Only external model responses and the process-slot lease are replaced. Each
-test owns a linked Git worktree and task directory. No live task, project,
-model service or Unity session is used.
+External model responses, the process-slot lease and recovery-policy selection
+are replaced. This suite exercises the legacy bounded cycle; continuous
+execution has its own controller tests. Each test owns a linked Git worktree
+and task directory. No live task, project, model service or Unity session is used.
 """
 from __future__ import annotations
 
@@ -117,10 +118,11 @@ class TaskRulesFlowTests(unittest.TestCase):
         handler.send_json.assert_called_once()
 
     @contextlib.contextmanager
-    def models(self, replies):
-        """Replace the transport, retaining actual prompt builders and workers."""
+    def models(self, replies, *, continuous=False):
+        """Keep real workers/gates with an explicit recovery policy for this suite."""
         created, calls = [], []
         real_thread = threading.Thread
+        real_arm_recovery = server.arm_automatic_recovery
 
         def capture_thread(*args, **kwargs):
             thread = real_thread(*args, **kwargs)
@@ -145,6 +147,8 @@ class TaskRulesFlowTests(unittest.TestCase):
         with mock.patch.object(server, "run_codex_structured", side_effect=reply), \
                 mock.patch.object(server, "run_app_server_structured", side_effect=AssertionError("Unexpected fast transport")), \
                 mock.patch.object(server, "global_job_slot", side_effect=lambda *_a: contextlib.nullcontext()), \
+                mock.patch.object(server, "arm_automatic_recovery", side_effect=lambda execution, feedback="", **_kwargs:
+                                  real_arm_recovery(execution, feedback, continuous=continuous)), \
                 mock.patch.object(server.threading, "Thread", side_effect=capture_thread), \
                 mock.patch.object(server.traceback, "print_exc"):
             state = {"threads": created, "calls": calls}
@@ -210,9 +214,21 @@ class TaskRulesFlowTests(unittest.TestCase):
         )
 
     def review_result(self, task_id, _prompt=""):
-        return {"verdict": "pass", "summary": "Reviewed approved counter and inventory paths",
-                "findings": [], "verification_gaps": ["当前构建待人工验收"],
-                "rule_contract_digest": server.TASKS[task_id]["ruleContract"]["digest"]}
+        task = server.get_task_copy(task_id)
+        payload = {"verdict": "pass", "summary": "Reviewed approved counter and inventory paths",
+                   "findings": [], "verification_gaps": ["当前构建待人工验收"],
+                   "rule_contract_digest": task["ruleContract"]["digest"]}
+        request = (task.get("execution") or {}).get("reviewObligationRequest")
+        if server.review_obligations.required(request):
+            # This helper explicitly represents a successful external reviewer.
+            # Bind its response at call time; models() never repairs arbitrary
+            # replies, including deliberately missing/wrong metadata fixtures.
+            payload.update(finding_resolution_digest=request["request_digest"], finding_resolutions=[{
+                "finding_id": item["finding_id"], "status": "resolved",
+                "detail": "Synthetic successful reviewer response: fixture source satisfies the original finding.",
+                "evidence_refs": [f"{self.code_path}:1"],
+            } for item in request.get("obligations", [])])
+        return payload
 
     def run_execution(self, task_id, state):
         response = self.post(task_id, "execute", {"flowMode": "standard"})

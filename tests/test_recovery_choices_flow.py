@@ -355,8 +355,8 @@ class RecoveryChoicesFlowTests(unittest.TestCase):
                 task["bugfix"].update(status="running", description=original_description)
                 task["execution"]["mode"] = "bugfix"
                 before = copy.deepcopy(task)
-                note = "本轮新说明 BUGFIX_RECOVERY_NOTE：已修复，请先核对现有修改。"
-                response = self.post(task_id, {"recoveryChoice": self.choice(task_id, "verify"), "feedback": note})
+                note = "本轮新说明 BUGFIX_RECOVERY_NOTE：请在原批准范围继续定向修复。"
+                response = self.post(task_id, {"recoveryChoice": self.choice(task_id, "repair"), "feedback": note})
                 response.send_error_json.assert_not_called()
                 captured = []
 

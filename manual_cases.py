@@ -18,6 +18,17 @@ _EMPTY_LIST_FIELDS = ("log_filters", "expected_logs", "failure_signals")
 PENDING_BINDING = "controller_pending_case"
 
 
+def required_rule_case(check):
+    """Construct the controller's mandatory case for one exact acceptance binding."""
+    intent = {k: v for k, v in check.items() if k not in {"original_phase", "timing_amendment"}}
+    identity = hashlib.sha256(json.dumps(intent, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:20]
+    return {"case_id": "rule-check-" + identity, "title": "规则验收：" + check["check_id"],
+            "priority": "P0", "required": True, "precondition": check["scope"],
+            "steps": ["按当前版本验证：" + check["pass_criteria"]], "expected": check["pass_criteria"],
+            "log_filters": [], "rule_ids": list(check["rule_ids"]),
+            "rule_check_id": check["check_id"], "rule_check_scope": check["scope"]}
+
+
 def merge_generated_pending(previous, generated, *, context=None, history=None):
     """Union future controller-generated variants of the same bound incident.
 

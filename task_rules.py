@@ -14,6 +14,7 @@ from typing import Any
 
 from codex_output import parse_structured_output
 import check_dependencies
+import review_obligations
 
 
 _ID = {"type": "string", "pattern": r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"}
@@ -64,6 +65,9 @@ def proposal_schema() -> dict:
                     "rule_ids": {"type": "array", "minItems": 1, "maxItems": 100, "items": _ID},
                     "scope": _TEXT, "phase": {"type": "string", "enum": ["implementation", "acceptance"]},
                     "required": {"type": "boolean"}, "pass_criteria": _TEXT,
+                    "executor": {"anyOf": [{"type": "string",
+                        "enum": ["local_check", "independent_review", "manual_acceptance"]}, {"type": "null"}],
+                        "description": "Who must produce the evidence: local_check for implementation checks, independent_review for a mandatory separate reviewer, manual_acceptance for runtime/device acceptance. null preserves legacy routing. This declaration never proves completion or waives failures."},
                     "supersedes": {"type": "array", "maxItems": 32, "items": {
                         "type": "object", "additionalProperties": False,
                         "required": ["check_id", "scope"],
@@ -164,6 +168,10 @@ def _proposal(value: Any) -> dict:
             inputs["paths"] = check_dependencies.normalize_paths(inputs["paths"])
         if check.get("baseline_policy") == "record_if_unchanged" and not check_dependencies.declaration(check):
             raise ValueError("历史失败保留策略必须有完整且待批准的检查输入依赖。")
+        executor = check.get("executor")
+        if (executor in {"local_check", "independent_review"} and check["phase"] != "implementation"
+                or executor == "manual_acceptance" and check["phase"] != "acceptance"):
+            raise ValueError("检查执行者与阶段不一致，独立审查属于实施门禁，运行验证属于验收。")
         supersedes = [(item["check_id"], item["scope"]) for item in check.get("supersedes", [])]
         if (len(set(supersedes)) != len(supersedes) or key in supersedes
                 or any(not scope.strip() for _, scope in supersedes)):
@@ -190,7 +198,7 @@ def _content_digest(rules: list, checks: list) -> str:
             check["input_dependencies"]["paths"] = sorted(check["input_dependencies"]["paths"])
         if check.get("baseline_policy", "block") == "block":
             check.pop("baseline_policy", None)
-        for field in ("supersedes", "change_reason"):
+        for field in ("executor", "supersedes", "change_reason"):
             if not check.get(field):
                 check.pop(field, None)
         if check.get("supersedes"):
@@ -485,6 +493,37 @@ def current_digest(task: dict) -> str:
         return ""
 
 
+def supersede_approved_check(task: dict, previous: dict, replacement: dict, criteria: str, at: str,
+                            *, acceptance_check=None, acceptance_criteria=None, change_reason=None) -> dict:
+    """Version an explicitly sourced controller decision, keeping the complete approved snapshot."""
+    contract = _load(task)
+    if (not contract or validate_binding(task) or previous == replacement
+            or previous not in contract["checks"] or replacement not in contract["checks"]):
+        raise ValueError("当前批准契约已变化，无法绑定原检查和替代检查。")
+    revised = copy.deepcopy(contract)
+    revised["checks"].remove(previous)
+    updated = revised["checks"][revised["checks"].index(replacement)]
+    updated["pass_criteria"] = criteria
+    retired = {key: previous[key] for key in ("check_id", "scope")}
+    if retired not in updated.setdefault("supersedes", []):
+        updated["supersedes"].append(retired)
+    # The caller has already validated the existing decision; this marker is
+    # lineage, not a new user authorization or evidence of a passing check.
+    updated["change_reason"] = (change_reason if change_reason is not None else
+                                f"控制台已核实的批准检查范围更正；原契约版本 {contract['revision']}。")
+    if acceptance_check is not None:
+        revised["checks"][revised["checks"].index(acceptance_check)]["pass_criteria"] = acceptance_criteria
+    revised["history"].append({k: copy.deepcopy(v) for k, v in contract.items() if k != "history"})
+    revised.update(revision=contract["revision"] + 1, digest=_content_digest(revised["rules"], revised["checks"]),
+                   updated_at=at, confirmed_at=at)
+    if any(row["digest"] == revised["digest"] for row in revised["history"]):
+        raise ValueError("更正后的摘要与历史批准内容相同，需要另行核对旧回执。")
+    _load({"ruleContract": revised})
+    task["ruleContract"] = revised
+    task["plan"]["ruleContractDigest"] = revised["digest"]
+    return revised
+
+
 def plan_binding(task: dict) -> str:
     return (_load(task) or {}).get("digest", "")
 
@@ -504,14 +543,22 @@ def validate_binding(task: dict) -> list[str]:
     return issues
 
 
-def review_binding(task: dict, review: dict | None = None) -> list[str]:
+def review_binding(task: dict, review: dict | None = None, *, current_basis=None) -> list[str]:
     """Check Review's rule version without altering its original verdict/report."""
     errors = validate_binding(task)
     digest = current_digest(task)
-    if errors or not digest:
-        return errors
     execution = task.get("execution") or {}
     report = review if review is not None else execution.get("review") or {}
+    errors += review_obligations.semantic_errors(report)
+    assessment = execution.get("reviewObligations") or {}
+    if assessment and assessment.get("raw") == report:
+        errors += review_obligations.validate(report, assessment.get("request"),
+            assessment.get("basis") if current_basis is None else current_basis)
+        errors += assessment.get("errors") or []
+    if report.get("verdict") == "pass" and report.get("findings"):
+        errors.append("Code Review 仍有未关闭的具体问题，不能同时判定通过。")
+    if errors or not digest:
+        return list(dict.fromkeys(errors))
     # Fast mode explicitly does not run independent Review. Its implementation
     # evidence is still checked by check_results; never invent a Review pass.
     if execution.get("flowMode") == "fast" and report.get("verdict") == "skipped":
@@ -700,7 +747,9 @@ def prompt(task: dict) -> str:
             "没有实质变化的规则逐字复用已有规则，不为润色重写；条件列表顺序和首尾空白不构成规则变更。"
             "纯措辞调整沿用原规则即可，无需让用户重新确认。数值、否定、条件或代码标识等真实变化，"
             "须依据已有用户输入、原始材料或核实证据说明本次调整；不得只补空白或空泛确认来充当依据。\n"
-            "implementation 检查用于实施自检；acceptance 检查安排到人工/设备验收。"
+            "implementation 检查包含实施自检和交付前独立 Review；acceptance 检查安排到人工/设备验收。"
+            "executor 明确证据执行者：local_check、independent_review 或 manual_acceptance；未知填 null。"
+            "独立 Review 必须由控制台接续，作者自检不能代替，未完成的真实失败仍保留。"
             "检查口径被已有决定替代时，在新检查 supersedes 中列出旧 check_id 和完整 scope，并填写 change_reason；"
             "保留阶段、必需性和规则覆盖，提交完整新标准等待原批准流程。未明确替代的旧检查继续保留。"
             "规划确定性本地检查时先核对输入，在 input_dependencies 中列出可确认完整的仓库相对文件/目录依赖，包括检查器、配置、资源和消费者；"
@@ -710,7 +759,7 @@ def prompt(task: dict) -> str:
             "verification 结果以批准契约中的 (check_id, scope) 完整组合作为身份；两个字段必须逐字原样填写，"
             "不得概括、缩写或改写 scope。相同 check_id 的不同 scope 是不同检查，必须分别核对对应 pass_criteria 后报告。"
             "同一实际命令可覆盖多项检查，但须逐项确认其证据覆盖该范围及通过标准，不得仅因 ID 相同就复制 passed。"
-            "缺少精确绑定结果时保留待补证据项，由实施实际核实并提交新结果；不得改写旧账本或删除已批准检查。\n"
+            "缺少精确绑定结果时保留待补证据项，由对应 executor 实际核实并提交新结果；不得改写旧账本或删除已批准检查。\n"
             "未运行不等于失败或通过；已记录的真实 failed 必须保留，不得因阶段、excludes 或 required=false 自动降级。"
             "draft 只是提案，只有服务端在用户批准时确认；返回的摘要不得自证确认。\n"
             + json.dumps(value, ensure_ascii=False, indent=2))

@@ -214,7 +214,8 @@ class BusinessEvidenceReuseTests(unittest.TestCase):
     def test_review_failure_retries_review_without_repeating_completed_checks(self):
         task_id = self.ready()
         failed = {**self.fixture.review_result(task_id), "verdict": "needs_fix",
-                  "findings": [{"priority": "P2", "title": "real failure", "body": "must inspect"}]}
+                  "findings": [{"severity": "P2", "title": "real failure", "detail": "must inspect",
+                                "file": self.fixture.code_path, "line": 1}]}
         task, first = self.recheck(task_id, review=failed)
         self.assertEqual(task["execution"]["commitBusinessRecheck"]["status"], "needs_attention")
         before = copy.deepcopy(task["execution"]["result"])

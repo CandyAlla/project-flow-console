@@ -89,6 +89,31 @@ def pending_checks(execution):
     return checks
 
 
+def pending_review_files(execution):
+    """Candidate paths are wake inputs only, never trusted findings or proof.
+
+    Review transport preserves the original JSON in each candidate check's
+    evidence. Read only unresolved diagnostics; the caller validates every path
+    against the checkout before observing any file.
+    """
+    current = execution.get("recheckDiagnostics") or {}
+    if current.get("status") == "superseded":
+        return []
+    paths = set()
+    for item in current.get("negative_findings") or []:
+        raw = item.get("raw") or {}
+        if not item.get("requires_recheck") or not str(raw.get("id") or "").startswith("unvalidated-review-"):
+            continue
+        for value in raw.get("evidence") or []:
+            try:
+                finding = json.loads(value) if isinstance(value, str) else None
+            except ValueError:
+                continue
+            if isinstance(finding, dict) and isinstance(finding.get("file"), str) and finding["file"]:
+                paths.add(finding["file"])
+    return sorted(paths)
+
+
 def save(execution, observation, report):
     prior = execution.get("recheckDiagnostics")
     if prior:

@@ -9,6 +9,15 @@ import test_recovery_routing as routing
 
 server = routing.server
 
+LEGACY_REVIEW_SCOPE = (
+    "方案批准后的最终改动相对b5153b48b5381fd67cc538f5c519e181ae741934，含新增文件、受影响消费者、规则映射和范围内返修；"
+    "独立Review属于人工语义检查，依赖为null。")
+LEGACY_REVIEW_CRITERIA = (
+    "从原需求、已确认答案和任务起点重新推导预期，逐条对应实现及检查证据。"
+    "覆盖两端基线差异、重开/续局、共享复活余额、广告查询和存档失败恢复；列明覆盖与排除范围。"
+    "新状态和策略不堆入界面宿主；本范围缺陷修复后复测复审，未关闭问题不能以Review结束代替解决。")
+AUTOMATIC_REVIEW_ACTION = "系统自动安排独立审查。你无需操作。"
+
 
 class DirectorRequiredReviewTests(unittest.TestCase):
     def setUp(self):
@@ -20,11 +29,19 @@ class DirectorRequiredReviewTests(unittest.TestCase):
         self.task = server.TASKS[self.identity]
         self.task["source"] = {"type": "text", "text": "Keep old progress during upgrade"}
         self.task["directorRequirementId"] = "requirements-row"
+        self.seed_review_gap()
+
+    def seed_review_gap(self, scope="candidate save paths",
+                        criteria="核对多版本链路；完成独立Review并关闭范围内发现。",
+                        action="系统安排独立审查并补齐完整检查结果。", **check_fields):
+        # Build a fresh isolated contract for each routing scenario, never a
+        # replacement or migration of a production task's approved contract.
+        self.task.pop("ruleContract", None)
         proposal = {"rules": [{"id": "save", "statement": "Keep old saves",
                     "applies_to": ["local changes"], "excludes": [], "expected_behavior": "Keep progress",
                     "source": "approved application behavior"}],
-                    "checks": [{"check_id": "storage", "scope": "candidate save paths", "phase": "implementation",
-                    "required": True, "rule_ids": ["save"], "pass_criteria": "核对多版本链路；完成独立Review并关闭范围内发现。"}]}
+                    "checks": [{"check_id": "storage", "scope": scope, "phase": "implementation",
+                    "required": True, "rule_ids": ["save"], "pass_criteria": criteria, **check_fields}]}
         server.task_rules.update_from_discussion(self.task, {"rule_contract": proposal}, "draft")
         server.task_rules.confirm(self.task, "now")
         digest = server.task_rules.current_digest(self.task)
@@ -37,7 +54,7 @@ class DirectorRequiredReviewTests(unittest.TestCase):
         e["mode"] = "standard"
         e["completionBlockers"] = []
         e["result"].update(rule_contract_digest=digest, blockers=[], issues=[], verification=[
-            {"check_id": "storage", "scope": "candidate save paths", "check": "Save Review",
+            {"check_id": "storage", "scope": scope, "check": "Save Review",
              "status": "skipped", "command": "", "evidence": "Review still required"},
             {"check_id": "prior_script", "scope": "full old integration check", "check": "Historical script",
              "status": "failed", "command": "python3 checker.py", "evidence": "Original full command failed"}])
@@ -46,7 +63,7 @@ class DirectorRequiredReviewTests(unittest.TestCase):
         self.assertEqual({r["check_id"] for r in rows}, {"storage", "prior_script"})
         self.checks = [self.fixture.issue("open" if r["check_id"] == "storage" else "actionable",
                        identity=r["recovery_issue_id"]) for r in rows]
-        next(i for i in self.checks if i["status"] == "open")["next_action"] = "系统安排独立审查并补齐完整检查结果。"
+        next(i for i in self.checks if i["status"] == "open")["next_action"] = action
         report = [{**row, "status": "pending_verification" if row["status"] == "open" else "actionable"}
                   for row in self.checks]
         e["completionBlockers"] = [server.check_results.blocker_message(r) for r in rows]
@@ -115,6 +132,84 @@ class DirectorRequiredReviewTests(unittest.TestCase):
                      "完成独立审查并非本轮要求。", "完成独立审查并解决问题只是建议。",
                      "Complete an independent code review only if QA agrees"):
             self.assertNotRegex(text, requirement)
+
+    def test_legacy_scope_declaration_runs_review_and_preserves_old_failure_and_manual_gates(self):
+        self.seed_review_gap(LEGACY_REVIEW_SCOPE, LEGACY_REVIEW_CRITERIA, AUTOMATIC_REVIEW_ACTION)
+        e = self.task["execution"]
+        contract = copy.deepcopy(self.task["ruleContract"])
+        original = copy.deepcopy((e["result"], e["completionBlockers"], self.task["verification"], self.task["git"]))
+        row = next(r for r in e["checkResults"]["items"] if r["check_id"] == "storage")
+        self.assertNotIn("executor", row["binding"])
+        self.assertNotRegex(LEGACY_REVIEW_CRITERIA, server.director_check_recovery.REQUIRED_REVIEW)
+        self.assertTrue(server.director_check_recovery.bound_review_check(self.task, row))
+        with mock.patch.object(server, "run_review", return_value={
+                "verdict": "pass", "findings": [], "rule_contract_digest": server.task_rules.current_digest(self.task)}) as review:
+            self.assertTrue(server.resume_rechecked_verification(self.identity))
+        review.assert_called_once()
+        self.assertIn(LEGACY_REVIEW_SCOPE, review.call_args.kwargs["acceptance_feedback"])
+        self.assertEqual(e["result"]["verification"][0]["status"], "skipped")
+        self.assertEqual(e["result"]["verification"][1]["status"], "failed")
+        self.assertEqual((e["result"], e["completionBlockers"], self.task["verification"], self.task["git"]), original)
+        self.assertEqual(self.task["ruleContract"], contract)
+        self.assertEqual(self.task["stage"], "execute")
+        self.assertTrue(e["reviewBeforeRequiredCheck"]["passed"])
+
+    def test_legacy_scope_declaration_also_dispatches_a_sole_review_gap(self):
+        self.seed_review_gap(LEGACY_REVIEW_SCOPE, LEGACY_REVIEW_CRITERIA, AUTOMATIC_REVIEW_ACTION)
+        e = self.prepare_sole_check("open")
+        for source in (e["blockerRecheck"]["reportedResult"], e["blockerRecheck"]["result"]):
+            source["checks"][0]["next_action"] = AUTOMATIC_REVIEW_ACTION
+        e["recovery"]["issues"][0]["next_action"] = AUTOMATIC_REVIEW_ACTION
+        with mock.patch.object(server, "run_review", return_value={
+                "verdict": "pass", "findings": [], "rule_contract_digest": server.task_rules.current_digest(self.task)}) as review:
+            self.assertTrue(server.resume_rechecked_verification(self.identity))
+        review.assert_called_once()
+        self.assertEqual(e["result"]["verification"][0]["status"], "skipped")
+        self.assertEqual(len(e["completionBlockers"]), 1)
+        self.assertFalse(self.task["verification"]["approved"])
+        self.assertFalse(self.task["git"]["committed"])
+
+    def test_review_wording_is_not_an_executor_declaration(self):
+        for scope in ("Review模块的资源读取路径。",
+                      "无需独立Review属于人工语义检查，依赖为null。",
+                      "若产品批准，独立Review属于人工语义检查，依赖为null。",
+                      "独立Review属于人工语义检查，依赖为null时才执行。",
+                      "独立Review属于人工语义检查，依赖为null，仅供参考。"):
+            with self.subTest(scope=scope):
+                self.seed_review_gap(scope, LEGACY_REVIEW_CRITERIA, AUTOMATIC_REVIEW_ACTION)
+                row = next(r for r in self.task["execution"]["checkResults"]["items"] if r["check_id"] == "storage")
+                self.assertFalse(server.director_check_recovery.bound_review_check(self.task, row))
+                self.assertFalse(server.workflow_review_gate.director_review_requirements(self.task, self.checks))
+
+    def test_legacy_declaration_cannot_override_explicit_executor_or_changed_binding(self):
+        self.seed_review_gap(LEGACY_REVIEW_SCOPE, LEGACY_REVIEW_CRITERIA, AUTOMATIC_REVIEW_ACTION, executor="local_check")
+        row = next(r for r in self.task["execution"]["checkResults"]["items"] if r["check_id"] == "storage")
+        self.assertFalse(server.director_check_recovery.bound_review_check(self.task, row))
+        self.assertFalse(server.workflow_review_gate.director_review_requirements(self.task, self.checks))
+        self.seed_review_gap(LEGACY_REVIEW_SCOPE, LEGACY_REVIEW_CRITERIA, AUTOMATIC_REVIEW_ACTION)
+        row = next(r for r in self.task["execution"]["checkResults"]["items"] if r["check_id"] == "storage")
+        with mock.patch.dict(row["binding"], pass_criteria="完成独立Review"):
+            self.assertFalse(server.director_check_recovery.bound_review_check(self.task, row))
+        with mock.patch.dict(self.task["ruleContract"], status="draft"):
+            self.assertFalse(server.workflow_review_gate.director_review_requirements(self.task, self.checks))
+        with mock.patch.dict(self.task["plan"], approved=False):
+            self.assertFalse(server.workflow_review_gate.director_review_requirements(self.task, self.checks))
+
+    def test_automatic_dispatch_reassurance_cannot_hide_a_prerequisite_or_extra_work(self):
+        self.seed_review_gap(LEGACY_REVIEW_SCOPE, LEGACY_REVIEW_CRITERIA, AUTOMATIC_REVIEW_ACTION)
+        issue = next(i for i in self.task["execution"]["blockerRecheck"]["reportedResult"]["checks"]
+                     if i["status"] == "pending_verification")
+        for action in ("系统不自动安排独立审查。你无需操作。",
+                       "系统自动安排独立审查。你无需操作，但需要先取得产品批准。",
+                       "系统自动安排独立审查。你无需操作。先取得真机结果。",
+                       "系统自动安排独立审查。你无需操作。修复玩家进度丢失。",
+                       "产品批准后系统自动安排独立审查。你无需操作。"):
+            with self.subTest(action=action), mock.patch.dict(issue, next_action=action):
+                self.assertFalse(server.director_check_recovery.requests_review_now(issue))
+                self.assertFalse(server.workflow_review_gate.director_review_requirements(self.task, self.checks))
+        with mock.patch.dict(issue, finding="仍需先取得产品批准。"):
+            self.assertFalse(server.director_check_recovery.requests_review_now(issue))
+            self.assertFalse(server.workflow_review_gate.director_review_requirements(self.task, self.checks))
 
     def prepare_sole_check(self, status):
         e = self.task["execution"]

@@ -32,6 +32,7 @@ class ContinuationRaceTests(unittest.TestCase):
                 recheck = mock.Mock()
                 c = types.SimpleNamespace(
                     get_task_copy=lambda _: copy.deepcopy(task), mutate_task=mutate,
+                    hold_stalled_review=lambda _: False,
                     automatic_recovery_authorized=lambda t, **_: t["execution"]["automaticRecovery"]["enabled"],
                     automatic_rule_review_recovery_eligible=lambda *_, **__: False,
                     automatic_recovery_eligible=lambda *_, **__: True,

@@ -136,6 +136,23 @@ let post = async (url, payload) => { requests.push({url, payload}); return {task
                 self.assertNotIn('id="recheckExecutionBlockers"', html)
                 self.assertNotIn('id="executionBlockerNote"', html)
 
+    def test_issue_shows_plain_headline_and_folds_id_and_full_finding_into_details(self):
+        task = self.task()
+        full = "USFB-X-HOST-PROJECTION；完整 scope 说明。原检查仍真实失败。"
+        task["execution"]["blockerRecheck"] = {"status": "complete", "result": {"can_continue": False, "checks": [
+            {"id": "check-gap-44dc", "status": "open", "title": "控制台还没确认这项检查归谁处理",
+             "plain_finding": "检查仍然失败 <未解决>，要等控制台维护后才能继续。", "finding": full,
+             "evidence": ["hub.py:10"], "next_action": "你无需操作，等待控制台维护。"},
+            {"id": "old", "status": "open", "finding": "还缺广告配置。其余说明很长", "next_action": "提供广告位"},
+        ]}}
+        html = self.evaluate("renderExecute()", task)
+        self.assertIn("<strong>控制台还没确认这项检查归谁处理</strong><br>检查仍然失败 &lt;未解决&gt;，要等控制台维护后才能继续。", html)
+        self.assertNotIn("<strong>check-gap-44dc</strong>", html)
+        self.assertIn(f"<summary>技术详情</summary><ul><li>记录编号：check-gap-44dc</li><li>完整说明：{full}</li><li>hub.py:10</li>", html)
+        # Reports written before the display fields existed fall back to the first sentence.
+        self.assertIn("<li>还缺广告配置<p>下一步：提供广告位</p>", html)
+        self.assertIn("<li>完整说明：还缺广告配置。其余说明很长</li>", html)
+
     def test_latest_recheck_groups_all_outcomes_without_repeating_old_blockers(self):
         task = self.task()
         task["execution"]["blockerRecheck"] = {"status": "complete", "result": {"can_continue": False, "checks": [
@@ -451,14 +468,14 @@ post = async (url, payload) => {
         task["execution"].update(status="complete", result={"summary": "修复完成，尚未复验", "manual_cases": [{"title": "首胜回首页", "required": True, "steps": ["完成一局"], "expected": "可以继续"}]})
         task["verification"] = {"approved": False, "revision": 1, "checks": [False]}
         result = self.evaluate("(() => { const before = JSON.stringify(task); const html = renderVerification(); return {html, taskUnchanged: before === JSON.stringify(task)}; })()", task)
-        self.assertIn("等待人工复验 · 1 项必测尚未确认通过", result["html"])
-        self.assertIn("待复验（尚未确认通过）", result["html"])
-        self.assertIn("未勾选表示尚未确认通过，不等于已复现失败", result["html"])
+        self.assertIn("还有 1 项必测用例等你验证", result["html"])
+        self.assertIn("还没验证", result["html"])
+        self.assertIn("没勾选只表示还没验，不代表有问题", result["html"])
         self.assertRegex(result["html"], r'<button[^>]*id="approveVerification"[^>]*disabled')
         self.assertTrue(result["taskUnchanged"])
         task["verification"]["checks"] = [True]
         html = self.evaluate("renderVerification()", task)
-        self.assertIn("必测项已勾选，等待提交人工验收", html)
+        self.assertIn("必测用例已全部勾选，还差最后一步：点底部按钮确认通过", html)
         self.assertNotRegex(html, r'<button[^>]*id="approveVerification"[^>]*disabled')
 
     def test_recorded_approval_is_distinct_from_historical_summary_without_rewriting_evidence(self):
@@ -467,7 +484,7 @@ post = async (url, payload) => {
         task["verification"] = {"approved": True, "approvedAt": "2026-10-20T11:48:59Z", "revision": 2, "checks": [True]}
         task["agentMemory"] = {"summary": "旧记录：未实现", "nextAction": "补材料"}
         result = self.evaluate("(() => { const before = JSON.stringify(task); const html = renderVerification() + renderAgentMemory(); return {html, taskUnchanged: before === JSON.stringify(task)}; })()", task)
-        for phrase in ("已记录人工验收通过", "执行摘要（执行当时记录）", "当时尚未复验 approved=false", "旧记录：未实现", "历史摘要中的待办不代表当前仍未完成", "记忆记录的下一步"):
+        for phrase in ("人工验收已通过", "执行摘要（执行当时记录）", "当时尚未复验 approved=false", "旧记录：未实现", "历史摘要中的待办不代表当前仍未完成", "记忆记录的下一步"):
             self.assertIn(phrase, result["html"])
         self.assertTrue(result["taskUnchanged"])
 
@@ -483,11 +500,11 @@ document.querySelectorAll = () => [checkbox];
 document.querySelector = selector => elements[selector];
 """ + self.manual_check_handler
         result = self.evaluate("(() => { change(); const checked = structuredClone(elements); checkbox.checked = false; change(); return {checked, unchecked: elements, task}; })()", task, setup)
-        self.assertEqual(result["checked"]['[data-manual-case-state="0"]']["textContent"], "已确认通过")
-        self.assertIn("必测项已勾选，等待提交人工验收", result["checked"]["[data-verification-status]"]["textContent"])
+        self.assertEqual(result["checked"]['[data-manual-case-state="0"]']["textContent"], "已验证通过")
+        self.assertIn("必测用例已全部勾选，还差最后一步：点底部按钮确认通过", result["checked"]["[data-verification-status]"]["textContent"])
         self.assertFalse(result["checked"]["#approveVerification"]["disabled"])
-        self.assertEqual(result["unchecked"]['[data-manual-case-state="0"]']["textContent"], "待复验（尚未确认通过）")
-        self.assertIn("1 项必测尚未确认通过", result["unchecked"]["[data-verification-status]"]["textContent"])
+        self.assertEqual(result["unchecked"]['[data-manual-case-state="0"]']["textContent"], "还没验证")
+        self.assertIn("还有 1 项必测用例等你验证", result["unchecked"]["[data-verification-status]"]["textContent"])
         self.assertTrue(result["unchecked"]["#approveVerification"]["disabled"])
         self.assertFalse(result["task"]["verification"]["approved"])
 

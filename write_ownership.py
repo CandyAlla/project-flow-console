@@ -178,6 +178,119 @@ def reconcile(task, before, after, *, reported_files=None, attempt_id=None, at="
     return observation
 
 
+def adopt_interrupted_candidate(task, current_snapshot, paths, expected_snapshot, *, at, note, evidence):
+    """Explicitly adopt reviewed current bytes; never reconstruct a lost author.
+
+    The caller supplies user authorization and a freshly observed full snapshot
+    under its task lock. An interrupted writer and a later completed execution
+    are eligibility evidence only. This does not alter any check, Review,
+    acceptance, commit, or writer receipt, and never writes worktree files.
+    """
+    execution = task.get("execution")
+    if not isinstance(execution, dict):
+        raise ValueError("任务缺少可核对的执行记录。")
+    if (task.get("activeJob") or task.get("jobState") in {"queued", "running"}
+            or task.get("archivedAt") or (task.get("verification") or {}).get("approved")
+            or (task.get("git") or {}).get("committed")
+            or (task.get("deviceAcceptance") or {}).get("status") in {"queued", "running"}):
+        raise ValueError("采用中断候选要求任务空闲、未归档、未批准验收且未提交。")
+    if (task.get("stage") != "execute" or (task.get("plan") or {}).get("approved") is not True
+            or execution.get("status") not in {"needs_attention", "partial", "error", "interrupted"}):
+        raise ValueError("当前任务不属于已批准范围内可恢复的执行中断。")
+    if not all(isinstance(value, str) and value.strip() for value in (at, note, evidence)):
+        raise ValueError("采用候选需要时间、用户授权说明和当前候选审查依据。")
+    root = (task.get("worktree") or {}).get("path")
+    if not isinstance(root, str) or not root or not Path(root).is_absolute():
+        raise ValueError("任务缺少有效的 Worktree 路径。")
+    root = str(Path(root).resolve())
+    if (not isinstance(current_snapshot, dict) or not isinstance(expected_snapshot, dict)
+            or current_snapshot != expected_snapshot):
+        raise ValueError("工作区完整指纹已变化，请重新核对候选后再采用。")
+    if (not isinstance(paths, list) or not paths
+            or any(not isinstance(path, str) for path in paths) or len(paths) != len(set(paths))):
+        raise ValueError("采用范围必须是非空、无重复的文件路径列表。")
+    mixed = set(_strings(execution.get("taskMixedChangedFiles")))
+    unknown = set(_strings(execution.get("taskUnattributedChangedFiles")))
+    for path in paths:
+        if relative_path(path, root) != path or path not in mixed & unknown:
+            raise ValueError("只能显式采用当前待核实的安全混合路径：" + path)
+        if not isinstance(current_snapshot.get(path), str) or not re.fullmatch(r"[a-f0-9]{64}", current_snapshot[path]):
+            raise ValueError("候选文件缺少当前有效内容指纹：" + path)
+
+    def stamp(value):
+        value = datetime.fromisoformat(value)
+        if value.tzinfo is None:
+            raise ValueError("时间缺少时区")
+        return value
+
+    runs = (task.get("knowledgeUsage") or {}).get("runs")
+    history = execution.get("writeOwnershipHistory", [])
+    adoptions = execution.get("writeOwnershipAdoptions", [])
+    if not isinstance(runs, list) or not isinstance(history, list) or not isinstance(adoptions, list):
+        raise ValueError("任务执行历史或候选采用记录不完整。")
+    states = [execution.get("writeOwnership"), *history]
+    candidates = []
+    try:
+        adopted_at = stamp(at)
+        for state in states:
+            if (not isinstance(state, dict) or state.get("version") != VERSION
+                    or state.get("worktree") != root or not state.get("attemptId") or not state.get("runId")):
+                continue
+            matches = [run for run in runs if isinstance(run, dict) and run.get("id") == state["runId"]]
+            if len(matches) != 1:
+                continue
+            interrupted = matches[0]
+            if (interrupted.get("stage") != "execution" or interrupted.get("cwd") != root
+                    or interrupted.get("status") not in {"failed", "cancelled"}
+                    or interrupted.get("outputApplied") is not False
+                    or not re.search(r"timeout|timed?\s*out|达到.{0,60}上限|中断|已停止",
+                                     str(interrupted.get("error") or ""), re.I)):
+                continue
+            started = stamp(interrupted["createdAt"])
+            finished = stamp(interrupted["updatedAt"])
+            if not started <= finished <= adopted_at:
+                continue
+            for completed in runs:
+                if (not isinstance(completed, dict) or completed.get("stage") != "execution"
+                        or completed.get("cwd") != root or completed.get("status") != "completed"
+                        or completed.get("outputApplied") is not True or not completed.get("id")
+                        or sum(isinstance(run, dict) and run.get("id") == completed["id"] for run in runs) != 1):
+                    continue
+                completed_start = stamp(completed["createdAt"])
+                completed_end = stamp(completed["updatedAt"])
+                if finished <= completed_start <= completed_end <= adopted_at:
+                    candidates.append((completed_end, finished, interrupted["id"], completed["id"]))
+    except (TypeError, ValueError, KeyError) as exc:
+        raise ValueError("执行历史时间无效，无法确认中断后的完成轮次。") from exc
+    if not candidates:
+        raise ValueError("未找到同一 Worktree 的中断执行及其后已采用结果的完成轮次。")
+    _, _, interrupted_id, completed_id = max(candidates)
+    owned = set(_strings(execution.get("taskChangedFiles")))
+    fingerprints = execution.get("taskChangedFileFingerprints", {})
+    if not isinstance(fingerprints, dict):
+        raise ValueError("任务归属指纹记录无效。")
+    selected = set(paths)
+    record = {
+        "version": VERSION, "kind": "explicit_interrupted_candidate_adoption", "at": at,
+        "worktree": root, "paths": sorted(selected),
+        "fingerprints": {path: current_snapshot[path] for path in sorted(selected)},
+        "snapshotDigest": _hash(current_snapshot), "interruptedRunId": interrupted_id,
+        "completedRunId": completed_id, "note": note.strip(), "evidence": evidence.strip(),
+        "previous": {name: copy.deepcopy(execution.get(name)) for name in (
+            "taskChangedFiles", "taskMixedChangedFiles", "taskUnattributedChangedFiles", "taskChangedFileFingerprints")},
+    }
+    # All validation precedes mutation. This is a new adoption record, never a
+    # manufactured fileChange receipt or a change to the original result.
+    execution.update(
+        taskChangedFiles=sorted(owned | selected),
+        taskMixedChangedFiles=sorted(mixed - selected),
+        taskUnattributedChangedFiles=sorted(unknown - selected),
+        taskChangedFileFingerprints={**fingerprints, **record["fingerprints"]},
+        writeOwnershipAdoptions=[*adoptions, copy.deepcopy(record)],
+    )
+    return record
+
+
 def legacy_empty_report_repair(task, directory, current, parse, *, at):
     """Withdraw legacy temporal-only ownership; never invent an author or pass.
 

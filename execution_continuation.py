@@ -7,6 +7,7 @@ Legacy tasks keep their existing policy until the user starts execution again.
 from __future__ import annotations
 
 import director_check_recovery
+import review_repair_window
 
 POLICY = "until_review_v1"
 BATCH_STEPS = 6
@@ -73,9 +74,23 @@ def recover_interrupted_implementation(c, task: dict, exc: Exception) -> bool:
         and exc.code in {"transient_service", "timeout", "disconnected", "rate_limited"})
     if execution.get("phase") != "implementation" or not retryable:
         return False
-    if not schedule(c, task, reason="实施调用中断，已保留实际改动；稍后从当前文件重新核对并续修，不重放已完成步骤。"):
+    if (isinstance(exc, c.ExecutionServiceError) and exc.code == "timeout"
+            and review_repair_window.exhausted(task) and review_repair_window.hard_timeout(exc)
+            and enabled(execution) and c.automatic_recovery_authorized(task, active=True)):
+        reason = "定向修复的收口窗口已用完，尚未取得完整实施报告。已保留修改和原审查问题，等待新修改或明确续接。"
+        # Reopen the original needs-fix Review, never create a new Review result.
+        execution.update(status="needs_attention", phase="review", reviewStatus="complete",
+                         review=review_repair_window.pending_review(execution))
+        execution["automaticRecovery"].update(status="waiting_for_change", nextRetryAt=None,
+            reason=reason, fingerprint=c.automatic_recovery_fingerprint(task))
+        c.add_event(task, reason, "warning")
+        return True
+    review_repair = bool(review_repair_window.finding_key(task)
+                         and (execution.get("implementationAttempt") or {}).get("reviewRepairKey"))
+    if not schedule(c, task, reason=("Review 定向修复中断；稍后核对已保存的改动和命令回执，继续处理剩余问题。"
+                                    if review_repair else "实施调用中断，已保留实际改动；稍后从当前文件重新核对并续修，不重放已完成步骤。")):
         return False
-    execution["automaticRecovery"]["resumeKind"] = "implementation"
+    execution["automaticRecovery"]["resumeKind"] = "review_repair" if review_repair else "implementation"
     execution["resumeFromCheckpoint"] = True
     return True
 
@@ -115,6 +130,8 @@ def run(c, task_id: str) -> None:
         if (state.get("generation") != generation
                 or not c.automatic_recovery_authorized(task, active=True)
                 or execution.get("status") == "complete"):
+            return
+        if c.hold_stalled_review(task_id):
             return
         feedback = str(state.get("feedback") or "")
         if c.automatic_rule_review_recovery_eligible(task, active=True):
@@ -159,6 +176,14 @@ def run(c, task_id: str) -> None:
             continue
         if not c.automatic_recovery_eligible(task, active=True):
             return
+        if any((row.get("binding") or {}).get("executor") == "independent_review"
+               and row.get("route") == "blocking"
+               for row in (execution.get("checkResults") or {}).get("items", [])):
+            if c.can_handoff_required_review(c.copy.deepcopy(task)):
+                c.execution_job(task_id, "", retry_review_only=True,
+                    acceptance_fix=execution.get("mode") == "acceptance_fix",
+                    attachments=execution.get("attachments") or [])
+                continue
         if director_check_recovery.wait_for_required_review(c, task, generation):
             return
         direct = c.prepare_direct_check_recovery(task_id, generation)
@@ -205,6 +230,8 @@ def run(c, task_id: str) -> None:
         worker = c.quick_execution_job if execution.get("flowMode") == "fast" else c.execution_job
         worker(task_id, feedback, acceptance_fix=execution.get("mode") == "acceptance_fix",
                attachments=execution.get("attachments") or [])
+    if c.hold_stalled_review(task_id):
+        return
     with c.mutate_task(task_id) as live:
         if (live["execution"]["automaticRecovery"].get("generation") == generation
                 and (c.automatic_recovery_eligible(live, active=True)
@@ -220,13 +247,32 @@ def resume(c, task_id: str, generation: str) -> None:
         if (state.get("generation") != generation or state.get("status") != "continuation_scheduled"
                 or not c.automatic_recovery_authorized(task, active=True)):
             return
-        implementation = state.pop("resumeKind", "") == "implementation"
+        kind = state.get("resumeKind", "")
+        if kind == "review_repair":
+            reason = review_repair_window.resume_scope_problem(c, task)
+            if reason:
+                execution = task["execution"]
+                execution.update(status="needs_attention", phase="review", reviewStatus="complete",
+                                 review=review_repair_window.pending_review(execution))
+                state.update(status="waiting_for_change", nextRetryAt=None, reason=reason,
+                             reviewRepairBlockedReason=reason, fingerprint=c.automatic_recovery_fingerprint(task))
+                state.pop("resumeKind", None)
+                c.add_event(task, reason, "warning")
+                return
+        state.pop("resumeKind", None)
+        implementation = kind in {"implementation", "review_repair"}
         task["execution"]["status"] = "partial" if implementation else "needs_attention"
         state.update(status="armed", nextRetryAt=None)
         execution = c.copy.deepcopy(task["execution"])
-    if implementation:
+    feedback = str(execution["automaticRecovery"].get("feedback") or "")
+    if kind == "review_repair":
+        current = c.get_task_copy(task_id)
+        c.execution_job(task_id, feedback, acceptance_fix=execution.get("mode") == "acceptance_fix",
+                        attachments=execution.get("attachments") or [],
+                        repair_guard={"generation": generation, "fingerprint": c.review_repair_input_fingerprint(current)})
+    elif implementation:
         worker = c.quick_execution_job if execution.get("flowMode") == "fast" else c.execution_job
-        worker(task_id, str(execution["automaticRecovery"].get("feedback") or ""),
+        worker(task_id, feedback,
                acceptance_fix=execution.get("mode") == "acceptance_fix",
                attachments=execution.get("attachments") or [])
     # launch_job invokes the common driver after this target returns.

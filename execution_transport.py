@@ -2,9 +2,14 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import re
 from pathlib import Path
+
+import blocker_recovery
+import codex_output
+import review_obligations
 
 INTERNAL_PAUSE_REASONS = frozenset({
     "本轮执行中断，已保留结果；不会自动重复失败的调用。",
@@ -62,14 +67,19 @@ def structured_output_retry_prompt(task: dict, digest: str) -> str:
                           "previous_final_message": (failure.get("failedRun") or {}).get("messagePath", "")}, ensure_ascii=False))
 
 
-def candidate_reports(candidates, parse):
+def candidate_reports(candidates, parse, *, repairable=False):
     """Decode complete unambiguous objects only as rejected candidates."""
     reports = []
     for source, content in candidates:
         try:
             report, _ = parse(content, None)
         except ValueError:
-            continue
+            if not repairable:
+                continue
+            try:
+                report, _ = codex_output.parse_repairable_object(content)
+            except ValueError:
+                continue
         if isinstance(report, dict):
             reports.append({"source": source, "report": report})
     return reports
@@ -78,10 +88,116 @@ def candidate_reports(candidates, parse):
 def has_negative_report(report):
     verification = report.get("verification") if isinstance(report.get("verification"), list) else []
     checks = report.get("checks") if isinstance(report.get("checks"), list) else []
+    resolutions = report.get("finding_resolutions") if isinstance(report.get("finding_resolutions"), list) else []
+    knowledge = report.get("knowledge_review") if isinstance(report.get("knowledge_review"), list) else []
     return (any(isinstance(row, dict) and row.get("status") == "failed" for row in verification)
             or any(isinstance(row, dict) and isinstance(row.get("status"), str)
                    and row["status"] in {"open", "actionable"} for row in checks)
+            or report.get("verdict") == "needs_fix"
+            or any(isinstance(row, dict) and row.get("status") in ("needs_fix", "needs_review")
+                   for row in resolutions)
+            or any(isinstance(row, dict) and row.get("verdict") in ("needs_fix", "pending_verification")
+                   for row in knowledge)
             or bool(review_candidate_checks(report)["checks"]))
+
+
+def read_only_report(content, schema, slot, *, blockers=None, rule_digest=""):
+    """Normalize complete facts using the effective schema of this original run."""
+    if schema is None or slot not in {"review", "blockerRecheck"}:
+        payload, notes = codex_output.parse_structured_output(content, schema)
+        return payload, notes, None
+    parse = codex_output.parse_structured_output
+    validate_recheck = slot == "blockerRecheck" and blockers
+    try:
+        payload, notes = parse(content, schema)
+        return payload, notes, None
+    except codex_output.StructuredOutputError as original:
+        if str(original).startswith("结构化输出 Schema"):
+            raise
+        try:
+            payload, notes = codex_output.parse_repairable_object(content)
+            repairs = list(notes)
+            repairs.extend(_normalize_report_fields(payload, schema, slot))
+            normalized = json.dumps(payload, ensure_ascii=False)
+            if validate_recheck:
+                payload, derived = blocker_recovery.parse_recheck_output(
+                    normalized, schema, blockers, expected_rule_contract_digest=rule_digest)
+                blocker_recovery.validate_recheck_result(payload, blockers, expected_rule_contract_digest=rule_digest)
+                repairs.extend(derived)
+            else:
+                payload, _ = parse(normalized, schema)
+                if slot == "review" and (review_obligations.semantic_errors(payload)
+                                          or payload.get("verdict") == "pass" and payload.get("findings")):
+                    raise ValueError("Review 结论与发现不一致。")
+            if not repairs:
+                raise ValueError("无可恢复的格式问题。")
+        except ValueError:
+            raise original from None
+        return payload, notes, {"validationError": str(original), "changes": repairs}
+
+
+def _normalize_report_fields(report, schema, slot):
+    repairs = []
+    fields = schema.get("properties", {})
+    if slot == "blockerRecheck":
+        checks = report.get("checks")
+        if isinstance(checks, list):
+            display = fields.get("checks", {}).get("items", {}).get("required", [])
+            for index, check in enumerate(checks):
+                if not isinstance(check, dict):
+                    continue
+                path = f"checks[{index}]"
+                if check.get("evidence_note") == "":
+                    del check["evidence_note"]
+                    repairs.append(path + ".evidence_note：移除空的额外展示字段")
+                for field in ("title", "plain_finding"):
+                    if field in display and field not in check:
+                        check[field] = ""
+                        repairs.append(f"{path}.{field}：补齐空的展示字段")
+                _wrap_single_text(check, "evidence", path, repairs)
+        return repairs
+
+    _wrap_single_text(report, "verification_gaps", "", repairs)
+    for field in ("findings", "check_reviews", "finding_resolutions", "source_resolutions", "knowledge_review"):
+        rows = report.get(field)
+        if not isinstance(rows, list):
+            continue
+        for index, row in enumerate(rows):
+            if not isinstance(row, dict):
+                continue
+            path = f"{field}[{index}]"
+            _wrap_single_text(row, "evidence_refs", path, repairs)
+            if field != "findings":
+                continue
+            # These are standard naming variants of the same explicit
+            # finding fields. Multiple spellings leave the report ambiguous.
+            for name, aliases in (("detail", ("body", "description")), ("severity", ("priority",))):
+                present = [alias for alias in aliases if alias in row]
+                if name not in row and len(present) == 1:
+                    alias = present[0]
+                    row[name] = row.pop(alias)
+                    repairs.append(f"{path}.{alias}：原值移入 {name}")
+            line = row.get("line")
+            if isinstance(line, str) and re.fullmatch(r"[1-9][0-9]{0,8}", line):
+                row["line"] = int(line)
+                repairs.append(path + ".line：转成同值整数")
+    return repairs
+
+
+def _wrap_single_text(row, field, path, repairs):
+    value = row.get(field)
+    if isinstance(value, str) and value.strip():
+        row[field] = [value]
+        repairs.append(f"{path + '.' if path else ''}{field}：保留原文作为单项列表")
+
+
+def report_repair_receipt(run_id, source, content, schema_content, repairs):
+    return {
+        "version": 1, "runId": run_id, "source": source,
+        "rawSha256": hashlib.sha256(content.encode("utf-8")).hexdigest(),
+        "schemaSha256": hashlib.sha256(schema_content.encode("utf-8")).hexdigest(),
+        **repairs,
+    }
 
 
 def review_candidate_checks(report):

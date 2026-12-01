@@ -90,6 +90,73 @@ class CommitBusinessRecheckTests(unittest.TestCase):
         self.assertEqual(server.TASKS[task_id]["stage"], "verify")
         self.assertFalse(server.TASKS[task_id]["verification"]["approved"])
 
+    def test_committed_task_can_refresh_checks_and_review_without_rebinding_or_acceptance(self):
+        task_id = self.ready()
+        old_head = server.command_ok(["git", "rev-parse", "HEAD^"], self.repo)
+        with server.mutate_task(task_id) as task:
+            task["stage"] = "verify"
+            task["git"].update(committed=True, commitId=old_head)
+        before = copy.deepcopy(server.TASKS[task_id])
+        status = server.git_status(self.repo)
+        task, calls = self.start(task_id)
+        record = task["execution"]["commitBusinessRecheck"]
+        self.assertEqual(record["status"], "complete", record)
+        self.assertTrue(record["current"])
+        self.assertEqual([row["phase"] for row in calls["calls"]], ["commitBusinessChecks", "review"])
+        self.assertEqual(record["head"], status["head"])
+        self.assertEqual(task["stage"], "verify")
+        self.assertEqual(task["git"], before["git"])
+        self.assertEqual(task["verification"], before["verification"])
+        self.assertEqual(server.TASKS[task_id].get("deviceAcceptance"), before.get("deviceAcceptance"))
+        self.assertEqual(task["execution"]["result"]["manual_cases"], before["execution"]["result"]["manual_cases"])
+        self.assertEqual(server.git_status(self.repo)["digest"], status["digest"])
+        for action in ("execute", "stage", "commit", "commit/confirm-manual"):
+            with self.subTest(action=action), self.assertRaises(server.WorkflowError):
+                server.ensure_flow_action_allowed(task, action)
+        with self.assertRaises(server.WorkflowError):
+            server.commit_business_recheck._allowed(server.DEVICE_CONTROLLER, task, working=True)
+
+    def test_committed_task_failed_recheck_keeps_previous_delivery_and_review(self):
+        task_id = self.ready()
+        with server.mutate_task(task_id) as task:
+            task["stage"] = "verify"
+            task["git"].update(committed=True, commitId=server.git_status(self.repo)["head"])
+        before = copy.deepcopy(server.TASKS[task_id])
+        report = self.report(task_id)
+        report["verification"][0].update(status="failed", result="Current candidate regressed")
+        task, calls = self.start(task_id, checks=lambda *_: report)
+        self.assertEqual(task["execution"]["commitBusinessRecheck"]["status"], "needs_attention")
+        self.assertEqual([row["phase"] for row in calls["calls"]], ["commitBusinessChecks"])
+        self.assertEqual(task["execution"]["result"], before["execution"]["result"])
+        self.assertEqual(task["execution"]["review"], before["execution"]["review"])
+        self.assertEqual(task["git"], before["git"])
+        self.assertEqual(task["verification"], before["verification"])
+
+    def test_failed_current_candidate_recheck_blocks_device_gate_despite_old_pass(self):
+        task_id = self.ready()
+        with server.mutate_task(task_id) as task:
+            task["stage"] = "verify"
+            task["git"].update(committed=True, commitId=server.git_status(self.repo)["head"])
+        task, _ = self.start(task_id)
+        server.device_acceptance.require_implementation(server.DEVICE_CONTROLLER, task, for_device=True)
+        before = copy.deepcopy(task["execution"]["result"])
+        failed = self.report(task_id)
+        failed["verification"][0].update(status="failed", result="New check detects a same-candidate defect")
+        with mock.patch.object(server.evidence_reuse, "select_checks", return_value=([], server.commit_business_recheck._targets(task))):
+            task, _ = self.start(task_id, checks=lambda *_: failed)
+        self.assertEqual(task["execution"]["result"], before)
+        self.assertEqual(task["execution"]["review"]["verdict"], "pass")
+        with self.assertRaisesRegex(server.WorkflowError, "业务检查与独立 Review"):
+            server.device_acceptance.require_implementation(server.DEVICE_CONTROLLER, task, for_device=True)
+        failed_review = {**self.fixture.review_result(task_id), "verdict": "needs_fix",
+                         "findings": [{"priority": "P1", "title": "current defect", "body": "A lifecycle regression remains"}]}
+        with mock.patch.object(server.evidence_reuse, "reusable_review", return_value=None):
+            task, _ = self.start(task_id, review=lambda *_: failed_review)
+        self.assertEqual(task["execution"]["commitBusinessRecheck"]["review"]["verdict"], "needs_fix")
+        self.assertEqual(task["execution"]["review"]["verdict"], "pass")
+        with self.assertRaisesRegex(server.WorkflowError, "业务检查与独立 Review"):
+            server.device_acceptance.require_implementation(server.DEVICE_CONTROLLER, task, for_device=True)
+
     def test_retry_carries_actual_previous_failures_without_adopting_them(self):
         task_id = self.ready()
         failed = self.report(task_id)

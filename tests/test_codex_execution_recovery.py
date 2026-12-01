@@ -53,7 +53,7 @@ class CodexExecutionRecoveryTests(unittest.TestCase):
         self, task_id: str, *, slot: str | None = "execution", text: str | None = None,
         items: list[dict] | None = None, structured_output: str = "schema",
         multi_agent: bool = True, schema_slot: str | None = None,
-        expected_mode: str | None = None,
+        expected_mode: str | None = None, message_text: str | None = None,
     ):
         output = self.root / "result.json"
         report_slot = schema_slot or slot or "execution"
@@ -72,7 +72,9 @@ class CodexExecutionRecoveryTests(unittest.TestCase):
         events = [
             {"type": "thread.started", "thread_id": "fresh-test-thread"},
             *items,
-            {"type": "item.completed", "item": {"type": "agent_message", "text": content}},
+            {"type": "item.completed", "item": {
+                "type": "agent_message", "text": content if message_text is None else message_text,
+            }},
             {"type": "turn.completed", "usage": {"output_tokens": 100}},
         ]
         process = mock.Mock()

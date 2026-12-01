@@ -158,7 +158,7 @@ post = async (url, payload) => {
                 self.assertTrue(result["unchanged"])
                 self.assertEqual(result["requests"], [])
                 if view == "renderVerification()":
-                    self.assertIn("仍失败 · failed", html)
+                    self.assertIn("仍失败 · 未通过", html)
                     self.assertRegex(html, r'<button[^>]*id="approveVerification"[^>]*disabled')
 
     def test_failed_detail_uses_exact_current_row_and_keeps_other_failures(self):
@@ -183,7 +183,7 @@ post = async (url, payload) => {
             self.assertNotIn("不阻塞", explanation)
         self.assertEqual(result["html"].count("当前处理：提示，不阻塞本任务；原失败记录保留。"), 1)
         for check in checks:
-            self.assertIn(check["result"] + " · failed", result["html"])
+            self.assertIn(check["result"] + " · 未通过", result["html"])
         self.assertRegex(result["html"], r'<button[^>]*id="approveVerification"[^>]*disabled')
         self.assertTrue(result["unchanged"])
         self.assertFalse(result["approved"])
@@ -242,7 +242,7 @@ post = async (url, payload) => {
             with self.subTest(setup=setup):
                 html = self.run_ui("renderVerification()", copy.deepcopy(task), setup)
                 self.assertNotIn("unified-check-results", html)
-                self.assertIn("仍失败 · failed", html)
+                self.assertIn("仍失败 · 未通过", html)
                 self.assertRegex(html, r'<button[^>]*id="approveVerification"[^>]*disabled')
 
     def test_old_service_retains_original_recovery_controls(self):

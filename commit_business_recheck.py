@@ -157,7 +157,16 @@ def _targets(task):
 
 def _allowed(c, task, *, running=False, working=False):
     c.ensure_task_open(task)
-    c.ensure_flow_action_allowed(task, "commit/confirm-manual")
+    # A confirmed task can receive later commits before manual acceptance.
+    # Refresh its read-only evidence without reopening implementation, changing
+    # the registered commit, or granting permission for Git/acceptance writes.
+    committed_review = (not working and task.get("stage") == "verify"
+                        and task.get("acceptanceMode") == "device_after_commit"
+                        and (task.get("git") or {}).get("committed") is True
+                        and bool((task.get("git") or {}).get("commitId"))
+                        and (task.get("bugfix") or {}).get("status") not in {"running", "review"})
+    if not committed_review:
+        c.ensure_flow_action_allowed(task, "commit/confirm-manual")
     if task.get("archivedAt") or task.get("activeJob") not in ({None, JOB} if running else {None}):
         raise c.WorkflowError("任务正在执行或已归档，不能启动业务复核。")
     if c.checkout_execution_owner(task):
@@ -451,7 +460,7 @@ def run(c, task_id, run_id):
                     state(live)["reusedReview"] = True
                     state(live)["reviewReuseComparison"] = copy.deepcopy(cached_review["reuseComparison"])
         task = _guard(c, task_id, run_id)
-        errors = task_rules.review_binding(task, review)
+        errors = c.current_review_binding(task, review)
         if (not isinstance(review, dict) or review.get("verdict") != "pass"
                 or review.get("findings") or errors):
             with c.mutate_task(task_id) as live:

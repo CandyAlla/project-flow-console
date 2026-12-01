@@ -226,6 +226,126 @@ class BlockerRecoveryFlowTests(unittest.TestCase):
         self.assertIn("补充适用国家规则", task["execution"]["error"])
         self.assertNotIn("缺少编译证据", task["execution"]["error"])
 
+    def test_dispatch_records_changed_inputs_and_reuses_identical_request(self) -> None:
+        task_id = self.seed_blocked_task()
+        with mock.patch.object(server, "run_codex_structured", return_value=(self.recheck_result(can_continue=False), None)) as run:
+            self.assertFalse(server.recheck_execution_blockers(task_id, "第一份说明"))
+            first = server.get_task_state_copy(task_id)["execution"]["blockerRecheck"]
+            self.assertEqual(first["dispatch"]["reasons"], ["first_request"])
+            self.assertFalse(server.recheck_execution_blockers(task_id, "第一份说明"))
+            self.assertEqual(run.call_count, 1)
+
+            self.assertFalse(server.recheck_execution_blockers(task_id, "补充新依据"))
+            self.assertEqual(run.call_count, 2)
+        task = server.get_task_state_copy(task_id)
+        current = task["execution"]["blockerRecheck"]
+        dispatch = current["dispatch"]
+        self.assertEqual(dispatch["reasons"], ["inputs_changed"])
+        self.assertEqual(dispatch["changedInputs"], ["inputs"])
+        self.assertEqual(dispatch["previousRequestFingerprint"], first["requestFingerprint"])
+        self.assertEqual(task["execution"]["blockerRecheckHistory"][-1]["dispatch"], first["dispatch"])
+        self.assertTrue(any("只读复核 2 项阻塞" in event["message"] and "用户说明或答案" in event["message"]
+                            for event in task["events"]))
+        self.assertNotIn("补充新依据", str(dispatch))
+
+    def test_dispatch_binds_the_exact_check_scope_and_known_owner(self) -> None:
+        recovery = server.blocker_recovery
+        check = {"check_id": "CK-A", "scope": "iOS", "record_id": "ios-record", "route": "blocking",
+                 "status": "skipped", "next_step": "independent_review"}
+        sibling = {**check, "scope": "Android", "record_id": "android-record", "next_step": "repair"}
+        task = {"execution": {"checkResults": {"items": [check, sibling]}}}
+        identity = recovery.recovery_issue_identity.check_identity("CK-A", "iOS")
+        dispatch = recovery.recheck_dispatch(
+            task, {}, "", [{"id": identity, "finding": "缺证据"}, {"id": "other", "finding": "CK-A 业务问题"}], {},
+            force_requested=False, rejected_checks=[], invalid_previous_report=False)
+        ios, unknown = dispatch["issues"]
+        self.assertEqual(ios["check"], {"check_id": "CK-A", "scope": "iOS", "record_ids": ["ios-record"]})
+        self.assertEqual(ios["responsibility"], "independent_reviewer")
+        self.assertNotIn("check", unknown)
+        self.assertNotIn("responsibility", unknown)
+
+    def test_recheck_reuses_only_current_exact_check_receipts(self) -> None:
+        for change, expected_checks in (
+                ("unrelated", 1), ("related", 2), ("missing_receipt", 2),
+                ("missing_dependency", 2), ("global_input", 2), ("force", 2),
+                ("ignored_dependency", 2), ("all_current", 0)):
+            with self.subTest(change=change):
+                task_id = self.seed_blocked_task()
+                rule = {"id": "R-LOCAL", "statement": "保留当前配置", "applies_to": ["iOS"], "excludes": [],
+                        "expected_behavior": "配置读取正常", "source": "原始需求"}
+                declared = {"check_id": "CK-LOCAL", "scope": "iOS", "rule_ids": ["R-LOCAL"],
+                            "phase": "implementation", "required": True, "pass_criteria": "Check local config"}
+                if change != "missing_dependency":
+                    dependency = "local-config.txt" if change == "ignored_dependency" else "README.md"
+                    declared["input_dependencies"] = {"complete": True, "paths": [dependency]}
+                if change == "ignored_dependency":
+                    (self.repo / ".git" / "info" / "exclude").write_text("local-config.txt\n")
+                    (self.repo / dependency).write_text("old ignored config\n")
+                identity = server.blocker_recovery.recovery_issue_identity.check_identity("CK-LOCAL", "iOS")
+                passed = {"check_id": "CK-LOCAL", "scope": "iOS", "check": "Check local config",
+                          "status": "passed", "command": "git diff -- README.md", "evidence": "exit 0",
+                          "result": "Under approved local configuration", "supersedes": []}
+                with server.mutate_task(task_id) as task:
+                    server.task_rules.update_from_discussion(
+                        task, {"rule_contract": {"rules": [rule], "checks": [declared]}}, "discussion")
+                    server.task_rules.confirm(task, "approval")
+                    task["plan"]["ruleContractDigest"] = server.task_rules.current_digest(task)
+                    task["execution"]["completionBlockers"] = [
+                        {"id": identity, "finding": "本地配置待核实"},
+                        *([] if change == "all_current" else [{"id": "unrelated-open", "finding": "等待接口材料"}]),
+                    ]
+                    task["execution"]["result"]["verification"] = []
+
+                dispatched = []
+
+                def model_run(*_args, **_kwargs):
+                    with server.mutate_task(task_id) as task:
+                        recheck = task["execution"]["blockerRecheck"]
+                        identities = [item["id"] for item in recheck["blockers"]]
+                        dispatched.append(identities)
+                        recheck["run"] = {"sessionSlot": "blockerRecheck", "runId": f"receipt-{len(dispatched)}",
+                                          "finishedAt": server.now_iso(), "toolCompletions": 1,
+                                          "commandExecutions": [{"command": passed["command"], "exitCode": 0}]}
+                        digest = server.task_rules.current_digest(task)
+                    return ({"can_continue": "unrelated-open" not in identities, "summary": "按范围复核",
+                             "rule_contract_digest": digest,
+                             "verification": [passed] if identity in identities else None,
+                             "checks": [{"id": issue_id, "status": "resolved" if issue_id == identity else "open",
+                                         "finding": "本地配置已核实" if issue_id == identity else "等待接口材料",
+                                         "evidence": ["运行检查成功"] if issue_id == identity else [],
+                                         "next_action": "处理下一项" if issue_id == identity else "用户补充接口材料"}
+                                        for issue_id in identities]}, None)
+
+                with mock.patch.object(server, "run_codex_structured", side_effect=model_run):
+                    self.assertEqual(server.recheck_execution_blockers(task_id, "旧说明"), change == "all_current")
+                    first = server.get_task_state_copy(task_id)["execution"]["blockerRecheck"]
+                    self.assertEqual(first["adoptedVerification"]["checks"], [["CK-LOCAL", "iOS"]])
+                    if change == "missing_receipt":
+                        server.TASKS[task_id]["execution"]["blockerRecheck"]["run"].pop("commandExecutions")
+                    if change == "force":
+                        server.TASKS[task_id]["execution"]["forceBlockerRecheck"] = True
+                    if change == "related":
+                        (self.repo / "README.md").write_text("new declared dependency\n")
+                    elif change == "ignored_dependency":
+                        (self.repo / dependency).write_text("new ignored config\n")
+                    elif change != "force":
+                        (self.repo / "other-file.cs").write_text(change + "\n")
+                    feedback = "新全局说明" if change == "global_input" else "旧说明"
+                    self.assertEqual(server.recheck_execution_blockers(task_id, feedback), change == "all_current")
+
+                task = server.get_task_state_copy(task_id)
+                latest = task["execution"]["blockerRecheck"]
+                self.assertEqual(len(dispatched), 1 if expected_checks == 0 else 2)
+                if expected_checks:
+                    self.assertEqual(len(dispatched[-1]), expected_checks)
+                self.assertIn(identity, {item["id"] for item in latest["result"]["checks"]})
+                if expected_checks < 2:
+                    self.assertEqual(latest["dispatch"]["reusedIssues"][0]["runId"], "receipt-1")
+                    self.assertEqual(task["execution"]["result"]["verification"][0]["verification_context"]["run_id"], "receipt-1")
+                else:
+                    self.assertNotIn("reusedIssues", latest["dispatch"])
+                self.assertFalse(task["verification"]["approved"])
+
     def test_recheck_model_error_keeps_prior_evidence_and_raises(self) -> None:
         task_id = self.seed_blocked_task()
         before = server.get_task_copy(task_id)

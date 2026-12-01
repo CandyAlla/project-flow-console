@@ -83,9 +83,17 @@ def review_prompt(task):
 
 
 def _validate(c, task, payload):
-    c.ensure_flow_action_allowed(task, "commit/confirm-manual")
+    committed_repair = (task.get("stage") == "verify"
+                        and task.get("acceptanceMode") == "device_after_commit"
+                        and (task.get("git") or {}).get("committed") is True
+                        and bool((task.get("git") or {}).get("commitId"))
+                        and (task.get("bugfix") or {}).get("status") not in {"running", "review"})
+    if committed_repair:
+        c.ensure_task_open(task)
+    else:
+        c.ensure_flow_action_allowed(task, "commit/confirm-manual")
     if (task.get("activeJob") or task.get("jobState") in {"queued", "running"}
-            or task.get("archivedAt") or (task.get("git") or {}).get("committed")):
+            or task.get("archivedAt") or (task.get("git") or {}).get("committed") and not committed_repair):
         raise c.WorkflowError("任务正在运行、已归档或已确认提交，不能启动提交业务返修。")
     if c.SERVER_SHUTTING_DOWN.is_set() or c.checkout_execution_owner(task):
         raise c.WorkflowError("服务正在停止或当前 Worktree 正被使用，请稍后重试。")
@@ -101,6 +109,11 @@ def _validate(c, task, payload):
         raise c.WorkflowError("Git 状态已变化，未启动返修；请刷新后重新核对。")
     if c.unfinished_git_operation(root):
         raise c.WorkflowError("存在未完成的 Git 操作，不能启动返修。")
+    if committed_repair:
+        if status["entries"]:
+            raise c.WorkflowError("已提交任务的返修须从干净工作区开始；请先处理当前未提交改动。")
+        if c.run_command(["git", "merge-base", "--is-ancestor", task["git"]["commitId"], status["head"]], root).returncode:
+            raise c.WorkflowError("当前 HEAD 不包含原关联提交，不能直接启动该提交的返修。")
     c.require_plan_unblocked(task)
     if task_rules.validate_binding(task) or not task_rules.current_digest(task):
         raise c.WorkflowError("任务规则未正确绑定，请先核实当前规则。")
@@ -186,7 +199,31 @@ def start(c, task_id, payload):
                           "flowMode": "standard", "transport": "exec", "recheckBlockers": False,
                           "completionBlockers": [], "error": "", "requiresFreshReviewSession": True})
         c.archive_execution_blocker_recheck(execution)
-        if candidate.get("stage") == "bugfix":
+        if (original.get("git") or {}).get("committed"):
+            # Preserve the confirmed delivery and every failed check before
+            # starting the same Bug cycle used for other post-commit repairs.
+            previous = candidate.get("bugfix") or {}
+            history = copy.deepcopy(previous.get("history") or [])
+            if previous.get("status") not in {None, "idle"}:
+                history.append({key: copy.deepcopy(value) for key, value in previous.items() if key != "history"})
+            registered = original["git"]
+            candidate["bugfix"] = {
+                "status": "running", "description": INSTRUCTION, "attachments": [],
+                "fromCommit": {"commitId": registered["commitId"], "message": registered.get("message", ""),
+                               "source": registered.get("commitSource", ""),
+                               "confirmedAt": registered.get("confirmedAt", ""), "startHead": status["head"]},
+                "startedAt": c.now_iso(), "completedAt": "", "resultCommit": "",
+                "history": history[-20:], "executionMode": "standard", "sourceBusinessRecheck": receipt["runId"],
+            }
+            candidate["stage"] = "bugfix"
+            candidate["maxStageIndex"] = c.STAGE_INDEX["bugfix"]
+            execution["mode"] = "bugfix"
+            execution["taskChangedFiles"] = []
+            execution.pop("taskMixedChangedFiles", None)
+            execution.pop("taskChangedFileFingerprints", None)
+            if (candidate.get("knowledge") or {}).get("candidates"):
+                candidate["knowledge"] = c.default_knowledge()
+        elif candidate.get("stage") == "bugfix":
             candidate["bugfix"]["status"] = "running"
         else:
             candidate["stage"] = "execute"
@@ -337,7 +374,7 @@ def _evidence(c, task, *, expected_requirement=None):
     execution = task.get("execution") or {}
     review = execution.get("review") or {}
     if (execution.get("flowMode") != "standard" or review.get("verdict") != "pass"
-            or review.get("findings") or task_rules.review_binding(task)):
+            or review.get("findings") or c.current_review_binding(task)):
         raise c.WorkflowError("提交业务返修尚未完成当前规则的独立 Review，不能恢复提交。")
     return _checks_evidence(c, task, expected_requirement=expected_requirement)
 

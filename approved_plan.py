@@ -110,6 +110,16 @@ def prompt(task: dict[str, Any], *, directory: Path | None = None,
         + json.dumps({"approved_plan": record, "current_rule_contract_digest": rule_digest,
                       "latest_actual_user_inputs": user_inputs or []}, ensure_ascii=False, indent=2)
     )
+    corrections = task.get("checkScopeCorrections") or []
+    if corrections and corrections[-1].get("current_digest") == rule_digest:
+        text += ("\n控制台已审计更正批准正文累计表中的检查冲突。原表和旧失败保留作历史证据。"
+                 "按当前版本的精确替代范围重新实际执行并独立审查；其余检查、运行及人工验收仍按各自原规则执行。"
+                 "原失败未被判为通过。\n"
+                 + json.dumps([{"previous": row["binding_before"], "replacement": row["binding_after"],
+                                "decision": row["request"]["decision_quote"], "coverage": row["request"]["coverage"],
+                                "acceptance_correction": row.get("acceptance_correction"),
+                                "source": row["source_url"], "user_input": row["user_input"]}
+                               for row in corrections], ensure_ascii=False, indent=2))
     if body is not None:
         text += "\n<saved-approved-plan-body>\n" + body + "\n</saved-approved-plan-body>"
     return text + "\n</approved-plan-authority>"

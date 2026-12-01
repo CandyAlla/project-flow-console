@@ -9,8 +9,11 @@ from pathlib import Path
 import re
 from typing import Any
 
+import check_dependencies
 from codex_output import parse_structured_output
+import recheck_evidence
 import recovery_issue_identity
+import verification_results
 
 
 _RECHECK_SCHEMA = json.loads((Path(__file__).parent / "schemas/blocker-recheck-v2.schema.json").read_text(encoding="utf-8"))
@@ -151,6 +154,16 @@ def schema_for_recheck(schema: dict[str, Any], *, native: bool) -> dict[str, Any
     return result
 
 
+def audience_prompt() -> str:
+    return """阻塞说明的读者与写法（只影响表达，不改变任何状态、证据或门禁）：
+读者是不读代码的产品或策划，页面默认只显示 title、plain_finding 和 next_action，其余内容折叠在“技术详情”里。
+- title：40 字以内的人话标题，说清是什么事卡住了，例如“控制台还没确认这项检查归谁处理”。不写问题 ID、哈希、检查编号、文件名或英文状态词。
+- plain_finding：100 字以内，一两句话说明现在卡在哪、对这个任务有什么影响。先说结论，不堆砌限定条件。
+- next_action：先写“谁来做”（你 / 控制台维护者 / 系统自动），再写要做的一件具体的事；用户什么都不用做时直接写“你无需操作”。不超过两句，不写内部流程约束。
+- 不出现 open、resolved、blocking、failed、scope、HEAD、check_id 等内部词，改用“未解决”“已解决”“阻塞”“失败”“范围”等说法；必须提到的专有名称先用一句话解释。
+- 完整技术说明、ID、数量、命令、路径和保留约束照旧写入 finding 与 evidence，不得因为简化表达而删减事实或弱化未解决的问题。"""
+
+
 def _clean_finding(value: Any) -> str:
     text = _text(value)
     while True:
@@ -275,11 +288,32 @@ def build_blocker_recheck_prompt(
    若当前代码摘要含服务端 baseline_log_assessment：这是服务端实际重跑并与 HEAD 对照的无关维护日志证据，不是 Agent 自报通过。仅对其中明确覆盖的检查，可将“阻塞本任务”的适用性标记 resolved，finding 必须说明“历史日志问题仍未修复，不阻塞本任务”，引用服务端证据。本任务日志已有效、原批准范围不含其他任务日志维护时，不再要求用户另建维护任务或等全库修复才能验收。原 verification.failed 保持 failed，其他实现缺口和实际运行失败仍分别保留；不得用此证据解除不相干的检查，也不得将其添加为当前业务任务的必测人工用例。
    若含服务端 baseline_skill_assessment：当前与隔离 HEAD 的严格技能检查已实际对照，明确覆盖的旧 Cursor 入口或已跟踪缓存告警与本任务无关，且批准范围明确另行治理。仅关闭它们阻塞当前业务任务的适用性，保留严格检查 failed 和未修复治理事项，不要求用户再次授权、修复其他技能目录或把治理作为必测用例。本任务新引入的错误、真实业务失败、Review 和运行验收仍按原门禁处理；默认检查通过不能覆盖严格检查失败。
    若含服务端 baseline_ending_assessment：固定版本的原检查仍 failed，独立诊断保留六个 idle 缺失并执行其余断言，预填检查已实际通过，资源/消费者及最新用户范围已核对。仅对其中覆盖的检查解除当前任务阻塞适用性，保留资源缺陷和原 failed；不要把所属其它功能的资源修复新增为当前预填任务的必测人工用例，也不能免除当前业务的独立 Review、编译或运行验收。
-6. 输出 can_continue、summary、checks。checks 每项必须有 id、status、finding、evidence（字符串数组）、next_action；status 仅 open/resolved/actionable/pending_verification。每个输入阻塞 ID 原样输出且只出现一次；复核问题 ID 与 verification 的检查 ID 不同，同一检查 ID 多个范围不能产生重复问题 ID，新增缺口优先使用服务端 recovery_issue_id。resolved 必须提供可定位的关闭证据；pending_verification 也需非空证据，引用已核实的静态实现、明确未运行的事实及对应人工用例，不得伪造运行通过。open 或 actionable 必须给出具体下一步。发现新问题可新增唯一 ID，不能漏掉任何输入阻塞 ID。
+6. 输出 can_continue、summary、checks。checks 每项必须有 id、status、finding、evidence（字符串数组）、next_action，以及给非技术读者看的 title 和 plain_finding；status 仅 open/resolved/actionable/pending_verification。每个输入阻塞 ID 原样输出且只出现一次；复核问题 ID 与 verification 的检查 ID 不同，同一检查 ID 多个范围不能产生重复问题 ID，新增缺口优先使用服务端 recovery_issue_id。resolved 必须提供可定位的关闭证据；pending_verification 也需非空证据，引用已核实的静态实现、明确未运行的事实及对应人工用例，不得伪造运行通过。open 或 actionable 必须给出具体下一步。发现新问题可新增唯一 ID，不能漏掉任何输入阻塞 ID。
 7. 可在本轮只读授权内实际重跑或读取仍缺证据的必需实施检查，将结果放入 verification；没有实际新检查或没有当前已批准检查契约则填 null。精确沿用已批准的 check_id 和 scope，command 填本轮工具实际执行的完整命令（可省略外层 shell 包装，不改写、截取或拼接），evidence 引用本轮输出或实际源码观察，supersedes 必须为空数组，不在只读复核中迁移其它检查身份。服务端会核对本轮命令完成回执及当前输入，再登记新结果；复述旧报告、只把问题标记 resolved 或沿用旧 PASS 不能刷新账本。不得回填验收阶段、Unity/真机或后台运行的 passed；原失败必须实际复测，不能用另一范围结果覆盖。尚未重查的项保留缺口，不编造证据。
    历史阶段的只读或授权义务应读取对应阶段原始工具记录、当时规则和后续授权核对；后续已授权实施发生修改，不等于此前只读阶段违规。须提供实际读取原记录的本轮命令和依据，不自动排除该项，也不把它当成永久禁止已批准实施。
 8. 存在 open 时 can_continue 必须为 false；没有 open 时必须为 true。无法继续的原因必须明确列为 open，不能只写在 summary。can_continue=true 仅允许进入原实施/Review 门禁，不代表已完成交付或已通过人工验收。仅按给定 JSON Schema 返回。
 """.strip()
+
+
+RECHECK_ROUTING_REPAIR = "已按完整阻塞列表补齐 can_continue。"
+
+
+def parse_recheck_output(content, schema, blockers, *, expected_rule_contract_digest):
+    """Recover a missing routing boolean from a complete, valid check list."""
+    try:
+        return parse_structured_output(content, schema)
+    except ValueError as original:
+        try:
+            report, notes = parse_structured_output(content)
+            if "can_continue" in report or not isinstance(report.get("checks"), list):
+                raise ValueError
+            report["can_continue"] = not any(isinstance(row, dict) and row.get("status") == "open"
+                                             for row in report["checks"])
+            restored = parse_structured_output(json.dumps(report, ensure_ascii=False), schema)[0]
+            validate_recheck_result(restored, blockers, expected_rule_contract_digest=expected_rule_contract_digest)
+        except ValueError:
+            raise original from None
+        return restored, [*notes, RECHECK_ROUTING_REPAIR]
 
 
 def validate_recheck_result(
@@ -349,8 +383,7 @@ def recovery_state(checks: Any, *, unchanged: bool = False) -> dict[str, Any]:
     return {"status": status, "issues": issues, "next_action": action, "unchanged": unchanged}
 
 
-def recheck_fingerprint(task: dict[str, Any], context: dict[str, Any], feedback: str = "") -> str:
-    """Ignore resubmission timestamps; only changed facts justify another check."""
+def _recheck_inputs(task: dict[str, Any], context: dict[str, Any], feedback: str) -> dict[str, Any]:
     inputs = []
     for item in latest_user_inputs(task, limit=40):
         value = {"note": item.get("note", ""), "answers": item.get("answers") or {}}
@@ -373,9 +406,177 @@ def recheck_fingerprint(task: dict[str, Any], context: dict[str, Any], feedback:
     problems = {"blockers": execution.get("completionBlockers") or [], "issues": result.get("issues") or [],
                 "failed_checks": [item for item in result.get("verification") or [] if item.get("status") == "failed"],
                 "review": execution.get("review") or execution.get("previousReview") or {}}
-    return hashlib.sha256(_json({"routing_revision": "unproven-closure-stays-open-v1",
-                                "basis": basis, "inputs": inputs, "problems": problems,
-                                "attachments": execution.get("attachments") or []}).encode()).hexdigest()
+    return {"routing_revision": "unproven-closure-stays-open-v1",
+            "basis": basis, "inputs": inputs, "problems": problems,
+            "attachments": execution.get("attachments") or []}
+
+
+def _recheck_digest(value: Any) -> str:
+    return hashlib.sha256(_json(value).encode()).hexdigest()
+
+
+def recheck_fingerprint(task: dict[str, Any], context: dict[str, Any], feedback: str = "") -> str:
+    """Ignore resubmission timestamps; only changed facts justify another check."""
+    return _recheck_digest(_recheck_inputs(task, context, feedback))
+
+
+def recheck_dispatch(task: dict[str, Any], context: dict[str, Any], feedback: str,
+                     blockers: list[dict[str, Any]], previous: dict[str, Any], *,
+                     force_requested: bool, rejected_checks: list[dict[str, Any]],
+                     invalid_previous_report: bool) -> dict[str, Any]:
+    """Explain the current dispatch without changing the cached request contract."""
+    inputs = _recheck_inputs(task, context, feedback)
+    basis = {
+        **{key: _recheck_digest(value) for key, value in inputs["basis"].items()},
+        **{key: _recheck_digest(value) for key, value in inputs["problems"].items()},
+        **{key: _recheck_digest(inputs[key]) for key in ("inputs", "attachments", "routing_revision")},
+    }
+    prior_dispatch = previous.get("dispatch") or {}
+    prior_basis = prior_dispatch.get("basis")
+    changed = sorted(key for key in basis.keys() | prior_basis.keys()
+                     if basis.get(key) != prior_basis.get(key)) if isinstance(prior_basis, dict) else None
+    reasons = []
+    if not previous:
+        reasons.append("first_request")
+    elif changed is None:
+        reasons.append("previous_basis_unavailable")
+    elif changed:
+        reasons.append("inputs_changed")
+    if force_requested:
+        reasons.append("fresh_recheck_requested")
+    if rejected_checks:
+        reasons.append("rejected_report_findings")
+    if invalid_previous_report:
+        reasons.append("invalid_previous_report")
+    if previous.get("consumedAt"):
+        reasons.append("previous_request_consumed")
+    if not reasons:
+        reasons.append("previous_request_incomplete" if previous.get("status") != "complete"
+                       else "issue_evidence_changed")
+    rejected_ids = {_text(item.get("id")) for item in rejected_checks}
+    prior_issues = {item["issueId"]: item for item in prior_dispatch.get("issues", [])
+                    if isinstance(item, dict) and item.get("issueId")}
+    execution = task.get("execution") or {}
+    review_defect_ids = {item["id"] for item in review_blockers(execution) if item["id"].startswith("review-finding-")}
+    check_results = execution.get("checkResults") or {}
+    rows = recovery_issue_identity.annotate_rows(check_results.get("items") or [])
+    issues = []
+    for blocker in blockers:
+        identity = blocker["id"]
+        normalized = reconcile_check_issues([blocker], rows)
+        canonical_id = normalized[0]["id"] if normalized else identity
+        matches = [row for row in rows if row["recovery_issue_id"] == canonical_id]
+        issue = {"issueId": identity}
+        if matches:
+            row = matches[0]
+            issue["check"] = {"check_id": row.get("check_id"), "scope": row.get("scope"),
+                              "record_ids": sorted({item["record_id"] for item in matches if item.get("record_id")})}
+            steps = {item.get("next_step") for item in matches}
+            if len(steps) == 1:
+                step = next(iter(steps))
+                issue["nextStep"] = step
+                responsibility = {"independent_review": "independent_reviewer", "repair": "implementation",
+                                  "acceptance": "acceptance"}.get(step)
+                if responsibility:
+                    issue["responsibility"] = responsibility
+        if canonical_id in review_defect_ids:
+            issue["responsibility"] = "implementation"
+        prior_issue = prior_issues.get(identity)
+        issue["changedBasis"] = changed
+        issue["reasons"] = [reason for reason in reasons if reason != "rejected_report_findings"]
+        if identity in rejected_ids or canonical_id in rejected_ids:
+            issue["reasons"].append("rejected_report_finding")
+        if prior_issue is None and isinstance(prior_basis, dict):
+            issue["reasons"].append("new_issue")
+        elif prior_issue and prior_issue.get("check") != issue.get("check"):
+            issue["reasons"].append("check_record_changed")
+        issues.append(issue)
+    return {"schemaVersion": 1, "basis": basis, "changedInputs": changed, "reasons": reasons,
+            "previousRequestFingerprint": previous.get("requestFingerprint", ""),
+            "previousRequestStatus": previous.get("status", ""), "issues": issues}
+
+
+def recheck_dispatch_message(dispatch: dict[str, Any]) -> str:
+    labels = {"first_request": "首次复核", "previous_basis_unavailable": "旧轮次无分项依据",
+              "inputs_changed": "请求依据有变化", "fresh_recheck_requested": "明确要求重新核实",
+              "rejected_report_findings": "被拒报告有待核实发现", "invalid_previous_report": "旧报告校验未通过",
+              "previous_request_consumed": "前一轮结果已用于后续处理",
+              "previous_request_incomplete": "前一轮未完成", "issue_evidence_changed": "问题依据已更新"}
+    input_labels = {"worktree": "工作树", "head": "基准提交", "code_digest": "代码",
+                    "plan_digest": "Plan 或规则", "attachment_digest": "附件内容", "attachments": "附件",
+                    "inputs": "用户说明或答案", "blockers": "完成门禁", "issues": "问题账本",
+                    "failed_checks": "失败检查", "review": "Review", "routing_revision": "复核规则"}
+    reasons = [labels[reason] for reason in dispatch["reasons"]]
+    if dispatch["changedInputs"]:
+        reasons += list(dict.fromkeys(input_labels.get(key, "检查基线") for key in dispatch["changedInputs"]))
+    reused = len(dispatch.get("reusedIssues", []))
+    message = f"只读复核 {len(dispatch['issues'])} 项阻塞（" + "、".join(reasons) + "）。"
+    return message + (f"另有 {reused} 项沿用当前有效的原检查回执。" if reused else "")
+
+
+def reusable_recheck_issues(task, blockers, previous, dispatch, evidence_context):
+    """Select prior resolved issues backed by an exact, current check receipt."""
+    changed = dispatch.get("changedInputs")
+    if changed is None or set(changed) - {"code_digest", "failed_checks"}:
+        return {}
+    if not evidence_context.get("approved_plan_revision") or not evidence_context.get("reuse_context_revision"):
+        return {}
+    execution = task.get("execution") or {}
+    rows = (execution.get("checkResults") or {}).get("items") or []
+    ledger = (execution.get("result") or {}).get("verification") or []
+    previous_resolved = {issue["id"]: issue for issue in (previous.get("result") or {}).get("checks", [])
+                         if issue.get("status") == "resolved"}
+    rounds = [*(execution.get("blockerRecheckHistory") or []), previous]
+    completed = {(record.get("run") or {}).get("runId"): record for record in rounds
+                 if isinstance(record, dict) and record.get("status") == "complete"}
+    selected = {}
+    for blocker in blockers:
+        identity = blocker["id"]
+        prior = previous_resolved.get(identity)
+        if not prior:
+            continue
+        # Restrict reuse to exact server check identities. Historical text
+        # aliases and other semantic findings still get their own review.
+        matches = [row for row in rows if row.get("recovery_issue_id") == identity]
+        if len(matches) != 1:
+            continue
+        row = matches[0]
+        pair = row.get("check_id"), row.get("scope")
+        if not all(isinstance(value, str) and value for value in pair):
+            continue
+        if recovery_issue_identity.check_identity(*pair) != identity:
+            continue
+        if sum((other.get("check_id"), other.get("scope")) == pair for other in rows) != 1:
+            continue
+        binding = row.get("binding") or {}
+        if (row.get("route") != "passed" or row.get("status") != "passed"
+                or row.get("source") != "reported" or binding.get("required") is not True
+                or binding.get("phase") != "implementation" or not check_dependencies.declaration(binding)):
+            continue
+        index = row.get("verification_index")
+        if type(index) is not int or not 0 <= index < len(ledger):
+            continue
+        original = ledger[index]
+        recorded = original.get("verification_context") or {}
+        current = verification_results.context_for_check(evidence_context, original, binding=binding)
+        if (not recorded.get("reuse_context_revision")
+                or recorded["reuse_context_revision"] != current.get("reuse_context_revision")
+                or verification_results.evidence_freshness(recorded, current, require_run=True)["status"] != "current"):
+            continue
+        report = completed.get(recorded["run_id"]) or {}
+        if list(pair) not in (report.get("adoptedVerification") or {}).get("checks", []):
+            continue
+        raw = report.get("reportedResult") or {}
+        verified = recheck_evidence.partition_updates(task, raw, report.get("run"))["verified"]
+        payload = {key: value for key, value in original.items() if key != "verification_context"}
+        if sum(item == payload and item.get("status") == "passed" for item in verified) != 1:
+            continue
+        selected[identity] = {
+            "issue": copy.deepcopy(prior), "check_id": pair[0], "scope": pair[1],
+            "runId": recorded["run_id"], "recordId": row["record_id"],
+            "dependencyRevision": current["dependency_revision"],
+        }
+    return selected
 
 
 def same_recheck_basis(previous: dict[str, Any], context: dict[str, Any]) -> bool:

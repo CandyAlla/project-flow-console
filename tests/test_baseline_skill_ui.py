@@ -43,8 +43,8 @@ class BaselineSkillUiTests(unittest.TestCase):
             self.assertTrue(result["unchanged"])
             self.assertEqual(result["requests"], [])
         html = self.evaluate("renderVerification()", self.skill_task())
-        self.assertIn("严格检查退出 1 · failed", html)
-        self.assertIn("待修正 · failed", html)
+        self.assertIn("严格检查退出 1 · 未通过", html)
+        self.assertIn("待修正 · 未通过", html)
         self.assertEqual(html.count("当前处理：提示，不阻塞本任务；原失败记录保留。"), 2)
         self.assertRegex(html, r'<button[^>]*id="approveVerification"[^>]*disabled')
 
@@ -66,7 +66,7 @@ class BaselineSkillUiTests(unittest.TestCase):
         html = self.evaluate("renderVerification()", task)
         self.assertNotIn("历史技能维护问题", html)
         self.assertNotIn("当前处理：提示，不阻塞本任务", html)
-        self.assertIn("严格检查退出 1 · failed", html)
+        self.assertIn("严格检查退出 1 · 未通过", html)
 
     def test_same_id_new_scope_or_evidence_is_not_marked_exempt(self):
         task = self.skill_task()
@@ -77,7 +77,7 @@ class BaselineSkillUiTests(unittest.TestCase):
         log_ui.project_check_routes(task, [2])
         html = self.evaluate("renderVerification()", task)
         self.assertEqual(html.count("当前处理：提示，不阻塞本任务；原失败记录保留。"), 1)
-        self.assertIn("新错误 · failed", html)
+        self.assertIn("新错误 · 未通过", html)
 
 
 if __name__ == "__main__":

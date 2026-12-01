@@ -242,7 +242,7 @@ def assess(c, task):
             or (task.get("plan", {}).get("result") or {}).get("blocking_issues")):
         return ""
     checks = _checks(task)
-    if not checks or task_rules.review_binding(task) or c.pilot_delivery_errors(task):
+    if not checks or c.current_review_binding(task) or c.pilot_delivery_errors(task):
         return ""
     last = execution.get("lastCodexRun") or {}
     runs = (task.get("knowledgeUsage") or {}).get("runs") or []

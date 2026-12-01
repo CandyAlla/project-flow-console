@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import contextlib
 import copy
+import hashlib
 import json
 from pathlib import Path
 import unittest
@@ -34,6 +35,7 @@ class StructuredOutputRecoveryTests(unittest.TestCase):
         report = {"can_continue": False, "summary": "Current unresolved checks remain", "verification": None,
                   "rule_contract_digest": server.task_rules.current_digest(task), "checks": [
             {"id": item["id"], "status": "open", "finding": "Actual failure still requires repair",
+             "title": "A real failure remains", "plain_finding": "The same failure is still there.",
              "evidence": ["Current source inspected"], "next_action": "Repair within approved scope"}
             for item in task["execution"]["blockerRecheck"]["blockers"]
             if not omit_rejected or not item["id"].startswith("rejected-check-")]}
@@ -155,6 +157,57 @@ class StructuredOutputRecoveryTests(unittest.TestCase):
         self.assertTrue(server.recheck_rejections.pending_checks(execution))
         self.assertTrue(Path(execution["blockerRecheck"]["run"]["messagePath"]).is_file())
         self.assertTrue(all(row["status"] == "failed" for row in execution["result"]["verification"]))
+
+    def test_complete_blocker_report_repairs_empty_extra_field_and_preserves_actual_open(self):
+        task_id = self.seed()
+        expected = {}
+
+        def malformed():
+            report = self.report()
+            expected.update(copy.deepcopy(report))
+            item = report["checks"][0]
+            item["evidence_note"] = ""
+            item["evidence"] = item["evidence"][0]
+            return "[" + json.dumps(report, ensure_ascii=False) + ",]"
+
+        with self.cli([malformed]):
+            self.assertFalse(server.recheck_execution_blockers(task_id, ""))
+        execution = server.TASKS[task_id]["execution"]
+        recheck = execution["blockerRecheck"]
+        run = recheck["run"]
+        receipt = run["reportRepair"]
+        self.assertEqual(len(self.calls), 1)
+        self.assertEqual(recheck["reportedResult"], expected)
+        self.assertEqual(receipt["runId"], run["runId"])
+        self.assertEqual(receipt["rawSha256"], hashlib.sha256(Path(run["outputPath"]).read_bytes()).hexdigest())
+        self.assertEqual(len(receipt["changes"]), 4)
+        self.assertIn("JSON 对象", receipt["validationError"])
+        self.assertFalse(server.TASKS[task_id]["verification"]["approved"])
+
+    def test_wrapped_rejected_negative_is_preserved_when_another_source_passes(self):
+        task_id = self.seed()
+
+        def alternatives():
+            negative = self.report(invalid=True, negative=True)
+            return json.dumps(json.dumps(negative)), self.report()
+
+        with self.cli([alternatives]), self.assertRaisesRegex(server.ExecutionServiceError, "负面发现"):
+            server.recheck_execution_blockers(task_id, "")
+        checks = server.recheck_rejections.pending_checks(server.TASKS[task_id]["execution"])
+        self.assertTrue(any("New defect observed" in check["finding"] for check in checks))
+
+    def test_nonempty_extra_note_is_evidence_and_cannot_be_discarded(self):
+        task_id = self.seed()
+
+        def malformed():
+            report = self.report()
+            report["checks"][0]["evidence_note"] = "Additional unreviewed failure"
+            return report
+
+        with self.cli([malformed]), self.assertRaises(server.ExecutionServiceError) as caught:
+            server.recheck_execution_blockers(task_id, "")
+        self.assertEqual(caught.exception.candidate_reports[0]["report"]["checks"][0]["evidence_note"],
+                         "Additional unreviewed failure")
 
     def test_final_message_only_and_empty_output_are_typed_but_missing_tools_stays_hard(self):
         for content, tools in (("", True), ("not json", True), ("not json", False)):
@@ -326,6 +379,43 @@ class AppStructuredOutputRecoveryTests(unittest.TestCase):
                         change=lambda: execution["automaticRecovery"].update(status="paused"))
         self.assertIn("serviceFailure", execution)
         self.assertEqual(execution["automaticRecovery"]["status"], "paused")
+
+    def test_app_preserves_review_finding_when_normalizing_types_and_packaging(self):
+        task_id = self.seed_app()
+        report = {"verdict": "needs_fix", "summary": "Candidate defect",
+                  "findings": [{"title": "Title with escaped literal \\ and ,}",
+                                "body": "Saved data is dropped.", "priority": "P1", "file": "README.md",
+                                "line": "1"}],
+                  "verification_gaps": "Human device acceptance remains"}
+        raw = json.dumps(json.dumps(report))
+        payload, _ = self.run_review(task_id, raw)
+        expected = copy.deepcopy(report)
+        expected["verification_gaps"] = [report["verification_gaps"]]
+        finding = expected["findings"][0]
+        finding["detail"] = finding.pop("body")
+        finding["severity"] = finding.pop("priority")
+        expected["findings"][0].update(line=1)
+        self.assertEqual(payload, expected)
+        run = server.TASKS[task_id]["execution"]["lastCodexRun"]
+        self.assertEqual(Path(run["outputPath"]).read_text(), raw)
+        self.assertEqual(len(run["reportRepair"]["changes"]), 5)
+        self.assertFalse(server.TASKS[task_id]["verification"]["approved"])
+
+    def test_app_repair_does_not_supply_missing_finding_or_guess_line_number(self):
+        task_id = self.seed_app()
+        finding = {"file": "README.md", "line": "1", "severity": "P1",
+                   "title": "Potential source defect", "detail": "Save data dropped"}
+        for verdict, findings in (
+                ("needs_fix", [{**finding, "line": "1 or 2"}]),
+                ("needs_fix", [{**finding, "description": "Conflicting finding text"}]),
+                ("needs_fix", []),
+                ("pass", [finding])):
+            with self.subTest(verdict=verdict, findings=findings):
+                report = {"verdict": verdict, "summary": "Candidate defect", "verification_gaps": [],
+                          "findings": findings}
+                with self.assertRaises(server.ExecutionServiceError) as caught:
+                    self.run_review(task_id, json.dumps(json.dumps(report)))
+                self.assertEqual(caught.exception.candidate_reports[0]["report"], report)
 
     def test_rejected_review_defect_is_rechecked_while_manual_gaps_keep_their_nature(self):
         task_id = self.seed_app()

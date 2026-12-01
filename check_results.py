@@ -27,6 +27,7 @@ import task_rules
 import recovery_issue_identity
 import check_baselines
 import check_dependencies
+import director_check_recovery
 
 
 SCHEMA_VERSION = 1
@@ -368,6 +369,26 @@ def required_contract_rows(task: dict[str, Any], result: dict[str, Any], context
     return _required_rows(_text(task.get("id")), basis, checks, rules, contract, errors)
 
 
+def recovery_step(row: dict[str, Any]) -> str:
+    """Explain the current server gate without reclassifying its raw result."""
+    route, reason = row.get("route"), row.get("reason_category")
+    if route == "passed":
+        return "complete"
+    if route == "verification":
+        return "acceptance"
+    if route == "notice":
+        return "history" if reason == "superseded_check" else "maintenance"
+    if reason in {"contract_invalid", "invalid_result"}:
+        return "check_contract"
+    if row.get("status") == "failed":
+        return "repair"
+    if director_check_recovery.required_review_binding(row.get("binding")) and not row.get("spec"):
+        return "independent_review"
+    if reason in {"missing_result", "missing_evidence", "stale_evidence"}:
+        return "refresh_evidence"
+    return "investigate"
+
+
 def _retire_replaced_rows(rows, checks, rules, contract, contract_errors, current_context):
     """Project proven approved replacement chains without merging identities.
 
@@ -566,6 +587,13 @@ def build(task: dict[str, Any], result: dict[str, Any], context: dict[str, Any],
                 route = "blocking" if binding["phase"] == "implementation" else "verification"
                 reason = "原通过记录缺少当前有效的源码/执行依据：" + "；".join(freshness["reasons"]) + "；原 passed 保留。"
                 next_action = f"按当前源码重新核实“{label}”并记录本项结果；通过标准：{binding['pass_criteria']}"
+            elif (director_check_recovery.required_review_binding(binding)
+                  and recorded.get("executor") != "independent_review"):
+                reason_category = "missing_evidence"
+                route = "blocking"
+                freshness = {"status": "unknown", "reasons": ["缺少独立 Review 执行回执"]}
+                reason = "原结果缺少独立 Review 执行回执，原通过记录保留。"
+                next_action = "由独立 Reviewer 按本项批准标准提供当前证据。"
             else:
                 reason_category = "passed"
                 route = "passed"
@@ -595,6 +623,10 @@ def build(task: dict[str, Any], result: dict[str, Any], context: dict[str, Any],
     _retire_replaced_rows(rows, checks, rules, rule_contract, contract_errors, verification_context)
     rows.extend(_required_rows(task_id, basis, checks, rules, rule_contract, contract_errors))
     rows = recovery_issue_identity.annotate_rows(rows)
+    for row in rows:
+        row["next_step"] = recovery_step(row)
+        if row["next_step"] == "independent_review":
+            row["next_action"] = "接续独立审查并登记本项当前证据；未审查不代表业务代码需要重复实现。"
     counts = {route: sum(row["route"] == route for row in rows) for route in _ROUTES}
     return {"schema_version": SCHEMA_VERSION, "task_id": task_id, "basis": basis,
             "items": rows, "counts": counts, "can_continue": counts["blocking"] == 0,

@@ -9,6 +9,8 @@ import hashlib
 import json
 from typing import Any
 
+import review_retry_progress
+
 
 def _mapping(value: Any) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
@@ -32,6 +34,15 @@ def _context(task: dict[str, Any]) -> str | None:
     if task.get("stage") == "bugfix" and _mapping(task.get("bugfix")).get("status") not in {"running", "review"}:
         return None
     if execution.get("status") not in {"needs_attention", "error", "interrupted", "partial", "blocked", "failed"}:
+        return None
+    if (execution.get("phase") == "stopping"
+            and execution.get("cancelledFromPhase") == "review"):
+        # Continuing an interrupted Review uses its ordinary retry entry. A
+        # retained needs_fix report must not turn cancellation into a new edit.
+        return None
+    if execution.get("phase") == "review" and review_retry_progress.stopped(execution):
+        # An invalid report needs the Review retry entry, even when a previous
+        # needs_fix report is retained. Repair choices would replay implementation.
         return None
     if execution.get("phase") == "review" and _review(task).get("verdict") == "needs_fix":
         # A Review-only pass may deliberately leave a required implementation
@@ -65,7 +76,7 @@ def _revision(task: dict[str, Any]) -> str:
     )}
     source["plan"] = {name: plan.get(name) for name in ("approved", "status", "finalPath", "result")}
     source["execution"] = {name: execution.get(name) for name in (
-        "status", "phase", "flowMode", "mode", "connectionMode", "result", "review", "previousReview",
+        "status", "phase", "cancelledFromPhase", "flowMode", "mode", "connectionMode", "result", "review", "previousReview",
         "reviewStatus", "error", "completionBlockers", "recovery", "blockerRecheck",
         "taskChangedFiles", "taskChangedFileFingerprints", "taskMixedChangedFiles", "roundChangedFiles",
         "lastRecoveryChoice",

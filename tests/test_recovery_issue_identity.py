@@ -209,6 +209,37 @@ class RecoveryIssueIdentityTests(unittest.TestCase):
         scoped = {**failure, "scope": "Daily"}
         self.assertEqual(identities.reconcile([issue], [failure, scoped])[0]["id"], issue["id"])
 
+    def test_orphan_suffixed_identity_closes_only_against_one_closeable_current_row(self):
+        base = identities.check_identity("CHK-COUNTER", "Main")
+        orphan = base + "-" + "a" * 64
+        stale = self.issue(orphan, finding="此前缺少主线计数证据")
+        # The exact historical record is gone, but one current row still owns
+        # this check+scope and is closeable: bind the orphan to it, not guess.
+        result = identities.reconcile([stale], [self.passed()], close_current=True)[0]
+        self.assertEqual(result["id"], base)
+        self.assertEqual(result["status"], "resolved")
+        # Two current rows share the base identity: ambiguity is never resolved.
+        blocked = {**self.row, "reason_category": "missing_result"}
+        stale_pass = self.passed(freshness={"status": "stale"}, route="blocking",
+                                 reason_category="stale_evidence")
+        shared = identities.annotate_rows([blocked, stale_pass])
+        self.assertEqual({row["recovery_issue_id"] for row in shared}, {base})
+        ambiguous = identities.reconcile([stale], shared, close_current=True)[0]
+        self.assertEqual(ambiguous["id"], orphan)
+        self.assertNotEqual(ambiguous["status"], "resolved")
+        # One unresolved row cannot be marked resolved by an orphan label.
+        failure = {**self.row, "status": "failed", "source": "reported", "record_id": "record-two"}
+        unresolved = identities.reconcile([stale], [failure], close_current=True)[0]
+        self.assertNotEqual(unresolved["status"], "resolved")
+        self.assertEqual(failure["status"], "failed")
+
+    def test_suffixed_identity_is_not_rebound_to_a_different_check(self):
+        orphan = identities.check_identity("CHK-OTHER", "Main") + "-" + "b" * 64
+        stale = self.issue(orphan)
+        result = identities.reconcile([stale], [self.passed()], close_current=True)[0]
+        self.assertEqual(result["id"], orphan)
+        self.assertNotEqual(result["status"], "resolved")
+
     def test_pending_acceptance_is_not_fabricated_as_check_closure(self):
         waiting = {**self.row, "route": "verification", "binding": {"phase": "acceptance"}}
         self.assertEqual(identities.reconcile([self.issue()], [waiting], close_current=True)[0]["status"], "actionable")

@@ -160,6 +160,7 @@ class ApprovedPlanCLIRunnerTests(unittest.TestCase):
         if slot == "blocker-recheck-v2":
             return {"can_continue": False, "summary": "An actual issue remains",
                     "checks": [{"id": "existing", "status": "open", "finding": "Actual unresolved issue",
+                                "title": "A real issue remains", "plain_finding": "Something is still unresolved.",
                                 "evidence": ["Source inspected"], "next_action": "Investigate the actual defect"}],
                     "verification": None}
         return cli.CodexExecutionRecoveryTests.payload(self, slot)

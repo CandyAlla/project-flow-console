@@ -7,6 +7,7 @@ import json
 import re
 
 import blocker_recovery
+import execution_transport
 import recovery_issue_identity
 import save_upgrade_checks
 import task_rules
@@ -23,11 +24,57 @@ REQUIRED_REVIEW = re.compile(
     r"\s*(?=$|[。；;.!！\n])",
     re.IGNORECASE)
 
+# Older approved contracts sometimes put the executor declaration in the scope
+# and reserve pass_criteria for what the reviewer must verify. Recognize only
+# this complete affirmative declaration, never a name containing "Review".
+_REVIEW_SCOPE_DECLARATION = re.compile(
+    r"(?:^|[。；;.!?\n])\s*" + _REVIEW_NAME
+    + r"\s*属于人工语义检查\s*[，,]\s*依赖为\s*null\s*(?=$|[。；;.!?\n])", re.I)
+_REVIEW_SCOPE_DISQUALIFIER = re.compile(
+    r"(?:无需|不(?:得|应|要)?|若|如果|只有|才|条件|仅供参考|不执行|建议)", re.I)
+
+
+def _legacy_review_scope(scope):
+    """Recognize the exact legacy declaration without accepting caveats."""
+    if not isinstance(scope, str) or _REVIEW_SCOPE_DISQUALIFIER.search(scope):
+        return False
+    return bool(_REVIEW_SCOPE_DECLARATION.search(scope))
+
 
 def bound_review_check(task, row):
     binding = task_rules.check_binding(task, row.get("check_id"), row.get("scope"))
     return bool(binding and row.get("binding") == binding and binding.get("required") is True
-                and binding.get("phase") == "implementation" and REQUIRED_REVIEW.search(binding["pass_criteria"]))
+                and binding.get("phase") == "implementation"
+                and (binding.get("executor") == "independent_review"
+                     or binding.get("executor") is None
+                     and (REQUIRED_REVIEW.search(binding["pass_criteria"])
+                          or _legacy_review_scope(binding["scope"]))))
+
+
+def required_review_binding(binding):
+    """Identify reviewer-owned checks without changing an approved contract.
+
+    The older Director matcher also accepts a Review clause within a mixed
+    check. That is sufficient to request advice, but not to register the whole
+    check from a Review receipt. Only the exact legacy executor declaration is
+    accepted here; executable/dependency declarations keep their existing gate.
+    """
+    if (not isinstance(binding, dict) or binding.get("required") is not True
+            or binding.get("phase") != "implementation"):
+        return False
+    executor = binding.get("executor")
+    if executor is not None:
+        return executor == "independent_review"
+    return bool(_legacy_review_scope(binding.get("scope"))
+                and binding.get("input_dependencies") is None
+                and not binding.get("preflight_spec"))
+
+
+def missing_check_evidence(row):
+    """An expired pass needs evidence work; it is not a newly failed implementation."""
+    return bool(row.get("status") == "skipped" or row.get("status") == "passed"
+                and row.get("reason_category") in {"stale_evidence", "missing_evidence"}
+                and (row.get("freshness") or {}).get("status") in {"stale", "unknown"})
 
 
 def sole_review_check(task, rows):
@@ -38,11 +85,11 @@ def sole_review_check(task, rows):
                 and not blocker_recovery.readonly_verification(execution)
                 and (execution.get("review") or {}).get("verdict") != "needs_fix"
                 and execution.get("mode", "standard") == execution.get("flowMode", "standard") == "standard"
-                and len(rows) == 1 and rows[0].get("status") == "skipped" and bound_review_check(task, rows[0]))
+                and len(rows) == 1 and missing_check_evidence(rows[0]) and bound_review_check(task, rows[0]))
 
 
 _DISPATCH_REVIEW = re.compile(
-    r"(?:(?:由)?(?:控制台|系统|工作流|总监)\s*)?(?:现在|立即|先|下一步)?(?:安排|启动|派发|委托|接续|进行|执行|完成)"
+    r"(?:(?:由)?(?:控制台|系统|工作流|总监)\s*)?(?:现在|立即|先|下一步)?(?:自动)?(?:安排|启动|派发|委托|接续|进行|执行|完成)"
     r"\s*(?:一次)?(?:既定|标准)?\s*" + _REVIEW_NAME +
     r"|(?:start|schedule|perform|complete|run)\s+(?:an?\s+)?" + _REVIEW_NAME +
     r"|独立\s*(?:reviewer|审查者)\s*按批准范围复核(?:源码|改动|证据|选题|恢复|多版本兼容|、|和|与)+", re.I)
@@ -54,6 +101,7 @@ _REVIEW_FOLLOWUP = re.compile(
     r"|无需先取得(?:编译|设备|真实包升级|、|或|和|与)+结果|也无需因此再次修改业务代码"
     r"|后续按既定验收流程验证(?:双端)?真实覆盖升级|无需再次决定平台或玩家范围"
     r"|验收执行者随后用(?:Android|iOS|与|及|和|\s)+真实旧包完成覆盖升级|留存证据"
+    r"|你无需操作"
     r"|(?:device|upgrade|manual|build) (?:testing|validation|checks|evidence) "
     r"(?:remains?|is deferred) (?:for|until) post[- ]commit acceptance", re.I)
 _PREREQUISITE = re.compile(
@@ -152,7 +200,7 @@ def local_checks(execution, *, review_task=None):
         binding = row.get("binding") or {}
         if (binding and binding.get("phase") != "implementation"
                 or not row.get("check_id") or not row.get("scope") or
-                not (row.get("status") == "failed" or row.get("status") == "skipped"
+                not (row.get("status") == "failed" or missing_check_evidence(row)
                      and binding.get("required") is True and binding.get("phase") == "implementation")):
             return []
     result = execution.get("result") or {}
@@ -217,8 +265,54 @@ def _original_report(task_id, recheck, source_dir):
                 or not re.fullmatch(r"blocker-recheck-\d+\.json", path.name)
                 or not path.is_file() or path.resolve() != path or path.stat().st_size > 4_000_000):
             return False
-        original = json.loads(path.read_bytes())
-        return json.dumps(original, sort_keys=True) == json.dumps(recheck.get("reportedResult"), sort_keys=True)
+        reported = recheck.get("reportedResult") or {}
+        receipt = run.get("reportRepair")
+        if receipt is not None:
+            if not isinstance(receipt, dict):
+                return False
+            artifact, source = path, receipt.get("source")
+            if source == "最终消息":
+                message = Path(run.get("messagePath") or "")
+                if message not in {path, path.with_name(path.stem + ".message.txt")}:
+                    return False
+                artifact = message
+            elif source != "输出文件":
+                return False
+            schema_path = path.with_suffix(".schema.json")
+            if any(not item.is_file() or item.resolve() != item or item.stat().st_size > 4_000_000
+                   for item in (artifact, schema_path)):
+                return False
+            raw = artifact.read_bytes().decode("utf-8")
+            schema_content = schema_path.read_bytes().decode("utf-8")
+            schema = json.loads(schema_content)
+            blockers = recheck.get("blockers")
+            if not isinstance(schema, dict) or not isinstance(blockers, list) or not blockers:
+                return False
+            original, _, repairs = execution_transport.read_only_report(
+                raw, schema, "blockerRecheck", blockers=blockers, rule_digest=reported.get("rule_contract_digest", ""))
+            return bool(repairs) and receipt == execution_transport.report_repair_receipt(
+                run["runId"], source, raw, schema_content, repairs) and json.dumps(
+                    original, sort_keys=True) == json.dumps(reported, sort_keys=True)
+        raw = path.read_text(encoding="utf-8")
+        original = json.loads(raw)
+        if not isinstance(original, dict):
+            return False
+        if "can_continue" not in original:
+            blockers = recheck.get("blockers")
+            if not isinstance(blockers, list) or not blockers:
+                return False
+            schema_path = path.with_suffix(".schema.json")
+            if (schema_path.resolve() != schema_path or not schema_path.is_file()
+                    or schema_path.stat().st_size > 4_000_000):
+                return False
+            schema = json.loads(schema_path.read_bytes())
+            if not isinstance(schema, dict):
+                return False
+            original, repairs = blocker_recovery.parse_recheck_output(
+                raw, schema, blockers, expected_rule_contract_digest=reported.get("rule_contract_digest", ""))
+            if blocker_recovery.RECHECK_ROUTING_REPAIR not in repairs:
+                return False
+        return json.dumps(original, sort_keys=True) == json.dumps(reported, sort_keys=True)
     except (OSError, TypeError, ValueError):
         return False
 

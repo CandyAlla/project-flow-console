@@ -116,9 +116,17 @@ class RuleReviewAutomaticRecoveryTests(unittest.TestCase):
         stale = {**self.stale_review(task_id), "verdict": "needs_fix", "findings": [{
             "file": self.code_path, "line": 1, "priority": "P2", "title": "Stale inventory proposal",
             "detail": "This finding references the obsolete rule and must not authorize a code edit."}]}
-        replies = iter((stale, self.review_result(task_id)))
+        replies = 0
+
+        def review(identity, _prompt):
+            nonlocal replies
+            replies += 1
+            # Build the successful response after run_review has frozen its
+            # retained finding request, not before that request exists.
+            return stale if replies == 1 else self.review_result(identity)
+
         before = server.git_status(self.repo)
-        with self.models({"execution": self.result(task_id), "review": lambda *_: next(replies)}) as state:
+        with self.models({"execution": self.result(task_id), "review": review}) as state:
             task = self.run_execution(task_id, state)
             self.observe(state)
         self.assertEqual([call["phase"] for call in state["calls"]], ["execution", "review", "review"])
@@ -216,9 +224,9 @@ class RuleReviewAutomaticRecoveryTests(unittest.TestCase):
                    "scope": "current task runtime", "status": "failed", "command": "runtime-retest",
                    "evidence": "A real failure arrived after the retry snapshot", "result": "Still broken"}
 
-        def snapshot_then_failure(execution):
+        def snapshot_then_failure(execution, **kwargs):
             nonlocal injected
-            result = original(execution)
+            result = original(execution, **kwargs)
             if not injected and (execution.get("automaticRecovery") or {}).get("ruleReviewRetries") == 1:
                 injected = True
                 with server.mutate_task(task_id) as live:
@@ -245,8 +253,29 @@ class RuleReviewAutomaticRecoveryTests(unittest.TestCase):
                 finding = {**self.review_result(task_id), "verdict": "needs_fix", "findings": [{
                     "file": self.code_path, "line": 1, "priority": "P2", "title": "Inventory deducted twice",
                     "detail": "The approved inventory rule requires exactly one deduction."}]}
-                replies = iter((stale, finding, self.review_result(task_id) if repaired else finding))
+                review_attempts = 0
+                last_review = None
                 implementations = 0
+
+                def review(identity, _prompt):
+                    nonlocal review_attempts, last_review
+                    review_attempts += 1
+                    if review_attempts == 1:
+                        return stale
+                    if review_attempts == 2:
+                        return finding
+                    if repaired:
+                        last_review = self.review_result(identity)
+                    else:
+                        request = server.get_task_copy(identity)["execution"]["reviewObligationRequest"]
+                        self.assertEqual(len(request["obligations"]), 1)
+                        last_review = {**copy.deepcopy(finding),
+                            "finding_resolution_digest": request["request_digest"],
+                            "finding_resolutions": [{
+                                "finding_id": request["obligations"][0]["finding_id"], "status": "needs_fix",
+                                "detail": "Current source still violates the original inventory deduction requirement.",
+                                "evidence_refs": [self.code_path + ":1"]}]}
+                    return last_review
 
                 def implement(identity, _prompt):
                     nonlocal implementations
@@ -255,7 +284,7 @@ class RuleReviewAutomaticRecoveryTests(unittest.TestCase):
                         self.write(self.code_path, "class Feature { public int InventoryDeduction => 1; }\n")
                     return self.result(identity)
 
-                with self.models({"execution": implement, "review": lambda *_: next(replies)}) as state:
+                with self.models({"execution": implement, "review": review}) as state:
                     task = self.run_execution(task_id, state)
                     self.observe(state)
                 self.assertEqual([call["phase"] for call in state["calls"]],
@@ -270,7 +299,8 @@ class RuleReviewAutomaticRecoveryTests(unittest.TestCase):
                 else:
                     self.assertEqual(task["stage"], "execute")
                     self.assertEqual(task["execution"]["automaticRecovery"]["status"], "waiting_for_change")
-                    self.assertEqual(task["execution"]["review"], finding)
+                    self.assertEqual(task["execution"]["review"], last_review)
+                    self.assertEqual(task["execution"]["review"]["findings"], finding["findings"])
 
     def test_transport_retry_has_separate_budget_and_resumes_rule_review_without_implementation(self):
         task_id = self.ready_contract()

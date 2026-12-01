@@ -8,16 +8,142 @@ The input issue ledger and all original check statuses remain untouched.
 from __future__ import annotations
 
 import copy
+import json
+from pathlib import Path
 import re
 from typing import Any
 
+import check_results
 import director_check_recovery
+import recovery_issue_identity
 import task_rules
 from blocker_recovery import normalize_blockers
 
 ISSUE_ID = "standard_independent_review"
 KIND = "required_standard_review_step"
 REASON = "仅待执行标准独立 Review，作为实施阻塞不适用；Review 尚未执行或通过。"
+
+
+def bound_required_review_check(task, row):
+    binding = task_rules.check_binding(task, row.get("check_id"), row.get("scope"))
+    return bool(binding and row.get("binding") == binding
+                and director_check_recovery.required_review_binding(binding)
+                and not row.get("spec"))
+
+
+def review_gap_issue(task, issue, row):
+    """A shared ID alone cannot turn a prerequisite into a Review request."""
+    if issue.get("finding") == recovery_issue_identity.blocker_message(row):
+        return not issue.get("next_action") or issue["next_action"] == row.get("next_action")
+    if issue.get("next_action"):
+        return director_check_recovery.requests_review_now(issue)
+    # Completion messages retain the ID and finding but omit the action.
+    # Recover it only from the exact current structured issue, never a stale
+    # report or another issue that happens to reuse the same ID.
+    sources = ((task.get("execution") or {}).get("result") or {}).get("issues") or []
+    matching = [source for source in sources if isinstance(source, dict)
+                and source.get("id") == issue.get("id")
+                and source.get("finding") == issue.get("finding")]
+    return bool(matching and all(source.get("status") == "actionable"
+                                 and director_check_recovery.requests_review_now(source)
+                                 for source in matching))
+
+
+def pending_review_checks(task, blockers):
+    """Recognize a handoff only when every current blocker is a declared Review gap."""
+    rows = [row for row in (task["execution"].get("checkResults") or {}).get("items", [])
+            if row.get("route") == "blocking"]
+    if not rows or not blockers or task_rules.validate_binding(task):
+        return []
+    # The same gap can appear as a check-gap issue or a generated ledger
+    # message. Compare exact server-bound identities, retaining unknown text
+    # as a separate blocker rather than relying on its display wording.
+    expected = {row["recovery_issue_id"] for row in rows}
+    normalized = normalize_blockers(blockers, check_rows=rows)
+    if not normalized or {item["id"] for item in normalized} != expected:
+        return []
+    by_id = {row["recovery_issue_id"]: row for row in rows}
+    if any(not review_gap_issue(task, item, by_id[item["id"]]) for item in normalized):
+        return []
+    # Validate occurrences before coalescing their shared ID: a second issue
+    # can carry an external prerequisite that merging would otherwise erase.
+    for original in ([blockers] if isinstance(blockers, str) else blockers):
+        for item in normalize_blockers([original], check_rows=rows):
+            if item["id"] in by_id and not review_gap_issue(task, item, by_id[item["id"]]):
+                return []
+    checks = {}
+    for row in rows:
+        if (not director_check_recovery.missing_check_evidence(row)
+                or not bound_required_review_check(task, row)):
+            return []
+        binding = row["binding"]
+        checks[binding["check_id"], binding["scope"]] = {
+            key: binding[key] for key in ("check_id", "scope", "pass_criteria")}
+    return list(checks.values())
+
+
+def review_check_prompt(checks):
+    if not checks:
+        return ""
+    return ("\n以下已批准检查由本轮独立 Review 执行。逐项保留精确 check_id 和 scope，"
+            "在 check_reviews 中记录覆盖标准的实际观察。evidence_refs 每项使用工作树内的相对文件路径:行号。"
+            "证据不足填 skipped，有具体缺陷写入 findings；运行验收按原安排执行。\n"
+            + json.dumps(checks, ensure_ascii=False))
+
+
+def schema_for_review(schema, *, checks_pending=False):
+    result = copy.deepcopy(schema)
+    if checks_pending:
+        result["required"].append("check_reviews")
+    else:
+        result["properties"].pop("check_reviews", None)
+    return result
+
+
+def _source_reference(ref, root, line_counts):
+    match = re.fullmatch(r"([^\r\n]+):([1-9][0-9]{0,8})", ref) if isinstance(ref, str) else None
+    if not match:
+        return False
+    relative = Path(match[1])
+    if relative.is_absolute() or ".." in relative.parts or ".git" in relative.parts:
+        return False
+    path = root / relative
+    try:
+        if path not in line_counts:
+            if path.resolve() != path or not path.is_file() or path.stat().st_size > 4_000_000:
+                return False
+            with path.open("rb") as source:
+                data = source.read(4_000_001)
+            if len(data) > 4_000_000 or b"\x00" in data:
+                return False
+            line_counts[path] = len(data.splitlines())
+        return int(match[2]) <= line_counts[path]
+    except (OSError, ValueError, RuntimeError):
+        return False
+
+
+def review_check_results(report, checks, worktree):
+    """Validate exact coverage before converting independent observations to ledger rows."""
+    rows = report.get("check_reviews")
+    if not isinstance(rows, list):
+        return []
+    expected = {(item["check_id"], item["scope"]) for item in checks}
+    root = Path(worktree).resolve()
+    line_counts = {}
+    adopted = {}
+    for row in rows:
+        if not isinstance(row, dict) or any(not isinstance(row.get(field), str) or not row[field].strip()
+                                           for field in ("check_id", "scope", "result")):
+            return []
+        pair = row["check_id"], row["scope"]
+        refs = row.get("evidence_refs")
+        if (pair not in expected or pair in adopted or row.get("status") != "passed"
+                or not isinstance(refs, list) or not refs
+                or any(not _source_reference(ref, root, line_counts) for ref in refs)):
+            return []
+        adopted[pair] = {"check_id": pair[0], "scope": pair[1], "check": pair[0],
+                         "status": "passed", "result": row["result"], "command": "", "evidence": "\n".join(refs)}
+    return list(adopted.values()) if adopted.keys() == expected else []
 
 
 def director_review_requirements(task, checks):

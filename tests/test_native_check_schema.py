@@ -9,6 +9,8 @@ import check_specs
 import challenge_review
 import collaboration_report
 import discussion_presentation
+import review_obligations
+import workflow_review_gate
 from codex_output import StructuredOutputError, parse_structured_output
 from knowledge_usage_schema import schema_for_usage
 from task_rules import schema_for_rules
@@ -27,14 +29,24 @@ class NativeCheckSchemaTests(unittest.TestCase):
                 "command": command, "evidence": "exit 1; original failure", "supersedes": [],
                 "result": "Original finding remains", "status": "failed"}
 
-    def request_schema(self, stage, usage=False, rules=False, challenge=False):
+    def request_schema(self, stage, usage=False, rules=False, challenge=False, review_checks=False):
         # The same order used by both actual CLI and app-server boundaries.
         schema = schema_for_rules(schema_for_usage(self.schema(stage), usage, review=stage == "review"),
                                   enabled=rules, discussion=stage == "discussion")
         schema = collaboration_report.schema_for_report(schema)
         if stage == "discussion":
             schema = discussion_presentation.schema_for_discussion(schema, native=True)
-        return challenge_review.schema_for_review(schema, challenge) if stage == "review" else schema
+        if stage == "review":
+            schema = challenge_review.schema_for_review(schema, challenge)
+            schema = review_obligations.schema_for_review(schema, None)
+            schema = workflow_review_gate.schema_for_review(schema, checks_pending=review_checks)
+        return schema
+
+    def test_required_review_checks_use_a_strict_schema_only_for_the_handoff(self):
+        schema = self.request_schema("review", rules=True, review_checks=True)
+        self.assert_strict(schema)
+        self.assertIn("check_reviews", schema["required"])
+        self.assertNotIn("check_reviews", self.request_schema("review")["properties"])
 
     def parse(self, row, item_schema):
         return parse_structured_output(json.dumps(row), item_schema)[0]
