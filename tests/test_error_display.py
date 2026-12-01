@@ -90,6 +90,42 @@ const stages = ["input", "discuss", "plan", "worktree", "execute", "verify", "co
         self.assertLess(html.index("Latest concrete failure"), html.index("Older progress 34"))
         self.assertNotIn("Older progress 00", html)
 
+    def test_timing_distinguishes_live_queue_completed_calls_and_manual_wait(self) -> None:
+        task = {"activeJob": "execution", "knowledgeUsage": {"runs": [
+            {"id": "dev", "stage": "execution", "timing": {"segments": {"active_call_ms": 10000}}},
+            {"id": "review", "stage": "review", "timing": {"segments": {"active_call_ms": 65000}}},
+        ]}, "runtimeObservability": {
+            "active": {"job": "execution", "state": "queued", "queuedAt": "2026-11-27T10:00:00+08:00"},
+            "history": [{"job": "execution", "finishedAt": "2026-11-27T09:30:00+08:00",
+                         "runIds": ["dev", "review"],
+                         "segments": {"queue_wait_ms": 3000, "active_call_ms": 75000,
+                                      "controller_handling_ms": 8000}, "unattributedMs": 5000}],
+            "waitHistory": [{"reason": "plan_approval", "durationMs": 120000,
+                             "endedAt": "2026-11-27T09:32:00+08:00"}],
+        }}
+        html = self.render("eventLogDetails()", task)
+        for label in ("查看耗时分布", "实施和审查 · 排队中", "Codex 调用 1 分 15 秒",
+                      "实施与定向返修 · 1 轮 · 0 分 10 秒", "独立 Review · 1 轮 · 1 分 5 秒",
+                      "未归因 0 分 5 秒", "等待批准方案 · 2 分 0 秒"):
+            self.assertIn(label, html)
+        self.assertNotIn("查看耗时分布", self.render("eventLogDetails()", {}))
+
+    def test_timing_displays_net_call_and_combined_exclusions(self) -> None:
+        task = {"knowledgeUsage": {"runs": [{"id": "dev", "stage": "execution", "timing": {
+            "segments": {"active_call_ms": 20000}, "netSegments": {"active_call_ms": 10000},
+        }}, {"id": "failed", "timing": {"disconnectDetectedAt": "2026-11-27T09:30:00+08:00"}}]}, "runtimeObservability": {"history": [{
+            "job": "execution", "runIds": ["dev", "failed"], "excludedMs": 10000,
+            "segments": {"active_call_ms": 20000}, "netSegments": {"active_call_ms": 10000},
+            "observedExclusions": {"host_sleep_ms": 7000, "disconnect_ms": 7000},
+        }], "waitHistory": [{"reason": "disconnect_retry_scheduled", "durationMs": 2000,
+                             "endedAt": "2026-11-27T09:32:00+08:00"}]}}
+        html = self.render("eventLogDetails()", task)
+        self.assertIn("Codex 调用 0 分 10 秒", html)
+        self.assertIn("已扣除 0 分 10 秒（主机睡眠 0 分 7 秒 · 观察到的重连等待 0 分 7 秒）", html)
+        self.assertIn("断线后等待重试 · 0 分 2 秒", html)
+        self.assertIn("有 1 轮调用检测到断线，时长未知", html)
+        self.assertNotIn("Codex 调用 0 分 20 秒", html)
+
     def test_running_plan_shown_on_discussion_page_keeps_plan_logs(self) -> None:
         task = {
             "activeJob": "plan",

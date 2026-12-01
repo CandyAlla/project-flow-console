@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import knowledge_usage as usage
 
@@ -95,6 +96,152 @@ class KnowledgeUsageTests(unittest.TestCase):
         usage.mark_run(self.task, run_id, "failed")
         usage.mark_run(self.task, run_id, "failed")
         self.assertFalse(self.item()["providedRounds"])
+
+    def test_run_timing_records_observed_call_and_controller_tail(self) -> None:
+        def stamp(seconds):
+            return f"2026-01-01T00:00:{seconds:02d}+00:00"
+
+        job_id = usage.begin_job(self.task, "execution", at=stamp(0))
+        usage.start_job(self.task, job_id, at=stamp(2))
+        with patch.object(usage, "_now", return_value=stamp(3)):
+            run_id = usage.begin_run(self.task, "execution", self.context, "cli", self.root)
+        usage.mark_run(self.task, run_id, "started", at=stamp(4))
+        usage.finish_run_call(self.task, run_id, at=stamp(7))
+        usage.mark_run(self.task, run_id, "completed", at=stamp(9))
+        usage.mark_run(self.task, run_id, "completed", at=stamp(10))
+        usage.finish_job(self.task, "different-job", at=stamp(10))
+        self.assertEqual(self.task["runtimeObservability"]["active"]["id"], job_id)
+        usage.finish_job(self.task, job_id, at=stamp(11))
+        timing = self.task["knowledgeUsage"]["runs"][-1]["timing"]
+        self.assertEqual(timing["schemaVersion"], 1)
+        self.assertEqual(timing["finishedAt"], stamp(9))
+        self.assertEqual(timing["segments"]["active_call_ms"], 3000)
+        self.assertEqual(timing["segments"]["controller_handling_ms"], 3000)
+        self.assertEqual(timing["segments"]["queue_wait_ms"], 2000)
+        self.assertEqual(timing["unattributedMs"], 1000)
+        job = self.task["runtimeObservability"]["history"][-1]
+        self.assertEqual(job["wallMs"], 11000)
+        self.assertEqual(job["unattributedMs"], 3000)
+
+    def test_run_timing_unions_overlapping_wait_intervals(self) -> None:
+        def stamp(seconds):
+            return f"2026-11-27T10:00:{seconds:02d}+00:00"
+
+        with patch.object(usage, "_now", return_value=stamp(0)):
+            run_id = usage.begin_run(self.task, "execution", self.context, "cli", self.root)
+        usage.record_wait(self.task, run_id, "user_wait_ms", stamp(0), stamp(3), source="user")
+        usage.record_wait(self.task, run_id, "sleep_unknown_ms", stamp(1), stamp(4), source="timeout")
+        timing = self.task["knowledgeUsage"]["runs"][-1]["timing"]
+        self.assertEqual(timing["segments"]["user_wait_ms"], 3000)
+        self.assertEqual(timing["segments"]["sleep_unknown_ms"], 3000)
+        self.assertEqual(timing["coverageMs"], 4000)
+        self.assertNotEqual(timing["coverageMs"], sum(timing["segments"].values()))
+
+    def test_observed_sleep_and_reconnect_overlap_is_deducted_once(self) -> None:
+        def stamp(seconds):
+            return f"2026-11-27T10:00:{seconds:02d}+00:00"
+
+        job_id = usage.begin_job(self.task, "execution", at=stamp(0))
+        usage.start_job(self.task, job_id, at=stamp(2))
+        with patch.object(usage, "_now", return_value=stamp(3)):
+            run_id = usage.begin_run(self.task, "execution", self.context, "cli", self.root)
+        usage.mark_run(self.task, run_id, "started", at=stamp(4))
+        message = "Reconnecting... 1/5 (stream disconnected before completion: stream closed before response.completed)"
+        signal = usage.run_connection_event({"type": "error", "message": message})
+        self.assertEqual(signal, "reconnecting")
+        usage.record_run_connection(self.task, run_id, signal, at=stamp(8))
+        usage.record_run_connection(self.task, run_id, signal, at=stamp(9))
+        self.assertIsNone(usage.run_connection_event({"type": "item.completed", "item": {
+            "type": "command_execution", "aggregated_output": message}}))
+        self.assertIsNone(usage.run_connection_event({"type": "error", "message": "connection closed"}))
+        usage.record_run_connection(self.task, run_id, usage.run_connection_event({"type": "turn.completed"}), at=stamp(15))
+        usage.finish_run_call(self.task, run_id, at=stamp(20))
+        usage.mark_run(self.task, run_id, "completed", at=stamp(21))
+        log = "\n".join([
+            "2026-11-27 10:00:05 +0000 Sleep Entering Sleep state due to 'Idle Sleep'",
+            "2026-11-27 10:00:06 +0000 Wake process=dasd request=SleepService",
+            "2026-11-27 10:00:12 +0000 DarkWake DarkWake from Deep Idle",
+            "2026-11-27 10:00:30 +0000 Sleep Entering Sleep state due to 'Idle Sleep'",
+        ])
+        with patch.object(usage, "host_sleep_clock", return_value=7_000_000_000), patch.object(
+                usage.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, log)) as read:
+            self.assertEqual(usage.observed_host_sleep(7_000_000_000), [])
+            read.assert_not_called()
+            sleep = usage.observed_host_sleep(0)
+        self.assertEqual(len(sleep), 1)
+        usage.finish_job(self.task, job_id, at=stamp(23), sleep_rows=sleep)
+        run_timing = self.task["knowledgeUsage"]["runs"][-1]["timing"]
+        job_timing = self.task["runtimeObservability"]["history"][-1]
+        for record in (run_timing, job_timing):
+            self.assertEqual(record["observedExclusions"], {"disconnect_ms": 7000, "host_sleep_ms": 7000})
+            self.assertEqual(record["excludedMs"], 10000)
+            self.assertEqual(record["segments"]["active_call_ms"], 16000)
+            self.assertEqual(record["netSegments"]["active_call_ms"], 6000)
+
+    def test_single_disconnect_without_reconnecting_observation_has_no_duration(self) -> None:
+        run_id = self.start()
+        usage.mark_run(self.task, run_id, "failed", transport_code="disconnected")
+        timing = self.task["knowledgeUsage"]["runs"][-1]["timing"]
+        self.assertEqual(timing["disconnectDetectedAt"], timing["finishedAt"])
+        self.assertEqual(timing["excludedMs"], 0)
+
+    def test_session_reads_measure_literal_runner_observations_without_reading_source(self) -> None:
+        def start(thread):
+            run_id = usage.begin_run(self.task, "execution", "实施", "cli", self.root)
+            usage.record_cli_usage(self.task, run_id, {"type": "thread.started", "thread_id": thread})
+            return run_id
+
+        with patch.object(usage, "_source_snapshot", side_effect=AssertionError("Sampling must not read source")):
+            first = start("continuing")
+            self.tool(first, "/bin/zsh -lc 'cat ./main.py'", event_id="one")
+            self.tool(first, "/bin/zsh -lc 'cat ./main.py'", event_id="one")
+            self.tool(first, "cat missing.py", code=1, event_id="failed")
+            for number, command in enumerate(("cat *.py", "cat main.py | head", "cat ../outside.py",
+                                              "cat /outside.py", "cat main.py > output.txt", "sed -i '1p' main.py")):
+                self.tool(first, command, event_id=f"ignored-{number}")
+            second = start("continuing")
+            self.tool(second, "sed -n '1,20p' main.py", event_id="one")
+            self.tool(second, "cat unrelated.txt", event_id="two")
+            other = start("independent")
+            self.tool(other, "nl -ba main.py", event_id="one")
+        usage.record_cli_usage(self.task, second, {"type": "turn.completed", "usage": {
+            "input_tokens": 108, "cached_input_tokens": 45, "output_tokens": 12, "total_tokens": 120}})
+
+        self.assertEqual(usage.session_source_reads(self.task, second), {
+            "readCount": 3, "repeatCount": 1, "countsByPath": {"main.py": 2, "unrelated.txt": 1}, "truncated": False})
+        self.assertEqual(usage.session_source_reads(self.task, other)["readCount"], 1)
+        runs = {run["id"]: run for run in self.task["knowledgeUsage"]["runs"]}
+        self.assertEqual(runs[second]["promptBytes"], 6)
+        self.assertEqual(runs[second]["reportedTokens"], {"input_tokens": 108, "cached_input_tokens": 45, "output_tokens": 12})
+        self.assertNotIn("reportedTokens", runs[other])
+        self.assertEqual(runs[first]["tools"], [])
+
+    def test_app_read_events_cannot_cross_turn_or_working_directory(self) -> None:
+        run_id = usage.begin_run(self.task, "execution", "fixture", "app-server", self.root)
+        usage.mark_run(self.task, run_id, "submitted", threadId="actual", turnId="current")
+        item = {"id": "one", "type": "commandExecution", "command": "head -n 5 main.py",
+                "exitCode": 0, "cwd": str(self.root.resolve())}
+        for thread, turn, cwd in (("other", "current", item["cwd"]), ("actual", "old", item["cwd"]),
+                                  ("actual", "current", "/different"), ("actual", "current", item["cwd"])):
+            usage.record_tool(self.task, run_id, {"method": "item/completed", "params": {
+                "threadId": thread, "turnId": turn, "item": {**item, "cwd": cwd}}})
+        self.assertEqual(usage.session_source_reads(self.task, run_id)["countsByPath"], {"main.py": 1})
+
+    def test_task_wait_preserves_reason_transitions(self) -> None:
+        def stamp(seconds):
+            return f"2026-11-27T10:00:{seconds:02d}+00:00"
+
+        usage.observe_task_wait(self.task, "user_wait_ms", "plan_approval", at=stamp(0))
+        self.assertNotIn("runtimeObservability", self.task)
+        usage.begin_job(self.task, "execution", at=stamp(0))
+        usage.observe_task_wait(self.task, "external_wait_ms", "retry_scheduled", at=stamp(1))
+        usage.observe_task_wait(self.task, "external_wait_ms", "retry_scheduled", at=stamp(2))
+        usage.observe_task_wait(self.task, "user_wait_ms", "manual_verification", at=stamp(4))
+        usage.observe_task_wait(self.task, "", at=stamp(9))
+        timing = self.task["runtimeObservability"]
+        self.assertIsNone(timing["wait"])
+        self.assertEqual([(row["kind"], row["reason"], row["durationMs"]) for row in timing["waitHistory"]],
+                         [("external_wait_ms", "retry_scheduled", 3000), ("user_wait_ms", "manual_verification", 5000)])
 
     def test_started_failure_retains_delivery_but_does_not_apply_claim(self) -> None:
         run_id = self.start()

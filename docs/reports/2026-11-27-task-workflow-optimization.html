@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="基于 Pawdoku 13 条近期任务的 DevConductor 流程优化建议：减少错误交接、重复复核与返修成本，并保留独立审查和验收证据。">
+<title>任务为什么慢，先改哪里｜DevConductor 优化建议</title>
+<style>
+:root{--paper:#f6f5f1;--surface:#fff;--ink:#192a29;--muted:#5b6865;--line:#d8dfda;--accent:#17664f;--tint:#eaf2ed;--warn:#865e20;--warm:#f8f0df;--mono:ui-monospace,SFMono-Regular,Consolas,monospace}
+*{box-sizing:border-box}html{scroll-padding-top:26px}body{margin:0;background:var(--paper);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;font-size:16px;line-height:1.8}a{color:var(--accent);text-underline-offset:4px}button,summary,a{touch-action:manipulation}button{font:inherit;cursor:pointer}a:focus-visible,button:focus-visible,summary:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--warn);outline-offset:4px}p,h1,h2,h3,h4{margin:0}p+p{margin-top:12px}ul,ol{padding-left:1.35em;margin:10px 0}li+li{margin-top:7px}strong{font-weight:650}code{font:0.86em/1.65 var(--mono);background:#eef1ed;padding:2px 5px;border-radius:3px;overflow-wrap:anywhere}small,.small{font-size:13px}.muted{color:var(--muted)}.wrap{max-width:1160px;margin:auto;padding:0 32px}.read{max-width:76ch}.top{display:flex;justify-content:space-between;align-items:center;gap:20px;padding:18px 0;border-bottom:1px solid var(--line);font-size:13px}.brand{color:var(--accent);font-weight:700;letter-spacing:.04em}.top-meta{color:var(--muted)}.hero{padding:46px 0 30px}.eyebrow{color:var(--accent);font-size:12px;font-weight:700;letter-spacing:.08em;margin-bottom:12px}.hero h1{font-size:36px;line-height:1.35;letter-spacing:-.025em;max-width:22ch}.hero .lead{font-size:19px;line-height:1.85;margin-top:19px;max-width:65ch}.scope{margin-top:18px;color:var(--muted);font-size:13px}.recommend{display:flex;gap:22px;align-items:flex-start;margin-top:28px;padding:21px 24px;background:var(--tint);border-left:4px solid var(--accent)}.recommend .label{font-size:12px;font-weight:700;color:var(--accent);flex:0 0 64px;padding-top:4px}.recommend strong{display:block;font-size:18px;margin-bottom:4px}.recommend p{font-size:14px;color:#3e5550}.nav{display:flex;flex-wrap:wrap;gap:9px 23px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:15px 0;margin:0 0 6px;font-size:13px}.nav a{text-decoration:none}.section{padding:40px 0;border-bottom:1px solid var(--line)}.section-head{display:grid;grid-template-columns:42px 1fr;gap:14px;margin-bottom:22px}.section-number{font:13px/2.2 var(--mono);color:var(--accent);border-top:2px solid var(--accent);margin-top:6px}.section h2{font-size:24px;line-height:1.5;letter-spacing:-.015em}.section-intro{font-size:15px;color:var(--muted);margin-top:8px;max-width:76ch}.principles{display:grid;grid-template-columns:repeat(3,1fr);gap:26px}.principle{padding-top:15px;border-top:1px solid var(--line)}.principle h3{font-size:17px;margin-bottom:8px}.principle p{font-size:14px;color:var(--muted)}.table-wrap{max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;background:var(--surface);border:1px solid var(--line);border-radius:7px}.table-wrap table{width:100%;border-collapse:collapse;text-align:left;font-size:14px;min-width:730px}caption{text-align:left;font-size:13px;color:var(--muted);padding:14px 17px;border-bottom:1px solid var(--line)}th{background:#edf1eb;font-size:12px;letter-spacing:.01em;font-weight:650;color:#3e5149}th,td{vertical-align:top;padding:14px 17px;border-bottom:1px solid var(--line)}tr:last-child td{border-bottom:0}td:nth-child(1){font-weight:650}td .sub{display:block;color:var(--muted);font-weight:400;font-size:12px;margin-top:5px}.note{font-size:13px;color:var(--muted);margin-top:13px}.notice{margin-top:22px;background:var(--warm);border-left:3px solid #b08b4a;padding:14px 18px;font-size:14px;color:#654c27}.section details{border-bottom:1px solid var(--line)}summary{cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}.disclosure summary{display:flex;align-items:center;gap:12px;padding:18px 0;font-size:15px;font-weight:650}.disclosure summary:after{content:'＋';margin-left:auto;font-size:18px;color:var(--accent)}.disclosure[open] summary:after{content:'−'}.details-content{padding:0 0 22px;color:var(--muted);font-size:14px;max-width:90ch}.routing{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:23px}.route-label{font-size:13px;color:var(--muted);margin-bottom:12px}.route-buttons{display:flex;flex-wrap:wrap;gap:8px}.route-buttons button{border:1px solid #a9b8b0;border-radius:5px;background:#fff;color:var(--ink);font-size:13px;padding:9px 12px}.route-buttons button[aria-pressed=true]{background:var(--accent);color:#fff;border-color:var(--accent)}.route-buttons button:hover{border-color:var(--accent)}.route-panel{margin-top:23px;border-top:1px solid var(--line);padding-top:20px}.route-steps{display:grid;grid-template-columns:repeat(3,1fr);gap:28px;list-style:none;padding:0;margin:0}.route-steps li{position:relative;margin:0}.route-steps li:not(:last-child):after{content:'→';position:absolute;right:-22px;top:16px;color:#6b8176}.route-steps .step-no{display:block;font:11px/1.7 var(--mono);color:var(--accent);margin-bottom:6px}.route-steps strong{font-size:16px;display:block}.route-steps p{font-size:13px;color:var(--muted);margin-top:6px}.route-guard{font-size:13px;padding-top:18px;margin-top:18px;border-top:1px dashed var(--line);color:var(--muted)}.rule{margin-top:18px;font-size:14px}.tools{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:8px;font-size:13px}.quiet-button{border:1px solid #aab9b0;color:var(--accent);border-radius:5px;background:transparent;padding:6px 12px;font-size:13px}.tools .muted{margin-left:auto}.proposal{border-top:1px solid var(--line)}.proposal+.proposal{border-top:0}.proposal summary{display:grid;grid-template-columns:46px 1fr 22px;align-items:start;gap:16px;padding:22px 0}.priority{font:12px/1.5 var(--mono);color:var(--accent);padding:5px 0;text-align:center;border:1px solid #a1bcae;border-radius:4px}.priority.later{color:var(--muted);border-color:#b6bfba}.proposal-title{display:block;font-size:18px;font-weight:650;line-height:1.5}.proposal-brief{display:block;font-size:13px;color:var(--muted);margin-top:5px;line-height:1.75;font-weight:400}.toggle-symbol{color:var(--accent);font-size:20px;font-weight:400;line-height:1.5}.toggle-symbol:before{content:'＋'}.proposal[open] .toggle-symbol:before{content:'−'}.proposal-body{padding:0 0 25px 62px;font-size:14px;max-width:100ch}.proposal-body h4{font-size:13px;color:var(--accent);margin:16px 0 5px}.proposal-body p{max-width:79ch}.acceptance{background:var(--tint);padding:13px 17px;margin-top:17px;border-radius:4px}.acceptance strong{font-size:12px;display:block;color:var(--accent);margin-bottom:4px}.file-ref{font-size:12px;color:var(--muted);margin-top:13px}.sequence{padding:0;list-style:none;counter-reset:wave}.sequence>li{display:grid;grid-template-columns:140px 1fr;gap:26px;padding:22px 0;border-top:1px solid var(--line);margin:0}.sequence>li:last-child{border-bottom:1px solid var(--line)}.wave-label{font-size:13px;font-weight:650;color:var(--accent)}.wave-label small{display:block;font-weight:400;color:var(--muted);margin-top:4px}.sequence h3{font-size:17px;margin-bottom:7px}.sequence p{font-size:14px;color:var(--muted);max-width:78ch}.sequence .exit{margin-top:11px;color:var(--ink);font-size:13px}.sources{font-size:13px;word-break:break-word}.sources li{margin:10px 0}.metric-list{display:grid;grid-template-columns:1fr 1fr;gap:0 30px;margin-top:20px}.metric{padding:16px 0;border-top:1px solid var(--line)}.metric h3{font-size:15px;margin-bottom:5px}.metric p{font-size:13px;color:var(--muted)}.formula{margin-top:22px;border-left:3px solid var(--accent);padding:8px 0 8px 17px;font-size:14px}.footer{display:flex;justify-content:space-between;gap:20px;color:var(--muted);font-size:12px;padding:24px 0 38px}.status-dot{display:inline-block;width:7px;height:7px;background:var(--accent);border-radius:50%;margin-right:6px}.print-only{display:none}.skip{position:absolute;top:-70px;left:15px;padding:10px 16px;background:#fff;z-index:10}.skip:focus{top:10px}
+@media(max-width:760px){.wrap{padding:0 20px}.top{align-items:flex-start;font-size:12px}.top-meta{text-align:right}.hero{padding:30px 0 24px}.hero h1{font-size:29px}.hero .lead{font-size:17px}.recommend{padding:17px;display:block}.recommend .label{margin-bottom:5px}.recommend strong{font-size:16px}.nav{gap:10px 16px}.section{padding:30px 0}.section h2{font-size:21px}.section-head{grid-template-columns:29px 1fr;gap:11px}.principles{grid-template-columns:1fr;gap:20px}.route-steps{grid-template-columns:1fr;gap:26px}.route-steps li:not(:last-child):after{content:'↓';right:auto;left:0;top:auto;bottom:-25px}.routing{padding:17px}.proposal summary{grid-template-columns:38px 1fr 16px;gap:11px;padding:19px 0}.proposal-title{font-size:16px}.proposal-body{padding-left:0}.sequence>li{grid-template-columns:1fr;gap:8px}.wave-label small{display:inline;margin-left:10px}.metric-list{grid-template-columns:1fr}.footer{display:block}.footer span{display:block}.tools .muted{margin-left:0;flex-basis:100%}}
+@media(max-width:380px){.wrap{padding:0 14px}.top{gap:10px}.hero h1{font-size:26px}.section-head{display:block}.section-number{display:inline-block;margin-bottom:7px;min-width:28px}.route-buttons button{padding:8px 10px}.nav{font-size:12px}.recommend{padding:13px}.table-wrap th,.table-wrap td{padding:11px 13px}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+@media print{@page{size:A4;margin:15mm}body{background:#fff;font-size:10pt;line-height:1.65;color:#182a25}.wrap{max-width:none;padding:0}.top{padding:0 0 10px}.hero{padding:19px 0}.hero h1{font-size:25pt;max-width:none}.hero .lead{font-size:12pt}.scope{font-size:9pt}.nav,.tools,.route-buttons,.route-label,.skip,.print-button{display:none!important}.recommend{padding:12px 16px;margin-top:16px}.recommend strong{font-size:12pt}.recommend p{font-size:10pt}.section{padding:22px 0}.section h2{font-size:16pt}.section-intro{font-size:10pt}.section-head{margin-bottom:14px}.principle p,.details-content,.proposal-body,.sequence p{font-size:10pt}.table-wrap{overflow:visible;border-radius:0}.table-wrap table{min-width:0;font-size:9pt}th,td{padding:8px 9px}.proposal summary{padding:13px 0}.proposal-title{font-size:12pt}.proposal-brief{font-size:9pt}.proposal-body{padding:0 0 15px 62px}.proposal-body h4{font-size:9pt}.file-ref,.note,.sources{font-size:8.5pt}.acceptance{padding:10px 12px}.route-steps strong{font-size:11pt}.route-steps p,.route-guard{font-size:9pt}.routing{padding:15px}.metric-list{grid-template-columns:1fr 1fr}.metric p{font-size:9pt}.metric h3{font-size:10pt}.footer{padding:15px 0 0;font-size:8pt}tr,.principle,.metric,.sequence>li,.acceptance,.recommend{break-inside:avoid}h2,h3,h4,summary{break-after:avoid}a{color:#175640}a:after{content:none}.toggle-symbol{display:none}.print-only{display:block!important}.footer .status-dot{display:none}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">跳转正文</a>
+<div class="wrap">
+<div class="top"><span class="brand">DEVCONDUCTOR / 工程改进建议</span><span class="top-meta">2026.11.27 · 北京时间<br>基于近期 13 条 Pawdoku 任务</span></div>
+<header class="hero">
+<p class="eyebrow">减少流程往返，保留质量证据</p>
+<h1>任务为什么慢，<br>接下来先改哪里。</h1>
+<p class="lead">优先修正阻塞的处理路径，让已完成的检查可被复用，让返修从剩余工作继续。把每一轮模型调用用在尚未解决的问题上。</p>
+<p class="scope">分析窗口为 11 月 25–27 日。主要样本是当时已结束开发与 Review 的 12 条 Pawdoku 任务，另 1 条仍在执行。以下历史证据用于解释流程成本，代码改动与验证情况见实施状态。</p>
+<aside class="recommend"><div class="label">先做这三件</div><div><strong>交接路径 → 证据复用 → 返修续接</strong><p>先解决“缺独立审查却退回实施”和“同一问题反复复核”，同步补充耗时记录，再验证缩短上下文和产物生成能否进一步提速。</p></div></aside>
+</header>
+<nav class="nav" aria-label="报告目录"><a href="#implementation">实施状态</a><a href="#diagnosis">01 原因与取舍</a><a href="#evidence">02 任务证据</a><a href="#routing">03 阻塞怎么走</a><a href="#changes">04 优化清单</a><a href="#rollout">05 实施顺序</a><a href="#validation">06 效果验证</a></nav>
+<main id="main">
+<section id="implementation" class="section" aria-labelledby="implementation-title">
+<h2 id="implementation-title">控制台已修改，实际提速待试点</h2>
+<ol class="read">
+<li><strong>Review 交接。</strong>新检查在讨论阶段按执行者拆分和声明。只剩明确指定由独立 Review 执行的批准检查时，标准、快速和自动续接入口直接派审查。通过记录须绑定当前候选、精确检查范围、可定位源码证据及本轮回执。</li>
+<li><strong>基线与证据复用。</strong>可选 Skill 检查可预热固定基线。批准的维护日志全量预检可在首次实施前保存完整诊断，条件是检查器版本、范围和输入声明都可核验。依赖变化时显示失效原因，原失败仍保留。</li>
+<li><strong>阻塞复核。</strong>记录每轮触发原因、变化输入和检查责任。按精确检查范围复用可确认的结论，人工强制复核和证据不足的情况进入完整复核。</li>
+<li><strong>返修续接。</strong>保存原 finding、仍有效的文件指纹和命令回执。中断后优先处理剩余事项。独立 Review 仍复核原 finding 和最终候选。</li>
+<li><strong>首次实施与上下文。</strong>实施和自检使用同一份批准规则、源码入口和检查范围映射。按任务影响核对跨日、回调、恢复和回退组合。记录实际提示字节数、可得 token 数及可识别的重复文件读取。</li>
+<li><strong>格式恢复。</strong>独立 Review 和阻塞复核支持可确定的本地规范化，包括单对象包装、精确行号类型、空展示字段和可推导的继续标志。每次变换绑定原始输出、有效 Schema 和运行回执。规则绑定错误、事实缺失或来源冲突仍须重新核实。</li>
+<li><strong>Plan 本地渲染。</strong>项目 Profile 设置 <code>structuredPlan: true</code> 可试用同源 Markdown 和 HTML，日志单独记录渲染耗时。批准和 Worktree 绑定会核对两份产物是否为同一发布版本。开关默认关闭。</li>
+</ol>
+<p class="note">任务状态记录显示排队、各阶段调用、控制器处理、已知等待和未归因时间。新记录按区间并集扣除 macOS 电源日志确认的睡眠及 Codex 明确观测到的重连等待。只有断线事件时，时长仍未知。旧记录缺少这套分账数据。</p>
+<p class="note">冻结记录回放确认，放松 v2 与高负担的复合检查尚未声明执行者，保留其原批准路径。R4H 有一次因报告写错问题 ID 被拒，后续几轮也出现了同一问题状态未变、评估记录变化的情况。问题 ID 错误仍须核对，只有已关闭且能绑定有效回执的问题才可跨轮复用。</p>
+<p class="note">11 月 30 日，240 项相关回归通过，开启本地渲染的隔离 Worker 健康检查返回 HTTP 200。真实模型对照使用两条冻结样本。默认后台连接的四轮均在约 125 秒超时，账号连接对同一存档样本的两轮也在约 225 秒超时。两批均缺少可比较的完整产物，Pawdoku 的试点开关仍关闭。</p>
+</section>
+<section id="diagnosis" class="section" aria-labelledby="diagnosis-title">
+<div class="section-head"><span class="section-number">01</span><div><h2 id="diagnosis-title">主要成本来自多轮往返，以及每轮重新建立依据</h2><p class="section-intro">一个检查缺口可能先触发实施，再触发阻塞复核，之后仍要独立审查；改动又使部分证据过期，任务重新进入前面的环节。</p></div></div>
+<div class="principles">
+<article class="principle"><h3>先分清谁能解决问题</h3><p>业务缺陷交给实施；缺少独立 Review 交给审查；服务端评估缺失交给控制器。只有确实缺业务决定或外部材料时，才进入等待用户。</p></article>
+<article class="principle"><h3>按真实变化决定重跑</h3><p>已有检查依赖复用与重试指纹能力。改进重点是补齐输入声明和调用路径，让一次局部返修只使相关证据失效。</p></article>
+<article class="principle"><h3>把必要返修保留下来</h3><p>Review 找到了跨日、回调、恢复和选关组合中的真实缺陷。优化应减少重复准备与报告成本，保持独立审查及实际验收要求。</p></article>
+</div>
+<aside class="notice"><strong>统计边界：</strong>原始记录主要是调用的开始与结束时间。即使扣掉已观测睡眠，也不能得到完整的“纯模型计算时间”；断线、工具执行和内部等待尚未完整分账。本页不把墙钟耗时当作可节省工时，也不承诺未经实测的提速比例。</aside>
+</section>
+<section id="evidence" class="section" aria-labelledby="evidence-title">
+<div class="section-head"><span class="section-number">02</span><div><h2 id="evidence-title">这些往返已经发生，值得优先处理</h2><p class="section-intro">用轮次、具体事件和报告内容定位问题。跨夜总时长不参与这里的效率判断。</p></div></div>
+<div class="table-wrap" tabindex="0" role="region" aria-label="任务证据对照表，可横向滚动"><table><caption>样本来自已核对的任务事件、调用记录与 Review 报告；次数为本轮分析时的历史记录。</caption><thead><tr><th scope="col" style="width:22%">样本任务</th><th scope="col" style="width:40%">实际发生的情况</th><th scope="col">应该优化的部分</th></tr></thead><tbody>
+<tr><td>R4H 渐进解锁<span class="sub">9 次阻塞复核</span></td><td>18 条既有 Skill 告警、旧检查的适用性评估缺失，导致多轮核对；其中一次结果遗漏阻塞 ID。</td><td>先生成完整适用性依据；按问题和输入变化复核；报告完整性由服务端确定性校验。</td></tr>
+<tr><td>高负担关卡后置<span class="sub">5 次阻塞复核</span></td><td>既有检查、存档审查及“尚无独立 Review”混在同一交接中。Review 另发现了有效的区域状态继承问题。</td><td>把缺审查直接送入独立 Review；真实区域状态问题仍返修并复审。</td></tr>
+<tr><td>放松关 v2<span class="sub">4 次阻塞复核</span></td><td>实施阶段要求独立 Review 结果；修复真实问题后，又出现多项证据过期与登记缺口。首轮讨论还因 Schema 缺字段失败。</td><td>校验阶段责任；复用未受影响的检查；将报告格式修复和事实重查分开。</td></tr>
+<tr><td>hint 激励后插页豁免<span class="sub">4 次定向返修硬超时</span></td><td>返修多轮达到时限；独立 Review 也发现了真实资格、回调与重开路径问题。</td><td>按 finding 保存进度、有效命令回执和剩余工作；下一轮接着做。</td></tr>
+<tr><td>每日八尺寸 / D0 替插页<span class="sub">首轮 Review 分别发现 3 / 7 项问题</span></td><td>组合路径覆盖不足，后续需要补实现与回归；两条任务都经历过返修超时。</td><td>实施前明确跨日、回调、回退等高风险交叉场景，提升首轮交付质量。</td></tr>
+</tbody></table></div>
+<details class="disclosure"><summary>为什么不直接沿用上一份长耗时表估算收益？</summary><div class="details-content"><p>多条 Plan、讨论和 Review 的长调用与同一段睡眠重合；“高负担”的跨夜返修更包含大段睡眠。放松 v2 的跨夜等待也同时落在机器睡眠窗口中。把这些墙钟区间再次相加或分别归因，会重复计算。</p><p>本报告把它们作为流程顺序的证据，净耗时与节省比例留给补齐运行状态后的试点衡量。真实问题返修也不会被全部记为浪费。</p></div></details>
+</section>
+<section id="routing" class="section" aria-labelledby="routing-title">
+<div class="section-head"><span class="section-number">03</span><div><h2 id="routing-title">每类阻塞，只进入能解决它的环节</h2><p class="section-intro">目标是把控制器能够确定的交接直接完成。下方是建议流程示意，不会触发真实任务。</p></div></div>
+<div class="routing"><p class="route-label">选择一种阻塞，查看建议处理路径</p><div class="route-buttons" aria-label="阻塞类型">
+<button type="button" data-route="review" aria-pressed="true" aria-controls="route-panel">缺独立 Review</button>
+<button type="button" data-route="baseline" aria-pressed="false" aria-controls="route-panel">旧检查失败</button>
+<button type="button" data-route="stale" aria-pressed="false" aria-controls="route-panel">检查证据过期</button>
+<button type="button" data-route="bug" aria-pressed="false" aria-controls="route-panel">真实业务缺陷</button>
+<button type="button" data-route="input" aria-pressed="false" aria-controls="route-panel">确实缺用户决定</button></div>
+<div id="route-panel" class="route-panel" aria-live="polite" aria-atomic="true"><ol class="route-steps"><li><span class="step-no">01 / 识别</span><strong>确认缺口属于审查</strong><p>实施检查已具备，未完成项的执行者是独立 Review。</p></li><li><span class="step-no">02 / 处理</span><strong>控制器派发独立 Review</strong><p>绑定当前候选与原发现，直接补审查结果。</p></li><li><span class="step-no">03 / 继续</span><strong>按审查结果推进</strong><p>通过则收口；有具体 finding 才派发定向返修。</p></li></ol><p class="route-guard"><strong>保留的门禁：</strong>缺审查不代表通过；作者自检不能替代独立审查。</p></div></div>
+<p class="rule"><strong>重试前必须回答：</strong>哪个问题、哪些输入、哪条证据发生了变化？同一问题和同一依据没有新增有效覆盖时，等待负责处理该问题的环节，并显示具体原因。</p>
+<p class="note">现有系统已经具备部分路由、去重和续接能力。这里要求验证它们覆盖全部入口，尤其是自动续接、返修后复审和历史任务恢复。</p>
+</section>
+<section id="changes" class="section" aria-labelledby="changes-title">
+<div class="section-head"><span class="section-number">04</span><div><h2 id="changes-title">七项改进，按直接收益排序</h2><p class="section-intro">P0 先修已观测的交接浪费；P1 提高每轮有效进度；P2 用试点决定是否扩展。展开可查看改法、已有能力和验收条件。</p></div></div>
+<div class="tools"><button type="button" id="expand" class="quiet-button">展开全部建议</button><button type="button" class="quiet-button print-button" id="print">打印 / 保存 PDF</button><span class="muted">优先级表示建议顺序，未估算开发工期。</span></div>
+<details class="proposal" open><summary><span class="priority">P0</span><span><span class="proposal-title">1. 修正独立 Review 的阶段归属与交接</span><span class="proposal-brief">缺审查时派审查，避免实施者反复解释“我不能替代独立 Review”。</span></span><span class="toggle-symbol" aria-hidden="true"></span></summary><div class="proposal-body">
+<h4>怎么改</h4><p>Plan 批准前核对每项检查的阶段、执行者和前置条件。将“实施自检”与“独立 Review”分成明确的责任；复合检查拆成子义务。只剩审查义务时，由控制器直接交接审查。</p>
+<h4>已有能力与剩余工作</h4><p><code>recovery_step</code> 已识别 <code>independent_review</code>，自动续接已有等待/恢复审查的路径。需要回放放松 v2、高负担的实际记录，找出检查声明、路由或报告合并中仍把缺审查送回实施的入口。</p>
+<div class="acceptance"><strong>完成判据</strong>只有独立审查缺口时，不产生新的实施调用或要求用户重述决定；新候选仍必须取得真实独立 Review，通过记录绑定当前候选。</div><p class="file-ref">落点：check_results.py · recovery_step / execution_continuation.py / director_check_recovery.py</p>
+</div></details>
+<details class="proposal" open><summary><span class="priority">P0</span><span><span class="proposal-title">2. 提前建立基线，按检查输入复用结果</span><span class="proposal-brief">让“历史失败是否影响本任务”和“哪些检查真的过期”各自有稳定依据。</span></span><span class="toggle-symbol" aria-hidden="true"></span></summary><div class="proposal-body">
+<h4>怎么改</h4><p>在既有授权内，实施前获取只读基线与完整失败列表。记录检查器版本、批准范围、依赖文件、平台及关键配置；执行后比较相同依赖。原本失败且输入未变的检查按已批准策略保留为历史问题，新引入的问题继续阻塞。</p><p>为可复用检查补齐输入声明，报告未复用的具体原因。只有相关源码、规则、配置、工具版本或必需上下文变化时，才重跑受影响项；无法证明依赖完整时仍按保守范围复核。</p>
+<h4>已有能力与剩余工作</h4><p>已有依赖指纹、批准 Plan 指纹、检查回执和基线评估器。先检查声明覆盖与失效原因，复用这些实现。特别核对旧检查没有依赖声明、通用上下文变化过大、评估未能及时入账等情况。</p>
+<div class="acceptance"><strong>完成判据</strong>无关文件变化保留有效检查；相关依赖变化只使对应检查失效；旧失败继续可见。批准的必需业务检查不能因“基线也失败”被豁免。</div><p class="file-ref">落点：check_dependencies.py / verification_results.py / evidence_reuse.py / check_baselines.py 与既有 baseline 评估器</p>
+</div></details>
+<details class="proposal"><summary><span class="priority">P0</span><span><span class="proposal-title">3. 每次阻塞复核，都说明新增依据与责任方</span><span class="proposal-brief">复用现有去重机制，避免报告措辞或全局状态变化让同一个问题重新绕一圈。</span></span><span class="toggle-symbol" aria-hidden="true"></span></summary><div class="proposal-body">
+<h4>怎么改</h4><p>在任务级指纹之外，增加可追踪的问题级依据：问题身份、批准义务、输入指纹、已确认事实、上一轮覆盖。调度时列出具体变化；同一问题和依据不变时，不再追加模型复核，直接等待控制器评估、外部输入或对应检查结果。</p><p>把“确定缺 ID、缺回执、缺当前版本绑定”等问题先交给确定性逻辑；只有范围和业务语义尚未明确时，才调用模型判断。</p>
+<h4>已有能力与剩余工作</h4><p>现有重试指纹已忽略重复提交时间，Review 也有限制无进展重试的逻辑。需要确认粒度是否过宽、问题身份是否稳定，以及每次被重新唤醒是否真的改变该问题的依据。</p>
+<div class="acceptance"><strong>完成判据</strong>重放相同事件不增加复核调用；新证据到达后自动唤醒正确环节。每次调用都能看到“为何重跑”，未解决的原 finding 和失败记录完整保留。</div><p class="file-ref">落点：blocker_recovery.py · recheck_fingerprint / review_retry_progress.py / recovery_issue_identity.py</p>
+</div></details>
+<details class="proposal"><summary><span class="priority">P1</span><span><span class="proposal-title">4. 返修保存检查点，下一轮接着完成</span><span class="proposal-brief">将工作分成修复、相关检查和报告收口，降低多次超时的重复准备成本。</span></span><span class="toggle-symbol" aria-hidden="true"></span></summary><div class="proposal-body">
+<h4>怎么改</h4><p>按 finding 保存已改文件及指纹、真实命令回执、剩余问题和必要回归。超时前预留报告窗口；下一轮先核对检查点与当前文件一致性，再继续尚未完成部分。新增缺陷、共享依赖变化和无法界定影响时，扩大复审范围。</p>
+<h4>已有能力与剩余工作</h4><p>系统已保留 Worktree 改动、文件归属、审查历史，部分 Review 可续跑；连续超时还可能取得一次有条件的收口窗口。建议在此基础上补充结构化进度，不能把“有改动”当成“某个 finding 已解决”。</p>
+<div class="acceptance"><strong>完成判据</strong>模拟在不同步骤中断，续跑只补未完成工作；旧回执失效时准确重跑。最终审查覆盖全部原 finding、最终候选和必要交叉路径；硬超时不会自动放行。</div><p class="file-ref">落点：review_repair_window.py / review_obligations.py / execution_continuation.py / write_ownership.py</p>
+</div></details>
+<details class="proposal"><summary><span class="priority">P1</span><span><span class="proposal-title">5. 提高首轮质量，并缩短重复上下文</span><span class="proposal-brief">让第一次实施就覆盖高风险组合，返修时只补充本轮需要的新事实。</span></span><span class="toggle-symbol" aria-hidden="true"></span></summary><div class="proposal-body">
+<h4>怎么改</h4><p>把 Review 中已经反复出现的跨日、广告回调、恢复、回退、旧实验共存等路径，按当前需求实际影响前置成短清单。实施与自检共享一份经核对的规则映射和入口索引；独立 Review 仍从原始需求和代码重新判断。</p><p>每轮只补充新决定、当前 diff、相关失败和尚未关闭的发现。记录实际输入量、读取命令与重复读取比例，再决定如何压缩稳定提示。已有任务记忆和增量提示应继续复用。</p>
+<div class="acceptance"><strong>完成判据</strong>对同一冻结任务，重复读取减少且首轮漏项没有增加；跨日、迟到回调和异常回退等代表性缺陷仍被拦截。不能以短报告代替完整证据。</div><p class="file-ref">落点：任务记忆与阶段 prompt / manual_cases.py / review_obligations.py / 项目已有定向检查</p>
+</div></details>
+<details class="proposal"><summary><span class="priority">P1</span><span><span class="proposal-title">6. 报告格式错误，优先局部修复</span><span class="proposal-brief">保留已经完成的事实检查，先修可确定的包装与字段问题。</span></span><span class="toggle-symbol" aria-hidden="true"></span></summary><div class="proposal-body">
+<h4>怎么改</h4><p>保存原始输出与校验错误。包装问题按允许规则本地规范化；缺失可推导的确定性字段由控制器填入。需要模型修复时，先进行受限的报告修复，绑定原证据和当前候选。事实缺失、相互矛盾、被拒报告中的负面发现和输入变化，仍需重新核查。</p>
+<h4>已有能力与剩余工作</h4><p>已有结构化输出解析、规范化和恢复路径。先把实际失败按原因分类；逐项增加可安全恢复的情况，而非让服务端编造检查结论或丢掉不合法报告中的问题。</p>
+<div class="acceptance"><strong>完成判据</strong>仅格式错误时不重跑源码调查；缺事实时不能自动补成通过。原输出、修复记录、负面发现和证据引用都能追溯。</div><p class="file-ref">落点：codex_output.py / execution_transport.py / server.py / recheck_rejections.py / review_retry_progress.py</p>
+</div></details>
+<details class="proposal"><summary><span class="priority later">P2</span><span><span class="proposal-title">7. 将 Plan 表达层改为本地渲染，先做小规模试点</span><span class="proposal-brief">同一份结构化计划生成 Markdown 与 HTML，减少双份内容生成和漂移。</span></span><span class="toggle-symbol" aria-hidden="true"></span></summary><div class="proposal-body">
+<h4>怎么改</h4><p>模型完成需求判断、方案和检查义务；Markdown、表格与验收 HTML 从同一结构化数据本地渲染。保留必要的复杂说明区，避免模板限制实际设计。</p>
+<h4>为什么放在后面</h4><p>历史 Plan 长调用受到睡眠等因素污染，尚不能证明 HTML 生成是主要瓶颈。先测量方案思考、生成文本、产物渲染各自的成本，再决定是否推广。</p>
+<div class="acceptance"><strong>完成判据</strong>两份产物的规则、步骤和验收口径一致；用户修改与版本绑定不丢失。只有在同一任务对照中质量不降且耗时改善，才扩展使用。</div><p class="file-ref">落点：Plan 输出契约 / docs/examples/plan-blueprint.html / 本地文档渲染流程</p>
+</div></details>
+</section>
+<section id="rollout" class="section" aria-labelledby="rollout-title">
+<div class="section-head"><span class="section-number">05</span><div><h2 id="rollout-title">分三轮落地，每轮都有退出条件</h2><p class="section-intro">复用当前能力，按已发生的路径修补。增加并发和扩大超时，留到数据能够证明需要它们之后。</p></div></div>
+<ol class="sequence"><li><div class="wave-label">第一轮 · 交接与计时<small>P0 + 可观测性</small></div><div><h3>先结束错误往返，并看清下一次为何等待</h3><p>修正独立 Review 责任与调度；记录每次等待的原因、处理方、进入/离开时间及每次重试的触发变化。先补日志事件，不急于重写整个状态机。</p><p class="exit"><strong>退出条件：</strong>放松 v2、高负担和 R4H 的冻结记录可回放；明确的审查缺口直接进入审查，重复输入不造成新复核；等待原因可追溯。</p></div></li>
+<li><div class="wave-label">第二轮 · 证据与返修<small>P0 / P1</small></div><div><h3>减少重复检查，保留已完成的进度</h3><p>补齐检查依赖与基线声明；对未复用证据给出原因；增加 finding 检查点，收敛报告格式修复路径。历史任务先验证映射，再逐步采用新路径。</p><p class="exit"><strong>退出条件：</strong>无关改动不会使不相关检查失效，相关改动仍会触发复测；返修中断后可续接；原始失败和真实缺陷都没有被遗漏。</p></div></li>
+<li><div class="wave-label">第三轮 · 单轮效率<small>P1 / P2</small></div><div><h3>再优化上下文与产物生成</h3><p>比较精简提示与原提示；试点结构化 Plan 本地渲染。检查模型调用、工具运行与排队的占比，再决定模型分工和并发参数。</p><p class="exit"><strong>退出条件：</strong>同一冻结任务在质量检查通过后显示稳定改善；保留旧路径开关，异常时可回退到原流程。</p></div></li></ol>
+<p class="note">这三轮的退出条件用于评估试点效果。当前验证覆盖隔离 Worker 和回归用例。实际使用后的首轮覆盖、复核次数和净耗时仍待观测。</p>
+</section>
+<section id="validation" class="section" aria-labelledby="validation-title">
+<div class="section-head"><span class="section-number">06</span><div><h2 id="validation-title">验收看“少了哪些重复”，同时看“是否漏掉问题”</h2><p class="section-intro">用同一需求、同一基线和同一候选比较流程。先做确定性事件回放，再用代表性任务做独立质量复核。</p></div></div>
+<div class="metric-list"><article class="metric"><h3>每个问题重复复核几次</h3><p>按问题身份与输入版本统计；分别报告有新证据和无新证据的重试。目标是消除无变化重复。</p></article><article class="metric"><h3>检查结果为什么不能复用</h3><p>统计命中与失效原因。区分真实依赖变化、声明缺失、回执缺失和上下文范围过大。</p></article><article class="metric"><h3>返修每轮完成了什么</h3><p>记录新增有效覆盖、关闭的 finding 和剩余项。统计超时后的重复准备以及未完成收口。</p></article><article class="metric"><h3>效率是否以漏项换来</h3><p>核对需求覆盖、旧 finding 关闭证据、引入回归和最终独立 Review。漏报、误报、重开次数与耗时一起报告。</p></article></div>
+<div class="formula"><strong>计时建议：</strong>分开记录排队、模型/工具调用、控制器处理、等待用户和等待外部输入；睡眠与断线作为覆盖区间单独扣除，采用时间区间并集避免重复相减。扣除后的剩余区间仍不等于纯模型计算时间。</div>
+<p class="note">先建立基线，随后报告每个样本和中位数；样本量足够后再评估尾部耗时。当前未运行优化方案对照，所有节省幅度与开发工期均待验证。</p>
+<details class="disclosure" id="sources"><summary>证据来源、当前能力与核验边界</summary><div class="details-content">
+<p>任务事实来自本机记录，代码能力于 2026-11-27 只读核对。运行中的服务可能与当前工作区不同，不能由新增代码推断历史任务已经使用该路径。代码位置可能随其他工作变化。</p>
+<ul class="sources">
+<li><a href="../../.runtime/pawdoku/tasks/dc448f93-156e-4f56-b656-4b9de80a0a58/task.json">R4H 任务：9 次复核及基线缺口</a> · events / knowledgeUsage.runs。</li>
+<li><a href="../../.runtime/pawdoku/tasks/2bfd79b2-2604-4aea-99a7-cd54e36a4529/task.json">放松 v2：审查交接、证据过期、Schema 失败</a>；<a href="../../.runtime/pawdoku/tasks/90ce1116-ccc9-4434-b078-dc6c07e45b7c/task.json">高负担：5 次复核及真实返修</a>。</li>
+<li><a href="../../.runtime/pawdoku/tasks/1f9c29ed-b7d1-45ef-b25d-12738db88013/task.json">hint 豁免：4 次返修硬超时</a>；<a href="../../.runtime/pawdoku/tasks/320a884d-f3b7-4544-965a-cbc15401e7fc/task.json">每日八尺寸</a>；<a href="../../.runtime/pawdoku/tasks/baf57285-62e2-4d87-bde8-c8ed274db327/task.json">D0 替插页</a>。</li>
+<li><a href="../../verification_results.py">verification_results.py</a> 第 235–314 行：已有按批准依赖选择证据上下文与新鲜度比较；<a href="../../evidence_reuse.py">evidence_reuse.py</a>：已有受约束的检查回执复用。</li>
+<li><a href="../../blocker_recovery.py">blocker_recovery.py</a> 第 396 行起：已有复核指纹；<a href="../../review_retry_progress.py">review_retry_progress.py</a>：已有同依据无进展重试限制。</li>
+<li><a href="../../check_results.py">check_results.py</a> · recovery_step；<a href="../../execution_continuation.py">execution_continuation.py</a>：已有审查路由与续接；<a href="../../review_repair_window.py">review_repair_window.py</a>：已有有条件的额外收口窗口。</li>
+<li><a href="../../knowledge_usage.py">knowledge_usage.py</a> 第 310–332 行：调用生命周期时间；<a href="../../server.py">server.py</a> · launch_job / run_codex_structured / run_review：调度、运行与独立审查入口。</li>
+</ul><p>历史样本用于回放路由判断。模型性能、实际任务耗时和最终业务验收需各自验证。</p><p class="small">页面正文、样式和交互均在本文件内，无联网依赖。源文件链接需要与本项目一起打开。单独分享 HTML 时仍可完整阅读建议。</p>
+</div></details>
+</section>
+</main>
+<footer class="footer"><span><span class="status-dot" aria-hidden="true"></span>DevConductor · 流程优化与验证</span><span>实际净耗时和首轮质量待试点测量。</span></footer>
+</div>
+<script>
+(() => {
+  const routes = {
+    review: {steps:[['确认缺口属于审查','实施检查已具备，未完成项的执行者是独立 Review。'],['控制器派发独立 Review','绑定当前候选与原发现，直接补审查结果。'],['按审查结果推进','通过则收口；有具体 finding 才派发定向返修。']],guard:'缺审查不代表通过；作者自检不能替代独立审查。'},
+    baseline: {steps:[['核对批准基线与依赖','确认原失败、检查器版本、当前输入和已批准的范围策略。'],['生成并登记适用性评估','相同历史失败按已有授权保留；本任务新引入的问题转入修复。'],['推进剩余必需义务','继续业务检查和 Review，历史失败保留为可追溯记录。']],guard:'基线失败不自动豁免必需检查；未知原因或发生依赖变化时继续核实。'},
+    stale: {steps:[['定位真正变化的输入','比对批准依赖、规则、配置和工具版本，不只比较总任务摘要。'],['重跑受影响检查','保留仍有效的结果及原运行 ID，补齐变化部分的真实回执。'],['合并后继续当前阶段','控制器登记当前证据，避免仅为重复解释旧状态再派实施。']],guard:'依赖不完整或无法确认影响时保守扩大范围；不能自动刷新旧 passed 的时间戳。'},
+    bug: {steps:[['绑定具体 finding 与候选','保留触发条件、影响路径和修复前的独立 Review 证据。'],['修复并保存检查点','修改相关代码，执行必要回归，登记已完成与剩余项。'],['独立复审当前候选','关闭原问题并检查受影响交叉路径；仍有问题则定向继续。']],guard:'修复者的自检不能关闭独立审查义务；新的共享依赖变化需要扩大复审。'},
+    input: {steps:[['确认本地资料确实不足','先查已有 PRD、用户决定和可取得的项目资料。'],['仅等待明确的缺失信息','列出一个具体问题、影响范围及处理方，记录等待起止时间。'],['收到有效输入后自动续接','从受影响节点继续，已有决定与未受影响的结果继续保留。']],guard:'控制器缺评估、缺登记或缺审查不应被包装成让用户再次确认业务决定。'}
+  };
+  const panel=document.getElementById('route-panel');
+  const renderRoute=(key)=>{
+    const data=routes[key];
+    const list=document.createElement('ol');list.className='route-steps';
+    data.steps.forEach((step,i)=>{const li=document.createElement('li');const n=document.createElement('span');n.className='step-no';n.textContent=['01 / 识别','02 / 处理','03 / 继续'][i];const title=document.createElement('strong');title.textContent=step[0];const p=document.createElement('p');p.textContent=step[1];li.append(n,title,p);list.append(li);});
+    const guard=document.createElement('p');guard.className='route-guard';const label=document.createElement('strong');label.textContent='保留的门禁：';guard.append(label,document.createTextNode(data.guard));panel.replaceChildren(list,guard);
+  };
+  document.querySelectorAll('[data-route]').forEach(btn=>btn.addEventListener('click',()=>{document.querySelectorAll('[data-route]').forEach(b=>b.setAttribute('aria-pressed',String(b===btn)));renderRoute(btn.dataset.route);}));
+  const proposals=[...document.querySelectorAll('.proposal')];
+  const expand=document.getElementById('expand');
+  function updateExpand(){const all=proposals.every(d=>d.open);expand.textContent=all?'收起全部建议':'展开全部建议';expand.setAttribute('aria-expanded',String(all));}
+  proposals.forEach(d=>d.addEventListener('toggle',updateExpand));
+  expand.addEventListener('click',()=>{const next=!proposals.every(d=>d.open);proposals.forEach(d=>{d.open=next;});updateExpand();});updateExpand();
+  let printState=null;
+  window.addEventListener('beforeprint',()=>{if(printState)return;printState=[...document.querySelectorAll('details')].map(d=>[d,d.open]);printState.forEach(([d])=>{d.open=true;});});
+  window.addEventListener('afterprint',()=>{if(printState)printState.forEach(([d,open])=>{d.open=open;});printState=null;updateExpand();});
+  document.getElementById('print').addEventListener('click',()=>window.print());
+})();
+</script>
+</body>
+</html>

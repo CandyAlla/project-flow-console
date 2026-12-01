@@ -2953,7 +2953,51 @@
     const rows = logs.length
       ? logs.map((item) => `<div class="event-row"><span class="mono">${escapeHTML(formatTime(item.time))}</span><span>${escapeHTML(item.message)}</span></div>`).join("")
       : '<span class="hint">还没有状态事件。</span>';
-    return `<details><summary>查看真实状态记录</summary><div class="event-log">${rows}</div></details>`;
+    const timing = task.runtimeObservability;
+    const jobs = Array.isArray(timing?.history) ? timing.history.slice(-8).reverse() : [];
+    const elapsed = value => Number.isFinite(value) && value >= 0
+      ? value < 1000 ? "不足 1 秒" : `${Math.floor(value / 60000)} 分 ${Math.floor(value / 1000) % 60} 秒`
+      : "未记录";
+    const fields = { queue_wait_ms: "排队", active_call_ms: "Codex 调用", controller_handling_ms: "控制器处理" };
+    const jobNames = { sourceRead: "读取需求", discussion: "讨论", plan: "生成方案", worktree: "准备工作树", execution: "实施和审查", ask: "问答", knowledge: "提炼经验" };
+    const stageNames = { execution: "实施与定向返修", review: "独立 Review", "blocker-recheck": "阻塞复核" };
+    const runs = new Map((task.knowledgeUsage?.runs || []).map(run => [run.id, run]));
+    const jobRows = jobs.map(job => {
+      const segments = Object.entries(fields).map(([key, label]) => `${label} ${elapsed((job.netSegments || job.segments)?.[key])}`);
+      if (job.unattributedMs > 0) segments.push(`未归因 ${elapsed(job.unattributedMs)}`);
+      const exclusions = [];
+      if (job.observedExclusions?.host_sleep_ms > 0) exclusions.push(`主机睡眠 ${elapsed(job.observedExclusions.host_sleep_ms)}`);
+      if (job.observedExclusions?.disconnect_ms > 0) exclusions.push(`观察到的重连等待 ${elapsed(job.observedExclusions.disconnect_ms)}`);
+      const excluded = exclusions.length ? `<br>${escapeHTML(`已扣除 ${elapsed(job.excludedMs)}（${exclusions.join(" · ")}）`)}` : "";
+      const stages = new Map();
+      let disconnects = 0;
+      for (const id of job.runIds || []) {
+        const run = runs.get(id);
+        if (run?.timing?.disconnectDetectedAt && !run.timing.observedExclusions?.disconnect_ms) disconnects += 1;
+        const duration = (run?.timing?.netSegments || run?.timing?.segments)?.active_call_ms;
+        if (stageNames[run?.stage] && Number.isFinite(duration) && duration >= 0) {
+          const stage = stages.get(run.stage) || { count: 0, duration: 0 };
+          stages.set(run.stage, { count: stage.count + 1, duration: stage.duration + duration });
+        }
+      }
+      const stageRows = [...stages].map(([stage, value]) =>
+        `<li>${escapeHTML(stageNames[stage])} · ${value.count} 轮 · ${escapeHTML(elapsed(value.duration))}</li>`).join("");
+      const disconnectStatus = disconnects ? `<br>有 ${disconnects} 轮调用检测到断线，时长未知` : "";
+      return `<li>${escapeHTML(jobNames[job.job] || job.job || "后台任务")} · ${escapeHTML(formatTime(job.finishedAt))}<br>${escapeHTML(segments.join(" · "))}${excluded}${disconnectStatus}${stageRows ? `<ul>${stageRows}</ul>` : ""}</li>`;
+    });
+    const active = timing?.active;
+    if (active?.queuedAt && task.activeJob === active.job) {
+      const status = active.state === "queued" ? `排队中 · 自 ${formatTime(active.queuedAt)} 起`
+        : `运行中 · 排队 ${elapsed(active.segments?.queue_wait_ms)}`;
+      jobRows.unshift(`<li>${escapeHTML(jobNames[active.job] || active.job)} · ${escapeHTML(status)}</li>`);
+    }
+    const waitReasons = { plan_approval: "等待批准方案", manual_verification: "等待人工验收", discussion_answers: "等待回答需求问题", retry_scheduled: "等待重试", disconnect_retry_scheduled: "断线后等待重试", continuation_scheduled: "等待自动续接", waiting_for_change: "等待新证据" };
+    const waitRows = [...(timing?.waitHistory || []), ...(timing?.wait ? [timing.wait] : [])].slice(-5).reverse().map(wait => {
+      const label = waitReasons[wait.reason] || (wait.kind === "user_wait_ms" ? "等待用户" : "等待外部条件");
+      return `<li>${escapeHTML(label)} · ${escapeHTML(wait.endedAt ? elapsed(wait.durationMs) : `自 ${formatTime(wait.startedAt)} 起`)}</li>`;
+    });
+    const breakdown = jobRows.length || waitRows.length ? `<details><summary>查看耗时分布</summary><ul>${[...jobRows, ...waitRows].join("")}</ul><p class="hint">耗时来自控制台观测。已记录的睡眠和重连区间按并集合并扣减。调用耗时仍含工具、传输等时间。</p></details>` : "";
+    return `${breakdown}<details><summary>查看真实状态记录</summary><div class="event-log">${rows}</div></details>`;
   }
 
   function memoryBlock(title, items) {

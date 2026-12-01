@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+from datetime import datetime
 import json
 import unittest
 from unittest import mock
@@ -94,6 +95,49 @@ class BlockerRecoveryTransportTests(unittest.TestCase):
                 self.assertNotIn("resume", command)
                 self.assertEqual(server.codex_connections.SETTINGS_PATH.read_bytes(), settings_before)
                 self.assertEqual(server.codex_connections.background_connection()["id"], "api")
+
+    def test_worker_persists_sleep_and_cli_reconnect_as_one_exclusion(self):
+        task_id, _ = self.seed_recheck()
+        usage = server.knowledge_usage
+        def stamp(seconds):
+            return f"2026-11-27T10:00:{seconds:02d}+00:00"
+
+        saved = server.save_task_locked
+        def save_at_reconnect(task):
+            timing = ((task.get("knowledgeUsage") or {}).get("runs") or [{}])[-1].get("timing", {})
+            if timing.get("reconnectingAt"):
+                clock["now"] = stamp(12)
+            saved(task)
+
+        clock = {"now": stamp(0)}
+        def run():
+            self.run_result(task_id, slot="blockerRecheck", schema_slot="blocker-recheck-v2",
+                            expected_mode="account", items=[
+                                {"type": "item.completed", "item": {"type": "command_execution", "exit_code": 0}},
+                                {"type": "error", "message": "Reconnecting... 1/5 (stream disconnected before completion: stream closed before response.completed)"},
+                            ])
+        sleep = [{"kind": "host_sleep_ms", "source": "macos_power_log",
+                  "startedAt": stamp(8), "endedAt": stamp(14)}]
+        with (
+            mock.patch.object(usage, "_now", side_effect=lambda: clock["now"]),
+            mock.patch.object(server, "save_task_locked", side_effect=save_at_reconnect),
+            mock.patch.object(usage, "observed_host_sleep", return_value=sleep) as observe,
+            mock.patch.object(server, "datetime") as real_time,
+        ):
+            real_time.now.return_value = datetime.fromisoformat(stamp(20))
+            server.launch_job(task_id, "ask", run)
+            thread = server.ACTIVE_THREADS.get(task_id)
+            if thread:
+                thread.join(timeout=20)
+                self.assertFalse(thread.is_alive())
+        observe.assert_called_once()
+        task = server.get_task_state_copy(task_id)
+        self.assertEqual(task["execution"]["blockerRecheck"]["run"]["sessionSlot"], "blockerRecheck")
+        timing = task["knowledgeUsage"]["runs"][-1]["timing"]
+        self.assertEqual(timing["observedExclusions"], {"disconnect_ms": 12000, "host_sleep_ms": 4000})
+        self.assertEqual(timing["excludedMs"], 12000)
+        self.assertEqual(timing["netSegments"]["active_call_ms"], 0)
+        self.assertEqual(task["runtimeObservability"]["history"][-1]["excludedMs"], 14000)
 
     def test_missing_routing_flag_keeps_complete_report_and_raw_output(self):
         for status, can_continue in (("actionable", True), ("open", False)):

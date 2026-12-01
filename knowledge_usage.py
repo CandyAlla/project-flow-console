@@ -12,6 +12,8 @@ import json
 import re
 import shlex
 import subprocess
+import sys
+import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -24,9 +26,339 @@ SENT_STATUSES = {"started", "submitted", "completed", "failed", "cancelled", "in
 IMPLEMENTATION_STAGES = {"execution", "acceptance-fix", "acceptance_fix", "bugfix"}
 PLANNING_STAGES = {"discussion", "plan"}
 
+# Timing is deliberately kept as an additive, task-local read model.  Older
+# tasks have no observability fields and remain valid without migration.
+TIMING_SCHEMA_VERSION = 1
+TIMING_SEGMENTS = (
+    "queue_wait_ms",
+    "active_call_ms",
+    "controller_handling_ms",
+    "user_wait_ms",
+    "external_wait_ms",
+    "sleep_unknown_ms",
+)
+_TIMING_OPEN = "_open"
+_TIMING_EXCLUSIONS = {"host_sleep_ms", "disconnect_ms"}
+_POWER_EVENT = re.compile(
+    r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} [+-]\d{4})\s+"
+    r"(Sleep|DarkWake|Wake)\s+(Entering Sleep state|DarkWake from |Wake from )")
+
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="microseconds")
+
+
+def _parse_time(value: Any) -> datetime | None:
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        return parsed if parsed.tzinfo is not None else None
+    except ValueError:
+        return None
+
+
+def _elapsed_ms(start: Any, end: Any) -> int:
+    first, last = _parse_time(start), _parse_time(end)
+    if first is None or last is None:
+        return 0
+    return max(0, round((last - first).total_seconds() * 1000))
+
+
+def _timing_segments() -> dict[str, int]:
+    return {key: 0 for key in TIMING_SEGMENTS}
+
+
+def _timing(run: dict[str, Any], *, at: str | None = None) -> dict[str, Any]:
+    timing = run.setdefault("timing", {})
+    timing.setdefault("schemaVersion", TIMING_SCHEMA_VERSION)
+    timing.setdefault("startedAt", at or run.get("createdAt") or _now())
+    timing.setdefault("finishedAt", None)
+    timing.setdefault("segments", _timing_segments())
+    for key in TIMING_SEGMENTS:
+        value = timing["segments"].get(key)
+        timing["segments"][key] = value if type(value) is int and value >= 0 else 0
+    timing.setdefault("intervals", [])
+    timing.setdefault("state", "controller")
+    timing.setdefault("coverageMs", 0)
+    timing.setdefault("unattributedMs", None)
+    return timing
+
+
+def _intervals(rows, lower=None, upper=None):
+    intervals = []
+    for row in rows:
+        start, finish = _parse_time(row.get("startedAt")), _parse_time(row.get("endedAt"))
+        if start is None or finish is None:
+            continue
+        start = max(start, lower) if lower else start
+        finish = min(finish, upper) if upper else finish
+        if start < finish:
+            intervals.append((start, finish))
+    merged = []
+    for start, finish in sorted(intervals):
+        if merged and start <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], finish))
+        else:
+            merged.append((start, finish))
+    return merged
+
+
+def _duration(intervals):
+    return round(sum((end - start).total_seconds() * 1000 for start, end in intervals))
+
+
+def _recompute_timing(timing: dict[str, Any], *, end: str | None = None) -> None:
+    rows = timing.get("intervals", [])
+    bounds = (_parse_time(timing.get("startedAt")), _parse_time(end))
+    timing["coverageMs"] = _duration(_intervals(rows, *bounds))
+    if end:
+        timing["wallMs"] = _elapsed_ms(timing.get("startedAt"), end)
+        timing["unattributedMs"] = max(0, timing["wallMs"] - timing["coverageMs"])
+        overlays = [row for row in rows if row["kind"] in _TIMING_EXCLUSIONS]
+        excluded = _intervals(overlays, *bounds)
+        timing["excludedMs"] = _duration(excluded)
+        timing["observedExclusions"] = {
+            kind: _duration(_intervals([row for row in overlays if row["kind"] == kind], *bounds))
+            for kind in sorted(_TIMING_EXCLUSIONS)
+        }
+        timing["netSegments"] = {}
+        for kind in TIMING_SEGMENTS:
+            segment = _intervals([row for row in rows if row["kind"] == kind], *bounds)
+            overlap = sum(max(0, (min(stop, right) - max(start, left)).total_seconds())
+                          for start, stop in segment for left, right in excluded)
+            timing["netSegments"][kind] = max(0, _duration(segment) - round(overlap * 1000))
+
+
+def host_sleep_clock():
+    """Use suspend-aware and awake-only raw clocks from the same macOS host."""
+    if sys.platform != "darwin":
+        return None
+    try:
+        return (time.clock_gettime_ns(time.CLOCK_MONOTONIC_RAW)
+                - time.clock_gettime_ns(time.CLOCK_UPTIME_RAW))
+    except (AttributeError, OSError, ValueError):
+        return None
+
+
+def _host_sleep_rows(log):
+    entered = None
+    for line in log.splitlines():
+        match = _POWER_EVENT.match(line)
+        if not match:
+            continue
+        at = _parse_time(match[1])
+        if match[2] == "Sleep":
+            entered = at
+        elif entered:
+            if at and entered < at:
+                yield {"kind": "host_sleep_ms", "source": "macos_power_log",
+                       "startedAt": entered.isoformat(), "endedAt": at.isoformat()}
+            entered = None
+
+
+def observed_host_sleep(previous_clock):
+    """Only read the power log when the raw clocks show a suspension gap."""
+    current = host_sleep_clock()
+    if previous_clock is None or current is None or current - previous_clock < 100_000_000:
+        return []
+    try:
+        result = subprocess.run(["/usr/bin/pmset", "-g", "log"], capture_output=True, text=True,
+                                errors="replace", check=False, timeout=3)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return list(_host_sleep_rows(result.stdout)) if result.returncode == 0 else []
+
+
+def _record_sleep(timing, sleep_rows, *, started_at, ended_at):
+    lower, upper = _parse_time(started_at), _parse_time(ended_at)
+    if lower is None or upper is None:
+        return
+    for start, finish in _intervals(sleep_rows, lower, upper):
+        interval = {"kind": "host_sleep_ms", "source": "macos_power_log", "startedAt": start.isoformat(),
+                    "endedAt": finish.isoformat(), "durationMs": _duration([(start, finish)])}
+        if interval not in timing["intervals"]:
+            timing["intervals"].append(interval)
+
+
+def _close_timing_segment(run: dict[str, Any], *, at: str | None = None) -> None:
+    timing = _timing(run, at=at)
+    active = timing.pop(_TIMING_OPEN, None)
+    if not isinstance(active, dict):
+        return
+    finish = at or _now()
+    duration = _elapsed_ms(active.get("startedAt"), finish)
+    kind = active.get("kind")
+    if kind in TIMING_SEGMENTS:
+        timing["segments"][kind] = timing["segments"].get(kind, 0) + duration
+    timing.setdefault("intervals", []).append({
+        "kind": kind if kind in TIMING_SEGMENTS else "sleep_unknown_ms",
+        "startedAt": active.get("startedAt"),
+        "endedAt": finish,
+        "durationMs": duration,
+        "source": str(active.get("source") or "controller"),
+    })
+    _recompute_timing(timing)
+
+
+def _open_timing_segment(run: dict[str, Any], kind: str, *, at: str | None = None, source: str = "controller") -> None:
+    timing = _timing(run, at=at)
+    _close_timing_segment(run, at=at)
+    timing = _timing(run, at=at)
+    timing[_TIMING_OPEN] = {"kind": kind if kind in TIMING_SEGMENTS else "sleep_unknown_ms", "startedAt": at or _now(), "source": source}
+    timing["state"] = kind
+
+
+def _runtime_observability(task: dict[str, Any]) -> dict[str, Any]:
+    state = task.setdefault("runtimeObservability", {})
+    state.setdefault("schemaVersion", TIMING_SCHEMA_VERSION)
+    state.setdefault("active", None)
+    state.setdefault("history", [])
+    return state
+
+
+def begin_job(task: dict[str, Any], job: str, *, at: str | None = None) -> str:
+    """Start a persisted queue interval for a controller job."""
+    now = at or _now()
+    state = _runtime_observability(task)
+    job_id = str(uuid.uuid4())
+    state["active"] = {"id": job_id, "job": _text(job, 160), "state": "queued", "queuedAt": now,
+                        "startedAt": None, "finishedAt": None, "runIds": [], "segments": _timing_segments()}
+    return job_id
+
+
+def start_job(task: dict[str, Any], job_id: str, *, at: str | None = None) -> None:
+    state = _runtime_observability(task)
+    active = state.get("active")
+    if not isinstance(active, dict) or active.get("id") != job_id:
+        return
+    now = at or _now()
+    active.update(state="running", startedAt=now)
+    active["segments"]["queue_wait_ms"] = _elapsed_ms(active.get("queuedAt"), now)
+
+
+def finish_job(task: dict[str, Any], job_id: str, status: str = "completed", *, at: str | None = None,
+               sleep_rows=()) -> None:
+    state = task.get("runtimeObservability") or {}
+    active = state.get("active")
+    if not isinstance(active, dict) or active.get("id") != job_id:
+        return
+    state["active"] = None
+    now = at or _now()
+    active.update(state=status, finishedAt=now)
+    segments = active["segments"]
+    run_ids = set(active.get("runIds", []))
+    if sleep_rows:
+        for run_id in run_ids:
+            record_run_sleep(task, run_id, sleep_rows)
+    intervals = [row for run in (task.get("knowledgeUsage") or {}).get("runs", [])
+                 if run.get("id") in run_ids for row in (run.get("timing") or {}).get("intervals", [])
+                 if row["kind"] != "queue_wait_ms"]
+    queue_end = active.get("startedAt") or (now if status != "interrupted" else None)
+    if queue_end:
+        segments["queue_wait_ms"] = _elapsed_ms(active.get("queuedAt"), queue_end)
+        intervals.append({"kind": "queue_wait_ms", "startedAt": active.get("queuedAt"), "endedAt": queue_end})
+    for key in TIMING_SEGMENTS[1:]:
+        observed = {"intervals": [row for row in intervals if row["kind"] == key]}
+        _recompute_timing(observed)
+        segments[key] = observed["coverageMs"]
+    observed = {"intervals": intervals, "startedAt": active.get("queuedAt")}
+    _record_sleep(observed, sleep_rows, started_at=active.get("queuedAt"), ended_at=now)
+    _recompute_timing(observed, end=now)
+    active.update({key: observed[key] for key in (
+        "wallMs", "unattributedMs", "excludedMs", "observedExclusions", "netSegments")})
+    active["exclusionIntervals"] = [row for row in intervals if row["kind"] in _TIMING_EXCLUSIONS]
+    active["schemaVersion"] = TIMING_SCHEMA_VERSION
+    state["history"].append(active)
+    state["history"] = state["history"][-80:]
+
+
+def register_run_job(task: dict[str, Any], run_id: str) -> None:
+    active = (task.get("runtimeObservability") or {}).get("active")
+    if isinstance(active, dict) and run_id not in active.setdefault("runIds", []):
+        active["runIds"].append(run_id)
+
+
+def observe_task_wait(task: dict[str, Any], kind: str, reason: str = "", *, at: str | None = None) -> None:
+    state = task.get("runtimeObservability")
+    if not isinstance(state, dict):
+        return
+    now = at or _now()
+    current = state.get("wait")
+    if current and (current["kind"], current["reason"]) == (kind, reason):
+        return
+    if current:
+        current.update(endedAt=now, durationMs=_elapsed_ms(current["startedAt"], now))
+        state["waitHistory"] = [*state.get("waitHistory", []), current][-80:]
+    state["wait"] = {"kind": kind, "reason": reason, "startedAt": now} if kind else None
+
+
+def record_wait(task: dict[str, Any], run_id: str, kind: str, started_at: str, ended_at: str,
+                *, source: str = "controller") -> None:
+    """Record a known wait interval and union it with existing coverage."""
+    run = _run(_state(task), run_id)
+    if not run:
+        return
+    timing = _timing(run)
+    normalized = kind if kind in TIMING_SEGMENTS else "sleep_unknown_ms"
+    duration = _elapsed_ms(started_at, ended_at)
+    timing["segments"][normalized] += duration
+    timing.setdefault("intervals", []).append({"kind": normalized, "startedAt": started_at,
+                                                "endedAt": ended_at, "durationMs": duration, "source": source})
+    _recompute_timing(timing)
+
+
+def record_run_sleep(task, run_id, sleep_rows):
+    run = _run(task.get("knowledgeUsage") or {}, run_id) if run_id else None
+    timing = (run or {}).get("timing")
+    if not timing or not timing.get("finishedAt"):
+        return
+    _record_sleep(timing, sleep_rows, started_at=timing["startedAt"], ended_at=timing["finishedAt"])
+    _recompute_timing(timing, end=timing["finishedAt"])
+
+
+def run_connection_event(event):
+    """Codex transport signals. Tool output, content and silence supply no evidence."""
+    if not isinstance(event, dict):
+        return None
+    method = event.get("method")
+    kind = event.get("type")
+    params = event.get("params")
+    params = params if isinstance(params, dict) else {}
+    if kind == "error" or method in {"warning", "error"}:
+        error = params.get("error") or event.get("error") or {}
+        message = _text(error.get("message") if isinstance(error, dict) else error)
+        message = message or _text(params.get("message")) or _text(event.get("message"))
+        if re.fullmatch(r"Reconnecting\.\.\. [1-9]\d*/[1-9]\d* \(stream disconnected before completion: .+\)", message):
+            return "reconnecting"
+    if kind == "turn.completed" or method in {"item/agentMessage/delta", "item/reasoning/summaryTextDelta"}:
+        return "stream_progress"
+    turn = params.get("turn")
+    if method == "turn/completed" and isinstance(turn, dict) and turn.get("status") == "completed":
+        return "stream_progress"
+    if kind == "item.completed" and isinstance(event.get("item"), dict) and event["item"].get("type") == "agent_message":
+        return "stream_progress"
+    return None
+
+
+def record_run_connection(task, run_id, signal, *, at=None):
+    run = _run(task.get("knowledgeUsage") or {}, run_id)
+    timing = (run or {}).get("timing") or {}
+    if timing.get("state") != "active_call_ms":
+        return
+    now = at or _now()
+    if signal == "reconnecting":
+        timing.setdefault("reconnectingAt", now)
+    elif signal == "stream_progress":
+        _close_reconnect(timing, now, "stream_progress")
+
+
+def _close_reconnect(timing, at, end_signal):
+    started = timing.pop("reconnectingAt", None)
+    if started:
+        timing["intervals"].append({"kind": "disconnect_ms", "source": "codex_reconnect_event",
+                                    "startedAt": started, "endedAt": at, "durationMs": _elapsed_ms(started, at),
+                                    "endSignal": end_signal})
 
 
 def _text(value: Any, limit: int = 20000) -> str:
@@ -311,28 +643,60 @@ def begin_run(task: dict[str, Any], stage: str, prompt: str, transport: str, cwd
     state = _state(task)
     run_id = str(uuid.uuid4())
     usage_ids = prompt_usage_ids(task, prompt)
+    created_at = _now()
+    timing = {"schemaVersion": TIMING_SCHEMA_VERSION, "startedAt": created_at,
+              "finishedAt": None, "segments": _timing_segments(), "intervals": [],
+              "state": "controller", "coverageMs": 0, "unattributedMs": None}
+    active_job = (task.get("runtimeObservability") or {}).get("active") or {}
+    if isinstance(active_job, dict) and active_job.get("queuedAt") and active_job.get("startedAt"):
+        timing["startedAt"] = active_job["queuedAt"]
+        queue_ms = _elapsed_ms(active_job.get("queuedAt"), active_job.get("startedAt"))
+        timing["segments"]["queue_wait_ms"] = queue_ms
+        timing["intervals"].append({"kind": "queue_wait_ms", "startedAt": active_job["queuedAt"],
+                                     "endedAt": active_job["startedAt"], "durationMs": queue_ms, "source": "worker"})
     state["runs"].append({"id": run_id, "stage": stage, "transport": transport, "cwd": str(Path(cwd).resolve()),
-                          "status": "prepared", "createdAt": _now(), "promptHash": _hash(prompt), "usageIds": usage_ids,
+                          "status": "prepared", "createdAt": created_at, "promptHash": _hash(prompt), "usageIds": usage_ids,
+                          "promptBytes": len(prompt.encode("utf-8")),
                           "tools": [], "sourceBefore": _source_digest(cwd) if usage_ids else "", "outputApplied": False,
-                          "mode": (task.get("execution") or {}).get("flowMode", "standard")})
+                          "mode": (task.get("execution") or {}).get("flowMode", "standard"),
+                          "timing": timing})
+    _open_timing_segment(state["runs"][-1], "controller_handling_ms", at=created_at)
+    register_run_job(task, run_id)
     return run_id
 
 
 def _run(state: dict[str, Any], run_id: str) -> dict[str, Any] | None:
-    return next((run for run in state["runs"] if run.get("id") == run_id), None)
+    return next((run for run in state.get("runs", []) if run.get("id") == run_id), None)
 
 
-def mark_run(task: dict[str, Any], run_id: str, status: str, **meta: Any) -> None:
+def mark_run(task: dict[str, Any], run_id: str, status: str, *, at: str | None = None, **meta: Any) -> None:
     state = _state(task)
     run = _run(state, run_id)
     if not run:
         return
     previous = run["status"]
     run["status"] = status
-    run["updatedAt"] = _now()
+    now = at or _now()
+    run["updatedAt"] = now
+    timing = run.get("timing")
+    # The CLI/App Server boundary is observable locally.  This records the
+    # active call interval, not model compute time or remote provider work.
+    if timing and status in {"started", "submitted"} and previous not in {"started", "submitted"}:
+        _open_timing_segment(run, "active_call_ms", at=now, source=run.get("transport", "controller"))
+    elif timing and status in SENT_STATUSES and status not in {"started", "submitted"} and not timing.get("finishedAt"):
+        if meta.get("transport_code") == "disconnected":
+            timing.setdefault("disconnectDetectedAt", now)
+        _close_reconnect(timing, now, "call_ended")
+        _close_timing_segment(run, at=now)
+        timing["finishedAt"] = now
+        timing["state"] = status
+        _recompute_timing(timing, end=now)
     for key in ("threadId", "turnId", "error", "mode", "sourceRevision", "outputPath"):
         if key in meta:
             run[key] = _text(meta[key], 4000)
+    if run.get("sourceReads") and status in {"completed", *TERMINAL_FAILURES}:
+        summary = session_source_reads(task, run_id)
+        run["sessionSourceReads"] = {key: summary[key] for key in ("readCount", "repeatCount", "truncated")}
     if status in SENT_STATUSES and (run.get("providedAt") or status in {"started", "submitted", "completed"}):
         run["providedAt"] = run.get("providedAt") or _now()
         for usage_id in run["usageIds"]:
@@ -346,10 +710,114 @@ def mark_run(task: dict[str, Any], run_id: str, status: str, **meta: Any) -> Non
                 _history(usage, "provided", "完整片段已加入本轮发起请求", run_id=run_id)
 
 
+def finish_run_call(task: dict[str, Any], run_id: str, *, at: str | None = None) -> None:
+    run = _run(_state(task), run_id)
+    if run and (run.get("timing") or {}).get("state") == "active_call_ms":
+        now = at or _now()
+        _close_reconnect(run["timing"], now, "call_ended")
+        _open_timing_segment(run, "controller_handling_ms", at=now)
+
+
+def record_cli_usage(task: dict[str, Any], run_id: str, event: dict[str, Any]) -> None:
+    run = _run(_state(task), run_id)
+    if not run or run["transport"] != "cli":
+        return
+    if event.get("type") == "thread.started" and isinstance(event.get("thread_id"), str):
+        run["threadId"] = event["thread_id"]
+    if event.get("type") == "turn.completed" and isinstance(event.get("usage"), dict):
+        fields = ("input_tokens", "cached_input_tokens", "output_tokens")
+        reported = {key: value for key in fields if type(value := event["usage"].get(key)) is int and value >= 0}
+        if reported:
+            run["reportedTokens"] = reported
+
+
+def _read_paths(item: dict[str, Any], root: Path) -> list[str]:
+    """Extract literal file operands from a small set of successful read commands."""
+    command = item.get("command")
+    code = item.get("exit_code", item.get("exitCode"))
+    if type(code) is not int or code != 0 or not isinstance(command, str) or len(command) > 16000:
+        return []
+    try:
+        parts = shlex.split(command)
+        if len(parts) == 3 and parts[0] in {"/bin/zsh", "/bin/bash", "/bin/sh"} and parts[1] == "-lc":
+            command = parts[2]
+            parts = shlex.split(command)
+    except ValueError:
+        return []
+    if not parts or re.search(r"[\x00\n\r;&|<>*?\[\]{}()#$\x60~\\]", command):
+        return []
+    program, *args = parts
+    if program in {"head", "tail"} and args[:1] == ["-n"] and len(args) > 2 and args[1].isdigit():
+        args = args[2:]
+    elif program == "nl" and args[:1] == ["-ba"]:
+        args = args[1:]
+    elif program == "sed" and len(args) >= 3 and args[0] == "-n" and re.fullmatch(r"\d+(?:,\d+)?p", args[1]):
+        args = args[2:]
+    elif program != "cat":
+        return []
+    if args[:1] == ["--"]:
+        args = args[1:]
+    if not args or any(value.startswith("-") for value in args):
+        return []
+    command_dir = item.get("cwd")
+    if command_dir is not None and (not isinstance(command_dir, str) or Path(command_dir) != root):
+        return []
+    paths = []
+    for value in args:
+        path = Path(value)
+        if path.is_absolute():
+            try:
+                path = path.relative_to(root)
+            except ValueError:
+                return []
+        if not path.parts or ".." in path.parts or path.parts[0] == ".git" or len(value) > 1000:
+            return []
+        paths.append(path.as_posix())
+    return paths
+
+
+def _record_source_read(run: dict[str, Any], item: dict[str, Any]) -> None:
+    identity = item.get("id")
+    if not isinstance(identity, str) or not identity or len(identity) > 200:
+        return
+    paths = _read_paths(item, Path(run["cwd"]))
+    if not paths:
+        return
+    record = run.setdefault("sourceReads", {"countsByPath": {}, "events": [], "truncated": False})
+    if identity in record["events"]:
+        return
+    if len(record["events"]) >= 1024 or len(set(paths) | set(record["countsByPath"])) > 256:
+        record["truncated"] = True
+        return
+    record["events"].append(identity)
+    for path in paths:
+        record["countsByPath"][path] = record["countsByPath"].get(path, 0) + 1
+
+
+def session_source_reads(task: dict[str, Any], run_id: str) -> dict[str, Any]:
+    """Count observed literal file reads across retained runs of the same thread."""
+    runs = (task.get("knowledgeUsage") or {}).get("runs") or []
+    current = next((run for run in runs if run.get("id") == run_id), {})
+    if not current:
+        return {}
+    fields = ("threadId", "transport", "cwd")
+    related = [run for run in runs if run.get("id") == run_id or (current.get("threadId")
+               and all(run.get(key) == current.get(key) for key in fields))]
+    counts = {}
+    truncated = False
+    for run in related:
+        record = run.get("sourceReads") or {}
+        truncated |= bool(record.get("truncated"))
+        for path, count in (record.get("countsByPath") or {}).items():
+            counts[path] = counts.get(path, 0) + count
+    return {"readCount": sum(counts.values()), "repeatCount": sum(count - 1 for count in counts.values()),
+            "countsByPath": counts, "truncated": truncated}
+
+
 def record_tool(task: dict[str, Any], run_id: str, event: dict[str, Any]) -> None:
     state = _state(task)
     run = _run(state, run_id)
-    if not run or not run["usageIds"] or not isinstance(event, dict):
+    if not run or not isinstance(event, dict):
         return
     if event.get("type") == "item.completed":
         item = event.get("item") or {}
@@ -366,6 +834,10 @@ def record_tool(task: dict[str, Any], run_id: str, event: dict[str, Any]) -> Non
         return
     kind = str(item.get("type") or "")
     if kind not in {"command_execution", "commandExecution", "file_change", "fileChange", "mcp_tool_call", "mcpToolCall"}:
+        return
+    if kind in {"command_execution", "commandExecution"}:
+        _record_source_read(run, item)
+    if not run["usageIds"]:
         return
     event_id = str(item.get("id") or _hash(event))
     if any(tool["id"] == event_id for tool in run["tools"]):

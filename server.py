@@ -1164,13 +1164,40 @@ def knowledge_run_status(task_id: str, run_id: str, status: str, **metadata: Any
             knowledge_usage.mark_run(task, run_id, status, **metadata)
 
 
+def knowledge_run_call_finished(task_id: str, run_id: str) -> None:
+    if run_id:
+        with mutate_task(task_id) as task:
+            knowledge_usage.finish_run_call(task, run_id)
+
+
 def knowledge_run_event(task_id: str, run_id: str, event: dict[str, Any]) -> None:
-    if run_id and (event.get("type") == "item.completed" or event.get("method") == "item/completed"):
+    if not run_id:
+        return
+    if event.get("type") in {"thread.started", "turn.completed"}:
+        with mutate_task(task_id) as task:
+            knowledge_usage.record_cli_usage(task, run_id, event)
+    elif event.get("type") == "item.completed" or event.get("method") == "item/completed":
         with mutate_task(task_id) as task:
             knowledge_usage.record_tool(task, run_id, event)
             if task.get("directorRequirementId"):
                 import director_acceptance
                 director_acceptance.observe(task, run_id, event, policy=PROJECT_PROFILE["verification"])
+
+
+def observe_run_connection(task_id: str, run_id: str, event: dict[str, Any]) -> None:
+    if not run_id:
+        return
+    signal = knowledge_usage.run_connection_event(event)
+    if not signal:
+        return
+    with LOCK:
+        task = TASKS.get(task_id) or {}
+        runs = (task.get("knowledgeUsage") or {}).get("runs", [])
+        timing = next((run.get("timing") or {} for run in reversed(runs) if run.get("id") == run_id), {})
+        if (timing.get("state") == "active_call_ms"
+                and (signal == "stream_progress") == bool(timing.get("reconnectingAt"))):
+            knowledge_usage.record_run_connection(task, run_id, signal)
+            save_task_locked(task)
 
 
 def knowledge_run_output(task_id: str, run_id: str, payload: dict[str, Any], cwd: Path, stage: str) -> None:
@@ -1812,6 +1839,24 @@ def save_task_locked(task: dict[str, Any]) -> None:
         task["execution"].pop("recoveryChoices", None)
         task["execution"].pop("manualCaseRouting", None)
     task["updatedAt"] = now_iso()
+    if task.get("runtimeObservability"):
+        execution = task.get("execution") or {}
+        recovery = execution.get("automaticRecovery") or {}
+        if task.get("activeJob") or task.get("archivedAt") or manual_completion_active(task):
+            knowledge_usage.observe_task_wait(task, "")
+        elif recovery.get("status") in {"retry_scheduled", "continuation_scheduled", "waiting_for_change"}:
+            reason = recovery["status"]
+            if reason == "retry_scheduled" and recovery.get("transportCode") == "disconnected":
+                reason = "disconnect_retry_scheduled"
+            knowledge_usage.observe_task_wait(task, "external_wait_ms", reason)
+        elif task.get("stage") == "verify" and not (task.get("verification") or {}).get("approved"):
+            knowledge_usage.observe_task_wait(task, "user_wait_ms", "manual_verification")
+        elif task.get("stage") == "plan" and (task.get("plan") or {}).get("status") == "ready" and not task["plan"].get("approved"):
+            knowledge_usage.observe_task_wait(task, "user_wait_ms", "plan_approval")
+        elif task.get("stage") == "discuss" and (task.get("discussion") or {}).get("status") == "ready" and (task["discussion"].get("result") or {}).get("questions"):
+            knowledge_usage.observe_task_wait(task, "user_wait_ms", "discussion_answers")
+        else:
+            knowledge_usage.observe_task_wait(task, "")
     task["agentMemory"] = build_agent_memory(task)
     persist_agent_memory(task)
     path = task_file(task["id"])
@@ -2210,6 +2255,7 @@ def task_summary(task: dict[str, Any]) -> dict[str, Any]:
     execution = task.get("execution") or {}
     review = execution.get("review") or {}
     automatic = execution.get("automaticRecovery") or {}
+    timing = task.get("runtimeObservability") or {}
     state = task_state(task)
     return {
         "id": task.get("id", ""),
@@ -2220,6 +2266,7 @@ def task_summary(task: dict[str, Any]) -> dict[str, Any]:
         "maxStageIndex": task.get("maxStageIndex", 0),
         "activeJob": task.get("activeJob"),
         "jobState": task.get("jobState", "idle"),
+        "runtimeObservability": {key: copy.deepcopy(timing[key]) for key in ("active", "wait") if key in timing},
         "executionPhase": (task.get("execution") or {}).get("phase", ""),
         "automaticRecoveryStatus": ((task.get("execution") or {}).get("automaticRecovery") or {}).get("status", ""),
         "reviewVerdict": review.get("verdict", ""),
@@ -2570,11 +2617,19 @@ def load_tasks() -> None:
                     task, "任务已由用户标记完成；重新打开后仍需明确提交执行请求。")
                 active_job = task.get("activeJob")
                 had_active_job = bool(active_job)
+                timing_job = (task.get("runtimeObservability") or {}).get("active") or {}
+                timing_interrupted = bool(timing_job.get("id"))
                 task["activeJob"] = None
                 task["jobState"] = "idle"
                 for run in (task.get("knowledgeUsage") or {}).get("runs", []):
                     if run.get("status") in {"prepared", "started", "submitted"}:
-                        knowledge_usage.mark_run(task, run["id"], "interrupted", error="本地服务在运行期间重启；未推断本轮成功。")
+                        last_persisted = task.get("updatedAt") or run.get("updatedAt") or run.get("createdAt")
+                        knowledge_usage.mark_run(task, run["id"], "interrupted",
+                                                 at=last_persisted,
+                                                 error="本地服务在运行期间重启；未推断本轮成功。")
+                if timing_interrupted:
+                    knowledge_usage.finish_job(task, timing_job["id"], "interrupted",
+                                               at=task.get("updatedAt") or timing_job["queuedAt"])
                 task.setdefault("sessions", {})
                 task["sessions"].setdefault("discussion", task.get("discussion", {}).get("threadId"))
                 task["sessions"].setdefault("execution", task.get("execution", {}).get("threadId"))
@@ -2661,7 +2716,7 @@ def load_tasks() -> None:
                 task["agentMemory"] = build_agent_memory(task)
                 persist_agent_memory(task)
                 TASKS[task["id"]] = task
-                if restored_queued_plan or restored_continuation or restored_transport or completion_recovery_changed or business_recovery_changed or commit_recovery_changed or ownership_repaired or cases_consolidated:
+                if restored_queued_plan or restored_continuation or restored_transport or completion_recovery_changed or business_recovery_changed or commit_recovery_changed or ownership_repaired or cases_consolidated or timing_interrupted:
                     save_task_locked(task)
         except (OSError, json.JSONDecodeError):
             continue
@@ -4920,7 +4975,7 @@ def run_codex_structured(
         if trace.get("id"):
             knowledge_run_status(task_id, trace["id"],
                                  "cancelled" if task_id in CANCEL_REQUESTED else "failed",
-                                 error=safe_log(exc, 2000))
+                                 error=safe_log(exc, 2000), transport_code=getattr(exc, "code", ""))
         raise
 
 
@@ -5095,6 +5150,7 @@ def _run_codex_structured(
             event = json.loads(line)
         except json.JSONDecodeError:
             continue
+        observe_run_connection(task_id, usage_trace["id"], event)
         knowledge_run_event(task_id, usage_trace["id"], event)
         if session_slot == "execution":
             write_run_event(task_id, usage_trace["id"], event, cwd)
@@ -5124,6 +5180,7 @@ def _run_codex_structured(
             thread_id = found
     code = process.wait()
     monitor_done.set()
+    knowledge_run_call_finished(task_id, usage_trace["id"])
     if timeout_thread:
         timeout_thread.join(timeout=1)
     with LOCK:
@@ -5437,6 +5494,7 @@ def run_app_server_structured(
                 if not event_turn_id and event.get("method") in {"warning", "error"}:
                     record_app_server_event(task_id, operation, event)
                 continue
+            observe_run_connection(task_id, usage_run_id, event)
             knowledge_run_event(task_id, usage_run_id, event)
             if session_slot == "execution":
                 write_run_event(task_id, usage_run_id, event, cwd)
@@ -5455,6 +5513,7 @@ def run_app_server_structured(
                 event_turn = params.get("turn") if isinstance(params.get("turn"), dict) else {}
                 if str(event_turn.get("id") or "") == turn_id:
                     completed = event_turn
+        knowledge_run_call_finished(task_id, usage_run_id)
         output_path.parent.mkdir(parents=True, exist_ok=True)
         output_path.write_text(last_agent_message, encoding="utf-8")
         with mutate_task(task_id) as live:
@@ -5506,7 +5565,7 @@ def run_app_server_structured(
     except Exception as exc:
         knowledge_run_status(task_id, usage_run_id,
                              "cancelled" if task_id in CANCEL_REQUESTED else "failed",
-                             error=safe_log(exc, 2000))
+                             error=safe_log(exc, 2000), transport_code=getattr(exc, "code", ""))
         try:
             with mutate_task(task_id) as live:
                 live.setdefault("app", {}).update({
@@ -5552,8 +5611,10 @@ def require_job_launchable(task: dict[str, Any], job_name: str) -> None:
 
 
 def launch_job(task_id: str, job_name: str, target: Callable[[], None], *, plan_inputs: dict | None = None) -> None:
+    sleep_clock = knowledge_usage.host_sleep_clock()
     with mutate_task(task_id) as task:
         require_job_launchable(task, job_name)
+        timing_job_id = knowledge_usage.begin_job(task, job_name)
         task["activeJob"] = job_name
         task["jobState"] = "queued"
         section = commit_business_recheck.state(task) if job_name == commit_business_recheck.JOB else task.get(job_name)
@@ -5576,22 +5637,26 @@ def launch_job(task_id: str, job_name: str, target: Callable[[], None], *, plan_
 
     def runner() -> None:
         acquired = False
+        job_result_status = "completed"
         try:
             JOB_SLOTS.acquire()
             acquired = True
             with global_job_slot(task_id):
                 with mutate_task(task_id) as task:
                     if discussion_generation and task["discussion"].get("generation") != discussion_generation:
+                        job_result_status = "superseded"
                         return
                     if task_id in CANCEL_REQUESTED or SERVER_SHUTTING_DOWN.is_set():
                         raise WorkflowError("用户已停止本轮执行；排队任务不会继续启动。")
                     task["jobState"] = "running"
+                    knowledge_usage.start_job(task, timing_job_id)
                     add_event(task, f"开始执行：{job_name}")
                 target()
                 if (job_name == "execution" and execution_generation ==
                         (get_task_copy(task_id).get("execution", {}).get("automaticRecovery") or {}).get("generation")):
                     run_automatic_execution_recovery(task_id)
         except Exception as exc:  # noqa: BLE001 - background boundary
+            job_result_status = "cancelled" if task_id in CANCEL_REQUESTED else "failed"
             with mutate_task(task_id) as task:
                 section = commit_business_recheck.state(task) if job_name == commit_business_recheck.JOB else task.get(job_name)
                 if not isinstance(section, dict):
@@ -5659,6 +5724,8 @@ def launch_job(task_id: str, job_name: str, target: Callable[[], None], *, plan_
                     )
             traceback.print_exc()
         finally:
+            timing_finished_at = datetime.now().astimezone().isoformat(timespec="microseconds")
+            sleep_rows = knowledge_usage.observed_host_sleep(sleep_clock)
             with mutate_task(task_id) as task:
                 same_execution = execution_generation == (task.get("execution", {}).get("automaticRecovery") or {}).get("generation")
                 if job_name == "execution" and same_execution:
@@ -5675,6 +5742,7 @@ def launch_job(task_id: str, job_name: str, target: Callable[[], None], *, plan_
                 if owns_discussion:
                     task["activeJob"] = None
                     task["jobState"] = "idle"
+                knowledge_usage.finish_job(task, timing_job_id, job_result_status, at=timing_finished_at, sleep_rows=sleep_rows)
             with LOCK:
                 if owns_discussion:
                     ACTIVE_THREADS.pop(task_id, None)

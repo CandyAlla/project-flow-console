@@ -49,7 +49,7 @@ class KnowledgeUsageIntegrationTests(unittest.TestCase):
         return value
 
     def run_cli(self, task_id: str, prompt: str, payload: dict, *, tools: bool = True,
-                start_error: Exception | None = None):
+                start_error: Exception | None = None, read_command: str = ""):
         output = self.root / "usage-output.json"
         command = ["/test/codex", "exec", "--json", "--output-schema",
                    str(server.SCHEMA_ROOT / "execution.schema.json"), "-o", str(output), prompt]
@@ -60,8 +60,11 @@ class KnowledgeUsageIntegrationTests(unittest.TestCase):
                 "type": "command_execution", "command": "git diff --check", "exit_code": 0,
                 "aggregated_output": "No whitespace errors",
             }})
+        if read_command:
+            events.append({"type": "item.completed", "item": {
+                "id": "observed-read", "type": "command_execution", "command": read_command, "exit_code": 0}})
         events += [{"type": "item.completed", "item": {"type": "agent_message", "text": content}},
-                   {"type": "turn.completed"}]
+                   {"type": "turn.completed", "usage": {"input_tokens": 20, "output_tokens": 8}}]
         process = mock.Mock()
         process.stdout = iter(json.dumps(event) + "\n" for event in events)
         process.stderr = iter(())
@@ -156,6 +159,19 @@ class KnowledgeUsageIntegrationTests(unittest.TestCase):
         self.assertEqual(record["usageIds"], [usage_id])
         self.assertEqual(len(self.usage_item(task_id, usage_id)["providedRounds"]), 1)
         self.assertNotEqual(self.usage_item(task_id, usage_id)["status"], "verified")
+
+    def test_cli_stream_preserves_same_session_read_totals_without_memory_usage(self):
+        task_id = self.seed_execution_task()
+        payload = recovery_helpers.CodexExecutionRecoveryTests.payload(self)
+        for command in ("cat README.md", "sed -n '1,5p' ./README.md"):
+            self.run_cli(task_id, "只核对此轮事实", payload, read_command=command)
+        first, second = server.get_task_copy(task_id)["knowledgeUsageView"]["runs"][-2:]
+        self.assertEqual(first["sessionSourceReads"]["readCount"], 1)
+        self.assertEqual(second["sessionSourceReads"], {"readCount": 2, "repeatCount": 1, "truncated": False})
+        self.assertEqual(second["sourceReads"]["countsByPath"], {"README.md": 1})
+        self.assertEqual(second["promptBytes"], len(self.last_cli_command[-1].encode("utf-8")))
+        self.assertEqual(second["reportedTokens"], {"input_tokens": 20, "output_tokens": 8})
+        self.assertEqual(second["usageIds"], [])
 
     def test_failed_launch_and_cancel_before_launch_never_claim_provision(self):
         for mode in ("cli_failure", "app_failure", "cancelled"):
