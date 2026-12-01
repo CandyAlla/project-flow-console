@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import io
 import json
 from pathlib import Path
 import subprocess
@@ -9,7 +10,10 @@ import unittest
 from unittest import mock
 
 import baseline_c210_compound_checks as baseline
+import check_dependencies
 import check_results
+import server
+import test_blocker_recovery_ui as recovery_ui
 
 
 class C210CompoundChecksTests(unittest.TestCase):
@@ -35,6 +39,8 @@ class C210CompoundChecksTests(unittest.TestCase):
         self.failed = {"check_id": baseline.CHECK_ID, "scope": baseline.SCOPE, "status": "failed",
                        "command": baseline.SCAN + "\n" + baseline.COMPANION,
                        "evidence": "original 117 historical errors"}
+        # Stand in for the one independently reviewed historical ledger row.
+        self.patch(baseline, "REVIEWED_ROW_SHA256", new=baseline.logs._signature(self.failed))
         self.result = {"verification": [self.failed] + [dict(check_id=r["check_id"], scope=r["scope"],
                        status="passed", command="fixed check", evidence="observed", verification_context={
                            **self.receipt_context, "run_id": "supporting-run"}) for r in self.rules]}
@@ -44,6 +50,7 @@ class C210CompoundChecksTests(unittest.TestCase):
                          "outputApplied": True, "cwd": str(self.root)}]}}
         self.observation = {"files": {str(self.file): [baseline._sha(self.file.read_bytes()), self.file.stat().st_mode]},
                             "refs": {"history": self.head}, "source_exclusions": [],
+                            "log_inputs_revision": baseline._log_inputs_revision(self.root),
                             "source_revision": {"source_revision": baseline._fresh_source(self.root, [])},
                             "observed": {"companion_status": "passed", "log_status": "failed"}}
         self.log = {"affected_paths": ["Doc/logs/old.md"], "errors": ["old metadata error"]}
@@ -64,11 +71,108 @@ class C210CompoundChecksTests(unittest.TestCase):
 
     def classify(self, observer=None, log=None):
         with mock.patch.object(baseline, "_git", return_value=subprocess.CompletedProcess([], 0, baseline.START.encode(), b"")), \
-             mock.patch.object(baseline, "_current_context", return_value=self.receipt_context), \
              mock.patch.object(baseline.logs, "classify", return_value=self.log if log is None else log), \
              mock.patch.object(baseline, "_observer", side_effect=observer, return_value=self.observation), \
              mock.patch.object(baseline, "_inputs_match", return_value=True):
-            return baseline.classify(self.task, self.result, self.context)
+            return baseline.classify(self.task, self.result, self.context,
+                                     evidence_context=lambda *_: self.receipt_context)
+
+    def run_controller_check(self):
+        # Only replace unavailable historical checker inputs. The controller
+        # registry, matcher, evidence gate and row projection are the real ones.
+        original_git = baseline._git
+
+        def fixture_git(root, *args, **kwargs):
+            if args == ("rev-parse", "HEAD"):
+                return subprocess.CompletedProcess([], 0, baseline.START.encode())
+            return original_git(root, *args, **kwargs)
+
+        def log_scan(task, result, context, round_paths=()):
+            rows = result["verification"]
+            if len(rows) == 1 and rows[0]["command"] == baseline.SCAN:
+                return self.log
+            return None
+
+        with mock.patch.object(server, "execution_recheck_context", return_value=self.context), \
+             mock.patch.object(server, "verification_evidence_context", return_value=self.receipt_context), \
+             mock.patch.object(baseline, "_git", side_effect=fixture_git), \
+             mock.patch.object(baseline.logs, "classify", side_effect=log_scan), \
+             mock.patch.object(baseline, "_observer", return_value=self.observation):
+            return server.blocking_verification_checks(self.task, self.result)
+
+    def test_controller_routes_only_reviewed_row_and_rechecks_business_evidence(self):
+        ledger = copy.deepcopy(self.result)
+        self.assertEqual(self.run_controller_check(), [])
+        execution = self.task["execution"]
+        self.assertTrue(execution["checkResults"]["can_continue"])
+        self.assertEqual(self.result, ledger)
+        later = {**self.failed, "evidence": "a later execution failed a companion assertion"}
+        self.result["verification"].append(later)
+        self.assertEqual(self.run_controller_check(), [later])
+        projected = execution["checkResults"]
+        self.assertFalse(projected["can_continue"])
+        failed = [(row["status"], row["route"]) for row in projected["items"] if row["status"] == "failed"]
+        self.assertEqual(failed, [("failed", "notice"), ("failed", "blocking")])
+        self.result["verification"][1]["status"] = "failed"
+        self.assertEqual(self.run_controller_check(), [self.failed, self.result["verification"][1], later])
+        self.assertNotIn("baselineC210CompoundAssessment", execution)
+
+    def test_saved_notice_expires_when_controller_evidence_changes(self):
+        self.assertEqual(self.run_controller_check(), [])
+        key = "baselineC210CompoundAssessment"
+        def current():
+            return server.current_baseline_assessment(self.task, key, baseline, "scope_requires_compound",
+                                                      context_provider=lambda: self.context)
+        with mock.patch.object(server, "verification_evidence_context", return_value=self.receipt_context):
+            self.assertIsNotNone(current())
+        with mock.patch.object(server, "verification_evidence_context",
+                               return_value={**self.receipt_context, "approved_plan_revision": "changed"}):
+            self.assertIsNone(current())
+        saved = self.task["execution"][key]
+        prompt = server.baseline_prompt_evidence(saved)
+        self.assertEqual(prompt["checks"], saved["checks"])
+        self.assertEqual(prompt["evidence"], saved["evidence"])
+        self.assertNotIn(str(self.file), json.dumps(prompt))
+        changed = {**saved, "observation": {**saved["observation"], "refs": {}}}
+        self.assertNotEqual(prompt["observation_digest"], server.baseline_prompt_evidence(changed)["observation_digest"])
+
+    def test_scoped_business_receipt_requires_the_current_approved_plan(self):
+        rule = self.rules[0]
+        paths = ["source.txt"]
+        rule["input_dependencies"] = {"complete": True, "paths": paths}
+        declaration = check_dependencies.declaration_digest(paths)
+        revision = check_dependencies.fingerprint(self.root, paths)
+        approved = "approved-plan-v1:" + "1" * 64
+        self.receipt_context.update(approved_plan_revision=approved, check_dependencies={
+            check_dependencies.identity(rule["check_id"], rule["scope"]): {
+                "rule_contract_digest": "rules", "input_paths_digest": declaration, "dependency_revision": revision,
+            },
+        })
+        receipt = self.result["verification"][1]["verification_context"]
+        receipt.update(dependency_mode="approved-inputs-v1", input_paths_digest=declaration, dependency_revision=revision)
+        self.assertIsNone(self.classify())
+        receipt["plan_revision"] = approved
+        self.assertIsNotNone(self.classify())
+
+    @unittest.skipUnless(recovery_ui.NODE_BIN, "Node.js required")
+    def test_ui_displays_historical_notice_and_later_blocking_failure_together(self):
+        self.result["verification"].append({**self.failed, "evidence": "new failure from another run"})
+        self.run_controller_check()
+        response = mock.Mock(wfile=io.BytesIO())
+        server.WorkflowHandler.send_json(response, {"ok": True, "task": self.task})
+        public_task = json.loads(response.wfile.getvalue())["task"]
+        self.assertNotIn("baselineC210CompoundAssessment", public_task["execution"])
+        self.assertIn("baselineC210CompoundAssessment", self.task["execution"])
+        recovery_ui.BlockerRecoveryUiTests.setUpClass()
+        ui = recovery_ui.BlockerRecoveryUiTests()
+        display = ui.evaluate("""({
+          groups: renderUnifiedCheckResults(),
+          reasons: task.execution.result.verification.map((row, i) => verificationRouteExplanation(row, i))
+        })""", public_task, "health.capabilities.unifiedCheckResults = true;")
+        self.assertIn('data-check-route="notice"', display["groups"])
+        self.assertIn('data-check-route="blocking"', display["groups"])
+        self.assertIn("提示，不阻塞本任务；原失败记录保留", display["reasons"][0])
+        self.assertIn("仍需处理；原失败记录保留", display["reasons"][-1])
 
     def test_positive_preserves_failed_and_only_routes_exact_row_to_notice(self):
         original = copy.deepcopy((self.task, self.result))

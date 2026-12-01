@@ -298,6 +298,29 @@ class RecheckContractTests(unittest.TestCase):
         for expected in ("/consumer/approved-plan.md", "范围0", "禁止修改上游", "EC-18 消费侧真实接入", "有限摘要", "按需只读定位"):
             self.assertIn(expected, prompt)
 
+    def test_compound_observation_changes_recheck_identity_even_when_the_ledger_is_unchanged(self):
+        task = {"execution": {"result": {"verification": [
+            {"check_id": "C210-MAINTENANCE-LOG", "status": "failed"},
+        ]}}}
+        basis = {"worktree": "/reviewed", "head": "head", "code_digest": "code", "plan_digest": "plan"}
+        key = "baseline_c210_compound_assessment"
+        observation = {"evidence": ["historical log errors"], "observation_digest": "first"}
+        observed = {**basis, key: observation}
+        changed = {**basis, key: {**observation, "observation_digest": "second"}}
+        fingerprints = {recovery.recheck_fingerprint(task, context) for context in (basis, observed, changed)}
+        self.assertEqual(len(fingerprints), 3)
+        self.assertEqual(recovery.recheck_fingerprint(task, observed),
+                         recovery.recheck_fingerprint(task, copy.deepcopy(observed)))
+
+    def test_compound_notice_guidance_only_applies_to_the_observed_failed_row(self):
+        observation = {"baseline_c210_compound_assessment": {"evidence": ["复合核对回执 A"]}}
+        prompt = recovery.build_blocker_recheck_prompt({}, blockers=[], code_context=observation)
+        for expected in ("复合核对回执 A", "C210-MAINTENANCE-LOG", "保留原 failed 和历史日志错误",
+                         "其他业务检查、独立 Review 和人工验收仍须各自取得证据"):
+            self.assertIn(expected, prompt)
+        missing = recovery.build_blocker_recheck_prompt({}, blockers=[], code_context={})
+        self.assertNotIn("C210-MAINTENANCE-LOG", missing)
+
 
 if __name__ == "__main__":
     unittest.main()

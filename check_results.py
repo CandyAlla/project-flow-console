@@ -20,6 +20,7 @@ import save_upgrade_checks
 import baseline_ab_split_checks
 import baseline_reordered_bank_checks
 import baseline_coin_wallet_checks
+import baseline_c210_compound_checks
 import baseline_host_projection_checks
 import baseline_country_floor_checks
 import baseline_ic50_checks
@@ -44,6 +45,7 @@ _ASSESSORS = {
     baseline_ab_split_checks.KIND: baseline_ab_split_checks,
     baseline_reordered_bank_checks.KIND: baseline_reordered_bank_checks,
     baseline_coin_wallet_checks.KIND: baseline_coin_wallet_checks,
+    baseline_c210_compound_checks.KIND: baseline_c210_compound_checks,
     baseline_host_projection_checks.KIND: baseline_host_projection_checks,
     baseline_country_floor_checks.KIND: baseline_country_floor_checks,
     baseline_ic50_checks.KIND: baseline_ic50_checks,

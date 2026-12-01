@@ -26,6 +26,8 @@ import verification_results
 _LOADED_RUNNER_SHA = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 KIND = "reobserved_c210_compound_log_diagnostic"
 CHECK_ID = "C210-MAINTENANCE-LOG"
+# Full original failed ledger row, including its controller run and evidence.
+REVIEWED_ROW_SHA256 = "0a9ef9d23ad8627a86e0165c784249ae0878e5e691f1291872002396ee55f3bc"
 SCOPE = "任务日志查询ios-ad-floor-queue-experiments及扫描发现的全库日志格式错误归属。"
 SCAN = "python3 -B Tools/Docs/search_maintenance_logs.py --scope task --query ios-ad-floor-queue-experiments --format json"
 COMPANION = "python3 -B /tmp/postcommit_facts.py"
@@ -82,7 +84,8 @@ def _digest(value):
 def _candidate(row):
     return bool(isinstance(row, dict) and row.get("check_id") == CHECK_ID and row.get("scope") == SCOPE
                 and row.get("status") == "failed" and "spec" not in row
-                and row.get("command") == SCAN + "\n" + COMPANION)
+                and row.get("command") == SCAN + "\n" + COMPANION
+                and logs._signature(row) == REVIEWED_ROW_SHA256)
 
 
 def scope_requires_compound(task):
@@ -135,15 +138,11 @@ def _fresh_source(root, excluded):
         return verification_results.source_fingerprint(root, excluded)
 
 
-def _current_context(task, root, context):
-    source = _fresh_source(root, _source_exclusions(task, root))
-    return {"worktree": str(root), "source_revision": source,
-            "plan_revision": context["plan_digest"], "rule_contract_digest": task_rules.current_digest(task),
-            "check_dependencies": check_dependencies.observe(task, root)}
-
-
-def _business_receipts(task, result, root, context):
-    current = _current_context(task, root, context)
+def _business_receipts(task, result, root, current):
+    # Use the controller's live evidence contract, including the approved Plan
+    # revision for checks with declared dependencies.
+    if not current or current.get("worktree") != str(root):
+        raise ValueError("Missing business evidence context")
     required = [r for r in task_rules.view(task)["checks"] if r.get("required") and r.get("phase") == "implementation"]
     ids = {r["check_id"] for r in required}
     if ids != REQUIRED_CHECKS or len(required) != len(REQUIRED_CHECKS):
@@ -365,23 +364,48 @@ def _observer(task, result, root, context, log_assessment):
                  ("diff-tree", "--no-commit-id", "--name-only", "-r", "e125b9aa7f08767c87d6daf5948fe3fe2a74b096"),
                  ("diff-tree", "--no-commit-id", "--name-only", "-r", START)):
         _git(root, *args)
-    return {"files": files, "refs": refs, "source_revision": _current_context(task, root, context),
-            "source_exclusions": _source_exclusions(task, root),
+    excluded = _source_exclusions(task, root)
+    return {"files": files, "refs": refs, "source_revision": {"source_revision": _fresh_source(root, excluded)},
+            "source_exclusions": excluded,
             "observed": {"raw_tables": [13, 22], "price_cases": len(prices), "protected_owners": 12,
                          "history_versions": 7, "manifest_inputs": 4078, "reviewed_inputs": 971,
                          "companion_status": "passed", "log_status": "failed"}}
 
 
+def _log_inputs_revision(root):
+    """Bind the fixed scanner's entry, archives and entire task log directory."""
+    doc = root / "Doc"
+
+    def archives():
+        if doc.is_symlink():
+            raise ValueError("Linked scanner directory")
+        try:
+            return sorted("Doc/" + path.name for path in doc.iterdir()
+                          if path.name.startswith("log-archive-before-") and path.name.endswith(".md"))
+        except FileNotFoundError:
+            return []
+
+    names = archives()
+    revision = check_dependencies.fingerprint(root, ["Doc/log.md", "Doc/logs", *names])
+    if archives() != names:
+        raise ValueError("Archive membership changed during observation")
+    return revision
+
+
 def _inputs_match(observation, root):
     try:
+        if not isinstance(observation, dict) or not observation.get("log_inputs_revision"):
+            return False
         for raw, state in observation["files"].items():
             p = _safe(raw)
             if [_sha(p.read_bytes()), p.stat().st_mode] != state:
                 return False
         if _fresh_source(root, observation["source_exclusions"]) != observation["source_revision"]["source_revision"]:
             return False
-        return all(_git(root, "rev-parse", tag + "^{commit}").stdout.decode().strip() == ref
-                   for tag, ref in observation["refs"].items())
+        if any(_git(root, "rev-parse", tag + "^{commit}").stdout.decode().strip() != ref
+               for tag, ref in observation["refs"].items()):
+            return False
+        return observation["log_inputs_revision"] == _log_inputs_revision(root)
     except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
         return False
 
@@ -390,8 +414,10 @@ def _runner_digest():
     return _sha(Path(__file__).read_bytes())
 
 
-def classify(task, result, context, round_paths=()):
+def classify(task, result, context, round_paths=(), *, evidence_context=None):
     try:
+        if task.get("id") != TASK_ID or evidence_context is None:
+            return None
         runner_sha = _runner_digest()
         if runner_sha != _LOADED_RUNNER_SHA:
             return None
@@ -405,18 +431,21 @@ def classify(task, result, context, round_paths=()):
         if root != Path(task["worktree"]["path"]).resolve() or _git(root, "rev-parse", "HEAD").stdout.decode().strip() != basis["head"]:
             return None
         signature = _task_signature(task, result)
-        receipts = _business_receipts(task, result, root, context)
+        receipts = _business_receipts(task, result, root, evidence_context(task, root, context))
         # This copy requests the fixed scanner; the original ledger row is
         # neither replaced nor relabeled. Its exact signature is bound below.
         scanner_rows = [{**r, "command": SCAN} for r in rows]
+        log_revision = _log_inputs_revision(root)
         log_assessment = logs.classify(task, {**result, "verification": scanner_rows}, context, round_paths)
         if not log_assessment:
             return None
         observation = _observer(task, result, root, context, log_assessment)
-        if (not _inputs_match(observation, root) or _task_signature(task, result) != signature
-                or _business_receipts(task, result, root, context) != receipts
+        observation["log_inputs_revision"] = log_revision
+        if (_task_signature(task, result) != signature
+                or _business_receipts(task, result, root, evidence_context(task, root, context)) != receipts
                 or _runner_digest() != runner_sha
-                or _git(root, "rev-parse", "HEAD").stdout.decode().strip() != basis["head"]):
+                or _git(root, "rev-parse", "HEAD").stdout.decode().strip() != basis["head"]
+                or not _inputs_match(observation, root)):
             return None
         return {"kind": KIND, "task_id": task["id"], "basis": basis, "runner_sha256": runner_sha,
                 "task_signature": signature, "observation": observation, "business_receipts": receipts,

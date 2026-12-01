@@ -62,6 +62,7 @@ import save_upgrade_checks
 import baseline_ab_split_checks
 import baseline_reordered_bank_checks
 import baseline_coin_wallet_checks
+import baseline_c210_compound_checks
 import baseline_host_projection_checks
 import baseline_country_floor_checks
 import baseline_ic50_checks
@@ -6794,6 +6795,7 @@ BASELINE_CHECK_ASSESSORS = (
     ("baselineAbSplitAssessment", "baseline_ab_split_assessment", baseline_ab_split_checks, "scope_requires_ab_split"),
     ("baselineReorderedBankAssessment", "baseline_reordered_bank_assessment", baseline_reordered_bank_checks, "scope_requires_reordered_bank"),
     ("baselineCoinWalletAssessment", "baseline_coin_wallet_assessment", baseline_coin_wallet_checks, "scope_requires_coin_wallet"),
+    ("baselineC210CompoundAssessment", "baseline_c210_compound_assessment", baseline_c210_compound_checks, "scope_requires_compound"),
     ("baselineHostProjectionAssessment", "baseline_host_projection_assessment", baseline_host_projection_checks, "scope_requires_host_projection"),
     ("baselineCountryFloorAssessment", "baseline_country_floor_assessment", baseline_country_floor_checks, "scope_requires_legacy_checks"),
     ("baselineIc50Assessment", "baseline_ic50_assessment", baseline_ic50_checks, "scope_requires_legacy_checks"),
@@ -6867,7 +6869,11 @@ def blocking_verification_checks(task: dict[str, Any], result: dict[str, Any], r
                              if assessor is baseline_log_checks else None)
                     assessment = assessment_reuse.get(token)
                     if assessment is None:
-                        assessment = assessor.classify(assessment_task, result, context, round_paths=round_paths)
+                        if assessor is baseline_c210_compound_checks:
+                            assessment = assessor.classify(assessment_task, result, context, round_paths,
+                                                           evidence_context=verification_evidence_context)
+                        else:
+                            assessment = assessor.classify(assessment_task, result, context, round_paths=round_paths)
                     # Re-read ignored inputs and the index after observation,
                     # including on cache hits. A cache is not gate authority.
                     if token:
@@ -8327,6 +8333,10 @@ def current_baseline_assessment(task: dict[str, Any], field: str, assessor: Any,
         if inputs_match and not inputs_match(assessment, worktree):
             return None
         context = context_provider() if context_provider else execution_recheck_context(task, git_status(worktree))
+        if (assessor is baseline_c210_compound_checks
+                and (assessment.get("business_receipts") or {}).get("context")
+                != verification_evidence_context(task, worktree, context)):
+            return None
         verification = ((task.get("execution") or {}).get("result") or {}).get("verification") or []
         covered = assessment.get("checks") or []
         if covered and all(any(
@@ -8349,17 +8359,41 @@ def current_baseline_log_assessment(task: dict[str, Any]) -> dict[str, Any] | No
     return current_baseline_assessment(task, "baselineLogAssessment", baseline_log_checks, "scope_requires_global_logs")
 
 
-def baseline_log_review_context(task: dict[str, Any]) -> str:
-    assessments = [value for field, _, assessor, guard in BASELINE_CHECK_ASSESSORS
+def baseline_prompt_evidence(assessment: dict[str, Any]) -> dict[str, Any]:
+    if assessment.get("kind") != baseline_c210_compound_checks.KIND:
+        return assessment
+    # The local observation contains thousands of paths. Keep prompts bounded
+    # and bind recheck reuse to every observed byte through its digest.
+    observed = {key: value for key, value in assessment.items() if key != "verification_indexes"}
+    return {**{key: assessment[key] for key in ("kind", "task_id", "checks", "evidence")},
+            "observation_digest": baseline_c210_compound_checks._digest(observed)}
+
+
+def baseline_review_material(task: dict[str, Any]) -> tuple[str, dict[str, Any] | None]:
+    assessments = [baseline_prompt_evidence(value) for field, _, assessor, guard in BASELINE_CHECK_ASSESSORS
                    if (value := current_baseline_assessment(task, field, assessor, guard))]
     if not assessments:
-        return ""
+        return "", None
+    compound = next((item for item in assessments if item.get("kind") == baseline_c210_compound_checks.KIND), None)
+    if compound:
+        assessments.remove(compound)
+        assessments.insert(0, compound)
     return (
         "服务端已核对下列检查的作用域依据；各记录分别注明实际复跑或仅比较批准依赖。原 failed 仍保留；"
         "仅已确认的范围外既有问题作为提示保留；明确要求人工升级验证的诊断仍进入必需验收。"
         "本任务改动、运行失败及未完成实现仍须正常审查，不把待人工验证写成通过。\n"
         + safe_block(json.dumps(assessments, ensure_ascii=False), 20000)
-    )
+    ), compound
+
+
+def baseline_log_review_context(task: dict[str, Any]) -> str:
+    return baseline_review_material(task)[0]
+
+
+def c210_prompt_evidence_current(task: dict[str, Any], expected: dict[str, Any]) -> bool:
+    current = current_baseline_assessment(task, "baselineC210CompoundAssessment",
+                                          baseline_c210_compound_checks, "scope_requires_compound")
+    return current is not None and baseline_prompt_evidence(current) == expected
 
 
 def challenge_review_basis(task: dict[str, Any], *,
@@ -8695,6 +8729,7 @@ def run_review(
             + json.dumps(blocker_recovery.latest_user_inputs(task, limit=40), ensure_ascii=False, indent=2)
             + "\n本轮执行反馈：" + str((task.get("execution") or {}).get("feedback") or "无")
         )
+    baseline_text, c210_input = baseline_review_material(task)
     prompt = f"""
 使用 {skill_chain_text('review', task)} 审查{review_target}是否满足本轮 approved-plan-authority 中的批准范围与最新真实用户要求；工作区{contract_label}参考文件（可能含实施后补充）：{task['plan']['finalPath']}。
 严格只读，不修文件、不暂存、不提交。按 {PROJECT_NAME} 的需求匹配、owner、生命周期、验证证据和 Git hygiene 审查。
@@ -8708,7 +8743,7 @@ def run_review(
 {review_obligations.prompt(obligation_request)}
 {workflow_review_gate.review_check_prompt((task.get("execution") or {}).get("pendingReviewChecks"))}
 {commit_business_repair.review_prompt(task)}
-{baseline_log_review_context(task)}
+{baseline_text}
 没有可执行 finding 时 verdict=pass；只要存在 P0-P3 finding 就 verdict=needs_fix。只按 JSON Schema 输出。
 """.strip()
     if task.get("directorRequirementId"):
@@ -8748,6 +8783,13 @@ def run_review(
         if exc.code == "structured_output":
             record_review_retry(task_id, task, retry_basis, retry_attempt, obligation_request, [str(exc)])
         raise
+    if c210_input and not c210_prompt_evidence_current(get_task_state_copy(task_id), c210_input):
+        with mutate_task(task_id) as live:
+            live["execution"].setdefault("rejectedReviewHistory", []).append({
+                "result": copy.deepcopy(payload), "recordedAt": now_iso(),
+                "reason": "c210_observation_changed", "basis": c210_input})
+            live["execution"]["requiresFreshReviewSession"] = True
+        raise WorkflowError("Review 期间 C210 复合检查依据已变化，旧审查报告已保留，需按当前证据重新审查。")
     if review_obligations.required(obligation_request):
         latest = get_task_state_copy(task_id)
         try:
@@ -9115,7 +9157,7 @@ def _recheck_execution_blockers_once(task_id: str, feedback: str, *, entry_guard
     blocking_verification_checks(task, execution.get("result") or {})
     for field, context_key, _, _ in BASELINE_CHECK_ASSESSORS:
         if execution.get(field):
-            context[context_key] = copy.deepcopy(execution[field])
+            context[context_key] = copy.deepcopy(baseline_prompt_evidence(execution[field]))
     fingerprint = blocker_recovery.recheck_fingerprint(task, context, feedback)
     with mutate_task(task_id) as live:
         live_context = execution_recheck_context(live, git_status(worktree))
@@ -9392,6 +9434,10 @@ def _recheck_execution_blockers_once(task_id: str, feedback: str, *, entry_guard
     with mutate_task(task_id) as live:
         try:
             current_context = require_current_recheck_evidence(live)
+            c210_input = context.get("baseline_c210_compound_assessment")
+            if c210_input and not c210_prompt_evidence_current(live, c210_input):
+                raise RecheckContextChanged("只读复核期间 C210 复合检查依据已变化，旧报告已保留，需重新核实。",
+                                            kind="input_changed", current_basis=current_context)
         except RecheckContextChanged as exc:
             retain_rejection(exc)
             raise
@@ -10409,6 +10455,8 @@ def execution_job(
         if hold_incomplete_execution(live, result, after_snapshot, [] if retry_review_only else round_changed_files,
                                      bugfix_active, allow_review_handoff=True):
             return
+        c210_assessment = live["execution"].get("baselineC210CompoundAssessment")
+        c210_admission = copy.deepcopy(baseline_prompt_evidence(c210_assessment)) if c210_assessment else None
         required_review_checks = copy.deepcopy(live["execution"].get("pendingReviewChecks") or [])
         if direct_review and not required_review_checks:
             raise WorkflowError("独立 Review 启动前检查缺口已变化，按当前任务状态重新核实。")
@@ -10451,6 +10499,8 @@ def execution_job(
     review_task = get_task_copy(task_id)
     review_worktree = Path(review_task["worktree"]["path"])
     review_basis = execution_recheck_context(review_task, review_input_status)
+    if c210_admission:
+        review_basis["baseline_c210_compound_assessment"] = c210_admission
     review_evidence = verification_evidence_context(review_task, review_worktree, review_basis)
     review_requirement = commit_business_recheck.requirement_revision(DEVICE_CONTROLLER, review_task)
     previous_run_id = (review_task["execution"].get("lastCodexRun") or {}).get("runId")
@@ -10461,6 +10511,7 @@ def execution_job(
         return (blocker_recovery.same_recheck_basis({"baseline": review_basis}, current)
                 and review_evidence == verification_evidence_context(live, review_worktree, current)
                 and review_requirement == commit_business_recheck.requirement_revision(DEVICE_CONTROLLER, live)
+                and (not c210_admission or c210_prompt_evidence_current(live, c210_admission))
                 and (not required_review_checks or (
                     required_review_checks == live["execution"].get("pendingReviewChecks")
                     and review_result_fingerprint == execution_result_fingerprint(live)
@@ -13240,6 +13291,14 @@ class WorkflowHandler(BaseHTTPRequestHandler):
         return secrets.compare_digest(self.headers.get("X-Requirement-Flow-Token", ""), SESSION_TOKEN)
 
     def send_json(self, payload: Any, status: int = 200) -> None:
+        # The UI reads checkResults. Keep C210's file manifest on the server
+        # for freshness checks, including when an action returns task detail.
+        task = payload.get("task") if isinstance(payload, dict) else None
+        execution = task.get("execution") if isinstance(task, dict) else None
+        if isinstance(execution, dict) and "baselineC210CompoundAssessment" in execution:
+            visible = execution.copy()
+            del visible["baselineC210CompoundAssessment"]
+            payload = {**payload, "task": {**task, "execution": visible}}
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")

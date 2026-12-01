@@ -285,6 +285,13 @@ def build_blocker_recheck_prompt(
         "non_scope": excerpt_list(plan_result.get("non_scope")),
         "acceptance": excerpt_list(plan_result.get("acceptance")),
     }
+    compound_guidance = ""
+    if code_context.get("baseline_c210_compound_assessment"):
+        compound_guidance = (
+            "\n   对 C210-MAINTENANCE-LOG，服务端已复核同一条复合命令中的日志扫描和配套脚本断言。"
+            "请引用观察证据，仅解除该条维护诊断对当前任务的阻塞，保留原 failed 和历史日志错误。"
+            "其他业务检查、独立 Review 和人工验收仍须各自取得证据。"
+        )
     return f"""只读核实当前任务阻塞，使用独立的新会话。禁止修改业务文件、修改其他任务、提交或合并 Git、启动实施、编译、Unity 或真机运行。
 本次输出只是是否可以继续原工作流的复核依据，不是实施完成、Review 通过或人工验收通过；禁止清空旧错误、把原 failed 改成 passed 或直接标记 completed。
 
@@ -317,7 +324,7 @@ def build_blocker_recheck_prompt(
    用户报告的现象与已确认违反需求的缺陷应分开判断。若最新澄清表明测试样本是否属于批准范围尚不确定，先引用原需求与对应实现核对适用前提；没有独立缺陷证据且不影响继续实施/Review 时，可保留原反馈为 pending_verification，明确未复现、未关闭，并给出范围内/范围外各自预期。不得把“可能不适用”写成 resolved，也不得仅因用户要求继续就降级已有失败证据或明确实现缺口。待验证项仍须进入后续验收，不得丢弃。
    若当前代码摘要含服务端 baseline_log_assessment：这是服务端实际重跑并与 HEAD 对照的无关维护日志证据，不是 Agent 自报通过。仅对其中明确覆盖的检查，可将“阻塞本任务”的适用性标记 resolved，finding 必须说明“历史日志问题仍未修复，不阻塞本任务”，引用服务端证据。本任务日志已有效、原批准范围不含其他任务日志维护时，不再要求用户另建维护任务或等全库修复才能验收。原 verification.failed 保持 failed，其他实现缺口和实际运行失败仍分别保留；不得用此证据解除不相干的检查，也不得将其添加为当前业务任务的必测人工用例。
    若含服务端 baseline_skill_assessment：当前与隔离 HEAD 的严格技能检查已实际对照，明确覆盖的旧 Cursor 入口或已跟踪缓存告警与本任务无关，且批准范围明确另行治理。仅关闭它们阻塞当前业务任务的适用性，保留严格检查 failed 和未修复治理事项，不要求用户再次授权、修复其他技能目录或把治理作为必测用例。本任务新引入的错误、真实业务失败、Review 和运行验收仍按原门禁处理；默认检查通过不能覆盖严格检查失败。
-   若含服务端 baseline_ending_assessment：固定版本的原检查仍 failed，独立诊断保留六个 idle 缺失并执行其余断言，预填检查已实际通过，资源/消费者及最新用户范围已核对。仅对其中覆盖的检查解除当前任务阻塞适用性，保留资源缺陷和原 failed；不要把所属其它功能的资源修复新增为当前预填任务的必测人工用例，也不能免除当前业务的独立 Review、编译或运行验收。
+   若含服务端 baseline_ending_assessment：固定版本的原检查仍 failed，独立诊断保留六个 idle 缺失并执行其余断言，预填检查已实际通过，资源/消费者及最新用户范围已核对。仅对其中覆盖的检查解除当前任务阻塞适用性，保留资源缺陷和原 failed；不要把所属其它功能的资源修复新增为当前预填任务的必测人工用例，也不能免除当前业务的独立 Review、编译或运行验收。{compound_guidance}
 6. 输出 can_continue、summary、checks。checks 每项必须有 id、status、finding、evidence（字符串数组）、next_action，以及给非技术读者看的 title 和 plain_finding；status 仅 open/resolved/actionable/pending_verification。每个输入阻塞 ID 原样输出且只出现一次；复核问题 ID 与 verification 的检查 ID 不同，同一检查 ID 多个范围不能产生重复问题 ID，新增缺口优先使用服务端 recovery_issue_id。resolved 必须提供可定位的关闭证据；pending_verification 也需非空证据，引用已核实的静态实现、明确未运行的事实及对应人工用例，不得伪造运行通过。open 或 actionable 必须给出具体下一步。发现新问题可新增唯一 ID，不能漏掉任何输入阻塞 ID。
    若含服务端 baseline_host_projection_assessment：固定宿主投影检查在当前、HEAD 与批准任务起点重现相同首错，40 个源码和 4 个检查器输入相同。仅解除该精确检查阻塞当前任务的适用性，保留原 failed、全部历史差异及首错后未执行断言；不得修改无关宿主、把未执行断言写成通过或绕过独立 Review 和人工验收。
    若含服务端 baseline_hrx_structure_assessment：固定历史 p12 检查器重跑保留原失败与未执行断言；服务端核对任务起点、未变的历史偏差及 10 个任务接缝余部和反例。仅对该精确历史检查解除当前任务阻塞适用性，不把全套历史检查写成通过；实际生命周期缺陷、HRX-C07 独立源码复核和后续 Review 仍须完成。
@@ -441,6 +448,8 @@ def _recheck_inputs(task: dict[str, Any], context: dict[str, Any], feedback: str
         basis["baseline_r4h_legacy_assessment"] = context["baseline_r4h_legacy_assessment"]
     if context.get("baseline_hrx_structure_assessment"):
         basis["baseline_hrx_structure_assessment"] = context["baseline_hrx_structure_assessment"]
+    if context.get("baseline_c210_compound_assessment"):
+        basis["baseline_c210_compound_assessment"] = context["baseline_c210_compound_assessment"]
     if context.get("save_upgrade_assessment"):
         basis["save_upgrade_assessment"] = context["save_upgrade_assessment"]
     execution = task.get("execution") or {}
