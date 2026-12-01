@@ -10,6 +10,7 @@ import unittest
 from unittest import mock
 
 import baseline_log_checks as baseline
+import write_ownership
 
 
 # A committed, independent scanner fixture reads actual source metadata and
@@ -363,6 +364,177 @@ class BaselineLogChecksTests(unittest.TestCase):
                          hashlib.sha256((self.root / self.own).read_bytes()).hexdigest())
         self.assertEqual(self.check["status"], "failed")
         self.assertIn("未更新文件归属指纹", " ".join(assessment["evidence"]))
+
+    def mixed_log_receipt(self):
+        self.task["id"] = "task-with-mixed-log"
+        execution = self.task["execution"]
+        execution["taskChangedFiles"].remove(self.own)
+        execution["taskChangedFileFingerprints"].pop(self.own)
+        execution["taskMixedChangedFiles"] = [self.own]
+        execution["writeOwnership"] = {
+            "version": 1, "attemptId": "attempt", "runId": "run", "worktree": str(self.root),
+            "startedAt": "2026-11-19T10:00:00+00:00",
+            "receipts": {self.own: {"fingerprint": self.fingerprint(self.own),
+                                    "eventId": "write-log", "at": "2026-11-19T10:01:00+00:00"}},
+            "events": [{"id": "write-log", "kind": "fileChange", "paths": [self.own],
+                        "at": "2026-11-19T10:01:00+00:00"}],
+        }
+        self.task["knowledgeUsage"] = {"runs": [{"id": "run", "stage": "execution", "status": "completed",
+            "cwd": str(self.root), "outputApplied": True, "createdAt": "2026-11-19T10:00:01+00:00",
+            "updatedAt": "2026-11-19T10:02:00+00:00"}]}
+
+    def test_mixed_log_exact_runner_receipt_observes_metadata_without_adopting_ownership(self):
+        self.mixed_log_receipt()
+        original = copy.deepcopy((self.task, self.result, self.context))
+        assessment = self.classify()
+        self.assertIsNotNone(assessment)
+        self.assertTrue(baseline.matches(self.check, assessment, self.context))
+        self.assertEqual(assessment["task_log_paths"], [self.own])
+        self.assertEqual(assessment["task_log_write_observations"][self.own]["run_id"], "run")
+        self.assertEqual((self.task, self.result, self.context), original)
+        self.assertEqual(self.check["status"], "failed")
+        self.assertEqual(self.task["execution"]["taskMixedChangedFiles"], [self.own])
+        self.assertNotIn(self.own, self.task["execution"]["taskChangedFileFingerprints"])
+        self.assertTrue(baseline.current_task_matches(self.task, assessment))
+        self.task["knowledgeUsage"]["runs"][0]["outputApplied"] = False
+        self.assertFalse(baseline.current_task_matches(self.task, assessment))
+        self.task["knowledgeUsage"]["runs"][0]["outputApplied"] = True
+        self.write(self.own, "current feature externally edited valid")
+        self.assertFalse(baseline.current_task_matches(self.task, assessment))
+
+    def begin_next_receipt_round(self):
+        write_ownership.begin(self.task["execution"], "next-attempt", self.root, "2026-11-19T11:00:00+00:00")
+        write_ownership.start(self.task["execution"], "next-run", self.root, "2026-11-19T11:00:01+00:00")
+        self.task["knowledgeUsage"]["runs"].append({"id": "next-run", "stage": "execution", "status": "started",
+            "cwd": str(self.root), "outputApplied": False, "createdAt": "2026-11-19T11:00:01+00:00",
+            "updatedAt": "2026-11-19T11:00:01+00:00"})
+
+    def test_exact_historical_log_receipt_survives_new_empty_or_completed_read_only_round(self):
+        self.mixed_log_receipt()
+        assessment = self.classify()
+        self.begin_next_receipt_round()
+        for status, applied in (("started", False), ("completed", True)):
+            with self.subTest(status=status):
+                self.task["knowledgeUsage"]["runs"][-1].update(status=status, outputApplied=applied)
+                original = copy.deepcopy((self.task, self.result, self.context))
+                self.assertTrue(baseline.current_task_matches(self.task, assessment))
+                current = self.classify()
+                self.assertIsNotNone(current)
+                self.assertEqual(current["task_log_write_observations"], assessment["task_log_write_observations"])
+                self.assertEqual((self.task, self.result, self.context), original)
+                self.assertEqual(self.check["status"], "failed")
+                self.assertEqual(self.task["execution"]["taskMixedChangedFiles"], [self.own])
+                self.assertNotIn(self.own, self.task["execution"]["taskChangedFileFingerprints"])
+
+    def test_historical_log_observation_expires_when_receipt_or_completed_run_is_withdrawn(self):
+        self.mixed_log_receipt()
+        self.begin_next_receipt_round()
+        assessment = self.classify()
+        original = copy.deepcopy(self.task)
+        for defect in ("history_removed", "receipt_removed", "run_removed", "run_unapplied", "run_reopened",
+                       "duplicate_run", "wrong_cwd", "late_receipt"):
+            with self.subTest(defect=defect):
+                self.task = copy.deepcopy(original)
+                state = self.task["execution"]["writeOwnershipHistory"][0]
+                runs = self.task["knowledgeUsage"]["runs"]
+                if defect == "history_removed": self.task["execution"]["writeOwnershipHistory"].clear()
+                elif defect == "receipt_removed": state["receipts"].clear()
+                elif defect == "run_removed": runs.pop(0)
+                elif defect == "run_unapplied": runs[0]["outputApplied"] = False
+                elif defect == "run_reopened": runs[0]["status"] = "started"
+                elif defect == "duplicate_run": runs.append(copy.deepcopy(runs[0]))
+                elif defect == "wrong_cwd": runs[0]["cwd"] += "-other"
+                else: state["receipts"][self.own]["at"] = state["events"][0]["at"] = "2026-11-19T11:00:00+00:00"
+                self.assertFalse(baseline.current_task_matches(self.task, assessment))
+                with mock.patch.object(baseline, "_report") as runner:
+                    self.assertIsNone(self.classify())
+                    runner.assert_not_called()
+
+    def test_historical_log_receipt_rejects_changed_bytes_or_mode(self):
+        self.mixed_log_receipt()
+        self.begin_next_receipt_round()
+        assessment = self.classify()
+        self.write(self.own, "current feature externally changed valid")
+        self.assertFalse(baseline.current_task_matches(self.task, assessment))
+        self.assertIsNone(self.classify())
+        self.write(self.own, "current feature valid")
+        source = self.root / self.own
+        source.chmod(source.stat().st_mode ^ 0o100)
+        self.assertFalse(baseline.current_task_matches(self.task, assessment))
+        self.assertIsNone(self.classify())
+
+    def test_historical_receipts_prefer_newest_exact_completed_write(self):
+        self.mixed_log_receipt()
+        self.begin_next_receipt_round()
+        state = self.task["execution"]["writeOwnership"]
+        state["receipts"] = {self.own: {"fingerprint": self.fingerprint(self.own),
+            "eventId": "new-write", "at": "2026-11-19T11:01:00+00:00"}}
+        state["events"] = [{"id": "new-write", "kind": "fileChange", "paths": [self.own],
+            "at": "2026-11-19T11:01:00+00:00"}]
+        self.task["knowledgeUsage"]["runs"][-1].update(status="completed", outputApplied=True,
+            updatedAt="2026-11-19T11:02:00+00:00")
+        self.assertEqual(self.classify()["task_log_write_observations"][self.own]["run_id"], "next-run")
+        write_ownership.begin(self.task["execution"], "third-attempt", self.root, "2026-11-19T12:00:00+00:00")
+        assessment = self.classify()
+        self.assertEqual(assessment["task_log_write_observations"][self.own]["run_id"], "next-run")
+        # An invalid newer record cannot make an older valid receipt newer or
+        # mutate it; the observer can only use the remaining exact completed write.
+        self.task["knowledgeUsage"]["runs"][-1]["outputApplied"] = False
+        self.assertFalse(baseline.current_task_matches(self.task, assessment))
+        self.assertEqual(self.classify()["task_log_write_observations"][self.own]["run_id"], "run")
+
+    def test_mixed_log_observation_requires_bound_completed_runner_and_exact_write_event(self):
+        self.mixed_log_receipt()
+        original = copy.deepcopy(self.task)
+        for defect in ("missing_task", "missing_attempt", "other_worktree", "missing_run", "duplicate_run",
+                       "wrong_stage", "unapplied_output", "unfinished_run", "other_run_cwd", "missing_event",
+                       "command_event", "wrong_event_path", "wrong_event_time", "late_receipt", "stale_bytes"):
+            with self.subTest(defect=defect):
+                self.task = copy.deepcopy(original)
+                state = self.task["execution"]["writeOwnership"]
+                runs = self.task["knowledgeUsage"]["runs"]
+                if defect == "missing_task": self.task.pop("id")
+                elif defect == "missing_attempt": state.pop("attemptId")
+                elif defect == "other_worktree": state["worktree"] += "-other"
+                elif defect == "missing_run": runs.clear()
+                elif defect == "duplicate_run": runs.append(copy.deepcopy(runs[0]))
+                elif defect == "wrong_stage": runs[0]["stage"] = "ask"
+                elif defect == "unapplied_output": runs[0]["outputApplied"] = False
+                elif defect == "unfinished_run": runs[0]["status"] = "running"
+                elif defect == "other_run_cwd": runs[0]["cwd"] += "-other"
+                elif defect == "missing_event": state["events"].clear()
+                elif defect == "command_event": state["events"][0]["kind"] = "commandExecution"
+                elif defect == "wrong_event_path": state["events"][0]["paths"] = [self.old]
+                elif defect == "wrong_event_time": state["events"][0]["at"] = "2026-11-19T10:00:30+00:00"
+                elif defect == "late_receipt":
+                    state["receipts"][self.own]["at"] = state["events"][0]["at"] = "2026-11-19T11:00:00+00:00"
+                else: state["receipts"][self.own]["fingerprint"] = "0" * 64
+                with mock.patch.object(baseline, "_report") as runner:
+                    self.assertIsNone(self.classify())
+                    runner.assert_not_called()
+
+    def test_mixed_log_receipt_cannot_hide_log_errors_query_miss_or_external_edits(self):
+        for content in ("current feature invalid", "another feature valid", "current feature changed valid"):
+            with self.subTest(content=content):
+                self.set_mixed_log_fixture(content)
+                self.assertIsNone(self.classify())
+
+    def set_mixed_log_fixture(self, content):
+        # Restore a fresh ownership fixture before recording each distinct write.
+        self.task["execution"]["taskChangedFiles"] = [self.code, self.own]
+        self.task["execution"]["taskChangedFileFingerprints"][self.own] = self.fingerprint(self.own)
+        self.mixed_log_receipt()
+        self.write(self.own, content)
+        if content != "current feature changed valid":
+            self.task["execution"]["writeOwnership"]["receipts"][self.own]["fingerprint"] = self.fingerprint(self.own)
+
+    def test_mixed_log_receipt_does_not_relax_historical_errors_or_owned_code(self):
+        self.mixed_log_receipt()
+        self.write(self.old, "externally changed invalid")
+        self.assertIsNone(self.classify())
+        self.write(self.old, "old task invalid")
+        self.write(self.code, "class ExternallyChanged {}")
+        self.assertIsNone(self.classify())
 
     def test_known_log_edit_still_requires_current_valid_metadata_query_and_owned_code(self):
         self.write(self.own, "current feature invalid")

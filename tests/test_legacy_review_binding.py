@@ -34,7 +34,7 @@ class LegacyReviewBindingTests(unittest.TestCase):
         return row
 
     def test_legacy_contract_routes_to_review_without_rewriting_approval(self):
-        for overrides in ({}, {"executor": None, "input_dependencies": None}):
+        for overrides in ({}, {"executor": None, "input_dependencies": None, "preflight_spec": None}):
             with self.subTest(overrides=overrides):
                 check = self.approve_review_check(**overrides)
                 approval = copy.deepcopy((self.task["ruleContract"], self.task["plan"]))

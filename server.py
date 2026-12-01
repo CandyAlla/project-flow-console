@@ -62,8 +62,12 @@ import save_upgrade_checks
 import baseline_ab_split_checks
 import baseline_reordered_bank_checks
 import baseline_coin_wallet_checks
+import baseline_host_projection_checks
+import baseline_country_floor_checks
 import baseline_ic50_checks
 import director_check_recovery
+import baseline_r4h_legacy_checks
+import baseline_hrx_structure_checks
 import check_results
 import execution_transport
 import write_ownership
@@ -6722,7 +6726,11 @@ BASELINE_CHECK_ASSESSORS = (
     ("baselineAbSplitAssessment", "baseline_ab_split_assessment", baseline_ab_split_checks, "scope_requires_ab_split"),
     ("baselineReorderedBankAssessment", "baseline_reordered_bank_assessment", baseline_reordered_bank_checks, "scope_requires_reordered_bank"),
     ("baselineCoinWalletAssessment", "baseline_coin_wallet_assessment", baseline_coin_wallet_checks, "scope_requires_coin_wallet"),
+    ("baselineHostProjectionAssessment", "baseline_host_projection_assessment", baseline_host_projection_checks, "scope_requires_host_projection"),
+    ("baselineCountryFloorAssessment", "baseline_country_floor_assessment", baseline_country_floor_checks, "scope_requires_legacy_checks"),
     ("baselineIc50Assessment", "baseline_ic50_assessment", baseline_ic50_checks, "scope_requires_legacy_checks"),
+    ("baselineR4hLegacyAssessment", "baseline_r4h_legacy_assessment", baseline_r4h_legacy_checks, "scope_requires_legacy_checks"),
+    ("baselineHrxStructureAssessment", "baseline_hrx_structure_assessment", baseline_hrx_structure_checks, "scope_requires_legacy_structure"),
 )
 
 
@@ -7495,6 +7503,12 @@ def automatic_recovery_fingerprint(task: dict[str, Any]) -> str:
                     continue
                 paths.add(path)
         basis["pending_review_files"] = check_dependencies.manifest(root, sorted(paths)) if paths else {}
+    scope_policy = baseline_country_floor_checks.automatic_recovery_policy(task)
+    if scope_policy:
+        basis["scope_policy"] = scope_policy
+    r4h_policy = baseline_r4h_legacy_checks.automatic_recovery_policy(task)
+    if r4h_policy:
+        basis["r4h_legacy_policy"] = r4h_policy
     return hashlib.sha256(json.dumps(basis,
                                     ensure_ascii=False, sort_keys=True).encode()).hexdigest()
 
@@ -8068,10 +8082,34 @@ def review_repair_basis(task, worktree):
                 "checks": check_dependencies.observe(task, worktree)})}
 
 
+def prepare_initial_check_baseline(task: dict[str, Any]) -> None:
+    execution = task.get("execution") or {}
+    head = execution.get("initialCheckHead")
+    if head and not (execution.get("implementationAttempt") or execution.get("lastCodexRun")
+                     or execution.get("result") or execution.get("taskChangedFiles")):
+        baseline_skill_checks.prepare_baseline(task, head)
+        if "checkPreflight" in execution:
+            return
+        if not any(check.get("preflight_spec") for check in (task_rules.view(task) or {}).get("checks", [])):
+            return
+        root = Path(task["worktree"]["path"])
+        context = execution_recheck_context(task, git_status(root))
+        receipts = check_baselines.preflight(task, head, context)
+        with mutate_task(task["id"]) as live:
+            current = live["execution"]
+            if (current.get("initialCheckHead") == head and "checkPreflight" not in current
+                    and current.get("checkBaseline") == execution.get("checkBaseline")
+                    and task_rules.current_digest(live) == task_rules.current_digest(task)
+                    and not (current.get("implementationAttempt") or current.get("lastCodexRun")
+                             or current.get("result") or current.get("taskChangedFiles"))):
+                current["checkPreflight"] = receipts
+
+
 def run_tracked_implementation(task_id, before_snapshot, prompt, *args, review_repair=False, **kwargs):
     """Keep one process's actual delta before interpreting any report, in every write mode."""
     task = get_task_copy(task_id)
     worktree = Path(task["worktree"]["path"])
+    prepare_initial_check_baseline(task)
     attempt_id = str(uuid.uuid4())
     guard = {"attemptId": attempt_id, "basis": implementation_adoption_basis(task)}
     with mutate_task(task_id) as live:
@@ -10553,6 +10591,7 @@ def quick_execution_job(
         timeout_label = "快速执行"
     worktree = Path(task["worktree"]["path"])
     before_snapshot = worktree_change_snapshot(worktree)
+    prepare_initial_check_baseline(task)
     resume_files = quick_resume_files(task, before_snapshot)
     request_prompt = quick_resume_prompt(base_prompt, task, resume_files)
     with mutate_task(task_id) as live:
@@ -10843,13 +10882,24 @@ def prepare_execution_request(
         if not selection and feedback.strip() and input_context["worktree"]:
             current_code = git_status(Path(input_context["worktree"]))
             input_context.update({"head": current_code["head"], "code_digest": current_code["digest"]})
-        blocker_recovery.record_user_input(
+        input_event = blocker_recovery.record_user_input(
             task, source="execution", note=selection["note"] if selection else feedback, created_at=now_iso(),
             answers={"recovery_choice": selection["label"]} if selection else None,
             context=input_context,
         )
         if selection:
             audit = {name: selection[name] for name in ("id", "label", "revision", "context", "note", "sourceFlowMode")}
+            if "acceptSkillWarnings" in selection:
+                audit["skillWarningDecision"] = {
+                    **selection["acceptSkillWarnings"], "task_id": task["id"], "user_input_id": input_event["id"],
+                    "head": input_context["head"], "plan_sha256": approved_plan.context(task).get("sha256"),
+                    "rule_digest": task_rules.current_digest(task),
+                }
+                execution["skillWarningScopeChoice"] = {**copy.deepcopy(audit), "userInput": copy.deepcopy(input_event)}
+            elif selection.get("withdrawSkillWarnings"):
+                current_choice = execution["skillWarningScopeChoice"]
+                if current_choice["skillWarningDecision"]["user_input_id"] == selection["withdrawSkillWarnings"]:
+                    current_choice["withdrawnBy"] = copy.deepcopy(input_event)
             audit.update({"instruction": feedback, "flowMode": flow_mode, "time": now_iso()})
             execution["lastRecoveryChoice"] = copy.deepcopy(audit)
             execution.setdefault("recoveryChoiceHistory", []).append(copy.deepcopy(audit))
@@ -10950,6 +11000,7 @@ def prepare_execution_request(
             baseline = check_baselines.capture(task, baseline_status["head"],
                                                input_basis=execution_recheck_context(task, baseline_status))
             execution["checkBaselineCaptured"] = True
+            execution["initialCheckHead"] = baseline_status["head"]
             if baseline:
                 execution["checkBaseline"] = baseline
         archive_completed_commit_business_recheck(execution)

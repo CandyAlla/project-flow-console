@@ -20,7 +20,11 @@ import save_upgrade_checks
 import baseline_ab_split_checks
 import baseline_reordered_bank_checks
 import baseline_coin_wallet_checks
+import baseline_host_projection_checks
+import baseline_country_floor_checks
 import baseline_ic50_checks
+import baseline_r4h_legacy_checks
+import baseline_hrx_structure_checks
 import check_specs
 import verification_results
 import task_rules
@@ -40,7 +44,11 @@ _ASSESSORS = {
     baseline_ab_split_checks.KIND: baseline_ab_split_checks,
     baseline_reordered_bank_checks.KIND: baseline_reordered_bank_checks,
     baseline_coin_wallet_checks.KIND: baseline_coin_wallet_checks,
+    baseline_host_projection_checks.KIND: baseline_host_projection_checks,
+    baseline_country_floor_checks.KIND: baseline_country_floor_checks,
     baseline_ic50_checks.KIND: baseline_ic50_checks,
+    baseline_r4h_legacy_checks.KIND: baseline_r4h_legacy_checks,
+    baseline_hrx_structure_checks.KIND: baseline_hrx_structure_checks,
 }
 _ROUTES = ("blocking", "verification", "notice", "passed")
 
@@ -517,6 +525,15 @@ def build(task: dict[str, Any], result: dict[str, Any], context: dict[str, Any],
         check_context = verification_results.context_for_check(current_context, item, binding=binding)
         freshness = verification_results.evidence_freshness(item.get("verification_context"),
                                                              check_context, require_run=True)
+        if status == "failed" and (binding or {}).get("preflight_spec"):
+            invalidation = check_baselines.preflight_problem(task, binding, item, basis, freshness)
+            if invalidation:
+                evidence.append("首次实施前回执未复用：" + invalidation)
+                matched = None
+            elif matched and matched["kind"] != check_baselines.KIND:
+                matched = None
+            elif matched:
+                evidence.append("已复用同一检查器与完整输入的首次实施前回执。")
         if matched and matched["kind"] == check_baselines.KIND:
             # Classification can precede other scans. A dependency (including
             # an ignored file) may change without changing the Git basis; the

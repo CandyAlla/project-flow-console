@@ -37,7 +37,14 @@ def key(task, result, context, round_paths=()):
                                check=True, capture_output=True).stdout
         execution = task.get('execution') or {}
         owner = {name: execution.get(name) for name in ('taskChangedFiles', 'taskMixedChangedFiles',
-            'taskChangedFileFingerprints', 'roundChangedFiles')}
+            'taskChangedFileFingerprints', 'roundChangedFiles', 'writeOwnership', 'writeOwnershipHistory')}
+        states = [execution.get('writeOwnership'), *(execution.get('writeOwnershipHistory') or [])]
+        run_ids = {state['runId'] for state in states if isinstance(state, dict)
+                   and isinstance(state.get('runId'), str) and state['runId']}
+        receipt_runs = [{name: row.get(name) for name in
+                         ('id', 'stage', 'status', 'cwd', 'outputApplied', 'createdAt', 'updatedAt')}
+                        for row in (task.get('knowledgeUsage') or {}).get('runs', [])
+                        if isinstance(row, dict) and row.get('id') in run_ids]
         # The scanner also discovers Doc/log.md and historical archives at the
         # Doc root. Include directory membership and ignored files, not only
         # task logs: newly discovered inputs must invalidate the observation.
@@ -54,7 +61,7 @@ def key(task, result, context, round_paths=()):
                      ('approved', 'result', 'markdown', 'finalPath', 'ruleContractDigest')},
             'worktree': task.get('worktree'), 'source': task.get('source'),
             'rules': task.get('ruleContract'), 'amendments': task.get('checkTimingAmendments'),
-            'inputs': latest_user_inputs(task, limit=40), 'ownership': owner,
+            'inputs': latest_user_inputs(task, limit=40), 'ownership': owner, 'receipt_runs': receipt_runs,
             'verification': result.get('verification'), 'changed_files': result.get('changed_files'),
             'context': context, 'round_paths': sorted(round_paths), 'input_revision': inputs,
             'index': hashlib.sha256(index).hexdigest(), 'implementation': implementation})

@@ -154,6 +154,49 @@ class RecoveryChoicesFlowTests(unittest.TestCase):
             with self.subTest(identity=identity):
                 self.assert_rejected_without_mutation(task_id, {"recoveryChoice": self.choice(task_id, identity), "feedback": " \n\t "})
 
+    def test_warning_decision_keeps_original_user_input_and_only_targets_a_strict_failure(self):
+        task_id = self.seed()
+        check = {"check_id": "skill-audit", "scope": "strict skill audit", "status": "failed",
+                 "command": "python3 -B Doc/Skills/skill-health-check/scripts/check_skill_health.py --project-root . --strict",
+                 "evidence": "pre-existing warnings", "check": "skill audit", "result": "exit 1", "supersedes": []}
+        decision = {"check_id": check["check_id"], "scope": check["scope"], "warnings_sha256": "a" * 64, "count": 2}
+        note = "接受这两项已核对的历史告警。"
+        self.assert_rejected_without_mutation(task_id, {"recoveryChoice": {
+            **self.choice(task_id, "scope_check"), "acceptSkillWarnings": decision}, "feedback": note})
+        with server.mutate_task(task_id) as task:
+            task["plan"]["markdown"] = "# Approved implementation"
+            task["plan"]["result"]["markdown"] = task["plan"]["markdown"]
+            task["execution"]["result"]["verification"].append(check)
+        selected = {**self.choice(task_id, "scope_check"), "acceptSkillWarnings": decision}
+        for refusal in ("先治理", "暂不接受", "我不同意接受这些警告", "接受前必须先清理这些 Cursor 告警"):
+            with self.subTest(refusal=refusal):
+                self.assert_rejected_without_mutation(task_id, {"recoveryChoice": selected, "feedback": refusal})
+        response = self.post(task_id, {"recoveryChoice": {**self.choice(task_id, "scope_check"),
+                             "acceptSkillWarnings": decision}, "feedback": note})
+        response.send_error_json.assert_not_called()
+        task = server.TASKS[task_id]
+        event = task["userInputHistory"][-1]
+        accepted = task["execution"]["lastRecoveryChoice"]["skillWarningDecision"]
+        self.assertEqual(task["execution"]["skillWarningScopeChoice"]["userInput"], event)
+        self.assertEqual((event["source"], event["note"]), ("execution", note))
+        self.assertEqual(accepted, {**decision, "task_id": task_id, "user_input_id": event["id"],
+                         "head": event["context"]["head"],
+                         "plan_sha256": server.approved_plan.context(task)["sha256"],
+                         "rule_digest": server.task_rules.current_digest(task)})
+        self.assertEqual(task["execution"]["result"]["verification"][-1]["status"], "failed")
+        refusal = "暂不接受这批历史告警，请先治理。"
+        response = self.post(task_id, {"recoveryChoice": {**self.choice(task_id, "scope_check"),
+                             "acceptSkillWarnings": decision}, "feedback": refusal})
+        response.send_error_json.assert_not_called()
+        task = server.TASKS[task_id]
+        current = task["execution"]["skillWarningScopeChoice"]
+        self.assertEqual(current["userInput"], event)
+        self.assertEqual(current["withdrawnBy"], task["userInputHistory"][-1])
+        self.assertEqual(current["withdrawnBy"]["note"], refusal)
+        self.assertNotIn("skillWarningDecision", task["execution"]["lastRecoveryChoice"])
+        self.assertIsNone(server.baseline_skill_checks.bound_warning_decision(task))
+        self.assertEqual(server.baseline_skill_checks.bound_warning_decision(task, include_withdrawn=True), accepted)
+
     def test_malformed_or_oversized_note_is_not_coerced_into_a_user_statement(self):
         task_id = self.seed()
         for note in ({"claim": "fixed"}, ["fixed"], "x" * 4001):

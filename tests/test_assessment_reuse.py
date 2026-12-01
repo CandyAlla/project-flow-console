@@ -96,6 +96,63 @@ class AssessmentReuseTests(unittest.TestCase):
             self.assertTrue(self.observe())
             classify.assert_called_once()
 
+    def test_write_receipt_and_bound_run_changes_expire_cached_log_observation(self):
+        execution = self.task['execution']
+        execution['writeOwnership'] = {'runId': 'receipt-run', 'receipts': {'Doc/logs/fixture.md': {'fingerprint': 'a'}}}
+        self.task['knowledgeUsage'] = {'runs': [{'id': 'receipt-run', 'stage': 'execution', 'status': 'completed',
+                                              'cwd': str(self.fixture.repo), 'outputApplied': True}]}
+        self.assertEqual(self.observe(), [])
+        context = server.execution_recheck_context(self.task, server.git_status(self.fixture.repo))
+        token = server.assessment_reuse.key(self.task, self.result, context)
+        execution['writeOwnership']['receipts']['Doc/logs/fixture.md']['fingerprint'] = 'b'
+        self.assertNotEqual(server.assessment_reuse.key(self.task, self.result, context), token)
+        execution['writeOwnership']['receipts']['Doc/logs/fixture.md']['fingerprint'] = 'a'
+        self.assertEqual(server.assessment_reuse.key(self.task, self.result, context), token)
+        for field, value in [('status', 'running'), ('cwd', '/other/worktree'), ('outputApplied', False)]:
+            with self.subTest(field=field):
+                run = self.task['knowledgeUsage']['runs'][0]
+                original = run[field]
+                run[field] = value
+                self.assertNotEqual(server.assessment_reuse.key(self.task, self.result, context), token)
+                run[field] = original
+        self.task['knowledgeUsage']['runs'].append(copy.deepcopy(self.task['knowledgeUsage']['runs'][0]))
+        self.assertNotEqual(server.assessment_reuse.key(self.task, self.result, context), token)
+
+    def test_historical_receipts_and_all_linked_runs_expire_cached_observation(self):
+        execution = self.task['execution']
+        execution['writeOwnership'] = {'runId': 'active-run', 'receipts': {}}
+        execution['writeOwnershipHistory'] = [
+            {'runId': run_id, 'receipts': {'Doc/logs/fixture.md': {'fingerprint': 'a'}}}
+            for run_id in ('first-run', 'second-run')]
+        self.task['knowledgeUsage'] = {'runs': [
+            {'id': run_id, 'stage': 'execution', 'status': 'completed', 'cwd': str(self.fixture.repo),
+             'outputApplied': True, 'createdAt': '2026-11-19T10:00:00+00:00',
+             'updatedAt': '2026-11-19T10:02:00+00:00'}
+            for run_id in ('first-run', 'second-run', 'active-run')]}
+        self.assertEqual(self.observe(), [])
+        context = server.execution_recheck_context(self.task, server.git_status(self.fixture.repo))
+        token = server.assessment_reuse.key(self.task, self.result, context)
+        for index in range(2):
+            receipt = execution['writeOwnershipHistory'][index]['receipts']['Doc/logs/fixture.md']
+            receipt['fingerprint'] = 'b'
+            self.assertNotEqual(server.assessment_reuse.key(self.task, self.result, context), token)
+            receipt['fingerprint'] = 'a'
+            self.assertEqual(server.assessment_reuse.key(self.task, self.result, context), token)
+        for run in self.task['knowledgeUsage']['runs']:
+            for field, value in [('stage', 'ask'), ('status', 'started'), ('cwd', '/other/worktree'),
+                                 ('outputApplied', False), ('createdAt', 'changed'), ('updatedAt', 'changed')]:
+                with self.subTest(run=run['id'], field=field):
+                    original = run[field]
+                    run[field] = value
+                    self.assertNotEqual(server.assessment_reuse.key(self.task, self.result, context), token)
+                    run[field] = original
+        removed = self.task['knowledgeUsage']['runs'].pop(0)
+        self.assertNotEqual(server.assessment_reuse.key(self.task, self.result, context), token)
+        self.task['knowledgeUsage']['runs'].insert(0, removed)
+        self.assertEqual(server.assessment_reuse.key(self.task, self.result, context), token)
+        self.task['knowledgeUsage']['runs'].append(copy.deepcopy(removed))
+        self.assertNotEqual(server.assessment_reuse.key(self.task, self.result, context), token)
+
 
 if __name__ == '__main__':
     unittest.main()

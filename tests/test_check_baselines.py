@@ -9,19 +9,25 @@ import unittest
 from unittest import mock
 
 import blocker_recovery
+import baseline_log_checks
 import check_baselines
 import check_dependencies
 import check_results
+import check_specs
 import task_rules
 import verification_results
 
 
-def approve(task, *, required=False, phase="implementation", inputs=True, policy="record_if_unchanged"):
+def approve(task, *, required=False, phase="implementation", inputs=True, policy="record_if_unchanged",
+            preflight=False):
     check = {"check_id": "existing-check", "rule_ids": ["R-existing"], "scope": "declared complete local inputs",
              "phase": phase, "required": required, "pass_criteria": "preserve task behavior",
              "baseline_policy": policy}
     if inputs:
         check["input_dependencies"] = {"paths": ["checks", "src"], "complete": True}
+    if preflight:
+        check.update(executor="local_check", preflight_spec={"type": check_specs.LOG_TYPE, "args": {"scope": "all"}},
+                     input_dependencies={"paths": ["Doc", baseline_log_checks.SCANNER], "complete": True})
     task_rules.update_from_discussion(task, {"rule_contract": {
         "rules": [{"id": "R-existing", "statement": "Optional unchanged baseline remains separately tracked",
                    "applies_to": ["test"], "excludes": [], "expected_behavior": "Required behavior remains tested",
@@ -295,6 +301,70 @@ class BaselineCaptureLifecycleTests(unittest.TestCase):
                 task["execution"][field] = value
                 self.server.prepare_execution_request(self.task_id, False)
                 self.assertNotIn("checkBaseline", self.server.get_task_copy(self.task_id)["execution"])
+
+    def test_fixed_preflight_is_persisted_before_writes_and_reuse_observes_dependencies(self):
+        import hashlib
+        from test_baseline_log_checks import SCANNER
+
+        task = self.server.TASKS[self.task_id]
+        scanner = self.repo / baseline_log_checks.SCANNER
+        scanner.parent.mkdir(parents=True)
+        scanner.write_text(SCANNER)
+        old_log = self.repo / "Doc/logs/legacy.md"
+        old_log.parent.mkdir(parents=True)
+        old_log.write_text("invalid timestamp")
+        self.controller.run(["git", "add", "Doc", "Tools"], self.repo)
+        self.controller.run(["git", "commit", "-m", "fixed log inputs"], self.repo)
+        task["plan"].update(markdown="# Approved Plan\n## Scope\nPreserve task behavior.",
+                            result={"delivery_kind": "implementation", "scope": ["Preserve task behavior"]})
+        approve(task, preflight=True)
+        self.server.prepare_execution_request(self.task_id, False)
+        digest = hashlib.sha256(scanner.read_bytes()).hexdigest()
+        self.assertNotIn("checkPreflight", task["execution"])
+        with mock.patch.object(baseline_log_checks, "TRUSTED_SCANNER_SHA256", {digest}):
+            self.server.prepare_initial_check_baseline(self.server.get_task_copy(self.task_id))
+            key = check_dependencies.identity("existing-check", "declared complete local inputs")
+            receipt = copy.deepcopy(task["execution"]["checkPreflight"][key])
+            self.assertEqual(receipt.get("status"), "failed", receipt)
+            self.assertEqual(receipt["errors"], ["Doc/logs/legacy.md: updated 不是带时区的 ISO 时间"])
+            with mock.patch.object(baseline_log_checks, "preflight", side_effect=AssertionError("already captured")):
+                self.server.prepare_initial_check_baseline(self.server.get_task_copy(self.task_id))
+                self.assertEqual(task["execution"]["checkPreflight"][key], receipt)
+                (self.repo / "src/logic.cs").write_text("unrelated change")
+                check = {"check": "Maintenance logs", "check_id": "existing-check",
+                         "scope": "declared complete local inputs", "status": "failed",
+                         "command": "", "spec": receipt["spec"], "evidence": "existing metadata error"}
+                def projection():
+                    context = self.server.execution_recheck_context(task, self.server.git_status(self.repo))
+                    fresh = self.server.verification_evidence_context(task, self.repo, context)
+                    result = {"verification": [check], "rule_contract_digest": task_rules.current_digest(task)}
+                    assessment = check_baselines.classify(task, result, context)
+                    return check_results.build(task, result, context, assessments=[assessment],
+                                               verification_context=fresh)["items"][0]
+                context = self.server.verification_evidence_context(task, self.repo)
+                check["verification_context"] = verification_results.context_for_check(
+                    {**context, "run_id": "actual-run-1"}, check)
+                self.assertEqual((projection()["route"], check["status"]), ("notice", "failed"))
+                old_log.write_text("new invalid timestamp")
+                row = projection()
+                self.assertEqual(row["route"], "blocking")
+                self.assertTrue(any("检查输入或当前检查回执已变化" in evidence for evidence in row["evidence"]))
+                self.assertEqual(task["execution"]["checkPreflight"][key], receipt)
+
+    def test_undeclared_or_untrusted_checker_cannot_run_at_start(self):
+        with mock.patch.object(baseline_log_checks, "preflight", side_effect=AssertionError("not declared")):
+            self.server.prepare_execution_request(self.task_id, False)
+            self.server.prepare_initial_check_baseline(self.server.get_task_copy(self.task_id))
+        scanner = self.repo / baseline_log_checks.SCANNER
+        scanner.parent.mkdir(parents=True)
+        scanner.write_text("raise AssertionError('untrusted checker')\n")
+        self.controller.run(["git", "add", "Tools"], self.repo)
+        self.controller.run(["git", "commit", "-m", "untrusted scanner"], self.repo)
+        head = self.server.git_status(self.repo)["head"]
+        revision = check_dependencies.fingerprint(self.repo, ["Doc", baseline_log_checks.SCANNER], revision=head)
+        with mock.patch.object(baseline_log_checks, "_report", side_effect=AssertionError("not trusted")):
+            with self.assertRaisesRegex(ValueError, "尚未受信任"):
+                baseline_log_checks.preflight(self.repo.resolve(), head, ["Doc", baseline_log_checks.SCANNER], revision)
 
 
 if __name__ == "__main__":

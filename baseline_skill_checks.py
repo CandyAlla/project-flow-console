@@ -1,12 +1,14 @@
 """Read-only scope evidence for one known skill-health warning baseline.
 
 Strict failures stay failed. Only unchanged Cursor setup/cache warnings may be
-nonblocking, after the approved Plan explicitly separates this maintenance.
+nonblocking under the approved Plan or a recorded decision for the exact warning set.
 """
 from __future__ import annotations
 
 import hashlib
 import io
+import copy
+from functools import lru_cache
 import json
 import os
 from pathlib import Path
@@ -19,8 +21,10 @@ import tempfile
 from typing import Any
 
 import baseline_log_checks as logs
+import approved_plan
 import check_specs
-from blocker_recovery import latest_user_inputs
+import task_rules
+from blocker_recovery import confirms_skill_warning_scope, latest_user_inputs
 
 
 SCANNER = "Doc/Skills/skill-health-check/scripts/check_skill_health.py"
@@ -95,8 +99,32 @@ def _plan_lines(source: str) -> list[str]:
     return result
 
 
+def bound_warning_decision(task: dict[str, Any], *, include_withdrawn: bool = False) -> dict | None:
+    """Read the bound decision; historical inspection can include an explicitly withdrawn choice."""
+    selected = (task.get("execution") or {}).get("skillWarningScopeChoice")
+    if not isinstance(selected, dict) or selected.get("withdrawnBy") and not include_withdrawn:
+        return None
+    decision = selected.get("skillWarningDecision") or {}
+    if not isinstance(decision, dict) or not decision or selected.get("id") != "scope_check":
+        return None
+    plan = approved_plan.context(task)
+    event = selected.get("userInput") or {}
+    source = event.get("context") or {}
+    if (event.get("role") == "user" and event.get("source") == "execution"
+            and event.get("id") == decision.get("user_input_id") and event.get("id")
+            and event.get("answers") == {"recovery_choice": selected.get("label")} and event.get("note") == selected.get("note")
+            and selected.get("revision") and selected.get("note") and decision.get("task_id") == task.get("id")
+            and source.get("worktree") == (task.get("worktree") or {}).get("path")
+            and re.fullmatch(r"[a-f0-9]{40,64}", str(source.get("head") or "")) and decision.get("head") == source["head"]
+            and confirms_skill_warning_scope(event["note"])
+            and plan.get("status") == "approved_saved_body" and decision.get("plan_sha256") == plan["sha256"]
+            and decision.get("rule_digest") == task_rules.current_digest(task)):
+        return decision
+    return None
+
+
 def scope_requires_global_skills(task: dict[str, Any]) -> bool:
-    """True means no safe exclusion; no Plan exclusion or unreadable Plan closes it."""
+    """True means the task has no applicable scope decision or explicitly requires the strict gate."""
     try:
         record = task.get("plan") or {}
         plan = record.get("result") or {}
@@ -110,6 +138,13 @@ def scope_requires_global_skills(task: dict[str, Any]) -> bool:
             source = path.read_text(encoding="utf-8")
         normative = [task.get("title", ""), *list(plan.get("scope") or []), *list(plan.get("acceptance") or [])]
         normative += logs._normative_plan_lines(source)
+        decision = bound_warning_decision(task)
+        if decision:
+            normative += logs._normative_plan_lines(approved_plan.context(task)["body"])
+            contract = task_rules.view(task) or {}
+            normative += [str(rule.get("statement") or "") for rule in contract.get("rules") or []]
+            normative += [f"{check.get('scope', '')} {check.get('pass_criteria', '')}"
+                          for check in contract.get("checks") or [] if check.get("required")]
         if any((_TOPIC.search(str(line)) or _strict_required(str(line)))
                and (_strict_required(str(line)) or not _scope_excluded(str(line)) and _REPAIR.search(str(line)))
                for line in normative):
@@ -133,7 +168,7 @@ def scope_requires_global_skills(task: dict[str, Any]) -> bool:
                 continue
             break
         exclusions = _plan_lines(source) + list(plan.get("non_scope") or [])
-        return not any(_TOPIC.search(str(line)) and _scope_excluded(str(line)) for line in exclusions)
+        return not decision and not any(_TOPIC.search(str(line)) and _scope_excluded(str(line)) for line in exclusions)
     except (OSError, ValueError, TypeError):
         return True
 
@@ -261,6 +296,41 @@ def _scan(script: Path, root: Path) -> dict[str, Any]:
     return {"warnings": warnings, "okay": okay, "counts": counts, "affected_paths": sorted(affected)}
 
 
+@lru_cache(maxsize=24)
+def _preflight(root: Path, head: str, input_digest: str, scanner_digest: str):
+    before = _manifest(root)
+    if logs._signature(before) != input_digest or scanner_digest not in TRUSTED_SCANNER_SHA256:
+        raise ValueError("Skill scanner inputs changed")
+    with tempfile.TemporaryDirectory(prefix="pfc-baseline-skills-") as temporary:
+        baseline = Path(temporary).resolve()
+        _head_snapshot(root, head, baseline)
+        if _manifest(baseline) != before:
+            raise ValueError("Current inputs differ from the fixed baseline")
+        script = baseline / SCANNER
+        if hashlib.sha256(script.read_bytes()).hexdigest() != scanner_digest:
+            raise ValueError("Skill scanner changed")
+        old_report = _scan(script, baseline)
+        report = _scan(script, root)
+        if old_report != report or _manifest(root) != before:
+            raise ValueError("Skill scanner reports or inputs differ")
+        return report
+
+
+def prepare_baseline(task, head):
+    """Warm read-only findings before the first write for a declared skill check."""
+    if scope_requires_global_skills(task) or not any(
+            check.get("phase") == "implementation" and check.get("required") is False
+            and _TOPIC.search(str(check.get("scope") or ""))
+            for check in (task_rules.view(task) or {}).get("checks", [])):
+        return
+    try:
+        root = Path(task["worktree"]["path"]).resolve()
+        scanner = logs._head_bytes(root, head, SCANNER)
+        _preflight(root, head, logs._signature(_manifest(root)), hashlib.sha256(scanner).hexdigest())
+    except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError, tarfile.TarError):
+        return
+
+
 def classify(task: dict[str, Any], result: dict[str, Any], context: dict[str, Any], round_paths: Any = ()) -> dict[str, Any] | None:
     try:
         if scope_requires_global_skills(task):
@@ -277,6 +347,15 @@ def classify(task: dict[str, Any], result: dict[str, Any], context: dict[str, An
         candidates = [check for check in result.get("verification") or [] if isinstance(check, dict)
                       and check.get("status") == "failed" and check.get("check_id") and check.get("scope")
                       and (check_specs.request(check, root) or {}).get("type") == check_specs.SKILL_TYPE]
+        decision = bound_warning_decision(task)
+        if decision:
+            if decision["head"] != head:
+                logs._git(root, "--no-replace-objects", "merge-base", "--is-ancestor", decision["head"], head)
+            candidates = [check for check in candidates
+                          if check["check_id"] == decision.get("check_id") and check["scope"] == decision.get("scope")
+                          and not (task_rules.check_binding(task, check["check_id"], check["scope"]) or {}).get("required")]
+            if len(candidates) != 1:
+                return None
         if not candidates:
             return None
         execution = task.get("execution") or {}
@@ -302,19 +381,10 @@ def classify(task: dict[str, Any], result: dict[str, Any], context: dict[str, An
         if hashlib.sha256(scanner).hexdigest() not in TRUSTED_SCANNER_SHA256:
             return None
         before = _manifest(root)
-        with tempfile.TemporaryDirectory(prefix="pfc-baseline-skills-") as temporary:
-            baseline = (Path(temporary) / "head").resolve()
-            baseline.mkdir()
-            _head_snapshot(root, head, baseline)
-            if _manifest(baseline) != before:
-                return None
-            # Execute the pinned snapshot script with isolated imports. No skill
-            # implementation or tracked pyc is imported or executed by it.
-            script = baseline / SCANNER
-            old_report = _scan(script, baseline)
-            report = _scan(script, root)
-            if old_report != report:
-                return None
+        report = copy.deepcopy(_preflight(root, head, logs._signature(before), hashlib.sha256(scanner).hexdigest()))
+        if decision and (decision.get("count") != len(report["warnings"])
+                         or decision.get("warnings_sha256") != logs._signature(sorted(report["warnings"]))):
+            return None
         for path in report["affected_paths"]:
             if any(path == value or path.startswith(str(value) + "/") or str(value).startswith(path + "/") for value in excluded):
                 return None
@@ -326,11 +396,13 @@ def classify(task: dict[str, Any], result: dict[str, Any], context: dict[str, An
                    "spec": check_specs.request(check, root), "signature": logs._signature(check)} for check in candidates]
         return {"kind": KIND, "task_id": str(task.get("id") or ""), "basis": basis, "checks": checks, "check_ids": [item["check_id"] for item in checks],
                 "errors": [], "warnings": report["warnings"], "affected_paths": report["affected_paths"],
+                **({"user_scope_decision": dict(decision)} if decision else {}),
                 "input_manifest_digest": hashlib.sha256(json.dumps(before, sort_keys=True).encode()).hexdigest(),
                 "evidence": [
                     f"当前与隔离 HEAD {head} 均实际运行严格检查：exit=1, errors=0, warnings={len(report['warnings'])}；全部诊断一致，原 failed 保留。",
                     "已核对检查器、技能元数据、工具链接及目录结构、已跟踪缓存与 HEAD 一致；警告路径不属于本任务改动，未执行缓存内容。",
-                    "Codex 和 Claude 当前项目入口全部正常；批准 Plan 明确将既有技能治理排除为当前业务任务门禁。",
+                    ("Codex 和 Claude 当前项目入口全部正常；真实用户已明确接受本次核对的这一组告警单独治理。"
+                     if decision else "Codex 和 Claude 当前项目入口全部正常；批准 Plan 明确将既有技能治理排除为当前业务任务门禁。"),
                     "仅历史 Cursor 入口/缓存警告不阻塞本任务；治理问题未修复，业务 Review、实际失败和人工验收门禁保持。",
                 ]}
     except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError, tarfile.TarError):
@@ -341,6 +413,10 @@ def matches(check: dict[str, Any], assessment: Any, context: dict[str, Any]) -> 
     if not isinstance(assessment, dict) or assessment.get("kind") != KIND:
         return False
     return logs.matches(check, {**assessment, "kind": logs.KIND}, context)
+
+
+def current_task_matches(task: dict[str, Any], assessment: dict[str, Any]) -> bool:
+    return assessment.get("user_scope_decision") == bound_warning_decision(task)
 
 
 def current_inputs_match(assessment: Any, root: Path) -> bool:

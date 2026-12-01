@@ -43,6 +43,26 @@ def _strings(value: Any) -> bool:
     return isinstance(value, list) and bool(value) and all(_text(item) for item in value)
 
 
+def _separate_package_routes(steps: list[str]) -> bool:
+    """Recognize a source-to-candidate install followed by a separate intermediate route."""
+    for index, step in enumerate(steps):
+        install = re.search(r"不卸载[，,\s]*覆盖(?:安装)?(?:到|至)?候选", step)
+        if not install:
+            continue
+        prefix = " ".join([*steps[:index], step[:install.start()]])
+        origin = re.search(r"(?:从|在|启动|还原|恢复)(?:真实)?(?:旧包|旧安装|历史包|历史安装|旧版)", prefix)
+        if (not origin or re.search(r"中间(?:包|版本)|候选|(?:^|[。，,；;\s]|先|已)(?:清档|清除数据|卸载旧包)",
+                                    prefix[origin.end():])
+                or re.search(r"(?:未执行|不执行|无需|跳过|禁止|是否|能否|仅记录|只记录).{0,12}$", step[:install.start()])):
+            continue
+        for branch in steps[index + 1:]:
+            if (re.match(r"\s*(?:另从|另用|另取|重新从|再从).{0,35}(?:经|安装|升至|升级到).{0,12}"
+                         r"中间(?:包|版本).{0,35}(?:再|后).{0,8}(?:升级|覆盖候选|安装候选)", branch)
+                    and not re.search(r"(?:无需|不必|跳过|禁止|不再|不执行)", branch)):
+                return True
+    return False
+
+
 def _upgrade_cases(result: dict[str, Any]) -> list[dict[str, Any]]:
     """Require concrete mandatory cases, never infer acceptance from a title."""
     selected = []
@@ -53,9 +73,8 @@ def _upgrade_cases(result: dict[str, Any]) -> list[dict[str, Any]]:
                 and _text(case.get("expected")) and _strings(case.get("steps"))
                 and _strings(case.get("failure_signals"))):
             continue
-        title = _text(case.get("title"))
-        setup = _text(case.get("precondition")) + " " + " ".join(case["steps"])
         steps = " ".join(case["steps"])
+        setup = _text(case.get("precondition")) + " " + steps
         expected = _text(case.get("expected"))
         # A step explicitly recording old/new packages supplies both package
         # identities. Merely mentioning that spelling in a title or reference
@@ -68,10 +87,13 @@ def _upgrade_cases(result: dict[str, Any]) -> list[dict[str, Any]]:
             r"旧包|历史包|源包|旧版|旧档|历史版本|旧安装|历史安装|旧残局"
             r"|(?:old|source|historical) (?:build|package|save|version)", setup, re.I)
         destination = recorded_packages or re.search(r"候选|candidate", setup, re.I)
-        if not (re.search(r"升级|upgrade", title, re.I)
-                and source and destination
-                and re.search(r"升级|覆盖|upgrade", steps, re.I)
-                and re.search(r"直接|跳版本|direct|skip", steps, re.I)
+        # A feature-named case needs an explicit package action. Older
+        # upgrade-titled cases can use shorthand such as “覆盖到 2.2.0”.
+        upgrade_action = re.search(r"升级|upgrade|覆盖(?:安装|候选|旧包|新包|目标包)", steps, re.I)
+        if not upgrade_action and "覆盖" in steps:
+            upgrade_action = re.search(r"升级|upgrade", case["title"], re.I)
+        if not (source and destination and upgrade_action
+                and (re.search(r"直接|跳版本|direct|skip", steps, re.I) or _separate_package_routes(case["steps"]))
                 and re.search(r"连续|中间|sequential|intermediate", steps, re.I)
                 and re.search(r"存档|原题|残局|进度|关号|盘面|库存|save|progress|board|state", expected, re.I)
                 and re.search(r"保留|保持|不丢|不换|不推进|不覆盖|不重置|恢复|preserv|unchanged|retain|restore", expected, re.I)):

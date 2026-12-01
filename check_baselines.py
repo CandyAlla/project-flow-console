@@ -10,9 +10,11 @@ import copy
 import hashlib
 import json
 from pathlib import Path
+import subprocess
 
 import baseline_log_checks
 import check_dependencies
+import check_specs
 import task_rules
 import verification_results
 from blocker_recovery import latest_user_inputs
@@ -78,6 +80,71 @@ def scope_requires_checks(task: dict) -> bool:
                 or record.get("worktree") != str(Path((task.get("worktree") or {}).get("path") or "").resolve()))
 
 
+def preflight(task: dict, head: str, context: dict) -> dict:
+    checks = [binding for binding in (task_rules.view(task) or {}).get("checks", [])
+              if binding.get("preflight_spec")]
+    if not checks:
+        return {}
+    baseline = task["execution"].get("checkBaseline") or {}
+    receipts, scans = {}, {}
+    applicable = (not scope_requires_checks(task) and head == baseline.get("head") == context.get("head")
+                  and context.get("plan_digest") == baseline.get("plan_digest")
+                  and not baseline_log_checks.scope_requires_global_logs(task))
+    for binding in checks:
+        key = check_dependencies.identity(binding["check_id"], binding["scope"])
+        entry = next((row for row in baseline.get("checks") or []
+                      if (row["check_id"], row["scope"]) == (binding["check_id"], binding["scope"])), None)
+        if not applicable or not entry:
+            receipts[key] = {"reason": "缺少与当前批准范围和首次执行一致的基线输入。"}
+            continue
+        paths, revision = entry["paths"], entry["revision"]
+        root = Path(baseline["worktree"])
+        token = (tuple(paths), revision)
+        if token not in scans:
+            try:
+                scans[token] = baseline_log_checks.preflight(root, head, paths, revision)
+            except (OSError, ValueError) as exc:
+                scans[token] = {"reason": str(exc)}
+            except subprocess.SubprocessError:
+                scans[token] = {"reason": "固定维护日志检查中断。"}
+        receipts[key] = {**copy.deepcopy(scans[token]), "head": head, "revision": revision,
+                         "spec": binding["preflight_spec"], "attachment_digest": context.get("attachment_digest"),
+                         "baseline_digest": _signature(baseline)}
+    return receipts
+
+
+def preflight_problem(task, binding, check, context, freshness):
+    spec = (binding or {}).get("preflight_spec")
+    if not spec:
+        return ""
+    key = check_dependencies.identity(binding["check_id"], binding["scope"])
+    receipt = ((task.get("execution") or {}).get("checkPreflight") or {}).get(key)
+    if not receipt:
+        return "缺少首次实施前的检查回执。"
+    if receipt.get("reason"):
+        return receipt["reason"]
+    if (scope_requires_checks(task) or receipt.get("spec") != spec
+            or receipt.get("baseline_digest") != _signature(task["execution"]["checkBaseline"])
+            or receipt.get("attachment_digest") != context.get("attachment_digest")
+            or task["execution"]["checkBaseline"].get("plan_digest") != context.get("plan_digest")):
+        return "批准规则、Plan、附件或用户输入已变化。"
+    if baseline_log_checks.scope_requires_global_logs(task):
+        return "当前任务要求处理全库日志。"
+    recorded = check.get("verification_context") or {}
+    if (freshness.get("status") != "current" or recorded.get("dependency_revision") != receipt.get("revision")):
+        return "检查输入或当前检查回执已变化。"
+    if check_specs.request(check, Path(context["worktree"])) != spec:
+        return "当前检查的执行参数与批准预检不一致。"
+    if receipt.get("status") != "failed":
+        return "首次实施前的检查没有同类失败。"
+    errors = receipt.get("errors") or []
+    if not errors or any(not baseline_log_checks.metadata_error(error) for error in errors):
+        return "基线报告包含需要另行核实的日志错误。"
+    if receipt.get("scanner_sha256") not in baseline_log_checks.TRUSTED_SCANNER_SHA256:
+        return "预检检查器版本已失效。"
+    return ""
+
+
 def classify(task: dict, result: dict, context: dict, round_paths=()) -> dict | None:
     if scope_requires_checks(task):
         return None
@@ -98,12 +165,18 @@ def classify(task: dict, result: dict, context: dict, round_paths=()) -> dict | 
         if not paths or not entry:
             continue
         recorded = check.get("verification_context") or {}
-        now = verification_results.context_for_check({"worktree": str(root),
+        raw = {"worktree": str(root),
             "plan_revision": context.get("plan_digest"), "rule_contract_digest": task_rules.current_digest(task),
-            "check_dependencies": current}, check, binding=binding)
+            "check_dependencies": current}
+        if binding.get("preflight_spec") and str(recorded.get("plan_revision") or "").startswith("approved-plan-v1:"):
+            raw["approved_plan_revision"] = verification_results.approved_plan_revision(
+                task, recorded.get("reuse_context_revision") or "")
+        now = verification_results.context_for_check(raw, check, binding=binding)
+        freshness = verification_results.evidence_freshness(recorded, now, require_run=True)
         if (recorded.get("rule_contract_digest") != task_rules.current_digest(task)
                 or recorded.get("dependency_mode") != "approved-inputs-v1"
-                or verification_results.evidence_freshness(recorded, now, require_run=True)["status"] != "current"):
+                or freshness["status"] != "current"
+                or preflight_problem(task, binding, check, context, freshness)):
             continue
         try:
             if (check_dependencies.fingerprint(root, paths) != entry["revision"]
@@ -111,7 +184,11 @@ def classify(task: dict, result: dict, context: dict, round_paths=()) -> dict | 
                 continue
         except (OSError, ValueError):
             continue
-        rows.append({**copy.deepcopy(entry), "signature": _signature(check)})
+        row = {**copy.deepcopy(entry), "signature": _signature(check)}
+        if binding.get("preflight_spec"):
+            receipt = task["execution"]["checkPreflight"][check_dependencies.identity(check["check_id"], check["scope"])]
+            row["preflight"] = copy.deepcopy(receipt)
+        rows.append(row)
     if not rows:
         return None
     return {"kind": KIND, "task_id": task["id"], "basis": {key: str(context.get(key) or "") for key in baseline_log_checks.BASIS_KEYS},

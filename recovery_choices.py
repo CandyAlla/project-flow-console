@@ -7,9 +7,15 @@ from __future__ import annotations
 
 import hashlib
 import json
+from pathlib import Path
+import re
 from typing import Any
 
+import approved_plan
+from blocker_recovery import confirms_skill_warning_scope, skill_warning_scope_conflict
+import check_specs
 import review_retry_progress
+import task_rules
 
 
 def _mapping(value: Any) -> dict[str, Any]:
@@ -128,9 +134,27 @@ def derive(task: dict[str, Any]) -> dict[str, Any] | None:
 
 def validate(task: dict[str, Any], choice: Any, note: Any) -> dict[str, Any]:
     """Validate exactly the displayed choice, without mutating task."""
-    if (not isinstance(choice, dict) or set(choice) != {"id", "revision"}
+    if (not isinstance(choice, dict) or set(choice) - {"id", "revision", "acceptSkillWarnings"}
             or not isinstance(choice.get("id"), str) or not isinstance(choice.get("revision"), str)):
         raise ValueError("恢复选项无效，请刷新任务后重新选择。")
+    if "acceptSkillWarnings" in choice:
+        decision = choice["acceptSkillWarnings"]
+        if (choice["id"] != "scope_check" or not isinstance(decision, dict)
+                or set(decision) != {"check_id", "scope", "warnings_sha256", "count"}
+                or not all(isinstance(decision[k], str) and decision[k].strip() for k in ("check_id", "scope"))
+                or not isinstance(decision["warnings_sha256"], str)
+                or not re.fullmatch(r"[a-f0-9]{64}", decision["warnings_sha256"])
+                or type(decision["count"]) is not int or decision["count"] < 1):
+            raise ValueError("技能告警范围决定需要指定本次严格检查、告警数和已核对的告警摘要。")
+        rows = (_mapping(_mapping(task.get("execution")).get("result")).get("verification") or [])
+        target = [r for r in rows if isinstance(r, dict) and r.get("check_id") == decision["check_id"]
+                  and r.get("scope") == decision["scope"]]
+        root = Path(_mapping(task.get("worktree")).get("path") or "")
+        if (len(target) != 1 or target[0].get("status") != "failed"
+                or (check_specs.request(target[0], root) or {}).get("type") != check_specs.SKILL_TYPE
+                or approved_plan.context(task).get("status") != "approved_saved_body" or task_rules.validate_binding(task)
+                or (task_rules.check_binding(task, decision["check_id"], decision["scope"]) or {}).get("required")):
+            raise ValueError("当前任务没有与范围决定一致的非必需严格技能失败记录，或原批准方案不完整。")
     view = derive(task)
     if view is None:
         raise ValueError("当前任务已不处于可选择恢复方式的状态，请刷新任务。")
@@ -144,6 +168,18 @@ def validate(task: dict[str, Any], choice: Any, note: Any) -> dict[str, Any]:
     note = note.strip()
     if option["noteRequired"] and not note:
         raise ValueError("这个恢复选项需要填写具体资料或说明后再继续。")
+    warning_selection = {}
+    if "acceptSkillWarnings" in choice:
+        previous = _mapping(_mapping(task.get("execution")).get("skillWarningScopeChoice"))
+        accepted = _mapping(previous.get("skillWarningDecision"))
+        if confirms_skill_warning_scope(note):
+            warning_selection["acceptSkillWarnings"] = dict(decision)
+        elif (skill_warning_scope_conflict(note, about_warnings=True) and not previous.get("withdrawnBy")
+              and accepted.get("user_input_id") and all(accepted.get(k) == v for k, v in decision.items())):
+            # A stale acceptance field in a fresh request cannot override an explicit withdrawal.
+            warning_selection["withdrawSkillWarnings"] = accepted["user_input_id"]
+        else:
+            raise ValueError("本次原始答复未明确接受这组告警，保留原失败；要求先治理时请按修复或普通补充提交。")
     instructions = {
         "repair": "核对现有事实，在本任务已批准范围内落实可执行的修复；仍缺必要输入时保留具体缺口。",
         "verify": "只读核对用户所说的现有修复，实际执行必要检查并更新受影响证据，再按原门禁继续独立 Review。若仍需修改或缺证据，保留具体问题，不在本轮转入实施。",
@@ -160,7 +196,8 @@ def validate(task: dict[str, Any], choice: Any, note: Any) -> dict[str, Any]:
         instruction += "\n保留已有 Review findings，核对现有实现与必要检查后继续独立 Review；不得仅凭用户选择清除审查问题。"
     if note:
         instruction += "\n用户原始补充：\n" + note
-    return {"id": option["id"], "label": option["label"], "revision": view["revision"],
+    return {**warning_selection,
+            "id": option["id"], "label": option["label"], "revision": view["revision"],
             "context": view["context"], "note": note, "feedback": instruction,
             "flow_mode": view["flowMode"],
             "sourceFlowMode": _mapping(task.get("execution")).get("flowMode") or "standard"}

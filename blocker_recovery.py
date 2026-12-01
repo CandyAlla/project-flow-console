@@ -27,6 +27,32 @@ def _json(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False, sort_keys=True, indent=2)
 
 
+def skill_warning_scope_conflict(text: str, *, about_warnings: bool = False) -> bool:
+    """A later, conflicting user instruction can withdraw a warning-only decision."""
+    for clause in re.split(r"[，,。；;！？!?\n]", text):
+        clause = clause.strip()
+        if not clause or (re.match(r"(?:至于|对于|针对)?(?:其他|其余|新增错误|新的错误)", clause)
+                          and not re.search(r"这\s*\d+\s*[项条]", clause)):
+            continue
+        cleanup = r"(?:先|必须|务必|要求|优先|仍需|请先).{0,18}(?:治理|清理|清零|修复)"
+        refusal = r"(?:暂不|不再|不予|不同意|尚未|不|拒绝|撤回).{0,5}(?:接受|同意|批准|放行|豁免|继续)"
+        if (about_warnings or re.search(r"告警|警告|技能|skill|cursor|工具治理|这\s*\d+\s*[项条]", clause, re.I)
+                or re.fullmatch(r"(?:请|暂时|这次)?(?:先治理|先清理|暂不接受|不接受|撤回接受)", clause)):
+            treatment = re.sub(r"(?:不要|无需|不用|不需要|不必|不要求)先(?:治理|清理|清零|修复)", "", clause)
+            changed = (r"(?:告警|警告).{0,12}(?:已变|有变|增加|不同)|与(?:起点|基线).{0,5}(?:不符|不一致|不同)"
+                       r"|(?:不是|并非).{0,6}(?:历史|既有)|(?:由|来自)本次(?:改动|实现)|新增了.{0,8}(?:警告|告警)")
+            if re.search(rf"{cleanup}|{refusal}|仍(?:须|需|要)阻塞|{changed}", treatment):
+                return True
+    return False
+
+
+def confirms_skill_warning_scope(note: str) -> bool:
+    return bool(not skill_warning_scope_conflict(note, about_warnings=True)
+                and not re.search(r"是否|尚待|待确认|不确定", note)
+                and (re.search(r"接受|同意|确认按|不阻塞|不作为.{0,16}门禁|另行治理|允许.{0,12}继续", note)
+                     or re.fullmatch(r"(?:是的?|可以|好[的]?|确认|OK)[。.!！]?", note.strip(), re.I)))
+
+
 def record_user_input(
     task: dict[str, Any], *, source: str, note: str = "", answers: dict[str, str] | None = None,
     created_at: str = "", context: dict[str, Any] | None = None,
@@ -57,6 +83,10 @@ def record_user_input(
     if not any(item.get("id") == event["id"] for item in history if isinstance(item, dict)):
         history.append(copy.deepcopy(event))
         del history[:-40]
+    choice = (task.get("execution") or {}).get("skillWarningScopeChoice")
+    if (isinstance(choice, dict) and not choice.get("withdrawnBy")
+            and any(skill_warning_scope_conflict(value) for value in [note, *cleaned_answers.values()])):
+        choice["withdrawnBy"] = copy.deepcopy(event)
     return copy.deepcopy(event)
 
 
@@ -289,6 +319,10 @@ def build_blocker_recheck_prompt(
    若含服务端 baseline_skill_assessment：当前与隔离 HEAD 的严格技能检查已实际对照，明确覆盖的旧 Cursor 入口或已跟踪缓存告警与本任务无关，且批准范围明确另行治理。仅关闭它们阻塞当前业务任务的适用性，保留严格检查 failed 和未修复治理事项，不要求用户再次授权、修复其他技能目录或把治理作为必测用例。本任务新引入的错误、真实业务失败、Review 和运行验收仍按原门禁处理；默认检查通过不能覆盖严格检查失败。
    若含服务端 baseline_ending_assessment：固定版本的原检查仍 failed，独立诊断保留六个 idle 缺失并执行其余断言，预填检查已实际通过，资源/消费者及最新用户范围已核对。仅对其中覆盖的检查解除当前任务阻塞适用性，保留资源缺陷和原 failed；不要把所属其它功能的资源修复新增为当前预填任务的必测人工用例，也不能免除当前业务的独立 Review、编译或运行验收。
 6. 输出 can_continue、summary、checks。checks 每项必须有 id、status、finding、evidence（字符串数组）、next_action，以及给非技术读者看的 title 和 plain_finding；status 仅 open/resolved/actionable/pending_verification。每个输入阻塞 ID 原样输出且只出现一次；复核问题 ID 与 verification 的检查 ID 不同，同一检查 ID 多个范围不能产生重复问题 ID，新增缺口优先使用服务端 recovery_issue_id。resolved 必须提供可定位的关闭证据；pending_verification 也需非空证据，引用已核实的静态实现、明确未运行的事实及对应人工用例，不得伪造运行通过。open 或 actionable 必须给出具体下一步。发现新问题可新增唯一 ID，不能漏掉任何输入阻塞 ID。
+   若含服务端 baseline_host_projection_assessment：固定宿主投影检查在当前、HEAD 与批准任务起点重现相同首错，40 个源码和 4 个检查器输入相同。仅解除该精确检查阻塞当前任务的适用性，保留原 failed、全部历史差异及首错后未执行断言；不得修改无关宿主、把未执行断言写成通过或绕过独立 Review 和人工验收。
+   若含服务端 baseline_hrx_structure_assessment：固定历史 p12 检查器重跑保留原失败与未执行断言；服务端核对任务起点、未变的历史偏差及 10 个任务接缝余部和反例。仅对该精确历史检查解除当前任务阻塞适用性，不把全套历史检查写成通过；实际生命周期缺陷、HRX-C07 独立源码复核和后续 Review 仍须完成。
+   若含 baseline_country_floor_assessment，仅对其中列出的八项旧广告检查解除实施阻塞。保留原 failed、首错后未执行的断言、当前业务独立 Review 和 iOS 设备、事件、MAX 后台验收。
+   若含 baseline_r4h_legacy_assessment，仅对其中列出的旧 V4 和首通检查解除实施阻塞。保留旧 failed 和首错后未验证的路径；当前 R4H 业务、双端真实升级和独立 Review 按各自门禁处理。
 7. 可在本轮只读授权内实际重跑或读取仍缺证据的必需实施检查，将结果放入 verification；没有实际新检查或没有当前已批准检查契约则填 null。精确沿用已批准的 check_id 和 scope，command 填本轮工具实际执行的完整命令（可省略外层 shell 包装，不改写、截取或拼接），evidence 引用本轮输出或实际源码观察，supersedes 必须为空数组，不在只读复核中迁移其它检查身份。服务端会核对本轮命令完成回执及当前输入，再登记新结果；复述旧报告、只把问题标记 resolved 或沿用旧 PASS 不能刷新账本。不得回填验收阶段、Unity/真机或后台运行的 passed；原失败必须实际复测，不能用另一范围结果覆盖。尚未重查的项保留缺口，不编造证据。
    历史阶段的只读或授权义务应读取对应阶段原始工具记录、当时规则和后续授权核对；后续已授权实施发生修改，不等于此前只读阶段违规。须提供实际读取原记录的本轮命令和依据，不自动排除该项，也不把它当成永久禁止已批准实施。
 8. 存在 open 时 can_continue 必须为 false；没有 open 时必须为 true。无法继续的原因必须明确列为 open，不能只写在 summary。can_continue=true 仅允许进入原实施/Review 门禁，不代表已完成交付或已通过人工验收。仅按给定 JSON Schema 返回。
@@ -397,8 +431,16 @@ def _recheck_inputs(task: dict[str, Any], context: dict[str, Any], feedback: str
         basis["baseline_log_assessment"] = context["baseline_log_assessment"]
     if context.get("baseline_skill_assessment"):
         basis["baseline_skill_assessment"] = context["baseline_skill_assessment"]
+    if context.get("baseline_host_projection_assessment"):
+        basis["baseline_host_projection_assessment"] = context["baseline_host_projection_assessment"]
+    if context.get("baseline_country_floor_assessment"):
+        basis["baseline_country_floor_assessment"] = context["baseline_country_floor_assessment"]
     if context.get("baseline_ic50_assessment"):
         basis["baseline_ic50_assessment"] = context["baseline_ic50_assessment"]
+    if context.get("baseline_r4h_legacy_assessment"):
+        basis["baseline_r4h_legacy_assessment"] = context["baseline_r4h_legacy_assessment"]
+    if context.get("baseline_hrx_structure_assessment"):
+        basis["baseline_hrx_structure_assessment"] = context["baseline_hrx_structure_assessment"]
     if context.get("save_upgrade_assessment"):
         basis["save_upgrade_assessment"] = context["save_upgrade_assessment"]
     execution = task.get("execution") or {}

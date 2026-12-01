@@ -9,6 +9,7 @@ import unittest
 from unittest import mock
 
 import baseline_skill_checks as baseline
+import blocker_recovery
 
 
 SCANNER_FIXTURE = '''import argparse
@@ -128,6 +129,15 @@ class BaselineSkillChecksTests(unittest.TestCase):
         self.assertEqual(assessment['checks'][0]['spec'], {"type": "skill_health", "args": {"strict": True}})
         self.assertEqual(self.check, original)
 
+    def test_identical_skill_inputs_reuse_scan_but_new_generated_input_blocks(self):
+        with mock.patch.object(baseline, '_scan', wraps=baseline._scan) as scan:
+            first = self.classify()
+            self.assertIsNotNone(first)
+            self.assertEqual(self.classify(), first)
+            self.assertEqual(scan.call_count, 2)
+            self.write('Doc/Skills/feature-helper/scripts/__pycache__/new.pyc', 'new cache')
+            self.assertIsNone(self.classify())
+
     def test_invalid_spec_and_contradictory_business_command_cannot_trigger_scanner(self):
         command = self.check['command']
         for spec in (None, {"type": "unknown", "args": {}}, {"type": "skill_health", "args": {"strict": False}},
@@ -202,6 +212,55 @@ class BaselineSkillChecksTests(unittest.TestCase):
         self.task["plan"]["markdown"] = "# Plan\n## 风险\n技能健康检查已有警告。\n"
         self.assertTrue(baseline.scope_requires_global_skills(self.task))
         self.assertIsNone(self.classify())
+
+    def test_exact_user_warning_scope_decision_binds_the_run_without_overriding_plan_requirements(self):
+        original = self.classify()
+        self.task["id"] = "skill-test"
+        self.task["plan"]["markdown"] = "# Plan\n## 验收\n运行严格技能检查并保留实际结果。"
+        self.task["execution"]["result"] = self.result
+        self.assertIsNone(self.classify())
+        selection = {"id": "scope_check", "revision": "revision", "label": "核对适用范围", "note": "接受本次核对的告警。"}
+        event = blocker_recovery.record_user_input(self.task, source="execution", note=selection["note"],
+            context={"worktree": str(self.root), "head": self.context["head"]},
+            answers={"recovery_choice": selection["label"]}, created_at="2026-11-25T00:00:00+08:00")
+        decision = {"task_id": self.task["id"], "user_input_id": event["id"],
+                    "head": self.context["head"],
+                    "plan_sha256": baseline.approved_plan.context(self.task)["sha256"],
+                    "rule_digest": baseline.task_rules.current_digest(self.task), "check_id": self.check["check_id"],
+                    "scope": self.check["scope"], "count": len(original["warnings"]),
+                    "warnings_sha256": baseline.logs._signature(sorted(original["warnings"]))}
+        selection["skillWarningDecision"] = decision
+        self.task["execution"]["lastRecoveryChoice"] = selection
+        self.assertIsNone(self.classify())  # A note or recovery audit alone is not a user decision.
+        selected = {**selection, "userInput": copy.deepcopy(event)}
+        self.task["execution"]["skillWarningScopeChoice"] = selected
+        assessment = self.classify()
+        self.assertEqual(assessment["user_scope_decision"], decision)
+        self.assertTrue(baseline.current_task_matches(self.task, assessment))
+        self.assertEqual(self.check["status"], "failed")
+        for field, value in (("user_input_id", "other"), ("plan_sha256", "different"), ("rule_digest", "new"),
+                             ("scope", "different"), ("task_id", "other"), ("count", 400), ("warnings_sha256", "0" * 64)):
+            with self.subTest(field=field), mock.patch.dict(decision, {field: value}):
+                self.assertIsNone(self.classify())
+        with mock.patch.dict(selected, userInput={}):
+            self.assertIsNone(self.classify())
+            self.assertFalse(baseline.current_task_matches(self.task, assessment))
+        with mock.patch.dict(self.task["plan"]["result"], acceptance=["技能严格检查必须通过，不得保留警告。"]):
+            self.assertIsNone(self.classify())
+        self.task["execution"]["lastRecoveryChoice"] = {"id": "verify"}
+        self.assertIsNone(blocker_recovery.record_user_input(self.task, source="execution"))
+        for index in range(45):
+            blocker_recovery.record_user_input(self.task, source="execution", note=f"核实第 {index} 关的正常概率。")
+        self.assertNotIn(event["id"], [r["id"] for r in self.task["userInputHistory"]])
+        self.assertTrue(baseline.current_task_matches(self.task, assessment))
+        self.assertIsNotNone(self.classify())
+        disputed = copy.deepcopy(self.task)
+        blocker_recovery.record_user_input(disputed, source="discussion", note="这组 Skill 告警与基线不一致，附上复查材料。")
+        self.assertFalse(baseline.current_task_matches(disputed, assessment))
+        blocker_recovery.record_user_input(self.task, source="execution", note="暂不接受这批历史告警，请先治理。",
+                                           created_at="2026-11-26T00:00:00+08:00")
+        self.assertIsNone(self.classify())
+        self.assertFalse(baseline.current_task_matches(self.task, assessment))
 
     def test_actual_plan_and_latest_scope_override_old_exclusion(self):
         path = self.root / "Plan.md"

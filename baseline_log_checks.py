@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from datetime import datetime
 from pathlib import Path
 import re
 import subprocess
@@ -17,10 +18,12 @@ from typing import Any
 
 from blocker_recovery import latest_user_inputs
 import approved_plan
+import check_dependencies
 import check_specs
 
 
 SCANNER = "Tools/Docs/search_maintenance_logs.py"
+TRUSTED_SCANNER_SHA256 = {"42e4fa652f0577536748da8c7e4f4b70fd23079e89d53af360839b6a54d904fa"}
 KIND = "unrelated_maintenance_log_baseline"
 BASIS_KEYS = ("worktree", "head", "code_digest", "plan_digest", "attachment_digest")
 _CODE_SUFFIXES = {".cs", ".m", ".mm", ".py", ".js", ".ts", ".tsx", ".jsx", ".cpp", ".c", ".h", ".swift", ".shader"}
@@ -171,19 +174,59 @@ def _filters(command: Any, root: Path) -> list[str] | None:
     return check_specs.log_filters(check_specs.legacy(command, root))
 
 
-def _report(script: Path, root: Path, filters: list[str]) -> dict[str, Any]:
+def _report(script: Path, root: Path, filters: list[str], *, allow_success=False) -> dict[str, Any]:
     command = [sys.executable, "-I", "-B", str(script), "--repo-root", str(root), "--format", "json", *filters]
     result = _run(command, root)
-    if result.returncode != 1 or result.stderr or len(result.stdout) > 24 * 1024 * 1024:
+    valid_codes = {0, 1} if allow_success else {1}
+    if result.returncode not in valid_codes or result.stderr or len(result.stdout) > 24 * 1024 * 1024:
         raise ValueError("Not an observed metadata-only failure")
     report = json.loads(result.stdout)
-    if (not isinstance(report, dict) or report.get("complete") is not False
-            or not isinstance(report.get("errors"), list) or not report["errors"]
+    if (not isinstance(report, dict) or report.get("complete") is not (result.returncode == 0)
+            or not isinstance(report.get("errors"), list) or bool(report["errors"]) != (result.returncode == 1)
             or any(not isinstance(error, str) or not error for error in report["errors"])
             or not isinstance(report.get("results"), list)
             or Path(str(report.get("repo_root", ""))).resolve() != root):
         raise ValueError("Unexpected scanner report")
     return report
+
+
+def preflight(root: Path, head: str, paths: list[str], revision: str) -> dict:
+    """Run the pinned checker against a private copy of its fixed Git inputs."""
+    scanner = _head_bytes(root, head, SCANNER)
+    digest = hashlib.sha256(scanner).hexdigest()
+    if digest not in TRUSTED_SCANNER_SHA256:
+        raise ValueError("预检检查器版本尚未受信任。")
+    if _git(root, "rev-parse", "HEAD").decode().strip() != head:
+        raise ValueError("当前 HEAD 已离开首次执行基线。")
+    manifest = check_dependencies.manifest(root, paths, revision=head)
+    if check_dependencies.fingerprint(root, paths) != revision:
+        raise ValueError("当前检查输入与首次执行基线不同。")
+    with tempfile.TemporaryDirectory(prefix="pfc-log-preflight-") as temporary:
+        snapshot = Path(temporary).resolve()
+        script = snapshot / SCANNER
+        script.parent.mkdir(parents=True)
+        script.write_bytes(scanner)
+        for name, (mode, expected) in manifest.items():
+            if not name.startswith("Doc/"):
+                continue
+            relative = Path(name)
+            if (name != "Doc/log.md" and not name.startswith("Doc/logs/")
+                    and not (relative.parent == Path("Doc") and relative.match("log-archive-before-*.md"))):
+                continue
+            destination = snapshot / relative
+            if mode == "040000":
+                destination.mkdir(parents=True, exist_ok=True)
+            elif mode in {"100644", "100755"} and relative.suffix == ".md":
+                content = _git(root, "show", f"{head}:{name}")
+                if hashlib.sha256(content).hexdigest() != expected:
+                    raise ValueError("基线日志内容发生变化。")
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                destination.write_bytes(content)
+        report = _report(script, snapshot, ["--scope", "all"], allow_success=True)
+    if check_dependencies.fingerprint(root, paths) != revision or _git(root, "rev-parse", "HEAD").decode().strip() != head:
+        raise ValueError("预检期间检查输入或 HEAD 发生变化。")
+    return {"scanner_sha256": digest, "status": "passed" if report["complete"] else "failed",
+            "errors": report["errors"], "scanned_files": report.get("scanned_files")}
 
 
 def _log_paths(report: dict[str, Any]) -> set[str]:
@@ -197,6 +240,12 @@ def _log_paths(report: dict[str, Any]) -> set[str]:
                 raise ValueError("Missing record path")
             paths.add(value)
     return paths
+
+
+def metadata_error(error: str) -> bool:
+    path, separator, reason = error.partition(": ")
+    return bool(separator and path.startswith("Doc/logs/") and path.endswith(".md")
+                and _METADATA_ERROR.fullmatch(reason))
 
 
 def scope_requires_global_logs(task: dict[str, Any]) -> bool:
@@ -275,6 +324,75 @@ def scope_requires_global_logs(task: dict[str, Any]) -> bool:
         return True
 
 
+def _observed_log_receipts(task: dict[str, Any], root: Path) -> dict[str, dict[str, str]]:
+    """Observe task log bytes from a completed runner, without adopting ownership.
+
+    Mixed files cannot be staged as task-owned, but an exact, controller-recorded
+    write receipt can identify the log whose current metadata we must validate.
+    Agent reports and changed_files are never evidence for this observation.
+    """
+    if not task.get("id"):
+        return {}
+    execution = task.get("execution") or {}
+    history = execution.get("writeOwnershipHistory") or []
+    if not isinstance(history, list):
+        return {}
+    observed = {}
+    # begin() archives the previous ledger before creating the next empty one.
+    # A read-only/new round does not revoke an exact completed write. Prefer
+    # the newest matching receipt, but revalidate every historical run and byte.
+    for state in [execution.get("writeOwnership"), *reversed(history)]:
+        for path, receipt in _observed_log_receipt_state(task, root, state).items():
+            observed.setdefault(path, receipt)
+    return observed
+
+
+def _observed_log_receipt_state(task: dict[str, Any], root: Path, state: Any) -> dict[str, dict[str, str]]:
+    if (not isinstance(state, dict) or state.get("version") != 1
+            or not state.get("attemptId") or not state.get("runId")
+            or state.get("worktree") != str(root)):
+        return {}
+    runs = [row for row in (task.get("knowledgeUsage") or {}).get("runs", [])
+            if isinstance(row, dict) and row.get("id") == state["runId"]]
+    if (len(runs) != 1 or runs[0].get("stage") != "execution"
+            or runs[0].get("status") != "completed" or runs[0].get("outputApplied") is not True
+            or runs[0].get("cwd") != str(root)):
+        return {}
+    try:
+        started = max(datetime.fromisoformat(state["startedAt"]),
+                      datetime.fromisoformat(runs[0]["createdAt"]))
+        finished = datetime.fromisoformat(runs[0]["updatedAt"])
+        if started.tzinfo is None or finished.tzinfo is None or finished < started:
+            return {}
+        receipts = state.get("receipts") or {}
+        if not isinstance(receipts, dict):
+            return {}
+        observed = {}
+        for path, receipt in receipts.items():
+            if (not isinstance(path, str) or not path.startswith("Doc/logs/") or not path.endswith(".md")
+                    or not isinstance(receipt, dict)
+                    or not re.fullmatch(r"[a-f0-9]{64}", str(receipt.get("fingerprint", "")))):
+                continue
+            events = [event for event in state.get("events", []) if isinstance(event, dict)
+                      and event.get("id") == receipt.get("eventId")]
+            if (len(events) != 1 or not receipt.get("eventId")
+                    or events[0].get("kind") not in {"fileChange", "file_change"}
+                    or path not in (events[0].get("paths") or [])
+                    or events[0].get("at") != receipt.get("at")):
+                continue
+            recorded = datetime.fromisoformat(receipt["at"])
+            if recorded.tzinfo is None or not started <= recorded <= finished:
+                continue
+            source = _safe_path(root, path)
+            digest = hashlib.sha256(str(source.lstat().st_mode).encode("ascii") + source.read_bytes()).hexdigest()
+            if digest == receipt["fingerprint"]:
+                observed[path] = {"run_id": state["runId"], "event_id": receipt["eventId"],
+                                  "fingerprint": digest}
+        return observed
+    except (OSError, ValueError, TypeError, KeyError):
+        return {}
+
+
 def classify(task: dict[str, Any], result: dict[str, Any], context: dict[str, Any],
              round_paths: Any = ()) -> dict[str, Any] | None:
     """Observe and bind a narrow nonblocking baseline assessment, or fail closed.
@@ -295,8 +413,14 @@ def classify(task: dict[str, Any], result: dict[str, Any], context: dict[str, An
         if head != basis["head"] or not re.fullmatch(r"[a-f0-9]{40,64}", head):
             return None
         candidates = []
+        import task_rules
         for check in result.get("verification") or []:
             if not isinstance(check, dict) or check.get("status") != "failed":
+                continue
+            binding = task_rules.check_binding(task, check.get("check_id"), check.get("scope"))
+            if (binding or {}).get("preflight_spec"):
+                # Checks with an approved fixed baseline must satisfy that
+                # specific observation's freshness and scope.
                 continue
             filters = check_specs.log_filters(check_specs.request(check, root))
             if filters is not None and check.get("check_id") and check.get("scope"):
@@ -312,6 +436,9 @@ def classify(task: dict[str, Any], result: dict[str, Any], context: dict[str, An
             return None
         fingerprints = execution.get("taskChangedFileFingerprints") or {}
         logs = {path for path in owned - mixed if isinstance(path, str) and path.startswith("Doc/logs/") and path.endswith(".md")}
+        observed_logs = _observed_log_receipts(task, root)
+        logs |= observed_logs.keys()
+        excluded |= observed_logs.keys()
         code = {path for path in owned - mixed if isinstance(path, str)
                 and not path.lower().startswith(("doc/", "docs/")) and Path(path).suffix in _CODE_SUFFIXES}
         if not logs or not code:
@@ -327,7 +454,7 @@ def classify(task: dict[str, Any], result: dict[str, Any], context: dict[str, An
             candidate = _safe_path(root, path)
             content = candidate.read_bytes()
             digest = hashlib.sha256(str(candidate.lstat().st_mode).encode("ascii") + content).hexdigest()
-            previous = fingerprints.get(path)
+            previous = (observed_logs.get(path) or {}).get("fingerprint") or fingerprints.get(path)
             if not isinstance(previous, str) or not re.fullmatch(r"[a-f0-9]{64}", previous):
                 return None
             if path in code and previous != digest:
@@ -375,11 +502,12 @@ def classify(task: dict[str, Any], result: dict[str, Any], context: dict[str, An
                 "check_ids": [item["check_id"] for item in accepted],
                 "errors": errors, "affected_paths": sorted(affected), "task_log_paths": sorted(logs),
                 "committed_code_paths": sorted(committed_code),
+                "task_log_write_observations": observed_logs,
                 "task_log_content_fingerprints": {path: hashlib.sha256(before[path]).hexdigest() for path in sorted(logs)},
                 "evidence": [
                     f"固定只读命令实际复跑全库扫描：exit=1, complete=false, errors={len(errors)}；原 failed 保留。",
                     f"报错文件及扫描器与 HEAD {head} 逐字节一致，均不属于本任务改动。",
-                    "服务端已登记的本任务日志路径，其当前格式有效并在全库扫描及原查询结果中命中：" + "、".join(sorted(logs)),
+                    "服务端既有登记或已完成执行轮次的精确写入回执确认了本任务日志路径，其当前格式有效并在全库扫描及原查询结果中命中：" + "、".join(sorted(logs)),
                     "这里只读核实当前日志有效性；未更新文件归属指纹，未确认新增日志内容的作者或授予 Stage/Commit 归属。",
                     "已登记源码的旧归属指纹若因提交而失效，仅在当前文件及暂存区均与 HEAD 一致时观察日志；不采用这些源码的新归属或替代业务检查。",
                     "本结论仅排除无关既有日志元数据错误对当前任务的阻塞；未修复历史错误，未批准 Review 或人工验收。",
@@ -400,3 +528,17 @@ def matches(check: dict[str, Any], assessment: Any, context: dict[str, Any]) -> 
     return any(isinstance(item, dict) and item.get("check_id") == check.get("check_id")
                and item.get("scope") == check.get("scope") and item.get("signature") == _signature(check)
                for item in assessment.get("checks") or [])
+
+
+def current_task_matches(task: dict[str, Any], assessment: dict[str, Any]) -> bool:
+    """A saved notice cannot outlive the trusted receipt or its observed bytes."""
+    observed = assessment.get("task_log_write_observations")
+    if not observed:
+        return True
+    try:
+        root = Path((task.get("worktree") or {}).get("path") or "").resolve()
+        return (assessment.get("task_id") == task.get("id")
+                and (assessment.get("basis") or {}).get("worktree") == str(root)
+                and observed == _observed_log_receipts(task, root))
+    except (OSError, ValueError, TypeError):
+        return False

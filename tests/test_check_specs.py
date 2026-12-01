@@ -68,6 +68,23 @@ class CheckSpecsTests(unittest.TestCase):
             with self.subTest(prefix=prefix):
                 self.assertIsNone(specs.legacy(prefix + command))
 
+    def test_absolute_interpreter_path_keeps_the_same_fixed_runner_identity(self):
+        # Earlier reports sometimes named the interpreter by absolute path.
+        # That still denotes one exact fixed runner, so it must normalize the
+        # same way instead of becoming a row nothing can re-observe.
+        command = "python3 -B " + specs.LOG_SCANNER + " --scope task --query '棋盘颜色替换' --format json"
+        expected = specs.legacy(command)
+        self.assertEqual(expected["args"]["query"], "棋盘颜色替换")
+        for interpreter in ("/opt/homebrew/bin/python3", "/usr/bin/python3", "/usr/local/bin/python3.9"):
+            with self.subTest(interpreter=interpreter):
+                self.assertEqual(specs.legacy(command.replace("python3 -B", interpreter + " -B", 1)), expected)
+                wrapped = "env PATH=/Library/Developer/CommandLineTools/usr/bin:$PATH GIT_OPTIONAL_LOCKS=0 "
+                self.assertEqual(specs.legacy(wrapped + command.replace("python3 -B", interpreter + " -B", 1)), expected)
+        for interpreter in ("/opt/homebrew/bin/python", "/opt/homebrew/bin/python3-other",
+                            "/tmp/python3", "../python3", "~/python3", "/opt/homebrew/bin/python3.9x"):
+            with self.subTest(interpreter=interpreter):
+                self.assertIsNone(specs.legacy(command.replace("python3 -B", interpreter + " -B", 1)))
+
     def test_legacy_roots_and_skill_flags_remain_constrained(self):
         root = Path('/private/tmp/project')
         self.assertEqual(specs.legacy("python3 " + specs.LOG_SCANNER + " --repo-root .", root)["type"], specs.LOG_TYPE)

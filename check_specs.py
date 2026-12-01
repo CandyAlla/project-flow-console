@@ -77,6 +77,20 @@ _LOG_SUMMARY_PROJECTION = re.compile(
 )
 
 
+_INTERPRETER = re.compile(r"(?:python3|/(?:usr/bin|usr/local/bin|opt/homebrew/bin)/python3(?:\.[0-9]+)?)")
+
+
+def _interpreter(word: str) -> bool:
+    """Accept python3 or one exact absolute path from a fixed interpreter bin.
+
+    Historical records named the interpreter either as PATH lookup or by an
+    absolute install path. Both denote the same fixed runner; anything else
+    (other programs, relative or home-relative paths, other directories) does
+    not, so it must stay unrecognized rather than guess an executable.
+    """
+    return isinstance(word, str) and bool(_INTERPRETER.fullmatch(word))
+
+
 def _log_display_pipeline(command: str) -> list[str] | None:
     """Recognize one historical JSON summary, never run or generally parse jq.
 
@@ -97,9 +111,9 @@ def _log_display_pipeline(command: str) -> list[str] | None:
         if not projection or any(not isinstance(json.loads(projection[name]), str) for name in ("needle", "record")):
             return None
         scanner = words[4:pipe]
-        script = 2 if scanner[:2] == ["python3", "-B"] else 1
+        script = 2 if len(scanner) > 1 and scanner[1] == "-B" else 1
         format_index = scanner.index("--format") if "--format" in scanner else -1
-        if (not scanner or scanner[0] != "python3" or len(scanner) <= script
+        if (not scanner or not _interpreter(scanner[0]) or len(scanner) <= script
                 or scanner[script] != LOG_SCANNER
                 or any(word and all(c in ";&|<>()" for c in word) for word in scanner)
                 or format_index < 0 or format_index + 1 >= len(scanner)
@@ -171,8 +185,9 @@ def _legacy_words(command: Any) -> list[str] | None:
         return None
     if any("$" in word for word in words):
         return None
-    if not words or words.pop(0) != "python3":
+    if not words or not _interpreter(words[0]):
         return None
+    words.pop(0)
     if words and words[0] == "-B":
         words.pop(0)
     return words

@@ -14,6 +14,7 @@ from typing import Any
 
 from codex_output import parse_structured_output
 import check_dependencies
+import check_specs
 import review_obligations
 
 
@@ -83,6 +84,13 @@ def proposal_schema() -> dict:
                                       "items": {"type": "string", "minLength": 1, "maxLength": 1024}},
                             "complete": {"type": "boolean"}}}, {"type": "null"}],
                         "description": "Complete approved file/directory dependencies of this check, including its checker, configuration, resources and consumers. Paths are exact repository-relative paths; directories include ignored and new files recursively. null or complete=false keeps whole-worktree freshness. Never narrow inputs merely to avoid a failing/stale result."},
+                    "preflight_spec": {"anyOf": [{
+                        "type": "object", "additionalProperties": False, "required": ["type", "args"],
+                        "properties": {"type": {"type": "string", "enum": [check_specs.LOG_TYPE]},
+                                       "args": {"type": "object", "additionalProperties": False,
+                                                "required": ["scope"], "properties": {
+                                                    "scope": {"type": "string", "enum": ["all"]}}}}}, {"type": "null"}],
+                        "description": "Optional controller preflight for a repository-wide maintenance log scan. Requires approved optional local implementation check, record_if_unchanged, and complete inputs including Doc and the pinned scanner. Use null for other checks."},
                     "baseline_policy": {"type": "string", "enum": ["block", "record_if_unchanged"],
                         "description": "Default block. record_if_unchanged applies only to optional deterministic local checks with complete approved input_dependencies, including the checker and every input. Server comparison against the fixed pre-implementation baseline may record unchanged failures separately, never as passed. Required implementation and acceptance checks cannot use this exclusion; external/runtime inputs are not covered."}},
             }},
@@ -168,6 +176,12 @@ def _proposal(value: Any) -> dict:
             inputs["paths"] = check_dependencies.normalize_paths(inputs["paths"])
         if check.get("baseline_policy") == "record_if_unchanged" and not check_dependencies.declaration(check):
             raise ValueError("历史失败保留策略必须有完整且待批准的检查输入依赖。")
+        if check.get("preflight_spec") is not None:
+            if (check["required"] or check["phase"] != "implementation" or check.get("executor") != "local_check"
+                    or check.get("baseline_policy") != "record_if_unchanged"
+                    or not {"Doc", check_specs.LOG_SCANNER} <= set(check_dependencies.declaration(check) or [])):
+                raise ValueError("维护日志预检须绑定可选本地实施检查及完整的 Doc 和检查器依赖。")
+            check["preflight_spec"] = check_specs.normalize(check["preflight_spec"])
         executor = check.get("executor")
         if (executor in {"local_check", "independent_review"} and check["phase"] != "implementation"
                 or executor == "manual_acceptance" and check["phase"] != "acceptance"):
@@ -198,7 +212,7 @@ def _content_digest(rules: list, checks: list) -> str:
             check["input_dependencies"]["paths"] = sorted(check["input_dependencies"]["paths"])
         if check.get("baseline_policy", "block") == "block":
             check.pop("baseline_policy", None)
-        for field in ("executor", "supersedes", "change_reason"):
+        for field in ("executor", "supersedes", "change_reason", "preflight_spec"):
             if not check.get(field):
                 check.pop(field, None)
         if check.get("supersedes"):
@@ -756,6 +770,7 @@ def prompt(task: dict) -> str:
             "仅在可明确完整覆盖时 complete=true，目录包含递归新增及忽略文件。无法完整界定时填 null，沿用全库依据。"
             "该依赖须随 Plan 获批；执行报告不得临时缩小范围。baseline_policy 默认 block；"
             "只有明确可选且完全依赖本地确定性输入的检查，才可批准 record_if_unchanged；服务端须核对其与首次实施前基线一致。必需实施和验收检查、外部环境与运行失败不适用。"
+            "若批准可选全库维护日志扫描的首次实施前预检，用 preflight_spec={type:maintenance_log_scan,args:{scope:all}} 并声明完整 Doc 和固定检查器依赖，其他检查填 null。"
             "verification 结果以批准契约中的 (check_id, scope) 完整组合作为身份；两个字段必须逐字原样填写，"
             "不得概括、缩写或改写 scope。相同 check_id 的不同 scope 是不同检查，必须分别核对对应 pass_criteria 后报告。"
             "同一实际命令可覆盖多项检查，但须逐项确认其证据覆盖该范围及通过标准，不得仅因 ID 相同就复制 passed。"

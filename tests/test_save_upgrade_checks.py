@@ -184,6 +184,20 @@ class SaveUpgradeChecksTests(unittest.TestCase):
                 "steps": ["执行直接升级和连续升级，保留数据并冷启动。"],
                 "expected": "原题与进度保持，残局正常恢复。",
             },
+            {
+                "title": "UG-05/06、EC-10：历史路线与版本链",
+                "precondition": "准备有进度历史但无残局的旧档，以及关键格式边界包。",
+                "steps": ["保留数据直接跳版本安装候选包，继续旧题、完成并进入下一关。",
+                          "另用副本经关键中间版本启动读写，再连续升级候选包。"],
+                "expected": "原路线保持，原有进度不清零。",
+            },
+            {
+                "title": "历史包升级后进度保持",
+                "precondition": "准备真实旧包及 2.2.0 候选版本。",
+                "steps": ["保留数据直接覆盖到 2.2.0。",
+                          "用另一副本经中间版本连续覆盖到候选版本。"],
+                "expected": "原题与进度保持。",
+            },
         )
         original = copy.deepcopy(self.case)
         for variant in variants:
@@ -196,6 +210,29 @@ class SaveUpgradeChecksTests(unittest.TestCase):
                 self.assertEqual(upgrade.route(self.check, assessment), "verification")
                 self.assertEqual((self.task, self.result), before)
                 self.assertFalse(self.task["verification"]["approved"])
+
+    def test_distinct_old_package_and_intermediate_routes_only_request_device_verification(self):
+        self.case.update(title="多版本直接与连续升级", precondition="双端准备真实历史包、中间包、候选包及基线 A 的副本。")
+        old = "先在旧包重新加载，确认基线 A 有效。"
+        install = "不卸载覆盖候选，继续原局并逐项核对。"
+        indirect = "另从 A 执行经中间包启动保存后再升级的路径。"
+        self.case["steps"] = [old, install, indirect]
+        assessment = self.classify()
+        self.assertIsNotNone(assessment)
+        self.assertEqual(upgrade.route(self.check, assessment), "verification")
+        self.assertEqual(self.check["status"], "failed")
+        self.assertFalse(self.task["verification"]["approved"])
+
+        for steps in ([old, indirect], [old, install], [install, indirect],
+                      [old, "先升级到中间包。", install, indirect], [old, "先清档。", install, indirect],
+                      [old, install, "只查看中间包的版本号。"],
+                      [old, "跳过不卸载覆盖候选，仅查看该项。", indirect],
+                      [old, "仅讨论是否可以不卸载覆盖候选。", indirect],
+                      [old, install, "无需另从 A 执行经中间包启动保存后再升级的路径。"]):
+            with self.subTest(steps=steps), mock.patch.object(upgrade, "_report") as report:
+                self.case["steps"] = steps
+                self.assertIsNone(self.classify())
+                report.assert_not_called()
 
     def test_upgrade_case_aliases_still_require_every_necessary_semantic_part(self):
         complete = {
@@ -215,13 +252,15 @@ class SaveUpgradeChecksTests(unittest.TestCase):
             "reinstall_only": {"steps": ["清档并重新安装。", "记录旧/新包及实际结果。"]},
             "missing_direct": {"steps": ["执行连续升级。", "记录旧/新包及实际结果。"]},
             "missing_sequential": {"steps": ["执行直接升级。", "记录旧/新包及实际结果。"]},
+            "save_overwrite_only": {"title": "存档恢复",
+                                    "steps": ["直接覆盖存档，连续冷启动。", "记录旧/新包及实际结果。"]},
             "missing_preservation": {"expected": "安装后成功启动。"},
             "not_required": {"required": False},
         }
-        for name, changes in variants.items():
-            with self.subTest(case=name), mock.patch.object(upgrade, "_report") as report:
+        for title, (name, changes) in itertools.product(("资格与覆盖升级", "历史路线与版本链"), variants.items()):
+            with self.subTest(title=title, case=name), mock.patch.object(upgrade, "_report") as report:
                 self.case.clear()
-                self.case.update({**complete, **changes})
+                self.case.update({**complete, "title": title, **changes})
                 self.assertIsNone(self.classify())
                 report.assert_not_called()
 
