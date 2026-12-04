@@ -1,0 +1,62 @@
+{
+  "errors": [],
+  "requests": [
+    {
+      "method": "GET",
+      "path": "/"
+    },
+    {
+      "method": "GET",
+      "path": "/assets/devconductor-cat-512.png"
+    },
+    {
+      "method": "GET",
+      "path": "/app.js"
+    },
+    {
+      "method": "GET",
+      "path": "/api/hub/projects"
+    },
+    {
+      "method": "GET",
+      "path": "/api/health"
+    },
+    {
+      "method": "GET",
+      "path": "/assets/devconductor-cat-32.png"
+    },
+    {
+      "method": "GET",
+      "path": "/api/branches"
+    },
+    {
+      "method": "GET",
+      "path": "/api/worktrees"
+    },
+    {
+      "method": "GET",
+      "path": "/api/tasks"
+    },
+    {
+      "method": "GET",
+      "path": "/api/tasks/demo001"
+    }
+  ],
+  "viewport": {
+    "width": 1920,
+    "height": 1080
+  },
+  "queueBounds": {
+    "x": 220,
+    "y": 236.46875,
+    "width": 270,
+    "height": 722.328125
+  },
+  "flowBounds": {
+    "x": 508,
+    "y": 236.46875,
+    "width": 226,
+    "height": 734.421875
+  },
+  "commit": "f66af1ec45594475f8a0215b9c8e1e763b76a9ae"
+}

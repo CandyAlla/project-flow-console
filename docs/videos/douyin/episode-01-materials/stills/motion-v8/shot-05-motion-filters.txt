@@ -1,0 +1,8 @@
+[0:v]trim=start_frame=886:end_frame=1017,setpts=PTS-STARTPTS,setsar=1[v0];
+[v0]split[b1][c1];
+[c1]crop=260:110:64:325,scale=w='2*trunc(260*(1+0.06*pow(sin(PI*clip((t-0)/0.7,0,1)),2))/2)':h='2*trunc(110*(1+0.06*pow(sin(PI*clip((t-0)/0.7,0,1)),2))/2)':eval=frame:flags=lanczos[z1];
+[b1][z1]overlay=x='194.0-overlay_w/2':y='380.0-overlay_h/2':enable='between(t,0,0.7)':eof_action=pass[v1];
+[v1]split[b2][c2];
+[c2]crop=880:610:76:790,scale=w='2*trunc(880*(1+0.018*pow(sin(PI*clip((t-0.8)/2.6,0,1)),2))/2)':h='2*trunc(610*(1+0.018*pow(sin(PI*clip((t-0.8)/2.6,0,1)),2))/2)':eval=frame:flags=lanczos[z2];
+[b2][z2]overlay=x='516.0-overlay_w/2':y='1095.0-overlay_h/2':enable='between(t,0.8,3.4000000000000004)':eof_action=pass[v2];
+[v2]format=yuv420p[out]

@@ -1,0 +1,333 @@
+{
+  "engine": "剪映文本朗读",
+  "voice": "小姐姐",
+  "voice_label": "中文·平淡",
+  "rate": 1.0,
+  "note": "原文件扩展名.wav，实际编码MP3；仅将副本扩展名改为.mp3，未转码。文件顺序不代表字幕顺序。",
+  "files": [
+    {
+      "source_file": "6ae59b5799c74d01a532dfcb_8_2_3405c62b-5529-4075-a276-7353ce7c18d1.wav",
+      "copy": "6ae59b5799c74d01a532dfcb_8_2_3405c62b-5529-4075-a276-7353ce7c18d1.mp3",
+      "probe": {
+        "programs": [],
+        "stream_groups": [],
+        "streams": [
+          {
+            "codec_name": "mp3",
+            "sample_rate": "24000",
+            "channels": 1
+          }
+        ],
+        "format": {
+          "duration": "1.968000"
+        }
+      }
+    },
+    {
+      "source_file": "6ae59b92eb8393019dc303b4_8_2_2547f3d9-efb1-4fe8-b287-9944a8d3041f.wav",
+      "copy": "6ae59b92eb8393019dc303b4_8_2_2547f3d9-efb1-4fe8-b287-9944a8d3041f.mp3",
+      "probe": {
+        "programs": [],
+        "stream_groups": [],
+        "streams": [
+          {
+            "codec_name": "mp3",
+            "sample_rate": "24000",
+            "channels": 1
+          }
+        ],
+        "format": {
+          "duration": "2.016000"
+        }
+      }
+    },
+    {
+      "source_file": "6ae59b92eb8393019dc303b4_8_2_2e89f65f-23be-4a80-9f61-83b955b3cd52.wav",
+      "copy": "6ae59b92eb8393019dc303b4_8_2_2e89f65f-23be-4a80-9f61-83b955b3cd52.mp3",
+      "probe": {
+        "programs": [],
+        "stream_groups": [],
+        "streams": [
+          {
+            "codec_name": "mp3",
+            "sample_rate": "24000",
+            "channels": 1
+          }
+        ],
+        "format": {
+          "duration": "1.608000"
+        }
+      }
+    },
+    {
+      "source_file": "6ae59b92eb8393019dc303b4_8_2_3b252e3e-fd8a-4920-9139-63cb258afaec.wav",
+      "copy": "6ae59b92eb8393019dc303b4_8_2_3b252e3e-fd8a-4920-9139-63cb258afaec.mp3",
+      "probe": {
+        "programs": [],
+        "stream_groups": [],
+        "streams": [
+          {
+            "codec_name": "mp3",
+            "sample_rate": "24000",
+            "channels": 1
+          }
+        ],
+        "format": {
+          "duration": "1.056000"
+        }
+      }
+    },
+    {
+      "source_file": "6ae59b92eb8393019dc303b4_8_2_52c2942f-aa59-4679-926a-30312e998617.wav",
+      "copy": "6ae59b92eb8393019dc303b4_8_2_52c2942f-aa59-4679-926a-30312e998617.mp3",
+      "probe": {
+        "programs": [],
+        "stream_groups": [],
+        "streams": [
+          {
+            "codec_name": "mp3",
+            "sample_rate": "24000",
+            "channels": 1
+          }
+        ],
+        "format": {
+          "duration": "2.256000"
+        }
+      }
+    },
+    {
+      "source_file": "6ae59b92eb8393019dc303b4_8_2_52f8bb4f-f8bf-4222-b3da-282658545aed.wav",
+      "copy": "6ae59b92eb8393019dc303b4_8_2_52f8bb4f-f8bf-4222-b3da-282658545aed.mp3",
+      "probe": {
+        "programs": [],
+        "stream_groups": [],
+        "streams": [
+          {
+            "codec_name": "mp3",
+            "sample_rate": "24000",
+            "channels": 1
+          }
+        ],
+        "format": {
+          "duration": "1.968000"
+        }
+      }
+    },
+    {
+      "source_file": "6ae59b92eb8393019dc303b4_8_2_5a9dbc29-75dd-477a-b14a-e6cbf71805ce.wav",
+      "copy": "6ae59b92eb8393019dc303b4_8_2_5a9dbc29-75dd-477a-b14a-e6cbf71805ce.mp3",
+      "probe": {
+        "programs": [],
+        "stream_groups": [],
+        "streams": [
+          {
+            "codec_name": "mp3",
+            "sample_rate": "24000",
+            "channels": 1
+          }
+        ],
+        "format": {
+          "duration": "1.848000"
+        }
+      }
+    },
+    {
+      "source_file": "6ae59b92eb8393019dc303b4_8_2_66530b5e-4602-4586-8e8e-1c144ca6378c.wav",
+      "copy": "6ae59b92eb8393019dc303b4_8_2_66530b5e-4602-4586-8e8e-1c144ca6378c.mp3",
+      "probe": {
+        "programs": [],
+        "stream_groups": [],
+        "streams": [
+          {
+            "codec_name": "mp3",
+            "sample_rate": "24000",
+            "channels": 1
+          }
+        ],
+        "format": {
+          "duration": "2.040000"
+        }
+      }
+    },
+    {
+      "source_file": "6ae59b92eb8393019dc303b4_8_2_87e2c388-217a-4a86-b314-36585cf9f2ff.wav",
+      "copy": "6ae59b92eb8393019dc303b4_8_2_87e2c388-217a-4a86-b314-36585cf9f2ff.mp3",
+      "probe": {
+        "programs": [],
+        "stream_groups": [],
+        "streams": [
+          {
+            "codec_name": "mp3",
+            "sample_rate": "24000",
+            "channels": 1
+          }
+        ],
+        "format": {
+          "duration": "2.328000"
+        }
+      }
+    },
+    {
+      "source_file": "6ae59b92eb8393019dc303b4_8_2_8ca33ec6-9e5b-4390-ae1a-b7ca94039acb.wav",
+      "copy": "6ae59b92eb8393019dc303b4_8_2_8ca33ec6-9e5b-4390-ae1a-b7ca94039acb.mp3",
+      "probe": {
+        "programs": [],
+        "stream_groups": [],
+        "streams": [
+          {
+            "codec_name": "mp3",
+            "sample_rate": "24000",
+            "channels": 1
+          }
+        ],
+        "format": {
+          "duration": "1.560000"
+        }
+      }
+    },
+    {
+      "source_file": "6ae59b92eb8393019dc303b4_8_2_8f5d1d53-b9fc-4ca5-8bf3-15b79f436c64.wav",
+      "copy": "6ae59b92eb8393019dc303b4_8_2_8f5d1d53-b9fc-4ca5-8bf3-15b79f436c64.mp3",
+      "probe": {
+        "programs": [],
+        "stream_groups": [],
+        "streams": [
+          {
+            "codec_name": "mp3",
+            "sample_rate": "24000",
+            "channels": 1
+          }
+        ],
+        "format": {
+          "duration": "2.400000"
+        }
+      }
+    },
+    {
+      "source_file": "6ae59b92eb8393019dc303b4_8_2_b312b151-ed21-45d8-a798-11be8e4b0686.wav",
+      "copy": "6ae59b92eb8393019dc303b4_8_2_b312b151-ed21-45d8-a798-11be8e4b0686.mp3",
+      "probe": {
+        "programs": [],
+        "stream_groups": [],
+        "streams": [
+          {
+            "codec_name": "mp3",
+            "sample_rate": "24000",
+            "channels": 1
+          }
+        ],
+        "format": {
+          "duration": "2.160000"
+        }
+      }
+    },
+    {
+      "source_file": "6ae59b92eb8393019dc303b4_8_2_b34a4c06-6cff-4fd1-ad9c-5df8a335492a.wav",
+      "copy": "6ae59b92eb8393019dc303b4_8_2_b34a4c06-6cff-4fd1-ad9c-5df8a335492a.mp3",
+      "probe": {
+        "programs": [],
+        "stream_groups": [],
+        "streams": [
+          {
+            "codec_name": "mp3",
+            "sample_rate": "24000",
+            "channels": 1
+          }
+        ],
+        "format": {
+          "duration": "1.992000"
+        }
+      }
+    },
+    {
+      "source_file": "6ae59b92eb8393019dc303b4_8_2_b82597b5-eb9e-4723-affd-ea6428f1e72e.wav",
+      "copy": "6ae59b92eb8393019dc303b4_8_2_b82597b5-eb9e-4723-affd-ea6428f1e72e.mp3",
+      "probe": {
+        "programs": [],
+        "stream_groups": [],
+        "streams": [
+          {
+            "codec_name": "mp3",
+            "sample_rate": "24000",
+            "channels": 1
+          }
+        ],
+        "format": {
+          "duration": "2.184000"
+        }
+      }
+    },
+    {
+      "source_file": "6ae59b92eb8393019dc303b4_8_2_ca52af6a-fd66-4c53-b50c-b46489ec58a4.wav",
+      "copy": "6ae59b92eb8393019dc303b4_8_2_ca52af6a-fd66-4c53-b50c-b46489ec58a4.mp3",
+      "probe": {
+        "programs": [],
+        "stream_groups": [],
+        "streams": [
+          {
+            "codec_name": "mp3",
+            "sample_rate": "24000",
+            "channels": 1
+          }
+        ],
+        "format": {
+          "duration": "1.584000"
+        }
+      }
+    },
+    {
+      "source_file": "6ae59b92eb8393019dc303b4_8_2_ce452187-9e82-4aef-a420-2576c01cc7d4.wav",
+      "copy": "6ae59b92eb8393019dc303b4_8_2_ce452187-9e82-4aef-a420-2576c01cc7d4.mp3",
+      "probe": {
+        "programs": [],
+        "stream_groups": [],
+        "streams": [
+          {
+            "codec_name": "mp3",
+            "sample_rate": "24000",
+            "channels": 1
+          }
+        ],
+        "format": {
+          "duration": "1.632000"
+        }
+      }
+    },
+    {
+      "source_file": "6ae59b92eb8393019dc303b4_8_2_e5ba7f60-e34c-413b-b4a9-1fbd938ec9eb.wav",
+      "copy": "6ae59b92eb8393019dc303b4_8_2_e5ba7f60-e34c-413b-b4a9-1fbd938ec9eb.mp3",
+      "probe": {
+        "programs": [],
+        "stream_groups": [],
+        "streams": [
+          {
+            "codec_name": "mp3",
+            "sample_rate": "24000",
+            "channels": 1
+          }
+        ],
+        "format": {
+          "duration": "1.848000"
+        }
+      }
+    },
+    {
+      "source_file": "6ae59b92eb8393019dc303b4_8_2_ea9d5cfd-f2e6-481d-acd4-2d029ab2704b.wav",
+      "copy": "6ae59b92eb8393019dc303b4_8_2_ea9d5cfd-f2e6-481d-acd4-2d029ab2704b.mp3",
+      "probe": {
+        "programs": [],
+        "stream_groups": [],
+        "streams": [
+          {
+            "codec_name": "mp3",
+            "sample_rate": "24000",
+            "channels": 1
+          }
+        ],
+        "format": {
+          "duration": "2.784000"
+        }
+      }
+    }
+  ]
+}

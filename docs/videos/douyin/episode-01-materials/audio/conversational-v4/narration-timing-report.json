@@ -1,0 +1,387 @@
+{
+  "source_sha256": "e5258a3ac657d3983a02bdebddd418c98034db3de3d19edeec99e379b6d5d5c0",
+  "tempo": 0.9,
+  "pitch": "preserved by ffmpeg atempo; no sample-rate pitch shift",
+  "nominal_mapping": {
+    "multiplier_exact": "10/9",
+    "multiplier_decimal": 1.1111111111111112,
+    "offset_seconds": 0,
+    "note": "No leading or internal trimming; atempo overlap windows can shift local features slightly. Use final WAV ASR for sample-accurate subtitles."
+  },
+  "source": {
+    "file": "docs/videos/douyin/episode-01-materials/audio/conversational-v4/podcast-full-original.mp3",
+    "duration": 28.728,
+    "threshold_dbfs": -42,
+    "min_silence_seconds": 0.08,
+    "silences": [
+      {
+        "start": 0.0,
+        "end": 0.221833,
+        "length": 0.221833
+      },
+      {
+        "start": 2.509792,
+        "end": 2.741417,
+        "length": 0.231625
+      },
+      {
+        "start": 4.340667,
+        "end": 4.861958,
+        "length": 0.521291
+      },
+      {
+        "start": 6.315583,
+        "end": 6.540375,
+        "length": 0.224792
+      },
+      {
+        "start": 7.200875,
+        "end": 7.504208,
+        "length": 0.303333
+      },
+      {
+        "start": 8.105917,
+        "end": 8.45025,
+        "length": 0.344333
+      },
+      {
+        "start": 8.960333,
+        "end": 9.183542,
+        "length": 0.223209
+      },
+      {
+        "start": 9.745917,
+        "end": 10.154083,
+        "length": 0.408166
+      },
+      {
+        "start": 11.394208,
+        "end": 11.738458,
+        "length": 0.34425
+      },
+      {
+        "start": 12.746167,
+        "end": 13.070208,
+        "length": 0.324041
+      },
+      {
+        "start": 14.534333,
+        "end": 14.901792,
+        "length": 0.367459
+      },
+      {
+        "start": 16.669958,
+        "end": 16.93225,
+        "length": 0.262292
+      },
+      {
+        "start": 17.93775,
+        "end": 18.278458,
+        "length": 0.340708
+      },
+      {
+        "start": 19.261625,
+        "end": 19.727333,
+        "length": 0.465708
+      },
+      {
+        "start": 21.477708,
+        "end": 21.921375,
+        "length": 0.443667
+      },
+      {
+        "start": 23.040042,
+        "end": 23.427042,
+        "length": 0.387
+      },
+      {
+        "start": 24.748583,
+        "end": 25.226042,
+        "length": 0.477459
+      },
+      {
+        "start": 25.698375,
+        "end": 26.096875,
+        "length": 0.3985
+      },
+      {
+        "start": 27.380875,
+        "end": 27.533708,
+        "length": 0.152833
+      },
+      {
+        "start": 28.505917,
+        "end": 28.728,
+        "length": 0.222083
+      }
+    ],
+    "internal_count": 18,
+    "internal_total": 6.220666,
+    "internal_median": 0.344291,
+    "internal_longest": 0.521291,
+    "internal_over_0_4_count": 5,
+    "internal_over_0_6_count": 0,
+    "leading_silence": 0.221833,
+    "last_active_end": 28.505917,
+    "trailing_silence": 0.222083
+  },
+  "old_46_7_narration": {
+    "file": "docs/videos/douyin/episode-01-materials/audio/episode-01-female-narration.wav",
+    "duration": 46.695329,
+    "threshold_dbfs": -42,
+    "min_silence_seconds": 0.08,
+    "silences": [
+      {
+        "start": 0.0,
+        "end": 0.117007,
+        "length": 0.117007
+      },
+      {
+        "start": 1.756848,
+        "end": 2.701451,
+        "length": 0.944603
+      },
+      {
+        "start": 4.255215,
+        "end": 5.003764,
+        "length": 0.748549
+      },
+      {
+        "start": 6.680726,
+        "end": 7.703243,
+        "length": 1.022517
+      },
+      {
+        "start": 9.574762,
+        "end": 10.510454,
+        "length": 0.935692
+      },
+      {
+        "start": 11.259138,
+        "end": 11.466372,
+        "length": 0.207234
+      },
+      {
+        "start": 12.185941,
+        "end": 12.599977,
+        "length": 0.414036
+      },
+      {
+        "start": 13.252857,
+        "end": 13.432381,
+        "length": 0.179524
+      },
+      {
+        "start": 14.149592,
+        "end": 15.001519,
+        "length": 0.851927
+      },
+      {
+        "start": 16.724014,
+        "end": 17.513741,
+        "length": 0.789727
+      },
+      {
+        "start": 18.758934,
+        "end": 19.606122,
+        "length": 0.847188
+      },
+      {
+        "start": 21.643333,
+        "end": 23.09737,
+        "length": 1.454037
+      },
+      {
+        "start": 25.22263,
+        "end": 25.989728,
+        "length": 0.767098
+      },
+      {
+        "start": 27.292517,
+        "end": 28.094354,
+        "length": 0.801837
+      },
+      {
+        "start": 29.428617,
+        "end": 30.31551,
+        "length": 0.886893
+      },
+      {
+        "start": 32.790703,
+        "end": 34.015714,
+        "length": 1.225011
+      },
+      {
+        "start": 35.732336,
+        "end": 36.501723,
+        "length": 0.769387
+      },
+      {
+        "start": 38.462698,
+        "end": 39.50381,
+        "length": 1.041112
+      },
+      {
+        "start": 40.261315,
+        "end": 40.810023,
+        "length": 0.548708
+      },
+      {
+        "start": 42.697664,
+        "end": 43.605578,
+        "length": 0.907914
+      },
+      {
+        "start": 44.921905,
+        "end": 46.695329,
+        "length": 1.773424
+      }
+    ],
+    "internal_count": 19,
+    "internal_total": 15.342994,
+    "internal_median": 0.847188,
+    "internal_longest": 1.454037,
+    "internal_over_0_4_count": 17,
+    "internal_over_0_6_count": 15,
+    "leading_silence": 0.117007,
+    "last_active_end": 44.921905,
+    "trailing_silence": 1.773424
+  },
+  "final": {
+    "file": "docs/videos/douyin/episode-01-materials/audio/conversational-v4/narration.wav",
+    "duration": 32.3,
+    "threshold_dbfs": -42,
+    "min_silence_seconds": 0.08,
+    "silences": [
+      {
+        "start": 0.0,
+        "end": 0.231917,
+        "length": 0.231917
+      },
+      {
+        "start": 2.773167,
+        "end": 3.030083,
+        "length": 0.256916
+      },
+      {
+        "start": 4.798646,
+        "end": 5.387313,
+        "length": 0.588667
+      },
+      {
+        "start": 7.005458,
+        "end": 7.249083,
+        "length": 0.243625
+      },
+      {
+        "start": 7.991521,
+        "end": 8.325208,
+        "length": 0.333687
+      },
+      {
+        "start": 8.999146,
+        "end": 9.381604,
+        "length": 0.382458
+      },
+      {
+        "start": 9.929042,
+        "end": 10.185667,
+        "length": 0.256625
+      },
+      {
+        "start": 10.820729,
+        "end": 11.263521,
+        "length": 0.442792
+      },
+      {
+        "start": 12.6505,
+        "end": 13.026625,
+        "length": 0.376125
+      },
+      {
+        "start": 14.152833,
+        "end": 14.511146,
+        "length": 0.358313
+      },
+      {
+        "start": 16.130604,
+        "end": 16.543229,
+        "length": 0.412625
+      },
+      {
+        "start": 18.508458,
+        "end": 18.797667,
+        "length": 0.289209
+      },
+      {
+        "start": 19.883354,
+        "end": 20.302917,
+        "length": 0.419563
+      },
+      {
+        "start": 21.327521,
+        "end": 21.900708,
+        "length": 0.573187
+      },
+      {
+        "start": 23.842396,
+        "end": 24.340438,
+        "length": 0.498042
+      },
+      {
+        "start": 25.583833,
+        "end": 26.019583,
+        "length": 0.43575
+      },
+      {
+        "start": 27.484979,
+        "end": 28.016312,
+        "length": 0.531333
+      },
+      {
+        "start": 28.503542,
+        "end": 28.988312,
+        "length": 0.48477
+      },
+      {
+        "start": 30.413792,
+        "end": 30.57525,
+        "length": 0.161458
+      },
+      {
+        "start": 31.643354,
+        "end": 32.3,
+        "length": 0.656646
+      }
+    ],
+    "internal_count": 18,
+    "internal_total": 7.045145,
+    "internal_median": 0.397541,
+    "internal_longest": 0.588667,
+    "internal_over_0_4_count": 9,
+    "internal_over_0_6_count": 0,
+    "leading_silence": 0.231917,
+    "last_active_end": 31.643354,
+    "trailing_silence": 0.656646
+  },
+  "tail_measurement_conservative": {
+    "threshold_dbfs": -48,
+    "source_last_active_end": 28.515583,
+    "final_last_active_end": 31.674042,
+    "final_tail": 0.625958
+  },
+  "unpadded_frames": 1531720,
+  "added_silent_frames": 18680,
+  "added_silence_seconds": 0.38916666666666666,
+  "final_sample_frames": 1550400,
+  "final_video_frames_30fps": 969,
+  "measured_peak_dbfs": -3.928,
+  "mapped_silence_boundary_error_seconds": {
+    "min": -0.074285,
+    "max": -0.006481,
+    "max_abs": 0.074285,
+    "note": "Comparison of matched -42 dBFS silence boundaries; not a word-alignment guarantee."
+  },
+  "preserved_internal_pcm_after_atempo": true,
+  "ffmpeg_command": "ffmpeg -i podcast-full-original.mp3 -af atempo=0.90,aresample=48000 -ac 2 -c:a pcm_s16le narration-slowed-unpadded.wav; append silence only to 1550400 sample frames"
+}

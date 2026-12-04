@@ -1,0 +1,14 @@
+[0:v]trim=start_frame=207:end_frame=387,setpts=PTS-STARTPTS,setsar=1[v0];
+[v0]split[b1][c1];
+[c1]crop=148:94:70:442,scale=w='2*trunc(148*(1+0.08*pow(sin(PI*clip((t-2.0999999999999996)/0.5,0,1)),2))/2)':h='2*trunc(94*(1+0.08*pow(sin(PI*clip((t-2.0999999999999996)/0.5,0,1)),2))/2)':eval=frame:flags=lanczos[z1];
+[b1][z1]overlay=x='144.0-overlay_w/2':y='489.0-overlay_h/2':enable='between(t,2.0999999999999996,2.5999999999999996)':eof_action=pass[v1];
+[v1]split[b2][c2];
+[c2]crop=148:94:256:442,scale=w='2*trunc(148*(1+0.08*pow(sin(PI*clip((t-2.9000000000000004)/0.5,0,1)),2))/2)':h='2*trunc(94*(1+0.08*pow(sin(PI*clip((t-2.9000000000000004)/0.5,0,1)),2))/2)':eval=frame:flags=lanczos[z2];
+[b2][z2]overlay=x='330.0-overlay_w/2':y='489.0-overlay_h/2':enable='between(t,2.9000000000000004,3.4000000000000004)':eof_action=pass[v2];
+[v2]split[b3][c3];
+[c3]crop=148:94:442:442,scale=w='2*trunc(148*(1+0.08*pow(sin(PI*clip((t-3.799999999999999)/0.5,0,1)),2))/2)':h='2*trunc(94*(1+0.08*pow(sin(PI*clip((t-3.799999999999999)/0.5,0,1)),2))/2)':eval=frame:flags=lanczos[z3];
+[b3][z3]overlay=x='516.0-overlay_w/2':y='489.0-overlay_h/2':enable='between(t,3.799999999999999,4.299999999999999)':eof_action=pass[v3];
+[v3]split[b4][c4];
+[c4]crop=114:94:628:442,scale=w='2*trunc(114*(1+0.08*pow(sin(PI*clip((t-4.699999999999999)/0.5,0,1)),2))/2)':h='2*trunc(94*(1+0.08*pow(sin(PI*clip((t-4.699999999999999)/0.5,0,1)),2))/2)':eval=frame:flags=lanczos[z4];
+[b4][z4]overlay=x='685.0-overlay_w/2':y='489.0-overlay_h/2':enable='between(t,4.699999999999999,5.199999999999999)':eof_action=pass[v4];
+[v4]format=yuv420p[out]

@@ -1,0 +1,278 @@
+{
+  "file": "cheerful-bgm.wav",
+  "duration_seconds": 33.9,
+  "sample_frames": 1627200,
+  "video_frames_30fps": 1017,
+  "sample_rate": 48000,
+  "channels": 2,
+  "bit_depth": 16,
+  "source": {
+    "title": "轻快的宣传音乐",
+    "author": "HD235",
+    "library": "剪映音乐库",
+    "library_display_duration": "02:18",
+    "source_path": "/Users/mac/Movies/JianyingPro/User Data/Cache/music/573ab3677b5f78232114600aeacd644d.mp3",
+    "measured_duration_seconds": 138.31678,
+    "actual_codec": "AAC-LC",
+    "actual_container": "M4A/MP4 (despite the .mp3 cache filename)",
+    "sample_rate": 44100,
+    "channels": 2,
+    "sha256": "24bb065744ca8a726b853627dd779fca0b9e6427af3d54bc1e30c31bdcd7be09",
+    "usage_note": "该素材由主线程从剪映音乐库选取下载，仅为本项目同一剪映草稿准备；不宣称免版权，不推断跨平台或再分发许可。"
+  },
+  "selection": {
+    "source_start_seconds": 0.0,
+    "source_end_seconds": 33.9,
+    "speed": 1.0,
+    "reason": "First 33.9 seconds has continuous measurable signal with no >=0.10s interval below -45dBFS detected. Kept the original start rather than making an unsupported musical section choice.",
+    "subjective_listening_performed": false
+  },
+  "processing": {
+    "resampling": "FFmpeg to 48kHz stereo; no tempo or pitch change",
+    "constant_gain_db": -21.974307,
+    "linear_gain": 0.07966813114910512,
+    "fade_in_seconds": 0.7,
+    "fade_out_seconds": 1.2,
+    "fade_out_start_seconds": 32.7,
+    "fade_curve": "linear amplitude; first and last sample exactly zero",
+    "ducking_applied": false,
+    "ducking_reason": "Constant low level already meets the voice-relative target; avoid unnecessary pumping.",
+    "import_gain_db": 0.0
+  },
+  "level_comparison": {
+    "effective_voice_definition": "20ms stereo RMS windows > -40dBFS; no ASR-based voicing claim",
+    "effective_voice_seconds": 24.92,
+    "voice_rms_dbfs": -17.126601,
+    "bgm_rms_same_voice_windows_dbfs": -34.126601,
+    "voice_minus_bgm_db": 17.0,
+    "target_difference_db": 17.0,
+    "bgm_whole_track_rms_dbfs": -34.203271,
+    "bgm_sample_peak_dbfs": -20.138404,
+    "bgm_clipped_samples": 0
+  },
+  "source_first_33_9_seconds_one_second_envelope": [
+    {
+      "start_seconds": 0.0,
+      "end_seconds": 1.0,
+      "source_rms_dbfs": -15.025,
+      "source_peak_dbfs": -0.072
+    },
+    {
+      "start_seconds": 1.0,
+      "end_seconds": 2.0,
+      "source_rms_dbfs": -13.008,
+      "source_peak_dbfs": 0.223
+    },
+    {
+      "start_seconds": 2.0,
+      "end_seconds": 3.0,
+      "source_rms_dbfs": -12.638,
+      "source_peak_dbfs": 0.184
+    },
+    {
+      "start_seconds": 3.0,
+      "end_seconds": 4.0,
+      "source_rms_dbfs": -12.786,
+      "source_peak_dbfs": -0.106
+    },
+    {
+      "start_seconds": 4.0,
+      "end_seconds": 5.0,
+      "source_rms_dbfs": -13.454,
+      "source_peak_dbfs": -0.025
+    },
+    {
+      "start_seconds": 5.0,
+      "end_seconds": 6.0,
+      "source_rms_dbfs": -12.882,
+      "source_peak_dbfs": 0.037
+    },
+    {
+      "start_seconds": 6.0,
+      "end_seconds": 7.0,
+      "source_rms_dbfs": -13.905,
+      "source_peak_dbfs": 0.669
+    },
+    {
+      "start_seconds": 7.0,
+      "end_seconds": 8.0,
+      "source_rms_dbfs": -11.112,
+      "source_peak_dbfs": 0.289
+    },
+    {
+      "start_seconds": 8.0,
+      "end_seconds": 9.0,
+      "source_rms_dbfs": -12.986,
+      "source_peak_dbfs": 0.005
+    },
+    {
+      "start_seconds": 9.0,
+      "end_seconds": 10.0,
+      "source_rms_dbfs": -12.101,
+      "source_peak_dbfs": 0.154
+    },
+    {
+      "start_seconds": 10.0,
+      "end_seconds": 11.0,
+      "source_rms_dbfs": -13.66,
+      "source_peak_dbfs": -0.021
+    },
+    {
+      "start_seconds": 11.0,
+      "end_seconds": 12.0,
+      "source_rms_dbfs": -12.192,
+      "source_peak_dbfs": 0.036
+    },
+    {
+      "start_seconds": 12.0,
+      "end_seconds": 13.0,
+      "source_rms_dbfs": -13.507,
+      "source_peak_dbfs": -0.075
+    },
+    {
+      "start_seconds": 13.0,
+      "end_seconds": 14.0,
+      "source_rms_dbfs": -12.528,
+      "source_peak_dbfs": 0.109
+    },
+    {
+      "start_seconds": 14.0,
+      "end_seconds": 15.0,
+      "source_rms_dbfs": -14.017,
+      "source_peak_dbfs": 0.066
+    },
+    {
+      "start_seconds": 15.0,
+      "end_seconds": 16.0,
+      "source_rms_dbfs": -11.692,
+      "source_peak_dbfs": 0.043
+    },
+    {
+      "start_seconds": 16.0,
+      "end_seconds": 17.0,
+      "source_rms_dbfs": -11.955,
+      "source_peak_dbfs": 0.065
+    },
+    {
+      "start_seconds": 17.0,
+      "end_seconds": 18.0,
+      "source_rms_dbfs": -11.33,
+      "source_peak_dbfs": 0.667
+    },
+    {
+      "start_seconds": 18.0,
+      "end_seconds": 19.0,
+      "source_rms_dbfs": -12.037,
+      "source_peak_dbfs": 1.129
+    },
+    {
+      "start_seconds": 19.0,
+      "end_seconds": 20.0,
+      "source_rms_dbfs": -10.97,
+      "source_peak_dbfs": 0.591
+    },
+    {
+      "start_seconds": 20.0,
+      "end_seconds": 21.0,
+      "source_rms_dbfs": -12.585,
+      "source_peak_dbfs": 0.65
+    },
+    {
+      "start_seconds": 21.0,
+      "end_seconds": 22.0,
+      "source_rms_dbfs": -11.435,
+      "source_peak_dbfs": 1.198
+    },
+    {
+      "start_seconds": 22.0,
+      "end_seconds": 23.0,
+      "source_rms_dbfs": -12.499,
+      "source_peak_dbfs": 0.743
+    },
+    {
+      "start_seconds": 23.0,
+      "end_seconds": 24.0,
+      "source_rms_dbfs": -10.331,
+      "source_peak_dbfs": 0.511
+    },
+    {
+      "start_seconds": 24.0,
+      "end_seconds": 25.0,
+      "source_rms_dbfs": -11.264,
+      "source_peak_dbfs": 0.772
+    },
+    {
+      "start_seconds": 25.0,
+      "end_seconds": 26.0,
+      "source_rms_dbfs": -10.975,
+      "source_peak_dbfs": 1.836
+    },
+    {
+      "start_seconds": 26.0,
+      "end_seconds": 27.0,
+      "source_rms_dbfs": -12.387,
+      "source_peak_dbfs": 0.531
+    },
+    {
+      "start_seconds": 27.0,
+      "end_seconds": 28.0,
+      "source_rms_dbfs": -11.139,
+      "source_peak_dbfs": 0.75
+    },
+    {
+      "start_seconds": 28.0,
+      "end_seconds": 29.0,
+      "source_rms_dbfs": -12.07,
+      "source_peak_dbfs": 0.912
+    },
+    {
+      "start_seconds": 29.0,
+      "end_seconds": 30.0,
+      "source_rms_dbfs": -11.431,
+      "source_peak_dbfs": 0.654
+    },
+    {
+      "start_seconds": 30.0,
+      "end_seconds": 31.0,
+      "source_rms_dbfs": -11.977,
+      "source_peak_dbfs": 0.796
+    },
+    {
+      "start_seconds": 31.0,
+      "end_seconds": 32.0,
+      "source_rms_dbfs": -10.921,
+      "source_peak_dbfs": 0.702
+    },
+    {
+      "start_seconds": 32.0,
+      "end_seconds": 33.0,
+      "source_rms_dbfs": -11.239,
+      "source_peak_dbfs": 1.137
+    },
+    {
+      "start_seconds": 33.0,
+      "end_seconds": 33.9,
+      "source_rms_dbfs": -10.882,
+      "source_peak_dbfs": 1.515
+    }
+  ],
+  "unity_sum_check_only": {
+    "components": [
+      "question-v6/question-narration.wav",
+      "progress-v7/progress-sfx.wav",
+      "progress-v7/cheerful-bgm.wav"
+    ],
+    "sample_peak_dbfs": -3.25956,
+    "clipped_samples": 0,
+    "mix_file_written": false,
+    "note": "Numerical PCM sum check at 0dB clip gain for all three files; no limiter or normalization applied."
+  },
+  "input_files_unchanged": true,
+  "input_sha256": {
+    "/Users/mac/Movies/JianyingPro/User Data/Cache/music/573ab3677b5f78232114600aeacd644d.mp3": "24bb065744ca8a726b853627dd779fca0b9e6427af3d54bc1e30c31bdcd7be09",
+    "docs/videos/douyin/episode-01-materials/audio/question-v6/question-narration.wav": "676fda305b45280de399a655f220120ce76d7ab49071b087eb40108400d3b944",
+    "docs/videos/douyin/episode-01-materials/audio/progress-v7/progress-sfx.wav": "3fa75b4a849e7cc021a2e080ab4c0f335f2ac181bc3f5129b2014866c1bd5818"
+  },
+  "scope": "Only cheerful-bgm.wav and cheerful-bgm-report.json written; no GUI operation, narration edit, source-library overwrite, mix file or full video export.",
+  "limitations": "Acoustic signal/level checks only; parent should audition the three tracks in the actual Jianying draft. No claim that the music was heard or that a specific musical downbeat was selected."
+}

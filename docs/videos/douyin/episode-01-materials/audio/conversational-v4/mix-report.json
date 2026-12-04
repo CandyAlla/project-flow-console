@@ -1,0 +1,87 @@
+{
+  "duration_seconds": 32.3,
+  "sample_frames": 1550400,
+  "video_frames_30fps": 969,
+  "sample_rate": 48000,
+  "channels": 2,
+  "bit_depth": 16,
+  "mix_method": "Unity-gain PCM summation; narration unchanged, no normalization or limiter needed",
+  "narration": {
+    "peak_dbfs": -3.928,
+    "whole_track_rms_dbfs": -18.548,
+    "clipped_samples": 0
+  },
+  "sfx": {
+    "peak_dbfs": -26.998,
+    "whole_track_rms_dbfs": -51.38,
+    "clipped_samples": 0
+  },
+  "mix": {
+    "peak_dbfs": -3.928,
+    "whole_track_rms_dbfs": -18.545,
+    "clipped_samples": 0
+  },
+  "events": [
+    {
+      "time": 2.966666666666667,
+      "length": 0.12,
+      "kind": "pop",
+      "peak_dbfs": -29.0,
+      "pan": 0.0,
+      "label": "需求数量出现：轻柔低音提示",
+      "end": 3.0866666666666664
+    },
+    {
+      "time": 7.4,
+      "length": 0.085,
+      "kind": "tick",
+      "peak_dbfs": -30.0,
+      "pan": -0.06,
+      "label": "四步流程开始点亮：短促圆润轻点",
+      "end": 7.485
+    },
+    {
+      "time": 11.3,
+      "length": 0.24,
+      "kind": "paper",
+      "peak_dbfs": -28.5,
+      "pan": 0.06,
+      "label": "开始切换任务：柔和翻页声",
+      "end": 11.54
+    },
+    {
+      "time": 16.533333333333335,
+      "length": 0.29,
+      "kind": "reveal",
+      "peak_dbfs": -28.0,
+      "pan": 0.0,
+      "label": "产品界面入场：轻微空气转场",
+      "end": 16.823333333333334
+    },
+    {
+      "time": 27.933333333333334,
+      "length": 0.14,
+      "kind": "pop",
+      "peak_dbfs": -29.0,
+      "pan": 0.0,
+      "label": "关注页出现：轻柔短提示",
+      "end": 28.073333333333334
+    },
+    {
+      "time": 31.75,
+      "length": 0.5,
+      "kind": "end",
+      "peak_dbfs": -27.0,
+      "pan": 0.0,
+      "label": "预留尾停：温和单次收尾提示",
+      "end": 32.25
+    }
+  ],
+  "mix_loudness_measurement": {
+    "input_i": "-15.34",
+    "input_tp": "-3.93",
+    "input_lra": "2.20",
+    "input_thresh": "-25.79",
+    "note": "Measured only; loudnorm output discarded, delivered PCM mix is unnormalized."
+  }
+}

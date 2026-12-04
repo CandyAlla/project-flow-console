@@ -1,0 +1,113 @@
+{
+  "commit": "f66af1ec45594475f8a0215b9c8e1e763b76a9ae",
+  "task": {
+    "id": "demo001",
+    "title": "调整设置页间距",
+    "stage": "execute"
+  },
+  "scope": "Unmodified pinned frontend; read-only demo responses; native crop of four adjacent workflow nodes",
+  "clip": {
+    "x": 517,
+    "y": 429.53125,
+    "width": 208,
+    "height": 208
+  },
+  "deviceScaleFactor": 3,
+  "nodes": [
+    {
+      "id": "plan",
+      "text": "✓\nPlan 验收\n只读",
+      "active": false,
+      "completed": true,
+      "disabled": false,
+      "rect": {
+        "x": 517,
+        "y": 429.53125,
+        "width": 208,
+        "height": 52
+      }
+    },
+    {
+      "id": "worktree",
+      "text": "✓\nWorktree\n只读",
+      "active": false,
+      "completed": true,
+      "disabled": false,
+      "rect": {
+        "x": 517,
+        "y": 481.53125,
+        "width": 208,
+        "height": 52
+      }
+    },
+    {
+      "id": "execute",
+      "text": "5\n执行\n当前",
+      "active": true,
+      "completed": false,
+      "disabled": false,
+      "rect": {
+        "x": 517,
+        "y": 533.53125,
+        "width": 208,
+        "height": 52
+      }
+    },
+    {
+      "id": "verify",
+      "text": "6\n人工验收",
+      "active": false,
+      "completed": false,
+      "disabled": true,
+      "rect": {
+        "x": 517,
+        "y": 585.53125,
+        "width": 208,
+        "height": 52
+      }
+    }
+  ],
+  "errors": [],
+  "requests": [
+    {
+      "method": "GET",
+      "path": "/"
+    },
+    {
+      "method": "GET",
+      "path": "/assets/devconductor-cat-512.png"
+    },
+    {
+      "method": "GET",
+      "path": "/app.js"
+    },
+    {
+      "method": "GET",
+      "path": "/api/hub/projects"
+    },
+    {
+      "method": "GET",
+      "path": "/api/health"
+    },
+    {
+      "method": "GET",
+      "path": "/api/branches"
+    },
+    {
+      "method": "GET",
+      "path": "/assets/devconductor-cat-32.png"
+    },
+    {
+      "method": "GET",
+      "path": "/api/worktrees"
+    },
+    {
+      "method": "GET",
+      "path": "/api/tasks"
+    },
+    {
+      "method": "GET",
+      "path": "/api/tasks/demo001"
+    }
+  ]
+}

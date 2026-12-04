@@ -1,0 +1,79 @@
+{
+  "file": "episode-01-sfx-natural-v2.wav",
+  "source": "Original local mathematical synthesis; no external samples",
+  "alignment": "natural-v2 estimated timeline; narration mix not yet auditioned",
+  "duration_seconds": 46.7,
+  "sample_rate": 48000,
+  "channels": 2,
+  "bit_depth": 16,
+  "frames": 2241600,
+  "peak_dbfs": -27.0,
+  "events": [
+    {
+      "time": 4.9,
+      "length": 0.12,
+      "kind": "pop",
+      "peak_dbfs": -29.0,
+      "pan": 0.0,
+      "label": "需求数量出现：轻柔低音提示",
+      "end": 5.02,
+      "measured_peak_dbfs": -29.0,
+      "active_rms_dbfs": -36.6
+    },
+    {
+      "time": 10.4,
+      "length": 0.085,
+      "kind": "tick",
+      "peak_dbfs": -30.0,
+      "pan": -0.06,
+      "label": "四步流程开始点亮：短促圆润轻点",
+      "end": 10.485,
+      "measured_peak_dbfs": -30.0,
+      "active_rms_dbfs": -38.8
+    },
+    {
+      "time": 14.9,
+      "length": 0.24,
+      "kind": "paper",
+      "peak_dbfs": -28.5,
+      "pan": 0.06,
+      "label": "开始切换任务：柔和翻页声",
+      "end": 15.14,
+      "measured_peak_dbfs": -28.5,
+      "active_rms_dbfs": -42.82
+    },
+    {
+      "time": 23.0,
+      "length": 0.29,
+      "kind": "reveal",
+      "peak_dbfs": -28.0,
+      "pan": 0.0,
+      "label": "产品界面入场：轻微空气转场",
+      "end": 23.29,
+      "measured_peak_dbfs": -28.0,
+      "active_rms_dbfs": -42.22
+    },
+    {
+      "time": 39.4,
+      "length": 0.14,
+      "kind": "pop",
+      "peak_dbfs": -29.0,
+      "pan": 0.0,
+      "label": "关注页出现：轻柔短提示",
+      "end": 39.54,
+      "measured_peak_dbfs": -29.0,
+      "active_rms_dbfs": -36.57
+    },
+    {
+      "time": 46.05,
+      "length": 0.5,
+      "kind": "end",
+      "peak_dbfs": -27.0,
+      "pan": 0.0,
+      "label": "预留尾停：温和单次收尾提示",
+      "end": 46.55,
+      "measured_peak_dbfs": -27.0,
+      "active_rms_dbfs": -35.63
+    }
+  ]
+}

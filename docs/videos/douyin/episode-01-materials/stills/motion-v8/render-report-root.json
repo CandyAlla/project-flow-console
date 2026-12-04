@@ -1,0 +1,48 @@
+{
+  "source": "audio/4431D51E-B491-4F59-8C5D-15F08B96068D/4431D51E-B491-4F59-8C5D-15F08B96068D.mp4",
+  "source_sha256": "13854c41880fbbe8cb403e1da0c02a9706e81aab39c62ef28670411d710277ed",
+  "scope": "Four internal video shots only. Existing burned captions preserved; no audio or full episode rendered.",
+  "shots": [
+    {
+      "file": "video/motion-v8/shot-01-motion.mp4",
+      "startFrame": 0,
+      "endFrame": 207,
+      "frames": 207,
+      "duration": 6.9,
+      "events": [
+        "Original question panel: one 6% soft pulse at 0.8s",
+        "10 requests: 8% pulse at original pop SFX"
+      ]
+    },
+    {
+      "file": "video/motion-v8/shot-02-motion.mp4",
+      "startFrame": 207,
+      "endFrame": 387,
+      "frames": 180,
+      "duration": 6.0,
+      "events": [
+        "Four original step states gently pulse at their existing switch times; no new states"
+      ]
+    },
+    {
+      "file": "video/motion-v8/shot-03-motion.mp4",
+      "startFrame": 387,
+      "endFrame": 544,
+      "frames": 157,
+      "duration": 5.233333333333333,
+      "events": [
+        "Selection click ripples follow existing task changes; question receives 3.5% emphasis"
+      ]
+    },
+    {
+      "file": "video/motion-v8/shot-05-motion.mp4",
+      "startFrame": 886,
+      "endFrame": 1017,
+      "frames": 131,
+      "duration": 4.366666666666666,
+      "events": [
+        "Existing follow text 6% pulse and brand panel 1.8% slow breath, then settle"
+      ]
+    }
+  ]
+}

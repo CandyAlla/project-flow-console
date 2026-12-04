@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第一期 · 可编辑画面源文件</title>
+<style>
+:root{--paper:#f2f0e7;--ink:#222c2b;--muted:#64706a;--green:#215c45;--lime:#d7ee8c;--line:#d2d6ca}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font-family:"PingFang SC","Hiragino Sans GB",sans-serif}#frame{position:relative;width:1080px;height:1920px;overflow:hidden;background:var(--paper)}
+.mast{position:absolute;left:76px;right:124px;top:116px;display:flex;justify-content:space-between;align-items:center;font-size:27px;letter-spacing:3px}.episode{display:flex;align-items:center;gap:15px}.episode b{background:var(--ink);color:var(--paper);padding:8px 14px;font-size:24px;letter-spacing:1px}.rule{position:absolute;top:200px;left:76px;right:124px;border-top:2px solid var(--ink)}
+.headline{position:absolute;left:76px;right:124px;top:270px;font-size:76px;line-height:1.24;font-weight:650;letter-spacing:-3px}.headline .accent{color:var(--green)}.eyebrow{font-size:26px;letter-spacing:3px;margin-bottom:22px;color:var(--muted);font-weight:500}.number{font-size:160px;font-weight:700;line-height:1}.headnote{font-size:34px;font-weight:500;color:var(--muted);letter-spacing:0;margin-top:25px}.underline{display:inline-block;border-bottom:10px solid var(--lime)}
+.window{position:absolute;left:76px;right:124px;top:690px;height:690px;background:white;border:2px solid var(--line);border-radius:18px;overflow:hidden}.windowbar{height:67px;border-bottom:2px solid #e7e9e2;display:flex;align-items:center;gap:10px;padding:0 26px;font-size:23px;color:var(--muted)}.dot{width:12px;height:12px;border-radius:50%;background:#b9c1b6}.windowbar span:last-child{margin-left:16px}.chat{display:flex;height:623px}.sidebar{width:270px;background:#f8f9f5;padding:26px 15px;flex-shrink:0;border-right:1px solid #e7e9e2}.sidebar h3{font-size:23px;padding:0 10px;margin:0 0 25px;color:var(--muted);font-weight:500}.task{font-size:25px;line-height:1.45;padding:20px 15px;margin-bottom:12px;border-radius:9px;color:#58665b}.task.active{color:var(--green);background:#e3eddd;font-weight:650}.chatbody{padding:29px 30px;flex:1}.chat-title{font-size:29px;font-weight:600;margin-bottom:30px;padding-bottom:22px;border-bottom:1px solid #eee}.role{font-size:19px;letter-spacing:2px;color:var(--muted);margin:20px 0 10px}.message{font-size:28px;line-height:1.7}.message.user{background:#f3f5ef;border-radius:12px;padding:18px 22px}.message.ai{padding:0 6px}.cursor{display:inline-block;width:9px;height:26px;background:var(--green);vertical-align:middle;margin-left:8px}
+.sourcelabel{position:absolute;top:1407px;left:76px;font-size:23px;color:var(--muted)}.footer{position:absolute;left:76px;right:124px;bottom:193px;display:flex;justify-content:space-between;align-items:center;color:var(--muted);font-size:23px}.footer img{width:39px;height:39px;vertical-align:middle;margin-right:12px}.subtitle{position:absolute;left:76px;right:124px;top:1503px;min-height:130px;display:flex;justify-content:center;align-items:center;text-align:center;font-size:43px;line-height:1.45;font-weight:600;letter-spacing:-1px}.subtitle span{background:var(--ink);color:#fff;border-radius:8px;padding:13px 24px;max-width:100%;box-decoration-break:clone}.progress{position:absolute;bottom:140px;left:76px;right:124px;height:4px;background:var(--line)}.progress i{display:block;height:4px;background:var(--green)}
+.flow{display:flex;align-items:center;gap:12px;margin-top:30px;letter-spacing:0}.flow-step{font-size:33px;padding:18px 16px;border:2px solid #bcc6b6;border-radius:8px;background:#fff;white-space:nowrap;color:#8b9488}.flow-step.active{background:var(--green);border-color:var(--green);color:#fff}.flow-step.done{background:#e4edce;color:var(--green);border-color:#cad8b9}.arrow{font-size:27px;font-weight:400;color:#7a8479}.question{background:var(--lime);padding:22px 28px;margin-left:-10px;display:inline-block;line-height:1.3}.sequence{display:flex;gap:15px;margin-top:26px}.sequence span{padding:10px 20px;border:2px solid var(--line);font-size:25px;border-radius:7px;letter-spacing:0}.sequence .active{background:var(--green);border-color:var(--green);color:white}
+.product{position:absolute;left:76px;right:124px;top:650px;height:740px;overflow:hidden;border:2px solid #c9d0c4;border-radius:15px;background:white;display:flex;align-items:center;justify-content:center}.product img{width:100%;height:100%;object-fit:contain}.product.full{height:590px;top:730px}.product.crop{top:620px;height:800px;align-items:flex-start}.product.crop img{width:100%;height:auto;object-fit:contain}.product-label{position:absolute;left:76px;top:1422px;font-size:23px;color:var(--muted)}.brandtitle{font-size:79px;letter-spacing:-4px}.brandline{font-size:42px;font-weight:500;color:var(--green);margin-top:22px;letter-spacing:0}.brandlock{display:flex;align-items:center;gap:22px}.brandlock img{width:93px;height:93px}.endnote{font-size:60px;margin-top:42px;line-height:1.4}
+.product.nodes{top:620px;height:800px;display:block}.node-task{height:86px;display:flex;justify-content:center;align-items:center;gap:20px;font-size:35px}.node-task-label{font-size:25px;color:var(--muted)}.node-flow{height:690px;margin:0 26px}.node-flow img{display:block;width:100%;height:100%;object-fit:contain}
+.cover .headline{top:340px;font-size:100px;letter-spacing:-5px;line-height:1.3}.cover .subhead{position:absolute;top:840px;left:76px;font-size:37px;color:var(--muted)}.cover .diagram{position:absolute;top:1015px;left:76px;right:124px;border-top:2px solid var(--ink);padding-top:31px}.cover .diagram .row{display:flex;justify-content:space-between;align-items:center;padding:20px 0;font-size:32px;border-bottom:1px solid var(--line)}.cover .diagram .row em{font-style:normal;color:var(--green);background:#e2eacb;padding:7px 18px;font-size:26px}.cover .diagram-label{color:var(--muted);font-size:22px;margin-bottom:12px}.cover .brand{position:absolute;left:76px;top:1505px;display:flex;gap:20px;align-items:center;font-size:48px;font-weight:600;letter-spacing:-2px}.cover .brand img{width:76px;height:76px}.cover .brand small{font-size:25px;font-weight:500;letter-spacing:0;display:block;color:var(--muted);margin-top:7px}.cover .footer{bottom:180px}.compact.cover .headline{top:270px;font-size:88px}.compact.cover .subhead{top:660px}.compact.cover .diagram{top:775px}.compact.cover .diagram .row{padding:13px 0}.compact.cover .brand{top:1185px}.compact.cover .footer{display:none}
+body.overlay{background:transparent}body.overlay #frame{width:960px;height:400px;background:transparent;display:flex;align-items:center;justify-content:center;padding:26px}.card{background:var(--paper);border:2px solid var(--ink);border-radius:18px;padding:39px 42px;width:100%;}.card-label{font-size:26px;color:var(--muted);margin-bottom:18px;letter-spacing:2px}.card-main{font-size:67px;line-height:1.35;font-weight:650;letter-spacing:-2px}.card-main.brandtitle{font-size:68px}.card .flow{margin:0;gap:10px}.card .flow-step{font-size:33px;padding:18px 13px}.card .arrow{font-size:23px}.card .small{font-size:32px;color:var(--green);margin-top:16px}
+.follow-panel{position:absolute;left:76px;right:124px;top:790px;height:610px;border-radius:18px;background:var(--green);color:var(--paper);padding:64px 54px}.follow-panel img{width:118px;height:118px}.follow-brand{font-size:74px;font-weight:650;letter-spacing:-3px;margin-top:24px}.follow-note{font-size:36px;line-height:1.7;margin-top:32px;color:#dbe7d6}
+</style>
+<main id="frame"></main>
+<script src="timing.js"></script>
+<script>
+const q=new URLSearchParams(location.search),mode=q.get('mode')||'scene',t=Number(q.get('t')||0),frame=document.querySelector('#frame');
+const tasks=['调整设置页间距','梳理登录页交互','修复空列表提示'];
+const timing=globalThis.EP01_TIMING,subs=timing.cues;
+const hookV5=q.get('hook')==='v5'||timing.version==='hook-v5';
+const questionV6=q.get('hook')==='question-v6'||timing.version==='question-v6';
+const progressV7=q.get('progress')==='v7';
+const taskProgressAt=Number(q.get('taskProgressAt')??timing.taskProgressAt??734/30);
+const {workloadAt=4.9,questionAt=19.5,productDetailAt=25.9,continueAt=33.9}=timing;
+// The question's spoken duration is supplied after TTS review; it is not capped at 3s.
+const introWorkloadAt=Number(q.get('introWorkloadAt')??timing.workloadAt);
+const introEnd=Number(q.get('introEnd')??timing.shots[0].end);
+const introQuestionAt=Number(q.get('introQuestionAt')??timing.introQuestionAt??0.8);
+const introSwitchMarks=timing.introSwitchMarks??[0.6,1.2,1.8];
+const mast=()=>'<div class="mast"><div class="episode"><b>01</b> 开发记录</div><span>DEVCONDUCTOR</span></div><div class="rule"></div>';
+const footer=()=>'<div class="footer"><span><img src="devconductor-cat.png">DevConductor</span><span>为什么做这个工具</span></div>';
+function flow(n){return '<div class="flow">'+['读需求','问清楚','出方案','执行'].map((s,i)=>(i?'<span class="arrow">→</span>':'')+'<span class="flow-step '+(i===n?'active':i<n?'done':'')+'">'+s+'</span>').join('')+'</div>'}
+function chat(active=0){const asks=['把设置页的项目间距统一一下。','先把登录页的交互梳理清楚。','列表没有内容时，补一个提示。'];const replies=['先看一下现有布局和间距规则，再确认这次调整的范围。','需要确认登录入口、返回方式，以及失败时如何提示。','先确认空列表出现的场景，再整理提示文案和展示位置。'];return '<div class="window"><div class="windowbar"><i class="dot"></i><i class="dot"></i><i class="dot"></i><span>AI 开发聊天 · 画面示意</span></div><div class="chat"><aside class="sidebar"><h3>任务聊天</h3>'+tasks.map((x,i)=>'<div class="task '+(active===i?'active':'')+'">'+x+'</div>').join('')+'</aside><div class="chatbody"><div class="chat-title">'+tasks[active]+'</div><div class="role">我</div><div class="message user">'+asks[active]+'</div><div class="role">AI</div><div class="message ai">'+replies[active]+'<i class="cursor"></i></div></div></div></div><div class="sourcelabel">聊天画面示意 · 非真实对话</div>'}
+if(mode==='cover'){
+ const compact=q.get('ratio')==='3x4';frame.className='cover'+(compact?' compact':'');if(compact)frame.style.height='1440px';
+ frame.innerHTML=mast()+'<div class="headline">几个 AI 任务<br>一起做，<br><span class="underline">进度怎么记？</span></div><div class="subhead">一周 ≈ 10 个需求的开发日常</div><div class="diagram"><div class="diagram-label">从聊天切换，到看清每个任务的阶段</div><div class="row"><span>任务 A</span><em>读需求</em></div><div class="row"><span>任务 B</span><em>出方案</em></div><div class="row"><span>任务 C</span><em>执行</em></div></div><div class="brand"><img src="devconductor-cat.png"><div>DevConductor<small>我把自己的开发流程做成了工具</small></div></div>'+footer();
+}else if(mode==='overlay'){
+ document.body.className='overlay';const name=q.get('name')||'workload';let content='';
+ if(name==='workload')content='<div class="card-label">AI 开发日常</div><div class="card-main">一周 ≈ 10 个需求</div>';
+ else if(name==='question')content='<div class="card-main">刚才那个<br>做到哪儿了？</div>';
+ else if(name==='continue')content='<div class="card-main">从当前阶段<br>接着往下做</div>';
+ else if(name==='follow')content='<div class="card-main">关注我</div><div class="small">看我把这个工具一点点完善起来</div>';
+ else if(name==='brand')content='<div class="card-main brandtitle">DevConductor</div><div class="small">AI 开发工作台</div>';
+ else content='<div class="card-label">我原来的开发流程</div>'+flow(name==='flow-all'?-1:Number(name.slice(-1))-1);
+ frame.innerHTML='<div class="card">'+content+'</div>';
+}else{
+ let scene=Math.max(0,timing.shots.findIndex(s=>t>=s.start&&t<s.end))+1,body='';
+ if(questionV6&&t<introEnd)scene=1;
+ if(scene===1){
+  if(questionV6){
+   if(t<introWorkloadAt){
+    const active=introSwitchMarks.filter(v=>t>=v).length%tasks.length;
+    const question=t>=introQuestionAt?'<br><span class="question" style="font-size:64px;margin-top:26px">你还记得<br>谁做到哪了吗？</span>':'';
+    body='<div class="headline">AI 同时干几个任务'+question+'</div>'+chat(active);
+   }else body='<div class="headline"><div class="eyebrow">用 AI 做开发</div>一周大概<br><span class="accent number">10</span><span style="font-size:66px"> 个需求</span></div>'+chat(0);
+  }else if(hookV5&&t<workloadAt){
+   const active=t<2?[0.6,1.2,1.8].filter(v=>t>=v).length%tasks.length:0;
+   const headline=t<2?'AI 在干活<br><span class="accent">我在翻聊天记录</span>':'<span class="question">刚才那个<br>做到哪儿了？</span>';
+   body='<div class="headline"><div class="eyebrow">几个任务同时做</div>'+headline+'</div>'+chat(active);
+  }else body='<div class="headline"><div class="eyebrow">用 AI 做开发</div>'+(t<workloadAt?'从接手项目开始<br>一个个需求往前做':'一周大概<br><span class="accent number">10</span><span style="font-size:66px"> 个需求</span>')+'</div>'+chat(0);
+ }
+ if(scene===2){body='<div class="headline"><div class="eyebrow">原来的开发流程</div>就是跟 AI 聊天'+flow(timing.flowMarks.filter(v=>t>=v).length-1)+'</div>'+chat(0)}
+ if(scene===3){let active=t<questionAt?(timing.switchMarks.filter(v=>t>=v).length-1)%3:0;body='<div class="headline"><div class="eyebrow">几个任务同时做</div>'+(t<questionAt?'来回切着切着……':'<span class="question">刚才那个<br>做到哪儿了？</span>')+'<div class="sequence">'+tasks.map((_,i)=>'<span class="'+(active===i?'active':'')+'">任务 '+String.fromCharCode(65+i)+'</span>').join('')+'</div></div>'+chat(active)}
+ if(scene===4){
+  const isFull=t<productDetailAt,showNodes=progressV7&&t>=taskProgressAt;
+  const product=showNodes?'<div class="product nodes"><div class="node-task"><span class="node-task-label">当前任务</span><strong>调整设置页间距</strong></div><div class="node-flow"><img src="../capture/progress-v7/nodes-plan-through-verify.png" alt="原版流程节点：Plan验收和Worktree已完成，执行为当前节点，人工验收尚未到达"></div></div>':'<div class="product '+(isFull?'full':'crop')+'"><img src="../capture/'+(isFull?'product-full.png':'product-tasks.png')+'"></div>';
+  body='<div class="headline"><div class="eyebrow">把自己的流程做成工具</div><div class="brandlock"><img src="devconductor-cat.png"><span class="brandtitle">DevConductor</span></div><div class="brandline">'+(t>=continueAt?'从当前阶段接着往下做':showNodes?'每个任务的节点进度':'AI 开发工作台')+'</div></div>'+product+'<div class="product-label">原版界面 · 演示数据</div>';
+ }
+ if(scene===5){body='<div class="headline"><div class="eyebrow">后面继续记录开发过程</div><span class="underline">关注我</span><div class="endnote">看我把这个工具<br>一点点完善起来</div></div><div class="follow-panel"><img src="devconductor-cat.png"><div class="follow-brand">DevConductor</div><div class="follow-note">从自己的开发流程出发<br>继续做，继续改进</div></div>'}
+ const sub=subs.find(([a,b])=>t>=a&&t<b);frame.innerHTML=mast()+body+footer()+(q.get('subtitles')==='0'?'':'<div class="subtitle"><span>'+(sub?sub[2]:'')+'</span></div>')+'<div class="progress"><i style="width:'+Math.min(100,t/timing.duration*100)+'%"></i></div>';
+}
+window.sceneReady=Promise.all([...document.images].map(im=>im.complete?Promise.resolve():new Promise(r=>{im.onload=r;im.onerror=r}))).then(()=>document.fonts.ready);
+</script>
+</html>

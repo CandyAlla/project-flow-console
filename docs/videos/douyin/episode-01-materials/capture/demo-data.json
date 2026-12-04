@@ -1,0 +1,295 @@
+{
+  "commit": "f66af1ec45594475f8a0215b9c8e1e763b76a9ae",
+  "health": {
+    "ok": true,
+    "token": "demo-only-not-a-secret",
+    "codex": {
+      "version": "演示 API · 无 AI 运行"
+    },
+    "project": {
+      "id": "video-demo",
+      "name": "演示项目（示例数据）",
+      "defaultBaseBranch": "main"
+    },
+    "scheduler": {
+      "maxConcurrentJobs": 8,
+      "runningJobs": 1,
+      "queuedJobs": 0
+    },
+    "features": {
+      "taskManagement": true,
+      "knowledge": true,
+      "quickMode": true,
+      "codexAppLink": false
+    },
+    "paths": {
+      "repo": "/demo/project"
+    },
+    "skills": {
+      "execution": [],
+      "review": []
+    },
+    "warnings": []
+  },
+  "tasks": [
+    {
+      "id": "demo001",
+      "title": "调整设置页间距",
+      "stage": "execute",
+      "maxStageIndex": 4,
+      "createdAt": "2026-10-31T10:00:00+08:00",
+      "updatedAt": "2026-10-31T10:00:00+08:00",
+      "activeJob": "execution",
+      "jobState": "running",
+      "source": {
+        "type": "text",
+        "text": "用于视频演示的虚构任务"
+      },
+      "sourceRead": {
+        "status": "ready",
+        "snapshot": {
+          "body": "用于视频演示的虚构需求",
+          "coverage": "complete",
+          "missingSections": [],
+          "missingAttachments": []
+        }
+      },
+      "discussion": {
+        "status": "ready",
+        "messages": [],
+        "result": {
+          "summary": "演示任务：交互范围已整理，等待确认。",
+          "ready_for_plan": false,
+          "questions": []
+        }
+      },
+      "plan": {
+        "status": "ready",
+        "finalPath": "Docs/Tasks/demo-plan.md"
+      },
+      "paths": {
+        "planRelative": "Docs/Tasks/demo-plan.md"
+      },
+      "worktree": {
+        "status": "ready",
+        "name": "demo-worktree",
+        "branch": "demo/video-example",
+        "path": "/demo/worktrees/video-example"
+      },
+      "execution": {
+        "status": "running",
+        "flowMode": "standard",
+        "phase": "implementation",
+        "logs": [
+          {
+            "time": "2026-10-31T10:00:00+08:00",
+            "message": "演示记录：正在读取事实与界面布局"
+          },
+          {
+            "time": "2026-10-31T10:00:00+08:00",
+            "message": "演示记录：应用文件改动，调整设置页间距"
+          },
+          {
+            "time": "2026-10-31T10:00:00+08:00",
+            "message": "演示记录：执行检查，核对不同窗口宽度"
+          }
+        ]
+      },
+      "git": {
+        "committed": false
+      },
+      "events": [],
+      "sessions": {},
+      "agentMemory": {
+        "logicalAgentId": "demo001",
+        "version": 1,
+        "sessions": {},
+        "facts": []
+      }
+    },
+    {
+      "id": "demo002",
+      "title": "梳理登录页交互",
+      "stage": "discuss",
+      "maxStageIndex": 1,
+      "createdAt": "2026-10-31T10:00:00+08:00",
+      "updatedAt": "2026-10-31T10:00:00+08:00",
+      "activeJob": null,
+      "jobState": "idle",
+      "source": {
+        "type": "text",
+        "text": "用于视频演示的虚构任务"
+      },
+      "sourceRead": {
+        "status": "ready",
+        "snapshot": {
+          "body": "用于视频演示的虚构需求",
+          "coverage": "complete",
+          "missingSections": [],
+          "missingAttachments": []
+        }
+      },
+      "discussion": {
+        "status": "ready",
+        "messages": [],
+        "result": {
+          "summary": "演示任务：交互范围已整理，等待确认。",
+          "ready_for_plan": false,
+          "questions": []
+        }
+      },
+      "plan": {
+        "status": "ready",
+        "finalPath": "Docs/Tasks/demo-plan.md"
+      },
+      "paths": {
+        "planRelative": "Docs/Tasks/demo-plan.md"
+      },
+      "worktree": {
+        "status": "idle"
+      },
+      "execution": {
+        "status": "idle"
+      },
+      "git": {
+        "committed": false
+      },
+      "events": [],
+      "sessions": {},
+      "agentMemory": {
+        "logicalAgentId": "demo002",
+        "version": 1,
+        "sessions": {},
+        "facts": []
+      }
+    },
+    {
+      "id": "demo003",
+      "title": "修复空列表提示",
+      "stage": "plan",
+      "maxStageIndex": 2,
+      "createdAt": "2026-10-31T10:00:00+08:00",
+      "updatedAt": "2026-10-31T10:00:00+08:00",
+      "activeJob": null,
+      "jobState": "idle",
+      "source": {
+        "type": "text",
+        "text": "用于视频演示的虚构任务"
+      },
+      "sourceRead": {
+        "status": "ready",
+        "snapshot": {
+          "body": "用于视频演示的虚构需求",
+          "coverage": "complete",
+          "missingSections": [],
+          "missingAttachments": []
+        }
+      },
+      "discussion": {
+        "status": "ready",
+        "messages": [],
+        "result": {
+          "summary": "演示任务：交互范围已整理，等待确认。",
+          "ready_for_plan": false,
+          "questions": []
+        }
+      },
+      "plan": {
+        "status": "ready",
+        "result": {
+          "summary": "演示任务：空列表提示方案待确认。",
+          "goals": [
+            "显示清楚的空列表提示"
+          ],
+          "non_goals": [],
+          "decisions": [],
+          "acceptance_criteria": [],
+          "implementation_steps": [],
+          "risks": []
+        }
+      },
+      "paths": {
+        "planRelative": "Docs/Tasks/demo-plan.md"
+      },
+      "worktree": {
+        "status": "idle"
+      },
+      "execution": {
+        "status": "idle"
+      },
+      "git": {
+        "committed": false
+      },
+      "events": [],
+      "sessions": {},
+      "agentMemory": {
+        "logicalAgentId": "demo003",
+        "version": 1,
+        "sessions": {},
+        "facts": []
+      }
+    }
+  ],
+  "summaries": [
+    {
+      "id": "demo001",
+      "title": "调整设置页间距",
+      "stage": "execute",
+      "maxStageIndex": 4,
+      "createdAt": "2026-10-31T10:00:00+08:00",
+      "updatedAt": "2026-10-31T10:00:00+08:00",
+      "activeJob": "execution",
+      "jobState": "running",
+      "state": "running",
+      "agent": {
+        "id": "demo001",
+        "sessionCount": 0
+      },
+      "sourceReadStatus": "ready",
+      "worktree": {
+        "status": "ready",
+        "name": "demo-worktree",
+        "branch": "demo/video-example",
+        "path": "/demo/worktrees/video-example"
+      }
+    },
+    {
+      "id": "demo002",
+      "title": "梳理登录页交互",
+      "stage": "discuss",
+      "maxStageIndex": 1,
+      "createdAt": "2026-10-31T10:00:00+08:00",
+      "updatedAt": "2026-10-31T10:00:00+08:00",
+      "activeJob": null,
+      "jobState": "idle",
+      "state": "attention",
+      "agent": {
+        "id": "demo002",
+        "sessionCount": 0
+      },
+      "sourceReadStatus": "ready",
+      "worktree": {
+        "status": "idle"
+      }
+    },
+    {
+      "id": "demo003",
+      "title": "修复空列表提示",
+      "stage": "plan",
+      "maxStageIndex": 2,
+      "createdAt": "2026-10-31T10:00:00+08:00",
+      "updatedAt": "2026-10-31T10:00:00+08:00",
+      "activeJob": null,
+      "jobState": "idle",
+      "state": "attention",
+      "agent": {
+        "id": "demo003",
+        "sessionCount": 0
+      },
+      "sourceReadStatus": "ready",
+      "worktree": {
+        "status": "idle"
+      }
+    }
+  ]
+}

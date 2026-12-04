@@ -1,0 +1,151 @@
+{
+  "question_text": "AI 同时干几个任务，你还记得谁做到哪了吗？",
+  "tempo": 0.9,
+  "pitch": "Preserved with FFmpeg atempo; no asetrate pitch shift",
+  "original_mp3_sha256": "2aafbfeca9827b75599e56f471795ccca0bb8ab92b7394d93f1c25ac655eddbe",
+  "base_narration_sha256": "16dd7758e217adfbc62302c5fcaeed9c41d39806ff2097c29f2e89a2bcb4d4d7",
+  "old_hook_end_seconds": 2.966666666666667,
+  "old_hook_end_frame_30fps": 89,
+  "new_hook_end_seconds": 4.566666666666666,
+  "new_hook_end_exact": "137/30",
+  "new_hook_end_frame_30fps": 137,
+  "new_hook_processed_sample_frames": 218526,
+  "new_hook_processed_seconds": 4.552625,
+  "complete_processed_hook_retained": true,
+  "padding_sample_frames": 674,
+  "padding_seconds": 0.014041666666666666,
+  "delta_seconds": 1.6,
+  "delta_exact": "48/30",
+  "delta_frames_30fps": 48,
+  "delta_sample_frames": 76800,
+  "duration_seconds": 33.9,
+  "video_frames_30fps": 1017,
+  "sample_frames": 1627200,
+  "sample_rate": 48000,
+  "channels": 2,
+  "bit_depth": 16,
+  "retained_suffix_byte_identical": true,
+  "base_suffix_pcm_sha256": "977efa6e9ca1ec398356bf3fb90f8eee6943fdf5a8067f20da26a9b21cc03cc8",
+  "new_suffix_pcm_sha256": "977efa6e9ca1ec398356bf3fb90f8eee6943fdf5a8067f20da26a9b21cc03cc8",
+  "sfx_shift_byte_identical": true,
+  "sfx_shift_method": "Prepend 76800 stereo PCM sample frames of digital silence to the complete original v4 sfx.wav; no resynthesis or gain change",
+  "splice_boundary_sample_values": [
+    0,
+    0,
+    -1,
+    -1
+  ],
+  "narration": {
+    "peak_dbfs": -3.928127371212092,
+    "clipped_samples": 0
+  },
+  "sfx": {
+    "peak_dbfs": -26.9981771647469,
+    "clipped_samples": 0
+  },
+  "unity_mix_check_only": {
+    "peak_dbfs": -3.928127371212092,
+    "clipped_samples": 0,
+    "note": "Calculated without writing a mix or a video"
+  },
+  "waveform_detection": {
+    "threshold_dbfs": -48,
+    "minimum_silence_seconds": 0.06,
+    "active_spans_seconds": [
+      [
+        0.283562,
+        2.029562
+      ],
+      [
+        2.404396,
+        4.250583
+      ]
+    ],
+    "comma_pause_seconds": [
+      2.029562,
+      2.404396
+    ],
+    "comma_pause_duration_seconds": 0.374834,
+    "next_retained_phrase_start_estimate_seconds": 4.62675,
+    "question_to_next_phrase_gap_estimate_seconds": 0.376167,
+    "method": "FFmpeg silence detection; acoustic estimates, not ASR or listening verification"
+  },
+  "subtitle_boundary_recommendation": {
+    "time_seconds": 2.2,
+    "video_frame_30fps": 66,
+    "cue1": [
+      0,
+      2.2,
+      "AI 同时干几个任务"
+    ],
+    "cue2": [
+      2.2,
+      4.566666666666666,
+      "你还记得谁做到哪了吗？"
+    ],
+    "status": "Recommendation supplied to parent; GUI application not verified by this audio task"
+  },
+  "shifted_sfx_events": [
+    {
+      "time": 4.566666666666666,
+      "length": 0.12,
+      "kind": "pop",
+      "peak_dbfs": -29.0,
+      "pan": 0.0,
+      "label": "需求数量出现：轻柔低音提示",
+      "end": 4.6866666666666665,
+      "original_time": 2.966666666666667
+    },
+    {
+      "time": 9.0,
+      "length": 0.085,
+      "kind": "tick",
+      "peak_dbfs": -30.0,
+      "pan": -0.06,
+      "label": "四步流程开始点亮：短促圆润轻点",
+      "end": 9.085,
+      "original_time": 7.4
+    },
+    {
+      "time": 12.9,
+      "length": 0.24,
+      "kind": "paper",
+      "peak_dbfs": -28.5,
+      "pan": 0.06,
+      "label": "开始切换任务：柔和翻页声",
+      "end": 13.139999999999999,
+      "original_time": 11.3
+    },
+    {
+      "time": 18.133333333333336,
+      "length": 0.29,
+      "kind": "reveal",
+      "peak_dbfs": -28.0,
+      "pan": 0.0,
+      "label": "产品界面入场：轻微空气转场",
+      "end": 18.423333333333336,
+      "original_time": 16.533333333333335
+    },
+    {
+      "time": 29.533333333333335,
+      "length": 0.14,
+      "kind": "pop",
+      "peak_dbfs": -29.0,
+      "pan": 0.0,
+      "label": "关注页出现：轻柔短提示",
+      "end": 29.673333333333336,
+      "original_time": 27.933333333333334
+    },
+    {
+      "time": 33.35,
+      "length": 0.5,
+      "kind": "end",
+      "peak_dbfs": -27.0,
+      "pan": 0.0,
+      "label": "预留尾停：温和单次收尾提示",
+      "end": 33.85,
+      "original_time": 31.75
+    }
+  ],
+  "scope": "Only new audio and this machine report in audio/question-v6; no timing or human documentation edits, no GUI interaction, no video export."
+}

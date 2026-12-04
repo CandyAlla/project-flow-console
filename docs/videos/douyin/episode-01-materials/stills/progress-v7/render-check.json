@@ -1,0 +1,265 @@
+{
+  "scope": "Fourth internal video only; no full episode/audio/caption generation",
+  "output": "/Users/mac/Leanna/Tools/ProjectFlowConsole/docs/videos/douyin/episode-01-materials/video/progress-v7/shot-04-progress.mp4",
+  "frames": 342,
+  "duration": 11.4,
+  "startFrame": 544,
+  "endFrame": 886,
+  "progressFrame": 734,
+  "progressLocalFrame": 190,
+  "states": [
+    {
+      "globalFrame": 544,
+      "globalSeconds": 18.133333333333333,
+      "localFrame": 0,
+      "nodesVisible": false,
+      "task": null,
+      "headline": "把自己的流程做成工具\nDevConductor\nAI 开发工作台",
+      "label": "原版界面 · 演示数据",
+      "subtitles": 0,
+      "missingImages": [],
+      "product": {
+        "left": 76,
+        "top": 730,
+        "right": 956,
+        "bottom": 1320,
+        "width": 880,
+        "height": 590
+      },
+      "labelBox": {
+        "left": 76,
+        "top": 1422,
+        "right": 286.828125,
+        "bottom": 1454,
+        "width": 210.828125,
+        "height": 32
+      },
+      "headlineBox": {
+        "left": 76,
+        "top": 270,
+        "right": 956,
+        "bottom": 496.265625,
+        "width": 880,
+        "height": 226.265625
+      },
+      "nodeSource": null
+    },
+    {
+      "globalFrame": 590,
+      "globalSeconds": 19.666666666666668,
+      "localFrame": 46,
+      "nodesVisible": false,
+      "task": null,
+      "headline": "把自己的流程做成工具\nDevConductor\nAI 开发工作台",
+      "label": "原版界面 · 演示数据",
+      "subtitles": 0,
+      "missingImages": [],
+      "product": {
+        "left": 76,
+        "top": 620,
+        "right": 956,
+        "bottom": 1420,
+        "width": 880,
+        "height": 800
+      },
+      "labelBox": {
+        "left": 76,
+        "top": 1422,
+        "right": 286.828125,
+        "bottom": 1454,
+        "width": 210.828125,
+        "height": 32
+      },
+      "headlineBox": {
+        "left": 76,
+        "top": 270,
+        "right": 956,
+        "bottom": 496.265625,
+        "width": 880,
+        "height": 226.265625
+      },
+      "nodeSource": null
+    },
+    {
+      "globalFrame": 651,
+      "globalSeconds": 21.7,
+      "localFrame": 107,
+      "nodesVisible": false,
+      "task": null,
+      "headline": "把自己的流程做成工具\nDevConductor\nAI 开发工作台",
+      "label": "原版界面 · 演示数据",
+      "subtitles": 0,
+      "missingImages": [],
+      "product": {
+        "left": 76,
+        "top": 620,
+        "right": 956,
+        "bottom": 1420,
+        "width": 880,
+        "height": 800
+      },
+      "labelBox": {
+        "left": 76,
+        "top": 1422,
+        "right": 286.828125,
+        "bottom": 1454,
+        "width": 210.828125,
+        "height": 32
+      },
+      "headlineBox": {
+        "left": 76,
+        "top": 270,
+        "right": 956,
+        "bottom": 496.265625,
+        "width": 880,
+        "height": 226.265625
+      },
+      "nodeSource": null
+    },
+    {
+      "globalFrame": 706,
+      "globalSeconds": 23.533333333333335,
+      "localFrame": 162,
+      "nodesVisible": false,
+      "task": null,
+      "headline": "把自己的流程做成工具\nDevConductor\nAI 开发工作台",
+      "label": "原版界面 · 演示数据",
+      "subtitles": 0,
+      "missingImages": [],
+      "product": {
+        "left": 76,
+        "top": 620,
+        "right": 956,
+        "bottom": 1420,
+        "width": 880,
+        "height": 800
+      },
+      "labelBox": {
+        "left": 76,
+        "top": 1422,
+        "right": 286.828125,
+        "bottom": 1454,
+        "width": 210.828125,
+        "height": 32
+      },
+      "headlineBox": {
+        "left": 76,
+        "top": 270,
+        "right": 956,
+        "bottom": 496.265625,
+        "width": 880,
+        "height": 226.265625
+      },
+      "nodeSource": null
+    },
+    {
+      "globalFrame": 734,
+      "globalSeconds": 24.466666666666665,
+      "localFrame": 190,
+      "nodesVisible": true,
+      "task": "当前任务\n调整设置页间距",
+      "headline": "把自己的流程做成工具\nDevConductor\n每个任务的节点进度",
+      "label": "原版界面 · 演示数据",
+      "subtitles": 0,
+      "missingImages": [],
+      "product": {
+        "left": 76,
+        "top": 620,
+        "right": 956,
+        "bottom": 1420,
+        "width": 880,
+        "height": 800
+      },
+      "labelBox": {
+        "left": 76,
+        "top": 1422,
+        "right": 286.828125,
+        "bottom": 1454,
+        "width": 210.828125,
+        "height": 32
+      },
+      "headlineBox": {
+        "left": 76,
+        "top": 270,
+        "right": 956,
+        "bottom": 496.265625,
+        "width": 880,
+        "height": 226.265625
+      },
+      "nodeSource": "../capture/progress-v7/nodes-plan-through-verify.png"
+    },
+    {
+      "globalFrame": 777,
+      "globalSeconds": 25.9,
+      "localFrame": 233,
+      "nodesVisible": true,
+      "task": "当前任务\n调整设置页间距",
+      "headline": "把自己的流程做成工具\nDevConductor\n从当前阶段接着往下做",
+      "label": "原版界面 · 演示数据",
+      "subtitles": 0,
+      "missingImages": [],
+      "product": {
+        "left": 76,
+        "top": 620,
+        "right": 956,
+        "bottom": 1420,
+        "width": 880,
+        "height": 800
+      },
+      "labelBox": {
+        "left": 76,
+        "top": 1422,
+        "right": 286.828125,
+        "bottom": 1454,
+        "width": 210.828125,
+        "height": 32
+      },
+      "headlineBox": {
+        "left": 76,
+        "top": 270,
+        "right": 956,
+        "bottom": 496.265625,
+        "width": 880,
+        "height": 226.265625
+      },
+      "nodeSource": "../capture/progress-v7/nodes-plan-through-verify.png"
+    },
+    {
+      "globalFrame": 825,
+      "globalSeconds": 27.5,
+      "localFrame": 281,
+      "nodesVisible": true,
+      "task": "当前任务\n调整设置页间距",
+      "headline": "把自己的流程做成工具\nDevConductor\n从当前阶段接着往下做",
+      "label": "原版界面 · 演示数据",
+      "subtitles": 0,
+      "missingImages": [],
+      "product": {
+        "left": 76,
+        "top": 620,
+        "right": 956,
+        "bottom": 1420,
+        "width": 880,
+        "height": 800
+      },
+      "labelBox": {
+        "left": 76,
+        "top": 1422,
+        "right": 286.828125,
+        "bottom": 1454,
+        "width": 210.828125,
+        "height": 32
+      },
+      "headlineBox": {
+        "left": 76,
+        "top": 270,
+        "right": 956,
+        "bottom": 496.265625,
+        "width": 880,
+        "height": 226.265625
+      },
+      "nodeSource": "../capture/progress-v7/nodes-plan-through-verify.png"
+    }
+  ],
+  "errors": []
+}

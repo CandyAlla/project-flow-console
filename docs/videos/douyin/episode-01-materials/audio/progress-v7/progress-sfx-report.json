@@ -1,0 +1,124 @@
+{
+  "file": "progress-sfx.wav",
+  "source_sfx": "docs/videos/douyin/episode-01-materials/audio/question-v6/sfx.wav",
+  "source_sfx_sha256": "477bf0b747c7e1fe8bba08d7a1d7dbc2d314ff1f6205b1c876ed6cf2560dd08e",
+  "duration_seconds": 33.9,
+  "video_frames_30fps": 1017,
+  "sample_frames": 1627200,
+  "sample_rate": 48000,
+  "channels": 2,
+  "bit_depth": 16,
+  "new_event": {
+    "time": 24.466666666666665,
+    "time_exact": "734/30",
+    "video_frame_30fps": 734,
+    "length": 0.1,
+    "end": 24.566666666666666,
+    "kind": "tick",
+    "target_peak_dbfs": -29.5,
+    "measured": {
+      "sample_peak_dbfs": -29.497,
+      "rms_dbfs": -38.047,
+      "clipped_samples": 0
+    },
+    "label": "切到任务节点进度画面：单次轻巧圆润短提示",
+    "source": "Original local synthesis reused from generate_sfx.py, deterministic seed 20261038, smooth zero-ended envelope, 690 Hz tone with low 1035 Hz harmonic"
+  },
+  "preserved_events": [
+    {
+      "time": 4.566666666666666,
+      "length": 0.12,
+      "kind": "pop",
+      "pcm_identical": true
+    },
+    {
+      "time": 9.0,
+      "length": 0.085,
+      "kind": "tick",
+      "pcm_identical": true
+    },
+    {
+      "time": 12.9,
+      "length": 0.24,
+      "kind": "paper",
+      "pcm_identical": true
+    },
+    {
+      "time": 18.133333333333336,
+      "length": 0.29,
+      "kind": "reveal",
+      "pcm_identical": true
+    },
+    {
+      "time": 29.533333333333335,
+      "length": 0.14,
+      "kind": "pop",
+      "pcm_identical": true
+    },
+    {
+      "time": 33.35,
+      "length": 0.5,
+      "kind": "end",
+      "pcm_identical": true
+    }
+  ],
+  "unchanged_outside_new_event": true,
+  "detected_nonzero_groups": [
+    [
+      4.567145833333333,
+      4.685041666666667
+    ],
+    [
+      9.000333333333334,
+      9.083208333333333
+    ],
+    [
+      12.902125,
+      13.137895833333333
+    ],
+    [
+      18.135854166666668,
+      18.420708333333334
+    ],
+    [
+      24.467041666666667,
+      24.565
+    ],
+    [
+      29.533875,
+      29.6710625
+    ],
+    [
+      33.352583333333335,
+      33.84277083333333
+    ]
+  ],
+  "detected_group_count": 7,
+  "second_hint_25_9_seconds_added": false,
+  "second_hint_decision": "One cue is enough for the new progress view; omit a second cue to keep speech and new BGM uncluttered.",
+  "whole_sfx": {
+    "sample_peak_dbfs": -26.998,
+    "rms_dbfs": -51.309,
+    "clipped_samples": 0
+  },
+  "voice_in_new_event_window": {
+    "sample_peak_dbfs": -9.374,
+    "rms_dbfs": -17.767,
+    "clipped_samples": 0
+  },
+  "voice_in_surrounding_500ms": {
+    "sample_peak_dbfs": -7.774,
+    "rms_dbfs": -17.353,
+    "clipped_samples": 0
+  },
+  "voice_file_sha256_before": "676fda305b45280de399a655f220120ce76d7ab49071b087eb40108400d3b944",
+  "voice_file_sha256_after": "676fda305b45280de399a655f220120ce76d7ab49071b087eb40108400d3b944",
+  "voice_file_unchanged": true,
+  "unity_voice_plus_sfx_check_only": {
+    "sample_peak_dbfs": -3.928,
+    "clipped_samples": 0,
+    "note": "Numerical check only; no mix file generated and BGM not included"
+  },
+  "scope": "Only audio/progress-v7/progress-sfx.wav and this machine report; no voice edits, GUI operations, full video export, music rendering, or delivery document edits.",
+  "limitations": "Waveform and level checks completed; subjective audition with the chosen BGM is still required in the parent editing task."
+}

@@ -1,0 +1,108 @@
+{
+  "source_hook": "docs/videos/douyin/episode-01-materials/audio/hook-v5/hook-original.mp3",
+  "source_hook_sha256": "1760a347f592facbd9770f1712b1995f66244e4d35aa7d0e4902d49d5bfa71a0",
+  "base_narration": "docs/videos/douyin/episode-01-materials/audio/conversational-v4/narration.wav",
+  "base_narration_sha256": "16dd7758e217adfbc62302c5fcaeed9c41d39806ff2097c29f2e89a2bcb4d4d7",
+  "tempo": 0.94,
+  "pitch": "preserved with FFmpeg atempo; no asetrate pitch shift",
+  "hook_processed_frames": 140528,
+  "hook_processed_duration": 2.9276666666666666,
+  "hook_padding_samples": 1872,
+  "hook_padding_seconds": 0.039,
+  "replacement_end_sample": 142400,
+  "replacement_end_seconds": 2.966666666666667,
+  "replacement_end_video_frame_30fps": 89,
+  "duration_seconds": 32.3,
+  "sample_frames": 1550400,
+  "sample_rate": 48000,
+  "channels": 2,
+  "bit_depth": 16,
+  "peak_dbfs": -3.928,
+  "clipped_samples": 0,
+  "retained_tail_pcm_sha256": "977efa6e9ca1ec398356bf3fb90f8eee6943fdf5a8067f20da26a9b21cc03cc8",
+  "actual_tail_pcm_sha256": "977efa6e9ca1ec398356bf3fb90f8eee6943fdf5a8067f20da26a9b21cc03cc8",
+  "tail_after_2_966667_byte_identical": true,
+  "processed_hook_complete_pcm_retained": true,
+  "boundary_samples_left_right_before_after": [
+    0,
+    0,
+    -1,
+    -1
+  ],
+  "silence_detection": {
+    "threshold_dbfs": -48,
+    "minimum_silence_seconds": 0.06,
+    "first_5_3_seconds": [
+      {
+        "start": 0.0,
+        "end": 0.190042,
+        "length": 0.190042
+      },
+      {
+        "start": 1.217042,
+        "end": 1.566562,
+        "length": 0.34952
+      },
+      {
+        "start": 2.770896,
+        "end": 3.02675,
+        "length": 0.255854
+      },
+      {
+        "start": 4.821646,
+        "end": 5.3,
+        "length": 0.478354
+      }
+    ]
+  },
+  "estimated_hook_active_spans": [
+    [
+      0.190042,
+      1.217042
+    ],
+    [
+      1.566562,
+      2.770896
+    ]
+  ],
+  "old_third_phrase_active_start_estimate": 3.02675,
+  "hook_to_third_phrase_gap_estimate": 0.255854,
+  "subtitle_split_recommendation": {
+    "time": 1.5,
+    "video_frame_30fps": 45,
+    "cue1": [
+      0,
+      1.5,
+      "AI在干活"
+    ],
+    "cue2": [
+      1.5,
+      2.966666666666667,
+      "我在翻聊天记录"
+    ],
+    "method": "Estimated from the two spoken regions separated by a detected comma pause; not ASR.",
+    "status": "Analysis suggestion only; not applied. The existing 40-frame boundary was retained."
+  },
+  "scope": "Only opening narration replaced; no video export, GUI actions or other documentation changes.",
+  "applied_boundary": {
+    "time_seconds": 1.3333333333333333,
+    "time_exact": "40/30",
+    "video_frame_30fps": 40,
+    "cue1": [
+      0,
+      1.3333333333333333,
+      "AI在干活"
+    ],
+    "cue2": [
+      1.3333333333333333,
+      2.966666666666667,
+      "我在翻聊天记录"
+    ],
+    "status": "Applied in Jianying by the parent agent; text replaced while retaining the existing two cue boundaries.",
+    "inside_measured_pause": [
+      1.217042,
+      1.566562
+    ],
+    "audio_changed": false
+  }
+}
