@@ -10,8 +10,11 @@ import time
 from datetime import datetime
 
 import director_device_acceptance
+import device_acceptance
+import director_decision_revision
 import director_handoff
-from director_execution import overlap_commit
+from director_decisions import answered_dependency, covers_finding
+from director_execution import ARCHIVED_DECISION_CHANGE, overlap_commit
 from task_manager import Manager, ManagerError, manager_root
 
 
@@ -79,9 +82,25 @@ def _updated_since(timestamp, previous):
         return False
 
 
+def _device_result_due(task, item, observations):
+    if not device_acceptance.enabled(task) or (task.get("verification") or {}).get("source") != "device_acceptance":
+        return False
+    if observations is None:
+        return True
+    # A busy peer may wake the version every five seconds. Keep the interval
+    # for each stable receipt even while other requirements change.
+    try:
+        checked = datetime.fromisoformat(item["updatedAt"].replace("Z", "+00:00"))
+        return (datetime.now(checked.tzinfo) - checked).total_seconds() >= 30
+    except (KeyError, TypeError, ValueError):
+        return True
+
+
 def _planning(service, profile, catalog, version, authorized):
     profile, current_commit = dispatch_baseline(profile, version)
     analysis = service.get(profile["id"], version, catalog, profile)
+    if analysis and analysis["status"] == "waiting_materials" and not analysis.get("stale"):
+        return None, analysis["error"], analysis["runId"]
     pin = (analysis.get("codeContext") or {}).get("dispatchCommit") if analysis else None
     # A mutable checkout report may have included uncommitted files. It cannot
     # establish what a new task will see at an immutable Git commit.
@@ -98,7 +117,11 @@ def _planning(service, profile, catalog, version, authorized):
         if (not analysis.get("report") or not re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", code.get("dispatchCommit") or "")
                 or code["dispatchCommit"] != code.get("commit")):
             return None, "派发报告缺少可核实的固定提交，请重新分析。", ""
-        return {**analysis["report"], "_dispatchCommit": code["dispatchCommit"]}, "", ""
+        from director_analysis_evidence import requirement_handoffs
+        return {**analysis["report"], "_dispatchCommit": code["dispatchCommit"],
+                "_documentOwners": {row["id"]: row["requirementIds"] for row in analysis.get("documents", [])
+                                    if row.get("id") and row.get("requirementIds") and not row.get("error")},
+                "_requirementEvidence": requirement_handoffs(analysis)}, "", ""
     if analysis["status"] in {"error", "cancelled"}:
         return None, analysis.get("error") or "版本分析已停止，可在版本分析中重试。", analysis.get("runId", "")
     return None, "正在核对版本需求的依赖与代码交叉。", analysis.get("runId", "")
@@ -109,29 +132,51 @@ def _dispatch_order(requirements, report):
     return sorted(requirements, key=lambda key: order.get(key, len(order)))
 
 
-def _after(other, requirements, items, prerequisites, wait):
+def _external_commit(row):
+    progress = row.get("progress") or {}
+    if progress.get("status") == "completed":
+        matches = re.findall(r"^交接提交[：:][ \t]*([a-f0-9]{40}|[a-f0-9]{64})[ \t]*$",
+                             (progress.get("evidence") or "").strip(), re.MULTILINE)
+        if len(matches) == 1:
+            return matches[0]
+    return ""
+
+
+def _after(other, requirements, items, prerequisites, wait, *, require_code=False):
     """Hold until ``other`` is done, or return "" and remember the task whose output must be visible."""
     row = requirements[other]
     item = items.get(other, {})
     task_id = (row.get("binding") or {}).get("taskId") or item.get("taskId")
     if item.get("selected") and item["status"] != "completed":
+        if item["status"] == "archived_unverified":
+            return wait + "「" + row["title"] + "」补齐验收依据。该前置任务已归档。"
         return wait + "「" + row["title"] + "」完成验收。"
     if task_id:
         if task_id not in prerequisites:
             prerequisites.append(task_id)
         return ""
-    progress = row.get("progress") or {}
-    if progress.get("status") != "completed" or not (progress.get("evidence") or "").strip():
-        return wait + "「" + row["title"] + "」的完成依据。"
+    if require_code:
+        commit = _external_commit(row)
+        if not commit:
+            return wait + "「" + row["title"] + "」的代码成果。请关联已验收的执行任务，或将进度登记为已完成并在依据中单列“交接提交：完整 Git SHA”。"
+        receipt = {"requirementId": other, "externalCommit": commit}
+        if receipt not in prerequisites:
+            prerequisites.append(receipt)
+    else:
+        progress = row.get("progress") or {}
+        if progress.get("status") != "completed" or not (progress.get("evidence") or "").strip():
+            return wait + "「" + row["title"] + "」的完成依据。"
     return ""
 
 
 def _overlap_wait(peer):
     reason = peer.get("reason") or ""
     if peer.get("status") == "waiting":
-        if reason.startswith("等待核对并提交当前实现"):
+        if reason.startswith("验收负责人处理仍未解决的真机失败项"):
+            return "复测失败的真机用例，详情见该需求的验收记录。"
+        if reason.startswith(("等待核对并提交当前实现", "受审改动待提交", "等待明确授权或手动提交当前实现", "提交负责人")):
             return "核对并提交当前实现。"
-        if reason.startswith("等待提交后绑定的目标平台真机验收结果"):
+        if reason.startswith(("等待提交后绑定的目标平台真机验收结果", "整合负责人", "出包负责人", "验收负责人")):
             return "核对可交接的实现提交和独立审查结果。"
         if reason == "独立审查后等待实际人工验收记录。":
             return "完成人工验收。"
@@ -152,15 +197,45 @@ def _saved_order(key, choice, requirements, items, prerequisites, title):
         return "你选择了暂不派发：" + title
     order = choice.get("orderIds", [])
     if choice.get("choice") == "serial" and key in order:
+        require_code = any(row.get("kind") == "code_overlap" for row in choice.get("findings", []))
         for other in order[:order.index(key)]:
             if other in requirements:
-                reason = _after(other, requirements, items, prerequisites, "按你选定的顺序，等待")
+                reason = _after(other, requirements, items, prerequisites, "按你选定的顺序，等待", require_code=require_code)
                 if reason:
                     return reason
     return ""
 
 
-def _conditions(key, requirements, items, report, resolutions=None, *, first_dispatch=False, overlap_commits=None):
+def _task_guidance(key, requirements, resolutions, publication, prerequisites=()):
+    """Hand the worker only the decisions that apply to its own requirement."""
+    scheduling = []
+    for resolution in resolutions.values():
+        ids = resolution["requirementIds"]
+        if key not in ids:
+            continue
+        findings = resolution.get("findings", [])
+        scheduling.append({"choice": resolution["choice"], "requirementIds": ids, "runId": resolution.get("runId", ""),
+                           "orderIds": resolution["orderIds"], "note": resolution["note"],
+                           "findings": findings})
+    decisions = []
+    for answer in publication["answers"].values():
+        if key in answer["requirementIds"]:
+            decisions.append({field: answer.get(field, "") for field in (
+                "title", "scenario", "question", "choice", "answer", "consequence", "requirementIds")})
+    materials = [row for row in prerequisites if isinstance(row, dict) and row.get("material")]
+    if not scheduling and not decisions and not materials:
+        return {}
+    related = {i for row in [*scheduling, *decisions] for i in row["requirementIds"]}
+    related.update(row["requirementId"] for row in materials)
+    return {"requirementId": key, "version": requirements[key]["version"],
+            "sourcePriority": requirements[key].get("priority", ""),
+            "relatedRequirements": {i: requirements[i]["title"] for i in sorted(related) if i in requirements},
+            "scheduling": scheduling, "decisions": decisions, **({"materials": materials} if materials else {}),
+            "decisionRunId": publication["runId"] if decisions else ""}
+
+
+def _conditions(key, requirements, items, report, resolutions=None, *, first_dispatch=False, overlap_commits=None,
+                publication=None):
     """Return a hold or the prerequisite tasks and overlap commits the worker must check."""
     if key in report.get("cycleIds", []):
         return "需求存在循环依赖，请在版本分析中核对前置关系。", []
@@ -169,28 +244,48 @@ def _conditions(key, requirements, items, report, resolutions=None, *, first_dis
         if (edge["dependentId"] != key or edge["strength"] != "hard" or edge["certainty"] != "confirmed"):
             continue
         other = edge["prerequisiteId"]
+        kind = edge.get("handoffKind", "implementation")
+        if kind == "decision":
+            question = (edge.get("handoffReference") or "").strip()
+            if answered_dependency(report, edge, publication or {}):
+                continue
+            return f"等待产品在版本议题中确认并同步答案：{question or edge['reason']}", []
+        if kind == "material":
+            row = requirements[other]
+            quote = edge.get("handoffReference")
+            reference = next((ref for ref in edge.get("evidence", []) if quote and ref["quote"] == quote and (
+                    ref["kind"] == "requirement" and ref["sourceId"] == other
+                    or ref["kind"] == "document" and other in report.get("_documentOwners", {}).get(ref["sourceId"], []))), None)
+            if reference:
+                prerequisites.append({"requirementId": other, "material": quote, "source": reference["sourceId"],
+                                      "url": row.get("prdUrl", "") if reference["kind"] == "document" else ""})
+                continue
+            return f"等待「{row['title']}」的材料交接。请在前置需求或其 PRD 补齐所需正文，再重新分析版本。", []
         peer = items.get(other, {})
         release = (items[key].get("commitReleases") or {}).get(other)
         if (release and peer.get("started") and peer.get("status") in {"waiting", "running"}
-                and peer.get("taskId") == release["taskId"]
-                and (overlap_commits or {}).get(peer["taskId"]) == release["commitId"]):
-            receipt = {"taskId": peer["taskId"], "commitId": release["commitId"]}
-            if receipt not in prerequisites:
-                prerequisites.append(receipt)
-            continue
-        reason = _after(other, requirements, items, prerequisites, "等待前置需求")
+                and peer.get("taskId") == release["taskId"]):
+            if (overlap_commits or {}).get(peer["taskId"]) == release["commitId"]:
+                receipt = {"taskId": peer["taskId"], "commitId": release["commitId"]}
+                if receipt not in prerequisites:
+                    prerequisites.append(receipt)
+                continue
+            if (peer.get("reason") or "").startswith("验收负责人处理仍未解决的真机失败项"):
+                return f"等待前置需求「{requirements[other]['title']}」" + _overlap_wait(peer), []
+        reason = _after(other, requirements, items, prerequisites, "等待前置需求", require_code=True)
         if reason:
             return reason, []
     for finding in report.get("findings", []):
         ids = finding["requirementIds"]
         if key not in ids or finding["certainty"] != "confirmed" or finding["kind"] not in {"rule_conflict", "code_overlap"}:
             continue
-        # The user's saved choice for this exact set of requirements overrides the default handling.
         choice = (resolutions or {}).get("|".join(sorted(ids))) or {}
         if choice:
             reason = _saved_order(key, choice, requirements, items, prerequisites, finding.get("title", "需求之间有交叉"))
             if reason:
                 return reason, []
+            if not covers_finding(choice, finding):
+                return "该排期尚未确认本次冲突或代码交叉，请在版本分析页重新选择：" + finding["title"], []
             continue
         if finding["kind"] == "rule_conflict":
             return "版本规则有冲突，请在版本分析页选择怎么排：" + finding["title"], []
@@ -210,21 +305,79 @@ def _conditions(key, requirements, items, report, resolutions=None, *, first_dis
     return "", prerequisites
 
 
+def _refresh_external_receipts(prerequisites, requirements, items):
+    current = []
+    for receipt in prerequisites:
+        if isinstance(receipt, dict) and "externalCommit" in receipt:
+            key = receipt["requirementId"]
+            if key not in requirements:
+                return "登记外部交接提交的前置需求已移出本版本，请核对交接范围。", []
+            reason = _after(key, requirements, items, current, "等待前置需求", require_code=True)
+            if reason:
+                return reason, []
+        elif receipt not in current:
+            current.append(receipt)
+    return "", current
+
+
+def _predecessor_change(controller, prerequisites, bindings, items, publication):
+    """A successor may be visited ahead of its predecessor in the same tick."""
+    with controller.LOCK:
+        for receipt in prerequisites:
+            task_id = receipt.get("taskId") if isinstance(receipt, dict) else receipt
+            if not task_id:
+                continue
+            task = controller.TASKS.get(task_id) or {}
+            key = bindings.get(task_id) or task.get("directorRequirementId")
+            label = task.get("title") or "前置任务"
+            if ((items.get(key) or {}).get("status") == "archived_unverified"
+                    or task.get("archivedAt") and not (task.get("verification") or {}).get("approved")):
+                return f"前置需求「{label}」已归档，等待补齐验收依据。"
+            decisions = [row for row in publication["answers"].values() if key in row["requirementIds"]]
+            if "directorDecisionPending" in task or director_decision_revision.changed(
+                    task.get("directorGuidance") or {}, {"decisions": decisions}):
+                return f"前置需求「{label}」的业务决定已变更，等待按新决定复核交付。"
+    return ""
+
+
 def dispatch_version(controller, store, manager, project, version, analysis_service, advance, observations=None):
     snapshot = store.state(project, version, include_prerequisites=True)
     if not snapshot["enabled"]:
         return
     items = {row["requirementId"]: row for row in snapshot["items"]}
     candidates = []
+    completed_publication = None
     for key, item in items.items():
         if not item["selected"]:
             continue
+        if item["status"] == "archived_unverified":
+            with controller.LOCK:
+                task = controller.TASKS.get(item["taskId"]) or {}
+                stable = task.get("archivedAt") and not _updated_since(task.get("updatedAt"), item["updatedAt"])
+                saved_guidance = task.get("directorGuidance") or {}
+                pending_decision = "directorDecisionPending" in task
+                device_recheck = (item["reason"] != ARCHIVED_DECISION_CHANGE
+                                  and _device_result_due(task, item, observations))
+            if stable and not device_recheck:
+                if item["reason"] != ARCHIVED_DECISION_CHANGE:
+                    continue
+                if completed_publication is None:
+                    completed_publication = store.publication(project, version)
+                decisions = [row for row in completed_publication["answers"].values() if key in row["requirementIds"]]
+                if pending_decision or director_decision_revision.changed(saved_guidance, {"decisions": decisions}):
+                    continue
         if item["status"] == "completed":
+            if completed_publication is None:
+                completed_publication = store.publication(project, version)
+            decisions = [row for row in completed_publication["answers"].values() if key in row["requirementIds"]]
             with controller.LOCK:
                 task = controller.TASKS.get(item["taskId"]) or {}
                 updated = task.get("updatedAt")
                 pending_mode = director_device_acceptance.pending(controller, {"id": key}, task)
-            if not pending_mode and not _updated_since(updated, item["updatedAt"]):
+                changed = director_decision_revision.changed(task.get("directorGuidance") or {}, {"decisions": decisions})
+                # Device approvals can depend on worktree evidence changed outside the controller.
+                device_receipt = _device_result_due(task, item, observations)
+            if not changed and not pending_mode and not device_receipt and not _updated_since(updated, item["updatedAt"]):
                 continue
         candidates.append(key)
     if not candidates:
@@ -297,6 +450,28 @@ def dispatch_version(controller, store, manager, project, version, analysis_serv
             planning_reason = str(exc)
         report = report or {}
     resolutions = store.resolutions(project, version)
+    publication = store.publication(project, version)
+    bindings = {(row.get("binding") or {})["taskId"]: key for key, row in requirements.items()
+                if (row.get("binding") or {}).get("taskId")}
+    with controller.LOCK:
+        in_development = {key for key in candidates if items[key]["started"] and
+                          (controller.TASKS.get(items[key]["taskId"]) or {}).get("stage") in {"discuss", "plan", "worktree", "execute", "commit"}}
+    # Older queues saved [] even when an unbound predecessor with a manual
+    # completion note had released a hard dependency. Recover only verifiable
+    # relations for an existing checkout; let unrelated work keep its pinned base.
+    unbound_completed = {key for key, row in requirements.items() if not row.get("binding")
+                         and (row.get("progress") or {}).get("status") == "completed"}
+    confirm_scopes = {key for choice in resolutions.values() if choice["choice"] != "hold" for key in choice["requirementIds"]}
+    current_relations = report or previous_report or {}
+    if (not current_relations and
+            (in_development.intersection(confirm_scopes) or in_development and unbound_completed)):
+        current_relations = analysis_service().last_dispatch_report(project, version, catalog) or {}
+    adopted_gates = {"findings": [finding for finding in current_relations.get("findings", [])
+                                  if "|".join(sorted(finding["requirementIds"])) in resolutions],
+                     "dependencies": [edge for edge in current_relations.get("dependencies", [])
+                                      if edge["prerequisiteId"] in unbound_completed],
+                     "decisionBrief": current_relations.get("decisionBrief"),
+                     "_documentOwners": current_relations.get("_documentOwners", {})}
     overlap_commits = {}
     if (any(items[key].get("commitReleases") for key in admissions | legacy)
             or any(f.get("kind") == "code_overlap" for plan in (report, previous_report or {})
@@ -320,7 +495,8 @@ def dispatch_version(controller, store, manager, project, version, analysis_serv
         receipt = None
         if key in admissions:
             reason, prerequisites = _conditions(key, requirements, items, report, resolutions,
-                                                first_dispatch=key in unconfirmed_bindings, overlap_commits=overlap_commits)
+                                                first_dispatch=key in unconfirmed_bindings, overlap_commits=overlap_commits,
+                                                publication=publication)
             if planning_reason:
                 reason, analysis_run_id = planning_reason, planning_run_id
             elif not reason:
@@ -330,25 +506,40 @@ def dispatch_version(controller, store, manager, project, version, analysis_serv
             prerequisites = list(item["prerequisites"] or [])
             if key in legacy:
                 reason, prerequisites = _conditions(key, requirements, items, previous_report or {}, resolutions,
-                                                    overlap_commits=overlap_commits)
+                                                    overlap_commits=overlap_commits, publication=publication)
                 if not reason:
                     receipt = prerequisites
+            elif key in in_development and (adopted_gates["dependencies"] or adopted_gates["findings"]):
+                reason, verified = _conditions(key, requirements, items, adopted_gates, resolutions, publication=publication)
+                for predecessor in verified:
+                    if predecessor not in prerequisites:
+                        prerequisites.append(predecessor)
         if not reason:
             for choice in resolutions.values():
                 if key in choice["requirementIds"]:
                     reason = _saved_order(key, choice, requirements, items, prerequisites, requirement["title"])
                     if reason:
                         break
+        if not reason and (key in admissions or key in in_development):
+            reason, prerequisites = _refresh_external_receipts(prerequisites, requirements, items)
+            if not reason:
+                reason = _predecessor_change(controller, prerequisites, bindings, items, publication)
         live_activity = None
         pending_mode = False
         if reason and item.get("taskId"):
-            from director_execution import active_job_status
+            from director_execution import active_job_status, archived_status
+            archived = None
             with controller.LOCK:
                 live = controller.TASKS.get(item["taskId"]) or {}
                 if live.get("activeJob") or live.get("jobState") in {"running", "queued"}:
                     live_activity = active_job_status(live)
+                elif live.get("archivedAt") and item["started"]:
+                    archived = controller.get_task_state_copy(item["taskId"])
                 else:
                     pending_mode = director_device_acceptance.pending(controller, requirement, live)
+            if archived:
+                guidance = _task_guidance(key, requirements, resolutions, publication, prerequisites)
+                live_activity = archived_status(controller, archived, guidance)
             if live_activity:
                 reason, analysis_run_id = "", ""
         if (reason and not pending_mode and item["status"] == "waiting"
@@ -381,7 +572,11 @@ def dispatch_version(controller, store, manager, project, version, analysis_serv
                     options = {}
                     if (not lease["started"] or key in unconfirmed_bindings) and report.get("_dispatchCommit"):
                         options["dispatch_commit"] = report["_dispatchCommit"]
-                    result = advance(controller, requirement, lease["taskId"], create=not lease["bound"],
+                    guidance = _task_guidance(key, requirements, resolutions, publication, prerequisites)
+                    routed = {**requirement, "directorGuidance": guidance}
+                    if key in report.get("_requirementEvidence", {}):
+                        routed["directorAnalysisEvidence"] = report["_requirementEvidence"][key]
+                    result = advance(controller, routed, lease["taskId"], create=not lease["bound"],
                                      version=version, prerequisites=prerequisites, authorized=authorized, **options)
                 status, reason = result["status"], result["reason"]
                 if result["exists"] and result.get("admitted", True):

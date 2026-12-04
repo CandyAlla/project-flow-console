@@ -301,6 +301,12 @@
           "required": {
             "type": "boolean"
           },
+          "platforms": {
+            "type": "array",
+            "items": {"type": "string", "enum": ["android", "ios"]},
+            "maxItems": 2,
+            "description": "Device platforms required for this specific case, based on its approved scope. Use both for shared or ambiguous cases."
+          },
           "precondition": {
             "type": "string"
           },

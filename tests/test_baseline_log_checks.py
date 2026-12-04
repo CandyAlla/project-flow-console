@@ -100,6 +100,55 @@ class BaselineLogChecksTests(unittest.TestCase):
         self.check["command"] = "python3 Tools/Docs/search_maintenance_logs.py --query absent"
         self.assertIsNone(self.classify())
 
+    def test_narrow_receipt_tracks_ignored_inputs_scanner_and_only_relevant_index_entries(self):
+        private = "Doc/logs/private/valid.md"
+        archive = "Doc/log-archive-before-2020.md"
+        (self.root / ".git/info/exclude").write_text("Doc/logs/private/\nDoc/log-archive-before-*\n")
+        self.write(private, "ignored valid")
+        self.write(archive, "historic archive")
+        assessment = self.classify()
+        self.assertIsNotNone(assessment)
+        inputs_match = lambda: baseline.current_inputs_match(assessment, self.root)
+        # Repeated task views reuse content hashes and directory listings.
+        with mock.patch.object(baseline, "_report", side_effect=AssertionError("GET ran scanner")), \
+                mock.patch.object(baseline.check_dependencies, "_working_manifest",
+                                  side_effect=AssertionError("Unchanged file reread")):
+            self.assertTrue(inputs_match())
+            self.result["verification"].append({"check_id": "review", "status": "passed"})
+            self.write("Doc/unrelated-huge-snapshot.txt", "unrelated")
+            self.git("add", "Doc/unrelated-huge-snapshot.txt")
+            self.assertTrue(inputs_match())
+        for name in (private, archive, baseline.SCANNER):
+            original = (self.root / name).read_bytes()
+            with self.subTest(changed=name):
+                (self.root / name).write_bytes(original + b"\nchanged")
+                self.assertFalse(inputs_match())
+                (self.root / name).write_bytes(original)
+                self.assertTrue(inputs_match())
+        extra = "Doc/logs/private/extra.md"
+        self.write(extra, "ignored addition")
+        self.assertFalse(inputs_match())
+        (self.root / extra).unlink()
+        self.assertTrue(inputs_match())
+        self.write(self.old, "staged alternative")
+        self.git("add", self.old)
+        self.write(self.old, "old task invalid")
+        self.assertFalse(inputs_match())
+        # Published receipts predating this binding keep the original GET behavior.
+        legacy = {k: v for k, v in assessment.items() if k != "log_input_signature"}
+        self.assertTrue(baseline.current_inputs_match(legacy, self.root))
+
+    def test_ignored_log_added_between_scan_and_publication_refuses_assessment(self):
+        (self.root / ".git/info/exclude").write_text("Doc/logs/private/\n")
+        original = baseline._report
+        def report(*args):
+            result = original(*args)
+            if args[-1] != ["--scope", "all"]:
+                self.write("Doc/logs/private/late.md", "new ignored input")
+            return result
+        with mock.patch.object(baseline, "_report", side_effect=report):
+            self.assertIsNone(self.classify())
+
     def test_environment_wrapped_history_keeps_distinct_failed_rows_and_fixed_runner(self):
         wrapped = {**copy.deepcopy(self.check),
                    "command": "env PATH=/Applications/Xcode.app/Contents/Developer/usr/bin:/usr/bin:/bin GIT_OPTIONAL_LOCKS=0 "

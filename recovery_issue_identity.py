@@ -226,8 +226,18 @@ def reconcile(issues: Any, check_rows: Any, *, close_current: bool = False) -> l
             can_close = (current and evidence and row.get("route") in {"passed", "notice"}
                          and (row.get("status") == "passed" or row.get("source") == "observed")
                          and not any(other.get("route") == "blocking" for other in same_pair))
-            if close_current and can_close and "status" in item:
-                item.update(status="resolved", next_action="按原流程继续 Review 和人工验收。")
+            # Route only a pure, unambiguous diagnostic. A separate defect may
+            # quote the same check ID and still require implementation.
+            can_defer = (current and evidence and len(same_pair) == 1 and row.get("route") == "verification"
+                         and row.get("source") == "observed" and row.get("status") == "failed"
+                         and row.get("reason_category") == "pending_acceptance" and _text(row.get("next_action"))
+                         and (finding == "自动检查未通过：" + (_text(row.get("check")) or _text(row.get("check_id")))
+                              or _exact_scoped_server_finding(finding, row) or _exact_scoped_check_finding(finding, row)))
+            if close_current and (can_close or can_defer) and "status" in item:
+                if can_defer:
+                    item.update(status="pending_verification", next_action=row["next_action"])
+                else:
+                    item.update(status="resolved", next_action="按原流程继续 Review 和人工验收。")
                 proof = (f"服务端当前检查账本：{row.get('check_id')}；scope：{row.get('scope')}；"
                          f"record_id：{row.get('record_id', '')}；route：{row.get('route')}。")
                 item["evidence"] = list(dict.fromkeys([*(item.get("evidence") or []), proof, *evidence]))

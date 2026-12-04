@@ -39,6 +39,16 @@ class AnalysisRouteTests(unittest.TestCase):
                        analysis_slot_dir=self.base / "hub" / "job-slots", analysis_max_jobs=3)
         return handler
 
+    def test_material_recovery_only_accepts_explicit_named_run_and_server_scope(self):
+        with mock.patch("task_manager_analysis.get_service", return_value=self.service):
+            url = "/api/task-manager/analysis/materials"
+            data = {"projectId": "sample", "version": "1.0", "runId": "run1"}
+            self.assertEqual(self.call(url, data).status, 400)
+            self.assertEqual(self.call(url, {**data, "runId": "", "choice": "table_code"}).status, 400)
+            self.assertEqual(self.call(url, {**data, "choice": "reread", "requirements": []}).status, 200)
+            self.service.start.assert_called_once_with(self.project, self.manager.state("sample"), "1.0",
+                                                      material_run_id="run1", material_action="reread")
+
     def test_start_uses_full_server_snapshot_and_registered_repo_ignores_client_rows(self):
         before = self.manager.state("sample")
         with mock.patch("task_manager_analysis.get_service", return_value=self.service) as factory:

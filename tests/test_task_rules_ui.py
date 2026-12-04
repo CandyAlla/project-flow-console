@@ -21,7 +21,10 @@ class TaskRulesUiTests(unittest.TestCase):
         source = (ROOT / 'app.js').read_text(encoding='utf-8')
         cls.functions = '\n'.join(re.search(
             rf'^  (?:async )?function {name}\([^\n]*\) \{{.*?^  \}}', source, re.M | re.S
-        ).group() for name in ('escapeHTML', 'textItems', 'renderProjectSkillSources', 'renderRequirementEvidence', 'renderTaskRuleContract', 'renderUnifiedCheckResults', 'render'))
+        ).group() for name in ('escapeHTML', 'textItems', 'renderProjectSkillSources', 'renderRequirementEvidence',
+                               'renderTaskRuleContract', 'renderUnifiedCheckResults', 'renderCommitAuthorization',
+                               'reviewedExternalScope', 'renderReviewedExternalCommit', 'worktreeAdoptionScope',
+                               'renderWorktreeAdoption', 'renderDecisionImpact', 'render'))
 
     def evaluate(self, expression, task=None, stage='discuss', setup=''):
         script = r'''

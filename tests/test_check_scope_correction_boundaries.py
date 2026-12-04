@@ -7,6 +7,16 @@ from test_check_scope_correction import fixture
 
 
 class CorrectionWordingBoundaryTests(unittest.TestCase):
+    def test_nonnumeric_rule_requires_the_full_approved_expected_behavior(self):
+        task, request = fixture(example="相邻档位均有缓存时直接使用")
+        behavior = task["ruleContract"]["rules"][0]["expected_behavior"]
+        request["clarification"]["example_quote"] = behavior
+        _, audit = check_scope_correction.prepare(task, request, "now")
+        self.assertIn(behavior, audit["binding_after"]["pass_criteria"])
+        request["clarification"]["example_quote"] = "相邻档位均有缓存"
+        with self.assertRaises(ValueError):
+            check_scope_correction.prepare(task, request, "now")
+
     def test_authentic_but_incomplete_selection_text_cannot_replace_the_approved_rule(self):
         task, request = fixture()
         original = copy.deepcopy(task)

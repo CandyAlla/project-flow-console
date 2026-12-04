@@ -15,9 +15,12 @@ import sys
 import tempfile
 from typing import Any
 
+import approved_case_steps
+import approved_plan
 import baseline_log_checks as baseline
 import check_specs
 from codex_output import parse_structured_output
+import manual_cases
 import task_rules
 import verification_results
 
@@ -33,6 +36,9 @@ _RULES = {"SAVE", "RECORD", "ENTRY", "BANK", "CONTRACT", "SERIALIZER"}
 _ARTIFACTS = {"detailed_test_cases", "multi_version_upgrade_review", "manual_upgrade_evidence"}
 _REPORT_KEYS = {"status", "severity", "required_artifacts", "repo", "base", "head", "scope",
                 "changed_files", "findings", "limit"}
+_QUICK_ACTIONS_PLAN = "0893110bd4d842c9fd7fda0515f5924ded42e82b554dce739b0ad96bf666246d"
+_QUICK_ACTIONS_SOURCE_CASE = "233bdeece56f6f931a7d1a64b2ace647df8a4bbdf38400180c219e89f0cca961"
+_QUICK_ACTIONS_START = "1fc078003b95136fcb1da31369d196c502500941"
 
 
 def _text(value: Any) -> str:
@@ -63,56 +69,159 @@ def _separate_package_routes(steps: list[str]) -> bool:
     return False
 
 
-def _upgrade_cases(result: dict[str, Any]) -> list[dict[str, Any]]:
-    """Require concrete mandatory cases, never infer acceptance from a title."""
+def _has_upgrade_routes(case, actions, expected):
+    steps = " ".join(actions)
+    setup = _text(case.get("precondition")) + " " + steps
+    # A step explicitly recording old/new packages supplies both package
+    # identities. Merely mentioning that spelling in a title or reference
+    # is insufficient; all upgrade paths and preservation checks below
+    # still have to be present in this same mandatory case.
+    recorded_packages = any(re.search(
+        r"(?:^|[。；;\n])\s*(?:记录|留存|保存)[^。；;\n]{0,40}旧\s*/\s*新包", step)
+        for step in actions)
+    source = recorded_packages or re.search(
+        r"旧包|历史包|源包|旧版|旧档|历史版本|旧安装|历史安装|旧残局"
+        r"|(?:old|source|historical) (?:build|package|save|version)", setup, re.I)
+    destination = recorded_packages or re.search(r"候选|candidate", setup, re.I)
+    # A feature-named case needs an explicit package action. Older
+    # upgrade-titled cases can use shorthand such as “覆盖到 2.2.0”.
+    upgrade_action = re.search(r"升级|upgrade|覆盖(?:安装|候选|旧包|新包|目标包)", steps, re.I)
+    if not upgrade_action and "覆盖" in steps:
+        upgrade_action = re.search(r"升级|upgrade", case["title"], re.I)
+    return bool(source and destination and upgrade_action
+            and (re.search(r"直接|跳版本|direct|skip", steps, re.I) or _separate_package_routes(actions))
+            and re.search(r"连续|中间|sequential|intermediate", steps, re.I)
+            and re.search(r"存档|原题|残局|进度|关号|盘面|库存|save|progress|board|state", expected, re.I)
+            and re.search(r"保留|保持|不丢|不换|不推进|不覆盖|不重置|恢复|preserv|unchanged|retain|restore", expected, re.I))
+
+
+def _referenced_routes(operations, expected):
+    """Only actual package actions may supply the direct and intermediate routes."""
+    clauses = [piece.strip() for step in operations for piece in re.split(r"[。；;\n]", step)]
+    negative = (r"无需|不必|不执行|不验证|不做|未执行|跳过|可选|禁止|仅参考|仅记录|只记录|只是示例|"
+                r"(?i:\b(?:skip|optional|omit|do not|not required|example only)\b)")
+    positive = [piece for piece in clauses if not re.search(negative, piece)]
+    if any(re.search(r"直接|中间|连续|跳版本|direct|intermediate|sequential", piece, re.I)
+           and re.search(negative, piece) for piece in clauses):
+        return False
+    direct = (r"直接(?:跳版本)?(?:升级|跳升|(?:覆盖|安装)(?:安装|至|到|候选|目标|新包))"
+              r"|跳版本(?:覆盖|安装|升级)|direct(?:ly)? (?:upgrade|install)")
+    intermediate = (r"(?:连续(?:覆盖|安装|升级)|(?:经|安装|覆盖)中间.{0,18}(?:再|后)(?:覆盖|安装|升级))"
+                    r"|sequential (?:upgrades?|installs?)|via (?:an? )?intermediate (?:build|version)")
+    preservation = [part for part in re.split(r"[。；;\n]", expected)
+                    if not re.search(r"无需|不要求|不必|不能|无法|(?i:\b(?:not required|need not|cannot)\b)", part)]
+    return (any(re.search(direct, part, re.I) for part in positive)
+            and any(re.search(intermediate, part, re.I) for part in positive)
+            and any(re.search(r"存档|原题|残局|进度|盘面|库存|save|progress|board|state", part, re.I)
+                    and re.search(r"保留|保持|不丢|不换|不重置|恢复|preserv|unchanged|retain|restore", part, re.I)
+                    for part in preservation))
+
+
+def _upgrade_cases(result: dict[str, Any], task=None, *, legacy_inline=False) -> list[dict[str, Any]]:
+    """Use one mandatory case at a time, optionally following its explicit Plan operations."""
+    cases = result.get("manual_cases") or []
+    plan_refs = {} if legacy_inline else approved_case_steps.references(task or {}, cases)
     selected = []
-    for index, case in enumerate(result.get("manual_cases") or []):
+    for index, case in enumerate(cases):
         if not isinstance(case, dict) or case.get("required") is not True:
             continue
         if not (_text(case.get("title")) and _text(case.get("precondition"))
                 and _text(case.get("expected")) and _strings(case.get("steps"))
                 and _strings(case.get("failure_signals"))):
             continue
-        steps = " ".join(case["steps"])
-        setup = _text(case.get("precondition")) + " " + steps
+        record = {"index": index, "title": case["title"], "signature": baseline._signature(case)}
         expected = _text(case.get("expected"))
-        # A step explicitly recording old/new packages supplies both package
-        # identities. Merely mentioning that spelling in a title or reference
-        # is insufficient; all upgrade paths and preservation checks below
-        # still have to be present in this same mandatory case.
-        recorded_packages = any(re.search(
-            r"(?:^|[。；;\n])\s*(?:记录|留存|保存)[^。；;\n]{0,40}旧\s*/\s*新包", step)
-            for step in case["steps"])
-        source = recorded_packages or re.search(
-            r"旧包|历史包|源包|旧版|旧档|历史版本|旧安装|历史安装|旧残局"
-            r"|(?:old|source|historical) (?:build|package|save|version)", setup, re.I)
-        destination = recorded_packages or re.search(r"候选|candidate", setup, re.I)
-        # A feature-named case needs an explicit package action. Older
-        # upgrade-titled cases can use shorthand such as “覆盖到 2.2.0”.
-        upgrade_action = re.search(r"升级|upgrade|覆盖(?:安装|候选|旧包|新包|目标包)", steps, re.I)
-        if not upgrade_action and "覆盖" in steps:
-            upgrade_action = re.search(r"升级|upgrade", case["title"], re.I)
-        if not (source and destination and upgrade_action
-                and (re.search(r"直接|跳版本|direct|skip", steps, re.I) or _separate_package_routes(case["steps"]))
-                and re.search(r"连续|中间|sequential|intermediate", steps, re.I)
-                and re.search(r"存档|原题|残局|进度|关号|盘面|库存|save|progress|board|state", expected, re.I)
-                and re.search(r"保留|保持|不丢|不换|不推进|不覆盖|不重置|恢复|preserv|unchanged|retain|restore", expected, re.I)):
-            continue
-        selected.append({"index": index, "title": case["title"], "signature": baseline._signature(case)})
+        # A reference's free-text synopsis does not establish what the cited case requires.
+        inline = case["steps"] if legacy_inline else [
+            step for step in case["steps"] if not approved_case_steps.contains_reference(step)]
+        if not _has_upgrade_routes(case, inline, expected):
+            reference = plan_refs.get(index)
+            if not reference and task and not legacy_inline:
+                destination = approved_case_steps.named_upgrade_destination(task, case)
+                if (destination and sum(isinstance(other, dict) and other.get("title") == case["title"]
+                                        for other in cases) == 1
+                        and _has_upgrade_routes(case, [*inline, destination["rows"][0]["operation"]], expected)):
+                    record["approved_plan_reference"] = destination
+                    selected.append(record)
+                    continue
+            if not reference:
+                continue
+            actions = inline + [row["operation"] for row in reference["rows"]]
+            expectations = " ".join([expected, *(row["expected"] for row in reference["rows"])])
+            if not _referenced_routes(actions, expectations) or not _has_upgrade_routes(case, actions, expectations):
+                continue
+            record["approved_plan_reference"] = reference
+        selected.append(record)
     return selected
 
 
 def missing_required_upgrade_case(task: dict[str, Any]) -> bool:
     """Current-state guard for cached observations; it never creates a case."""
     result = (task.get("execution") or {}).get("result") or {}
-    return not bool(_upgrade_cases(result))
+    return not bool(_upgrade_cases(result, task))
 
 
 def manual_cases_match(task: dict[str, Any], assessment: dict[str, Any]) -> bool:
     """A cached observation cannot outlive its detailed, mandatory manual cases."""
     result = (task.get("execution") or {}).get("result") or {}
-    current = _upgrade_cases(result)
+    current = _upgrade_cases(result, task)
     return bool(current) and any(case in current for case in assessment.get("manual_cases") or [])
+
+
+def supplement_upgrade_case(task: dict[str, Any]) -> bool:
+    """Add the two missing package routes to the reviewed QA-MC-06 acceptance plan."""
+    result = (task.get("execution") or {}).get("result") or {}
+    verification = task.get("verification") or {}
+    device = task.get("deviceAcceptance") or {}
+    if (task.get("stage") != "execute" or task.get("archivedAt") or (task.get("git") or {}).get("committed")
+            or not verification or verification.get("approved") or device.get("runs") or device.get("casePlan")):
+        return False
+    cases = result.get("manual_cases") or []
+    if not isinstance(cases, list) or any(not isinstance(case, dict) for case in cases):
+        return False
+    matching = [case for case in cases if str(case.get("title", "")).startswith("QA-MC-06：")]
+    if (len(matching) != 1 or baseline._signature(matching[0]) != _QUICK_ACTIONS_SOURCE_CASE
+            or not missing_required_upgrade_case(task)):
+        return False
+    binding = task_rules.check_binding(task, "QA-AC-BUILD-UPGRADE", "双端编译装包、保留数据覆盖安装及原有原生能力回归")
+    if (not binding or binding["phase"] != "acceptance" or not binding["required"]
+            or task_rules.validate_binding(task) or approved_plan.context(task).get("sha256") != _QUICK_ACTIONS_PLAN):
+        return False
+    origin = matching[0]
+    worktree = task.get("worktree") or {}
+    start = worktree.get("dispatchCommit")
+    diagnostics = [row for row in result.get("verification") or []
+                   if isinstance(row, dict) and row.get("check_id") == "QA-LOCAL-SAVE-RISK"]
+    if (start != _QUICK_ACTIONS_START or len(diagnostics) != 1
+            or diagnostics[0].get("scope") != "本次新增实验持久化及统计模块的升级风险识别"
+            or _request(diagnostics[0]) != ((start, None),)):
+        return False
+    try:
+        policy = baseline._head_bytes(Path(worktree["path"]).resolve(), start, "Doc/rules/save-upgrade-redline.md")
+    except (KeyError, OSError, ValueError, subprocess.SubprocessError):
+        return False
+    if not all(line.encode() in policy for line in ("对每个兼容区间审查直接跳版本升级", "中间版实际启动、读写后再升级")):
+        return False
+    upgraded = copy.deepcopy(origin)
+    upgraded["steps"][2:2] = [
+        "在 iOS 和 Android 分别从各兼容区间的真实旧包准备可重复的旧档，冷启动确认可读并保存独立副本。"
+        "记录平台、样本、源/候选包的版本、构建号及候选提交。从每份旧档直接跳版本升级，不卸载、不清数据，覆盖安装候选包。"
+        "按以下对应样本步骤比对原题、进度、设置和适用组别，操作并保存，冷启动再次核对，留存前后截图和日志。",
+        "另从最早支持的同一旧档副本逐个覆盖安装关键中间版本，每次实际启动、读取、合法操作并保存，记录中间包版本、构建号及最后存档状态。"
+        "保留数据连续升级至候选包，对照中间版最后一次保存的状态，再操作、保存并冷启动。分平台、分路线登记证据，缺包或旧档的路线保留待验。",
+    ]
+    updated = list(cases)
+    index = cases.index(origin)
+    updated[index] = upgraded
+    prior_checks = verification.get("checks") or []
+    checks = [i < len(prior_checks) and prior_checks[i] is True and i != index for i in range(len(cases))]
+    history = list(result.get("manual_cases_history") or [])
+    history.append({"case": copy.deepcopy(origin), "identity": manual_cases.identity(origin),
+                    "content_version": manual_cases.content_version(origin), "reason": "supplemented_upgrade_routes"})
+    revision = int(verification.get("revision") or 0) + 1
+    result.update(manual_cases=updated, manual_cases_history=history)
+    verification.update(checks=checks, revision=revision)
+    return True
 
 
 def _request(check: dict[str, Any]) -> tuple[tuple[str, str | None], ...] | None:
@@ -219,11 +328,42 @@ def _report(script: Path, root: Path, base: str, head: str | None = None) -> tup
     return report, completed.returncode
 
 
+def _eligible_requests(task, result, round_paths=()):
+    execution = task.get("execution") or {}
+    if any(SCANNER in (paths or ()) for paths in (
+            round_paths, result.get("changed_files"), execution.get("roundChangedFiles"),
+            execution.get("taskChangedFiles"), execution.get("taskMixedChangedFiles"))):
+        return
+    for check in result.get("verification") or []:
+        if not isinstance(check, dict) or (refs := _request(check)) is None:
+            continue
+        binding = task_rules.check_binding(task, check["check_id"], check["scope"])
+        if not (binding and binding["required"] and binding["phase"] == "implementation"):
+            yield check, refs
+
+
+def automatic_recovery_policy(task):
+    """Wake once for a newly recognizable approved table, never from a UI assessment."""
+    result = (task.get("execution") or {}).get("result") or {}
+    if not isinstance(result, dict) or (task.get("plan") or {}).get("approved") is not True:
+        return None
+    try:
+        if (not any(_eligible_requests(task, result)) or task_rules.validate_binding(task)
+                or _upgrade_cases(result, legacy_inline=True)):
+            return None
+        cases = _upgrade_cases(result, task)
+        if cases and all("approved_plan_reference" in case for case in cases):
+            return "save-upgrade-approved-case-references-v1"
+    except (KeyError, TypeError, ValueError):
+        return None
+    return None
+
+
 def classify(task: dict[str, Any], result: dict[str, Any], context: dict[str, Any],
              round_paths: Any = ()) -> dict[str, Any] | None:
     """Rerun a fixed diagnostic; never turn it into passed or approved evidence."""
     try:
-        cases = _upgrade_cases(result)
+        cases = _upgrade_cases(result, task)
         if (not (task.get("plan") or {}).get("approved") or not cases
                 or task_rules.validate_binding(task)):
             return None
@@ -235,22 +375,7 @@ def classify(task: dict[str, Any], result: dict[str, Any], context: dict[str, An
             return None
         if _commit(root, "HEAD") != basis["head"]:
             return None
-        execution = task.get("execution") or {}
-        changed = set(round_paths or []) | set(result.get("changed_files") or [])
-        changed |= set(execution.get("taskChangedFiles") or []) | set(execution.get("taskMixedChangedFiles") or [])
-        changed |= set(execution.get("roundChangedFiles") or [])
-        if SCANNER in changed:
-            return None
-        candidates = []
-        for check in result.get("verification") or []:
-            if not isinstance(check, dict) or (refs := _request(check)) is None:
-                continue
-            binding = task_rules.check_binding(task, check["check_id"], check["scope"])
-            # A diagnostic observer cannot weaken an exact, approved obligation
-            # to complete this check during implementation, even after rerun.
-            if binding and binding["required"] and binding["phase"] == "implementation":
-                continue
-            candidates.append((check, refs))
+        candidates = list(_eligible_requests(task, result, round_paths))
         if not candidates:
             return None
         scanner = baseline._head_bytes(root, basis["head"], SCANNER)

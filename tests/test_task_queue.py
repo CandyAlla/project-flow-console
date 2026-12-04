@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 import hub
+import device_acceptance
 import server
 import task_queue
 
@@ -35,6 +36,7 @@ class TaskQueueTests(unittest.TestCase):
 
     def test_manual_and_device_handoffs_share_pending_testing(self) -> None:
         self.assert_bucket(self.task(), "pendingTesting")
+        self.assert_bucket(self.task(deviceAcceptance={"status": "waiting_implementation"}), "attention")
         self.assert_bucket(self.task(acceptanceMode="manual_before_commit",
                                      git={"committed": False}), "pendingTesting")
         self.assert_bucket(self.task(acceptanceMode="manual_before_commit", stage="bugfix",
@@ -108,6 +110,71 @@ class TaskQueueTests(unittest.TestCase):
                                      git={"committed": True, "commitSource": "manual"})
                     task["execution"].update(current_blocker)
                     self.assert_bucket(task, "attention")
+
+    def external_handoff(self):
+        task = self.task(git={"committed": True, "commitSource": "reviewed_external", "head": "a", "commitId": "a"},
+                         bugfix={"status": "idle"}, acceptancePlatforms=["android", "ios"])
+        task["execution"].update(status="needs_attention", completionBlockers=["old scan"],
+                                 result={"verification": [{"check_id": "scan", "status": "failed"}],
+                                         "manual_cases": [{"title": "startup", "required": True}]})
+        task["reviewedExternalRegistration"] = {"head": "a", "stateDigest": task_queue.reviewed_external_state_digest(task)}
+        return task
+
+    def test_reviewed_handoff_uses_persisted_gates_and_ignores_read_projections(self):
+        task = self.external_handoff()
+        self.assert_bucket(task, "pendingTesting")
+        task["execution"].update(checkResults={"counts": {"blocking": 2}}, manualCaseRouting={"observations": []})
+        task["deviceAcceptance"] = {"currentCaseDigest": "derived", "requiredPlatforms": ["ios"]}
+        task["updatedAt"] = "new page read"
+        self.assert_bucket(task, "pendingTesting")
+        mutations = [
+            ("git", "head", "different"), ("reviewedExternalRegistration", "head", "different"),
+            ("reviewedExternalRegistration", "stateDigest", ""), ("bugfix", "status", "running"),
+            ("execution", "review", {"verdict": "needs_fix"}), ("execution", "blockerRecheck", {"status": "error"}),
+            ("execution", "completionBlockers", ["new error"]),
+            ("execution", "commitBusinessRecheck", {"status": "needs_attention"}),
+        ]
+        for key, field, value in mutations:
+            with self.subTest(field=field):
+                modified = copy.deepcopy(task)
+                modified[key][field] = value
+                self.assert_bucket(modified, "attention")
+        for field in ("verification", "issues", "manual_cases"):
+            modified = copy.deepcopy(task)
+            modified["execution"]["result"].setdefault(field, []).append({"id": "new", "status": "failed"})
+            self.assert_bucket(modified, "attention")
+        task["ruleContract"] = {"revision": 2}
+        self.assert_bucket(task, "attention")
+
+    def test_reviewed_handoff_requires_current_real_runs_and_sealed_approval(self):
+        task = self.external_handoff()
+        case_digest = device_acceptance.case_digest(task)
+        runs = [{"id": platform, "platform": platform, "commitId": "a", "caseDigest": case_digest,
+                 "status": "passed", "finishedAt": "now", "cases": [{"index": 0, "status": "passed",
+                     "evidence": [{"type": "screenshot", "path": "result.png"}]}]} for platform in ("android", "ios")]
+        task["deviceAcceptance"] = {"status": "needs_review", "runs": runs}
+        runs[0]["status"] = "failed"
+        self.assert_bucket(task, "attention")
+        runs[0]["status"] = "passed"
+        task["deviceAcceptance"]["status"] = "passed"
+        task["stage"] = "bugfix"
+        task["verification"].update(approved=True, source="device_acceptance", runIds=["android", "ios"], checks=[True])
+        self.assert_bucket(task, "attention")
+        task["reviewedExternalRegistration"].update(acceptedRequiredCaseIndexes=[0],
+                                                   acceptedStateDigest=task_queue.reviewed_external_state_digest(task))
+        self.assert_bucket(task, "done")
+        task["stage"] = "knowledge"
+        self.assert_bucket(task, "done")
+        task["activeJob"] = "knowledge"
+        self.assert_bucket(task, "running")
+        task["activeJob"] = None
+        for field, value in (("caseDigest", "later-cases"), ("commitId", "other"), ("deviceKind", "emulator"),
+                             ("caseScope", "subset"), ("status", "failed"), ("id", "rerun"), ("cases", [])):
+            modified = copy.deepcopy(task)
+            modified["deviceAcceptance"]["runs"][-1][field] = value
+            self.assert_bucket(modified, "attention")
+        task["execution"]["completionBlockers"].append("new failure")
+        self.assert_bucket(task, "attention")
 
     def test_snapshot_keeps_bucket_when_check_details_are_omitted(self) -> None:
         task = self.task(stage="execute")

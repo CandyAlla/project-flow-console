@@ -7,6 +7,7 @@ import unittest
 from unittest import mock
 
 import device_acceptance
+import task_rules
 
 
 class CommitBlockerMessageTests(unittest.TestCase):
@@ -32,7 +33,7 @@ class CommitBlockerMessageTests(unittest.TestCase):
                 task["execution"]["checkResults"] = {"items": copy.deepcopy(project)}
             return list(checks)
 
-        return SimpleNamespace(WorkflowError=RuntimeError,
+        return SimpleNamespace(WorkflowError=RuntimeError, current_review_binding=task_rules.review_binding,
                                blocking_verification_checks=mock.Mock(side_effect=collect))
 
     def rejection(self, task, controller) -> str:

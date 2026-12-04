@@ -37,6 +37,28 @@ class LarkSourceTests(unittest.TestCase):
         self.assertEqual(result["rawResults"]["document"], original)
         self.assertEqual(response, original)
 
+    def test_headings_keep_inline_labels_and_exclude_nested_document_blocks(self):
+        body = (
+            '<title><b>需求</b>说明</title><h2>实验<span><b>内</b>容</span>（安卓）'
+            '<ol><li>' + '规则' * 501 + '<cite type="doc" doc-id="Doc123" title="请求总表"/>'
+            '</li></ol><h3><a href="https://example.com">实验比例</a></h3><p>新用户</p></h2>'
+        )
+        result = lark_source.fetch_document(self.url, mock.Mock(return_value=self.document(body)))
+        self.assertEqual(result["title"], "需求说明")
+        self.assertEqual(result["sections"], ["实验内容（安卓）", "实验比例"])
+        self.assertEqual(result["coverage"], "complete")
+        self.assertEqual(result["missingSections"], [])
+        self.assertEqual(result["missingAttachments"], ["引用文档《请求总表》：未读取。"])
+        self.assertEqual(result["body"], body)
+
+    def test_heading_length_limit_counts_the_full_rich_text_label(self):
+        for size, expected in ((500, "complete"), (501, "partial")):
+            with self.subTest(size=size):
+                body = '<title>需求</title><h2>章<span>' + '节' * (size - 1) + '</span><p>正文</p></h2>'
+                result = lark_source.fetch_document(self.url, mock.Mock(return_value=self.document(body)))
+                self.assertEqual(result["sections"], [("章" + "节" * (size - 1))[:500]])
+                self.assertEqual(result["coverage"], expected)
+
     def test_comments_and_html_sidecar_reach_downstream_body_as_safe_complete_json(self):
         body = '<title>标题</title><html5-block data-ref="html5_1"/>'
         reference_map = {

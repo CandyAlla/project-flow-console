@@ -10,6 +10,7 @@ import task_manager_http
 from director_store import DirectorStore
 from task_manager import Manager, manager_root
 from test_task_manager import MAPPING, result
+from test_task_manager_analysis import material
 from test_task_manager_routes import FakeHandler
 
 
@@ -131,16 +132,17 @@ class DirectorAnalysisProgressTests(TestCase):
             context.check()
 
         self.service.model = model
-        self.service.reader = mock.Mock(side_effect=analysis.AnalysisError("unavailable"))
         url = "https://example.feishu.cn/docx/test"
-        state = {"projectId": "sample", "requirements": [{"id": "req", "version": "2.0", "prdUrl": url}]}
+        self.service.reader = mock.Mock(side_effect=[material(url), analysis.AnalysisError("unavailable")])
+        state = {"projectId": "sample", "requirements": [{"id": "req", "version": "2.0", "prdUrl": url},
+                 {"id": "second", "version": "2.0", "prdUrl": url + "2"}]}
         code = {"fingerprint": "unchanged", "repoRoot": str(self.base)}
         with mock.patch.object(analysis, "_code_context", return_value=code):
             run_id = self.service.start({"id": "sample", "repoRoot": str(self.base)}, state, "2.0")["runId"]
             self.assertTrue(model_entered.wait(5))
             progress = self.progress(run_id)
             self.assertEqual((progress["status"], progress["completed"], progress["total"],
-                              progress["readDocuments"], progress["failedDocuments"]), ("analyzing", 1, 1, 0, 1))
+                              progress["readDocuments"], progress["failedDocuments"]), ("analyzing", 2, 2, 1, 1))
             self.assertEqual(progress["modelActivity"]["commandCount"], 3)
             thread = self.service.contexts[run_id].thread
             self.service.cancel("sample", run_id)
@@ -164,7 +166,7 @@ class DirectorAnalysisProgressTests(TestCase):
 
         def read_document(url, context):
             stage()
-            raise analysis.AnalysisError("unavailable")
+            return material(url)
 
         def validate(report, *args):
             stage()

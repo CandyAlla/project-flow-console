@@ -13,6 +13,7 @@ import director_scheduler
 import server
 import test_director_execution as execution_fixture
 import test_director_scheduler as scheduler_fixture
+from test_post_commit_acceptance import SCREENSHOT_PNG
 
 
 class DirectorDeviceAcceptanceTests(unittest.TestCase):
@@ -147,21 +148,19 @@ class DirectorDeviceAcceptanceTests(unittest.TestCase):
         runs = [{**run, "id": "a", "platform": "android"}, {**run, "id": "i", "platform": "ios"}]
         task["deviceAcceptance"] = {"status": "passed", "runs": runs}
         self.assertEqual(self.flow.advance()["status"], "completed")
+        self.assertEqual(server.get_task_state_copy(task["id"])["verification"]["checks"], [True])
         for change in [{"deviceKind": "emulator"}, {"commitId": "old"}, {"caseScope": "subset"}, {"caseDigest": "old"}]:
-            with self.subTest(change=change), mock.patch.dict(runs[1], change):
+            saved_ios = server.TASKS[task["id"]]["deviceAcceptance"]["runs"][1]
+            with self.subTest(change=change), mock.patch.dict(saved_ios, change):
                 self.assertEqual(self.flow.advance()["status"], "waiting")
 
-    def test_overlapping_work_uses_reviewed_commit_while_device_acceptance_is_pending(self):
+    def handoff_queue(self):
         queue = scheduler_fixture.VersionDispatchTests()
         queue.setUp()
         self.addCleanup(queue.doCleanups)
         self.profile["repoRoot"] = str(self.flow.repo)
         self.flow.git("branch", "feature/" + queue.version)
         queue.dispatch_commit = self.flow.git("rev-parse", "HEAD")
-        # B needs A's accepted behavior. C only edits the same code as A.
-        queue.report["findings"] = [
-            {"kind": "code_overlap", "certainty": "confirmed", "requirementIds": [queue.a, key]}
-            for key in (queue.b, queue.c, queue.d)]
         queue.settings(enabled=True, autoEnroll=True, owner="我")
 
         def tick():
@@ -169,6 +168,14 @@ class DirectorDeviceAcceptanceTests(unittest.TestCase):
                                                 queue.version, lambda: queue.analysis, director_execution.advance)
             return {row["requirementId"]: row for row in queue.snapshot()["items"]}
 
+        return queue, tick
+
+    def test_overlapping_work_uses_reviewed_commit_while_device_acceptance_is_pending(self):
+        queue, tick = self.handoff_queue()
+        # B needs A's accepted behavior. C only edits the same code as A.
+        queue.report["findings"] = [
+            {"kind": "code_overlap", "certainty": "confirmed", "requirementIds": [queue.a, key]}
+            for key in (queue.b, queue.c, queue.d)]
         rows = tick()
         self.assertTrue(rows[queue.a]["started"], rows[queue.a]["reason"])
         self.assertFalse(rows[queue.c]["started"])
@@ -247,6 +254,115 @@ class DirectorDeviceAcceptanceTests(unittest.TestCase):
         self.assertTrue(rows[queue.d]["started"], rows[queue.d]["reason"])
         self.assertFalse(rows[queue.b]["started"], rows[queue.b]["reason"])
         self.assertFalse(predecessor["verification"]["approved"])
+
+    def test_failed_case_holds_overlap_and_explicit_release_until_its_own_real_retest(self):
+        queue, tick = self.handoff_queue()
+        queue.report["findings"] = [{"kind": "code_overlap", "certainty": "confirmed",
+                                     "requirementIds": [queue.a, queue.c]}]
+        queue.report["dependencies"].append({**queue.report["dependencies"][0], "dependentId": queue.d})
+        queue.select(queue.d, True)
+        rows = tick()
+        task = server.TASKS[rows[queue.a]["taskId"]]
+        task.update(stage="verify", activeJob=None, jobState="idle")
+        cases = [{"title": "打开首页", "required": True}, {"title": "升级后继续关卡", "required": True}]
+        task["execution"].update(status="complete", review={"verdict": "pass"}, result={"manual_cases": cases})
+        head = queue.dispatch_commit
+        task["git"].update(committed=True, commitId=head)
+        queue.store.release_dependency(queue.project, queue.version, queue.b, queue.a, task["id"], head)
+        screenshot = [{"type": "screenshot"}]
+        base = {"commitId": head, "caseDigest": device_acceptance.case_digest(task), "platform": "ios",
+                "deviceKind": "real", "deviceId": "phone-one", "finishedAt": "now"}
+        runs = [{**base, "id": "original", "status": "needs_review",
+                 "cases": [{"index": 0, "status": "passed", "evidence": screenshot},
+                           {"index": 1, "status": "failed", "evidence": screenshot}]}]
+        task["deviceAcceptance"] = {"status": "needs_review", "runs": runs}
+        runs.append({**base, "id": "partial", "status": "partial", "caseScope": "subset", "selectedCaseIndexes": [0],
+                     "cases": [{"index": 0, "status": "passed", "evidence": screenshot},
+                               {"index": 1, "status": "not_run", "evidence": []}]})
+        device_acceptance.recompute(server.DEVICE_CONTROLLER, task)
+        rows = tick()
+        self.assertIn("iOS 「升级后继续关卡」", rows[queue.a]["reason"])
+        self.assertIn("Android", rows[queue.a]["reason"])
+        for key in (queue.b, queue.c, queue.d):
+            self.assertFalse(rows[key]["started"], rows[key])
+
+        retest = {**base, "id": "retest", "status": "partial", "deviceId": "phone-two",
+                  "caseScope": "subset", "selectedCaseIndexes": [1],
+                  "cases": [{"index": 0, "status": "not_run", "evidence": []},
+                            {"index": 1, "status": "passed", "evidence": screenshot}]}
+        for change in ({"deviceKind": "emulator"}, {"platform": "android"}, {"commitId": "1" * 40},
+                       {"caseDigest": "old"}, {"status": "interrupted"}, {"status": "cancelled"},
+                       {"finishedAt": ""}, {"cleanupError": "log session open"}, {"selectedCaseIndexes": [0]},
+                       {"cases": [{"index": 1, "status": "passed", "evidence": []}]}):
+            with self.subTest(change=change), mock.patch.dict(task["deviceAcceptance"], runs=[*runs, {**retest, **change}]):
+                self.assertFalse(director_execution.overlap_commit(task))
+
+        runs.append(retest)
+        device_acceptance.recompute(server.DEVICE_CONTROLLER, task)
+        self.assertFalse(task["verification"]["approved"])
+        # The release and the overlap both need an implementation that still passes the current business checks.
+        failed_check = {"check_id": "CODE-02", "scope": "current task", "check": "Compilation", "status": "failed",
+                        "result": "CS1002", "evidence": "Current task compilation failed"}
+        with mock.patch.dict(task["execution"]["result"], verification=[failed_check]):
+            rows = tick()
+            for key in (queue.b, queue.c):
+                self.assertFalse(rows[key]["started"], rows[key])
+                self.assertIn("CODE-02", rows[key]["reason"])
+        rows = tick()
+        for key in (queue.b, queue.c):
+            self.assertTrue(rows[key]["started"], rows[key])
+        self.assertFalse(rows[queue.d]["started"])
+        self.assertFalse(task["verification"]["approved"])
+
+    def test_completed_required_suite_still_delivers_when_an_optional_case_failed(self):
+        self.flow.advance()
+        task = self.flow.idle("verify")
+        cases = [{"title": "打开首页", "required": True}, {"title": "Android：可选动画", "required": False}]
+        task["execution"].update(status="complete", review={"verdict": "pass"}, result={"manual_cases": cases})
+        head = self.flow.git("rev-parse", "HEAD")
+        task["git"].update(committed=True, commitId=head)
+        run = {"status": "passed", "commitId": head, "caseDigest": device_acceptance.case_digest(task), "finishedAt": "now",
+               "cases": [{"index": 0, "status": "passed", "evidence": [{"type": "screenshot"}]},
+                         {"index": 1, "status": "failed", "evidence": [{"type": "screenshot"}]}]}
+        task["deviceAcceptance"] = {"runs": [{**run, "id": platform, "platform": platform} for platform in ("android", "ios")]}
+        with mock.patch.dict(task["deviceAcceptance"]["runs"][1], status="failed"):
+            self.assertEqual(device_acceptance.unresolved_device_failures(task), {("android", 1): "Android：可选动画"})
+        device_acceptance.recompute(server.DEVICE_CONTROLLER, task)
+        self.assertTrue(task["verification"]["approved"])
+        receipt = {"taskId": task["id"], "commitId": head}
+        self.assertEqual(director_execution._overlap_revision(server.DEVICE_CONTROLLER, receipt, first_dispatch=True), head)
+
+    def test_manual_case_review_resolves_only_its_case_and_unknown_failure_needs_a_full_retest(self):
+        self.flow.advance()
+        task = self.flow.idle("verify")
+        cases = [{"title": title, "required": True} for title in ("打开首页", "继续关卡")]
+        task["execution"].update(status="complete", review={"verdict": "pass"}, result={"manual_cases": cases})
+        task["git"].update(committed=True, commitId="a" * 40)
+        base = {"commitId": "a" * 40, "caseDigest": device_acceptance.case_digest(task),
+                "platform": "ios", "finishedAt": "today"}
+        original = {**base, "id": "original", "status": "failed",
+                    "cases": [{"index": i, "status": "failed"} for i in (0, 1)]}
+        evidence = [{"type": "screenshot", "path": "case-001/screen.png"}]
+        retest = {**base, "id": "retest", "status": "needs_review", "caseScope": "subset", "selectedCaseIndexes": [1],
+                  "cases": [{"index": 0, "status": "not_run"},
+                            {"index": 1, "suiteIndex": 0, "status": "needs_review", "evidence": evidence}]}
+        task["deviceAcceptance"] = {"status": "needs_review", "runs": [original, retest]}
+        screen = server.task_dir(task["id"]) / "device-acceptance" / "retest" / evidence[0]["path"]
+        screen.parent.mkdir(parents=True)
+        screen.write_bytes(SCREENSHOT_PNG)
+        payload = {"runId": "retest", "caseIndex": 1, "decision": "passed", "note": "已核对截图中的关卡进度"}
+        with self.assertRaisesRegex(server.WorkflowError, "未选择"):
+            server.review_device_acceptance(task["id"], {**payload, "caseIndex": 0})
+        server.review_device_acceptance(task["id"], payload)
+        self.assertEqual(device_acceptance.unresolved_device_failures(task), {("ios", 0): "打开首页"})
+        self.assertFalse(director_execution.overlap_commit(task))
+
+        original["cases"] = []  # Historical receipt without per-case detail.
+        self.assertEqual(set(device_acceptance.unresolved_device_failures(task)), {("ios", None)})
+        task["deviceAcceptance"]["runs"].append({**base, "id": "full", "status": "passed",
+            "cases": [{"index": i, "status": "passed", "evidence": [{"type": "screenshot"}]} for i in (0, 1)]})
+        self.assertEqual(director_execution.overlap_commit(task), "a" * 40)
+        self.assertFalse(task["verification"]["approved"])  # Android still has no acceptance run.
 
     def test_idle_bound_dependency_wait_adopts_mode_without_dispatch_or_touching_unselected_peer(self):
         fixture = scheduler_fixture.VersionDispatchTests()

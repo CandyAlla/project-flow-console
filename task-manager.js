@@ -729,6 +729,7 @@
     running: ["执行中", "blue", "等待执行结果"], review: ["审查中", "blue", "等待独立审查"],
     repair: ["返工中", "orange", "修复后重新审查"], waiting: ["等待中", "orange", "等待执行条件就绪"],
     blocked: ["受阻", "orange", "核对阻塞原因"], completed: ["已完成", "green", "查看验收结果"],
+    archived_unverified: ["已归档 · 验收依据未齐", "neutral", "查看归档任务的审查与验收记录"],
   };
 
   const LEGACY_ANALYSIS_REASON = "正在核对版本需求的依赖与代码交叉。";
@@ -765,6 +766,7 @@
     const origin = item.origin === "auto" ? '<span class="director-origin">自动入队</span>' : "";
     let [stateLabel, stateTone] = [labelText, tone];
     if (analysisStopped(item, entry.snapshot)) [stateLabel, stateTone] = ["分析已停止", "orange"];
+    else if (waitsForAnalysis(item) && item.analysisRunId === entry.snapshot.analysisProgress?.runId && entry.snapshot.analysisProgress?.status === "waiting_materials") [stateLabel, stateTone] = ["等待恢复 PRD", "orange"];
     else if (waitsForAnalysis(item)) [stateLabel, stateTone] = ["等待版本分析", "blue"];
     const progress = `<div class="director-row-status"><span class="badge ${stateTone}">总监 · ${stateLabel}</span>${origin}${draftNote}</div>`;
     const next = item.reason || (item.status === "queued" && !entry.snapshot.enabled ? "等待开启托管" : fallback);
@@ -778,7 +780,7 @@
     const selected = snapshot.items.filter(item => item.selected);
     const counts = [
       [["queued"], "排队"], [["preparing", "running", "review", "repair"], "进行中"],
-      [["completed"], "完成"],
+      [["completed"], "完成"], [["archived_unverified"], "已归档未验收"],
     ].map(([states, label]) => [selected.filter(item => states.includes(item.status)).length, label]);
     counts.push([selected.filter(item => waitsForAnalysis(item) && !analysisStopped(item, snapshot)).length, "等待版本分析"],
       [selected.filter(item => analysisStopped(item, snapshot)).length, "分析已停止"],
@@ -843,6 +845,7 @@
       if (ANALYSIS_ACTIVE.has(run.status)) details.push("页面每 15 秒自动刷新");
       const link = analysisReportHref(entry.projectId, entry.version, run.runId);
       html = `<section class="director-activity" aria-label="本次版本分析"><div class="director-activity-heading"><h3>${stale ? "上次记录 · " : ""}${escapeHTML(phase || "分析状态待核实")}</h3><a class="small-link" id="director-analysis-link" href="${escapeHTML(link)}" target="_blank" rel="noopener noreferrer">查看本次分析 ↗</a></div>
+        ${run.status === "waiting_materials" ? '<button type="button" data-analysis-open>处理 PRD 读取失败</button>' : ""}
         ${metadata.length ? `<p>${metadata.join(" · ")}</p>` : ""}
         ${reading ? `<progress aria-label="PRD 处理进度" max="${run.total}" value="${run.completed}"></progress>` : ""}
         ${details.length ? `<p class="muted">${escapeHTML(details.join(" · "))}</p>` : ""}
@@ -914,7 +917,7 @@
   }
 
   const ANALYSIS_ACTIVE = new Set(["queued", "reading", "analyzing"]);
-  const ANALYSIS_STATUS = { queued: "等待分析", reading: "读取资料中", analyzing: "分析需求关系中", completed: "分析完成", partial: "部分材料分析", error: "分析失败", cancelled: "已取消" };
+  const ANALYSIS_STATUS = { waiting_materials: "等待恢复 PRD", queued: "等待分析", reading: "读取资料中", analyzing: "分析需求关系中", completed: "分析完成", partial: "部分材料分析", error: "分析失败", cancelled: "已取消" };
   const ANALYSIS_PHASE = { queued: "等待开始分析", checking_code: "正在核对工作区", reading: "正在读取 PRD", analyzing: "正在核对需求依赖与代码交叉", validating: "正在复核分析结果", done: "本次处理已结束", interrupted: "分析已中断", cancelling: "正在取消", cancelled: "已取消", error: "发生错误" };
   const analysisVersion = value => value === UNASSIGNED ? "" : text(value);
   const analysisKey = (projectId, version) => JSON.stringify([projectId, analysisVersion(version)]);
@@ -950,6 +953,8 @@
       if (!model.projectId) return;
       const scopeKey = key(), target = entry(scopeKey), projectId = model.projectId, version = model.version;
       if (target.working || (action === "load" && target.loading)) return;
+      const materialChoice = ["reread", "table_code"].includes(action);
+      if (materialChoice && (target.run?.status !== "waiting_materials" || target.run.stale)) return;
       if (action === "start" && ANALYSIS_ACTIVE.has(target.run?.status)) return;
       if (action === "cancel" && (!target.run?.runId || !ANALYSIS_ACTIVE.has(target.run.status))) return;
       stopPoll();
@@ -960,7 +965,8 @@
       try {
         const response = action === "load"
           ? await request(`/api/task-manager/analysis?project=${encodeURIComponent(projectId)}&version=${encodeURIComponent(version)}`)
-          : await request(`/api/task-manager/analysis/${action}`, { method: "POST", body: action === "start" ? { projectId, version } : { projectId, runId: target.run.runId } });
+          : await request(`/api/task-manager/analysis/${materialChoice ? "materials" : action}`, { method: "POST", body: materialChoice
+            ? { projectId, version, runId: target.run.runId, choice: action } : action === "start" ? { projectId, version } : { projectId, runId: target.run.runId } });
         if (sequence !== target.sequence) return;
         if (!response || !Object.prototype.hasOwnProperty.call(response, "analysis")) throw new Error("分析服务返回不完整，请重新读取报告。");
         const run = response.analysis;
@@ -991,7 +997,7 @@
       if (!visible) stopPoll();
       else if (model.visible) return refresh();
     }
-    return { model, entry, syncScope, open, close, refresh, start: () => perform("start"), cancel: () => perform("cancel"), stopPoll, setPageVisible };
+    return { model, entry, syncScope, open, close, refresh, start: () => perform("start"), cancel: () => perform("cancel"), recoverMaterials: choice => ["reread", "table_code"].includes(choice) && perform(choice), stopPoll, setPageVisible };
   }
 
   function analysisStaleReasons(run, requirements) {
@@ -1044,6 +1050,11 @@
     const sources = items(run.scope?.sources).map(source => typeof source === "string" ? source : text(source?.name || source?.id)).filter(Boolean);
     const phase = ANALYSIS_PHASE[run.phase] || (/[\u4e00-\u9fff]/.test(text(run.phase)) ? text(run.phase) : "");
     let html = `${error}<div class="analysis-status"><span class="badge ${run.status === "error" ? "red" : ANALYSIS_ACTIVE.has(run.status) ? "blue" : run.status === "completed" ? "green" : "orange"}">${escapeHTML(ANALYSIS_STATUS[run.status] || "状态待核实")}</span><span>${escapeHTML(phase)}</span><span class="muted">更新于 ${escapeHTML(formatTime(run.updatedAt || run.createdAt))}</span></div>`;
+    if (run.status === "waiting_materials" && !stale.length) {
+      const disabled = entry.working || entry.loading ? " disabled" : "";
+      html += `<p>所有已链接的 PRD 均读取失败，分析模型尚未启动。</p><button type="button" data-material-choice="reread"${disabled}>重新读取 PRD</button> <button type="button" data-material-choice="table_code"${disabled}>仅按需求表和代码分析</button>`;
+    }
+    if (run.materialResolution?.choice === "table_code") html += "<p>本次按用户选择，仅使用需求表和代码分析；缺失的 PRD 仍列入材料覆盖记录。</p>";
     const htmlReport = options.htmlReports === true && report && !ANALYSIS_ACTIVE.has(run.status);
     if (htmlReport) html += `<section class="analysis-reader-entry"><h3>用 HTML 查看结论与拍板清单</h3><p>${escapeHTML(report.decisionBrief?.lead || "按需求交叉、待拍板问题和建议顺序阅读，技术依据可展开查看。")}</p><a class="button-link primary" href="${escapeHTML(analysisReportHref(run.projectId, run.version, run.runId))}" target="_blank" rel="noopener noreferrer">打开 HTML 结论 ↗</a><p class="muted small-copy">查看已有分析，支持下载为 HTML；不会重新启动分析。</p></section>`;
     if (ANALYSIS_ACTIVE.has(run.status)) html += `<p class="analysis-progress" role="status">${count(progress.total) ? `PRD 读取进度 ${Math.min(count(progress.completed), count(progress.total))} / ${count(progress.total)} 份${run.status === "analyzing" ? "，正在分析需求与代码" : ""}。` : "正在准备资料与分析，请稍候。"}关闭报告后仍会继续，可稍后回来查看。</p>`;
@@ -1373,6 +1384,7 @@
           $("analysis-dialog").scrollTop = scroll;
         }
         const running = ANALYSIS_ACTIVE.has(analysisEntry.run?.status);
+        $("analysis-start").hidden = analysisEntry.run?.status === "waiting_materials" && !analysisStaleReasons(analysisEntry.run, current.versionRows.map(row => row.requirement)).length;
         $("analysis-start").disabled = model.loading || model.busy || analysisEntry.loading || analysisEntry.working || running || !current.versionRows.length;
         $("analysis-start").textContent = analysisEntry.working && !running ? "正在启动…" : analysisEntry.run ? "重新分析" : "开始分析";
         $("analysis-cancel").hidden = !running;
@@ -1583,6 +1595,7 @@
         else if (button.id === "director-rule") openDirectorRule();
         else if (button.id === "director-analysis-settings") await analysis.open(model.projectId, model.selectedVersion, false);
         else if (button.hasAttribute("data-analysis-open")) await analysis.open(model.projectId, model.selectedVersion);
+        else if (button.dataset.materialChoice) await analysis.recoverMaterials(button.dataset.materialChoice);
         else if (button.id === "analysis-start") await analysis.start();
         else if (button.id === "analysis-cancel") await analysis.cancel();
         else if (button.id === "analysis-refresh") await analysis.refresh();
@@ -1635,7 +1648,15 @@
     win.addEventListener("pagehide", event => {
       if (!event.persisted) { win.clearInterval(poll); taskNavigator.close(); analysis.stopPoll(); }
     });
-    controller.initialize(new URL(win.location.href).searchParams.get("project") || "");
+    const initialQuery = new URL(win.location.href).searchParams;
+    controller.initialize(initialQuery.get("project") || "").then(() => {
+      const version = initialQuery.get("materialsVersion");
+      if (version !== null && model.projectId === initialQuery.get("project") && model.state.requirements.some(row => text(row.version) === version)) {
+        model.selectedVersion = version || UNASSIGNED;
+        render();
+        analysis.open(model.projectId, model.selectedVersion, false);
+      }
+    });
     return controller;
   }
 

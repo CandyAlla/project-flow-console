@@ -29,9 +29,11 @@ def task_binding(task):
     """Actual gate inputs, excluding operation progress and derived read views."""
     fields = ("stage", "worktree", "source", "sourceRead", "discussion", "plan", "ruleContract",
               "execution", "verification", "acceptanceMode", "acceptancePlatforms", "userInputHistory",
-              "bugfix", "knowledgeUsage", "archivedAt", "completion")
-    return _hash({**{name: task.get(name) for name in fields},
-                  "git": {name: (task.get("git") or {}).get(name) for name in ("committed", "commitId")}})
+              "bugfix", "knowledgeUsage", "archivedAt", "completion", "commitAuthorization", "reviewedCommitCandidate")
+    binding = {name: task.get(name) for name in fields}
+    if "directorDecisionPending" in task:
+        binding["directorDecisionPending"] = task["directorDecisionPending"]
+    return _hash({**binding, "git": {name: (task.get("git") or {}).get(name) for name in ("committed", "commitId")}})
 
 
 def owns(task, operation_id):
@@ -54,6 +56,7 @@ def private_task(c, task, operation_id=None):
 
 def assert_current(c, task_id, binding, operation_id=None):
     task = c.get_task_state_copy(task_id)
+    c.require_current_director_decision(task)
     if task_binding(task) != binding or (operation_id and not owns(task, operation_id)):
         raise c.WorkflowError("提交期间任务、反馈或检查依据已变化；未批准旧请求。")
     if (task_id in c.CANCEL_REQUESTED or c.SERVER_SHUTTING_DOWN.is_set()
@@ -110,6 +113,8 @@ def progress(c, task_id, operation_id, phase, **values):
     with c.mutate_task(task_id) as task:
         if not owns(task, operation_id):
             raise c.WorkflowError("提交操作已变化，不能继续写入旧操作。")
+        if phase in {"staging", "committing"}:
+            c.require_current_director_decision(task)
         record = state(task)
         now = c.now_iso()
         if phase != record.get("phase"):
@@ -162,7 +167,7 @@ def run(c, task_id, operation_id):
         _finish(c, task_id, operation_id, error=str(exc))
 
 
-def start(c, task_id, payload):
+def start(c, task_id, payload, *, authorization=None):
     if not isinstance(payload, dict):
         raise c.WorkflowError("提交请求格式无效。")
     message, digest, paths = payload.get("message"), payload.get("digest"), payload.get("paths")
@@ -179,6 +184,9 @@ def start(c, task_id, payload):
     request_id = request_id or "payload-" + fingerprint
     with c.LOCK:
         task = c.get_task_state_copy(task_id)
+        if authorization and ((task.get('commitAuthorization') or {}).get('id') != authorization
+                              or not (task.get('commitAuthorization') or {}).get('enabled')):
+            raise c.WorkflowError('本轮提交授权已变化。')
         records = [state(task), *(task.get(FIELD + "History") or [])]
         for record in records:
             if record.get("requestId") == request_id:
@@ -209,6 +217,8 @@ def start(c, task_id, payload):
                   "businessReviewRunId": ((task.get("execution") or {}).get("commitBusinessRecheck") or {}).get("runId"),
                   "reviewRunId": ((task.get("execution") or {}).get("lastCodexRun") or {}).get("runId"),
                   "stages": [{"phase": "queued", "label": LABELS["queued"], "startedAt": now}]}
+        if authorization:
+            record['authorization'] = authorization
         with c.mutate_task(task_id) as live:
             if state(live):
                 live.setdefault(FIELD + "History", []).append(copy.deepcopy(state(live)))

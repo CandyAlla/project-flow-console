@@ -16,7 +16,7 @@ class TaskQueueUiTests(unittest.TestCase):
     def run_js(self, body):
         source = (ROOT / "app.js").read_text()
         names = ("queueStateFor", "summaryFromTask", "taskStateLabel", "hubTaskStateLabel",
-                 "renderTaskConsole", "renderHubWorkspace", "escapeHTML", "formatDateTime")
+                 "renderTaskConsole", "renderHubWorkspace", "decisionInboxHTML", "escapeHTML", "formatDateTime")
         functions = "\n".join(re.search(
             rf"^  function {name}\([^\n]*\) \{{.*?^  \}}", source, re.M | re.S
         ).group() for name in names)
@@ -24,7 +24,8 @@ class TaskQueueUiTests(unittest.TestCase):
 const assert = require('node:assert/strict');
 const element = () => ({innerHTML:'',classList:{toggle(){}},setAttribute(){}});
 const filters = ['all','running','attention','pendingTesting','done'].map(id => ({...element(),dataset:{taskFilter:id}}));
-const document = {querySelectorAll:()=>filters,querySelector:()=>null};
+const inbox=element();
+const document = {querySelectorAll:()=>filters,querySelector:key=>key==='#decisionInbox'?inbox:null};
 const taskFiltersEl=element(),taskQueueTitleEl=element(),knowledgeCenterButtonEl=element(),
  archiveViewButtonEl=element(),createTaskButtonEl=element(),taskCountEl=element(),
  schedulerNoteEl=element(),taskListEl=element(),hubDashboardEl=element();
@@ -39,6 +40,23 @@ const ready = id => ({id,title:id,stage:'verify',acceptanceMode:'device_after_co
 """ + functions + "\n" + body
         result = subprocess.run([NODE, "-e", script], text=True, capture_output=True, timeout=15)
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_inbox_on_reopen_and_after_decision(self):
+        self.run_js(r"""
+const question={...ready('manual'),stage:'discuss',git:{},pendingDecision:{stage:'discuss',questions:['Which <version>?']}};
+const approval={...ready('managed'),stage:'plan',git:{},pendingDecision:{stage:'plan',questions:[]}};
+taskSummaries=[question,approval].map(summaryFromTask);
+renderTaskConsole();
+assert.match(inbox.innerHTML,/等你决定 · 2 个任务/);
+assert.match(inbox.innerHTML,/data-decision-task="manual"/);
+assert.match(inbox.innerHTML,/Which &lt;version&gt;\?/);
+hubTasks=taskSummaries.map(item=>({...item,projectId:'pawdoku',projectName:'Pawdoku'}));
+renderHubWorkspace();
+assert.match(hubDashboardEl.innerHTML,/data-hub-task="managed" data-project-id="pawdoku"/);
+taskSummaries=[{...taskSummaries[0],pendingDecision:null},{...taskSummaries[1],archivedAt:'now'}];
+renderTaskConsole();
+assert.equal(inbox.hidden,true);
+""")
 
     def test_project_and_task_filters_separate_twelve_tests_from_one_blocker(self):
         self.run_js(r"""
@@ -102,6 +120,19 @@ snapshot.detailState={status:'pending'};snapshot.queueState='attention';snapshot
 assert.equal(summaryFromTask(snapshot).queueState,'attention');
 detail.execution.checkResults={items:[{route:'verification'}]};
 assert.equal(summaryFromTask(detail).queueState,'pendingTesting');
+""")
+
+    def test_external_commit_uses_server_bound_diagnostics(self):
+        self.run_js(r"""
+const detail=ready('external'); detail.git.commitSource='reviewed_external';
+detail.execution.status='needs_attention'; detail.execution.completionBlockers=['原始失败'];
+detail.hasExecutionBlockers=false; detail.queueState='pendingTesting';
+assert.equal(summaryFromTask(detail).hasExecutionBlockers,false);
+assert.equal(summaryFromTask(detail).queueState,'pendingTesting');
+detail.queueState='attention'; detail.hasExecutionBlockers=true;
+assert.equal(summaryFromTask(detail).queueState,'attention');
+delete detail.queueState;delete detail.hasExecutionBlockers;
+assert.equal(summaryFromTask(detail).queueState,'attention');
 """)
 
 

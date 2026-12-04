@@ -20,7 +20,6 @@
     },
     "questions": {
       "type": "array",
-      "maxItems": 3,
       "items": {
         "type": "object",
         "properties": {
@@ -35,6 +34,19 @@
             "type": "string",
             "maxLength": 150,
             "description": "面向非技术读者，不含代码标识符。说明为什么需要确认这个决定。"
+          },
+          "evidence_review": {
+            "type": "object",
+            "description": "逐题核对的需求、已有回答与项目证据。仍须只读调查时写具体 remaining_lookup，仅剩业务决定时写空字符串。",
+            "properties": {
+              "requirement": {"type": "string"},
+              "prior_answers": {"type": "string"},
+              "technical_check_ids": {"type": "array", "items": {"type": "string"}},
+              "no_technical_dependency": {"type": "string", "description": "纯产品取舍且无相关技术依赖时说明原因；已关联检查时填空。"},
+              "remaining_lookup": {"type": "string"}
+            },
+            "required": ["requirement", "prior_answers", "technical_check_ids", "no_technical_dependency", "remaining_lookup"],
+            "additionalProperties": false
           },
           "options": {
             "type": "array",
@@ -58,6 +70,18 @@
                   "type": "string",
                   "maxLength": 150,
                   "description": "面向非技术读者，不含代码标识符。选这个之后玩家或产品能感知的具体结果。"
+                },
+                "conditional_delivery": {
+                  "description": "仅条件开工选项填写，普通选项填 null。保留最终完整交付要求。",
+                  "anyOf": [{"type": "null"}, {
+                    "type": "object",
+                    "properties": {
+                      "scope": {"type": "string", "minLength": 1, "pattern": "\\S", "description": "现有材料允许先做哪些，哪部分必须暂缓。"},
+                      "final_check": {"type": "string", "minLength": 1, "pattern": "\\S", "description": "需补的最终材料、如何用真实材料复验和判断完成。"}
+                    },
+                    "required": ["scope", "final_check"],
+                    "additionalProperties": false
+                  }]
                 }
               },
               "required": [
@@ -81,7 +105,7 @@
           "default_if_unsure": {
             "type": "string",
             "maxLength": 120,
-            "description": "面向非技术读者，不含代码标识符。说明拿不准时默认怎么走、之后能否更改；建议不等于用户已选择。"
+            "description": "如需说明，写明在用户作出选择之前哪些动作仍会等待。"
           }
         },
         "required": [
@@ -144,6 +168,11 @@
             "type": "string",
             "description": "blocked 项说明缺少的最小外部输入或权限及下一步；pending_verification 项说明验证方式和通过标准；verified 项可以为空。不得将本轮可完成的只读查证留给用户或下一轮。"
           },
+          "followup_owner": {
+            "type": "string",
+            "enum": ["available_lookup", "external_input", "none"],
+            "description": "blocked 时，现有工具还可查的具体事实填 available_lookup，已查明只能等待外部材料、权限或产品决定填 external_input。其余填 none。"
+          },
           "title": {
             "type": "string",
             "maxLength": 60,
@@ -163,6 +192,29 @@
           "next_action"
         ],
         "additionalProperties": false
+      }
+    },
+    "plan_routing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scope", "scope_check_id", "device_cases"],
+      "properties": {
+        "scope": {"type": "string", "enum": ["local", "full", "uncertain"]},
+        "scope_check_id": {"type": "string", "maxLength": 128},
+        "device_cases": {
+          "type": "array", "maxItems": 200,
+          "items": {
+            "type": "object", "additionalProperties": false,
+            "required": ["check_id", "scope", "platforms", "action", "evidence"],
+            "properties": {
+              "check_id": {"type": "string", "minLength": 1, "maxLength": 128},
+              "scope": {"type": "string", "minLength": 1, "maxLength": 4000},
+              "platforms": {"type": "array", "minItems": 1, "maxItems": 2, "items": {"type": "string", "enum": ["android", "ios"]}},
+              "action": {"type": "string", "minLength": 1, "maxLength": 1200},
+              "evidence": {"type": "string", "minLength": 1, "maxLength": 1200}
+            }
+          }
+        }
       }
     },
     "ready_for_plan": {
@@ -243,6 +295,41 @@
           "manual_case_ids"
         ],
         "additionalProperties": false
+      }
+    },
+    "local_check_input_reviews": {
+      "type": "array",
+      "maxItems": 200,
+      "description": "For each newly planned deterministic local business check, trace its checker and helpers, configuration/assets, business inputs, and consuming entry points. Use exact (check_id, scope). List complete repository-relative files/directories under inputs, including known planned new files. Empty config_paths or consumer_paths means the check has no such dependency. If inputs cannot be closed, give the concrete whole_candidate_reason. Use [] when there are no applicable checks.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["check_id", "scope", "inputs"],
+        "properties": {
+          "check_id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"},
+          "scope": {"type": "string", "minLength": 1, "maxLength": 4000},
+          "inputs": {"anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["checker_paths", "config_paths", "business_paths", "consumer_paths"],
+              "properties": {
+                "checker_paths": {"type": "array", "minItems": 1, "maxItems": 128, "items": {"type": "string", "minLength": 1, "maxLength": 1024}},
+                "config_paths": {"type": "array", "maxItems": 128, "items": {"type": "string", "minLength": 1, "maxLength": 1024}},
+                "business_paths": {"type": "array", "minItems": 1, "maxItems": 128, "items": {"type": "string", "minLength": 1, "maxLength": 1024}},
+                "consumer_paths": {"type": "array", "maxItems": 128, "items": {"type": "string", "minLength": 1, "maxLength": 1024}}
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["whole_candidate_reason"],
+              "properties": {
+                "whole_candidate_reason": {"type": "string", "minLength": 1, "maxLength": 1000}
+              }
+            }
+          ]}
+        }
       }
     },
     "rule_contract": {

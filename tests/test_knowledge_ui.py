@@ -29,7 +29,7 @@ class KnowledgeUiTests(unittest.TestCase):
             "exportKnowledge", "importKnowledge", "attachKnowledgeHandlers",
             "commitOperationActive", "pollCommitOperation", "schedulePoll", "lockArchivedTaskControls", "statusText",
             "renderImportedKnowledgeSource", "knowledgeProjectTarget", "isKnowledgeTargetCurrent", "postKnowledgeToProject",
-            "hubKnowledgeCategories", "renderHubWorkspace", "hubKnowledgeImportProject",
+            "hubKnowledgeCategories", "renderHubWorkspace", "decisionInboxHTML", "hubKnowledgeImportProject",
         )
         functions = []
         for name in names:

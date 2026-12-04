@@ -61,7 +61,9 @@ def snapshot(root, paths, *, start, delta, destination=None, head=None):
     return digest([manifest, modes]), sorted(paths)
 
 
-def observe_snapshots(root, paths, head, *, start, capture, manifest, added_paths, program, inputs):
+def observe_snapshots(root, paths, head, *, start, capture, manifest, added_paths, program, inputs, timeout=45):
+    if type(timeout) is not int or not 0 < timeout <= 150:
+        raise ValueError("Invalid snapshot observation timeout")
     observed = {}
     gitdir = git_bytes(root, "rev-parse", "--absolute-git-dir").decode().strip()
     env = {"PATH": "/Library/Developer/CommandLineTools/usr/bin:/usr/bin:/bin", "GIT_DIR": gitdir, "GIT_WORK_TREE": str(root),
@@ -92,7 +94,7 @@ def observe_snapshots(root, paths, head, *, start, capture, manifest, added_path
                     target.write_bytes(git_bytes(root, "show", start + ":" + path))
             proc = subprocess.run([sys.executable, "-I", "-S", "-B", "-c", program, directory], cwd=directory,
                                   env=run_env, input=json.dumps(inputs[phase]).encode(),
-                                  capture_output=True, timeout=45, check=True)
+                                  capture_output=True, timeout=timeout, check=True)
             if proc.stderr or len(proc.stdout) > 16384:
                 raise ValueError("Incomplete historical observation")
             observed[phase] = json.loads(proc.stdout)

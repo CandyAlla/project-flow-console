@@ -37,6 +37,24 @@ const baseRun=(changes={})=>({runId:'run',projectId:'p',version:'1.18.0',status:
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout), {"ok": True})
 
+    def test_failed_materials_require_scoped_choice_and_never_start_by_opening(self):
+        self.run_js("""
+const calls=[],timers=clock(),run=baseRun({status:'waiting_materials'});
+const ui=manager.createAnalysisController(async(path,options)=>{
+ calls.push({path,options});
+ return {analysis:options ? baseRun({runId:'second'}) : run};
+},()=>{},timers);
+await ui.open('p','1.18.0');
+assert.equal(calls.length,1); assert.equal(timers.pending.size,0);
+const html=manager.renderAnalysisContent(ui.entry(),run.requirements);
+assert.ok(html.includes('data-material-choice="reread"'));assert.ok(html.includes('data-material-choice="table_code"'));
+assert.ok(!manager.renderAnalysisContent(ui.entry(),[]).includes('data-material-choice'));
+await ui.recoverMaterials('bad');assert.equal(calls.length,1);
+await ui.recoverMaterials('table_code');
+assert.deepEqual(calls[1],{path:'/api/task-manager/analysis/materials',options:{method:'POST',body:{projectId:'p',version:'1.18.0',runId:'run',choice:'table_code'}}});
+assert.equal(ui.entry().run.runId,'second');
+""")
+
     def test_start_polls_and_close_stops_polling_without_cancelling_run(self) -> None:
         self.run_js("""
 const timers=clock(),calls=[];let run=null;
@@ -265,6 +283,33 @@ assert.ok(html.includes('不代表已逐文件审计整个仓库'));
 html=manager.renderAnalysisContent({run:{...run,codeContext:{evidenceFileCount:3}},error:''},requirements);
 assert.ok(html.includes('已核对引用：3 个代码文件。'));
 assert.ok(!html.includes('代码实现仍需检查'));
+""")
+
+    def test_material_link_opens_requested_version_without_posting(self):
+        self.run_js("""
+const elements=new Map(), calls=[];
+function element(id){
+ if(!elements.has(id)) elements.set(id,{id,open:false,hidden:false,innerHTML:'',value:'',scrollTop:0,classList:{toggle(){}},
+   setAttribute(){},addEventListener(){},querySelector(){return null;},querySelectorAll(){return [];},showModal(){this.open=true;},close(){this.open=false;}});
+ return elements.get(id);
+}
+const doc={hidden:false,getElementById:element,querySelectorAll:()=>[],addEventListener(){}};
+const run=baseRun({status:'waiting_materials',phase:'waiting_materials'});
+const win={document:doc,location:{href:'http://localhost/manager?project=p&materialsVersion=1.18.0'},history:{replaceState(){}},
+ setInterval:()=>1,clearInterval(){},addEventListener(){},setTimeout,clearTimeout,
+ async fetch(path,options){
+  calls.push({path,options});
+  let body = path.endsWith('/context') ? {projects:[{id:'p'}],mode:'single',token:'local'} :
+     path.includes('/state?') ? {requirements:[...run.requirements,{id:'new',title:'新版本',version:'3.0'}]} :
+     path.includes('/analysis?') ? {analysis:run} : {tasks:[]};
+  return {ok:true,status:200,json:async()=>body};
+ }};
+const controller=manager.mount(win);await tick();await tick();
+assert.equal(controller.model.selectedVersion,'1.18.0');
+assert.ok(element('analysis-dialog').open);
+assert.ok(element('analysis-content').innerHTML.includes('data-material-choice="table_code"'));
+assert.equal(element('analysis-start').hidden,true);
+assert.ok(!calls.some(c=>c.options.method==='POST'));
 """)
 
     def test_mount_analyzes_full_version_and_preserves_view_navigation_and_busy_state(self) -> None:

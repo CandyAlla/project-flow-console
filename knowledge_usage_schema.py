@@ -44,6 +44,8 @@ def schema_for_usage(
 
     manual_cases = properties.get("manual_cases", {}).get("items", {})
     case_properties = manual_cases.get("properties", {})
+    if "platforms" in case_properties:
+        manual_cases["required"] = list(dict.fromkeys([*manual_cases.get("required", []), "platforms"]))
     if "case_id" in case_properties:
         case_required = list(manual_cases.get("required", []))
         if enabled:

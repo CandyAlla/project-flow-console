@@ -70,6 +70,58 @@ def required_review_binding(binding):
                 and not binding.get("preflight_spec"))
 
 
+_AUTHOR_REVIEW = re.compile(r"(?:^|[。；;])\s*不得以作者自查冒充独立\s*(?:Review|审查)\s*(?=$|[，。；;,])", re.I)
+
+
+def separate_review_required(binding):
+    """A compound check can explicitly require an independent report as well as business evidence."""
+    return bool(binding and binding.get("required") and binding.get("phase") == "implementation"
+                and binding.get("executor") is None and not required_review_binding(binding)
+                and isinstance(binding.get("pass_criteria"), str)
+                and (REQUIRED_REVIEW.search(binding["pass_criteria"]) or _AUTHOR_REVIEW.search(binding["pass_criteria"])))
+
+
+def review_repair_request(task):
+    execution = task.get("execution") or {}
+    mode = execution.get("mode", "standard")
+    if mode == "standard" and task.get("stage") != "bugfix":
+        return None
+    bug = task.get("bugfix") or {}
+    return {"mode": mode, "bugfix": task.get("stage") == "bugfix",
+            "feedback": (execution.get("feedback") if mode == "acceptance_fix" else bug.get("description")) or "",
+            "attachments": (execution.get("attachments") if mode == "acceptance_fix" else
+                            bug.get("attachments") or execution.get("attachments")) or [],
+            "paths": execution.get("roundChangedFiles") or []}
+
+
+def missing_separate_review(task, binding, recorded, current):
+    if not separate_review_required(binding) or recorded.get("executor") == "independent_review":
+        return False
+    execution = task.get("execution") or {}
+    runs = execution.get("evidenceReviewRuns") or []
+    if not runs and (task.get("stage") not in {"execute", "bugfix"} or task.get("archivedAt")
+                     or task.get("stage") == "bugfix" and execution.get("status") == "complete"
+                     or (task.get("git") or {}).get("committed") or (task.get("verification") or {}).get("approved")):
+        return False  # Historical deliveries predate the check-level receipts.
+    check = {key: binding[key] for key in ("check_id", "scope", "pass_criteria")}
+    for run in runs:
+        if (run.get("taskId") == task.get("id") and run.get("status") == "complete"
+                and (run.get("candidate") or {}).get("evidence_context") == current and current
+                and (task.get("stage") not in {"execute", "bugfix"}
+                     or (run.get("candidate") or {}).get("repair") == review_repair_request(task))
+                and {**check, "review_only": False} in (run.get("observed") or [])):
+            return False
+    # The pre-existing director worker records its exact mixed obligations
+    # beside the full review's input binding. An unrelated overall pass,
+    # self-report or unbound historical output cannot supply this receipt.
+    audit = execution.get("reviewBeforeRequiredCheck") or {}
+    review = audit.get("reviewResult") or {}
+    return not (audit.get("passed") is True and audit.get("finishedAt") and review.get("verdict") == "pass"
+                and not review.get("findings") and review.get("rule_contract_digest") == current.get("rule_contract_digest")
+                and check in (audit.get("directorReviewRequirements") or [])
+                and (audit.get("inputBinding") or {}).get("evidence_context") == current and current)
+
+
 def missing_check_evidence(row):
     """An expired pass needs evidence work; it is not a newly failed implementation."""
     return bool(row.get("status") == "skipped" or row.get("status") == "passed"
@@ -90,7 +142,7 @@ def sole_review_check(task, rows):
 
 _DISPATCH_REVIEW = re.compile(
     r"(?:(?:由)?(?:控制台|系统|工作流|总监)\s*)?(?:现在|立即|先|下一步)?(?:自动)?(?:安排|启动|派发|委托|接续|进行|执行|完成)"
-    r"\s*(?:一次)?(?:既定|标准)?\s*" + _REVIEW_NAME +
+    r"\s*(?:一次)?(?:既定|标准)?\s*(?:" + _REVIEW_NAME + r"|independent_review\b)" +
     r"|(?:start|schedule|perform|complete|run)\s+(?:an?\s+)?" + _REVIEW_NAME +
     r"|独立\s*(?:reviewer|审查者)\s*按批准范围复核(?:源码|改动|证据|选题|恢复|多版本兼容|、|和|与)+", re.I)
 _REVIEW_FOLLOWUP = re.compile(
@@ -101,7 +153,8 @@ _REVIEW_FOLLOWUP = re.compile(
     r"|无需先取得(?:编译|设备|真实包升级|、|或|和|与)+结果|也无需因此再次修改业务代码"
     r"|后续按既定验收流程验证(?:双端)?真实覆盖升级|无需再次决定平台或玩家范围"
     r"|验收执行者随后用(?:Android|iOS|与|及|和|\s)+真实旧包完成覆盖升级|留存证据"
-    r"|你无需操作"
+    r"|按(?:原|批准)(?:完整)?(?:scope|范围)(?:及|和)通过标准登记当前候选结果"
+    r"|作者自检不替代该结果|你无需操作"
     r"|(?:device|upgrade|manual|build) (?:testing|validation|checks|evidence) "
     r"(?:remains?|is deferred) (?:for|until) post[- ]commit acceptance", re.I)
 _PREREQUISITE = re.compile(
@@ -111,10 +164,18 @@ _PREREQUISITE = re.compile(
     r"|(?:awaiting|requires first) (?:product approval|a device|permission)", re.I)
 
 
+def review_prerequisite(issue):
+    return any(_PREREQUISITE.search(text) or re.search(
+        r"(?:产品|策划|负责人|QA|权限|真机|设备)[^。；;\n]{0,32}(?:之后|后)[^。；;\n]{0,18}" + _REVIEW_NAME
+        + r"|" + _REVIEW_NAME + r"(?:不需要|暂不|不应|不得)执行"
+        r"|(?:必须先|须先|先)(?:获|获得)[^。；;\n]{0,16}(?:授权|批准|同意)", text, re.I)
+        for text in (issue.get("finding") or "", issue.get("next_action") or ""))
+
+
 def requests_review_now(issue):
     """An immediate instruction can be followed only by review evidence or explicitly deferred acceptance."""
     clauses = [part.strip() for part in re.split(r"[，,。；;.!?\n]|并(?:且)?", issue.get("next_action") or "") if part.strip()]
-    return bool(clauses and not _PREREQUISITE.search(issue.get("finding") or "")
+    return bool(clauses and not review_prerequisite(issue)
                 and _DISPATCH_REVIEW.fullmatch(clauses[0])
                 and all(_REVIEW_FOLLOWUP.fullmatch(part) for part in clauses[1:]))
 

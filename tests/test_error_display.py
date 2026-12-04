@@ -19,7 +19,7 @@ class ErrorDisplayTests(unittest.TestCase):
         source = APP_PATH.read_text(encoding="utf-8")
         names = (
             "escapeHTML", "formatTime", "currentStageId", "callout", "sectionError",
-            "eventLogDetails", "hasSourceReadStep", "sourceReadyForDiscussion",
+            "eventLogDetails", "handoffTimingDetails", "hasSourceReadStep", "sourceReadyForDiscussion",
             "renderDiscuss", "renderDiscussionContent", "discussionBlockingIssues", "discussionHasBlockers", "discussionReadyForPlan", "renderTechnicalChecks", "estimateProgress", "renderProgress",
             "renderTaskRuleContract", "textItems", "visibleDiscussionQuestions",
             "renderSourceConfiguration", "sourceConfigurationLocked", "parseSourceUrls", "sourceUrls", "isLarkLink",
@@ -125,6 +125,30 @@ const stages = ["input", "discuss", "plan", "worktree", "execute", "verify", "co
         self.assertIn("断线后等待重试 · 0 分 2 秒", html)
         self.assertIn("有 1 轮调用检测到断线，时长未知", html)
         self.assertNotIn("Codex 调用 0 分 20 秒", html)
+
+    def test_handoff_timing_keeps_rounds_and_unknown_sleep_distinct(self) -> None:
+        item = {"checkId": "CK-REVIEW", "scope": "入口 <核查>", "producer": "independent_review",
+                "source": "recorded", "codeVersion": "new-candidate",
+                "detectedAt": "2026-12-01T21:25:07+08:00", "dispatchedAt": "2026-12-01T21:25:37+08:00",
+                "evidenceReadyAt": "2026-12-01T21:37:35+08:00", "resumedAt": "2026-12-01T21:37:55+08:00",
+                "segments": {"dispatch": {"wallMs": 30000, "awakeMs": 30000, "sleepMs": 0},
+                             "collection": {"wallMs": 718000, "awakeMs": 718000, "sleepMs": 0},
+                             "resume": {"wallMs": 20000, "awakeMs": 20000, "sleepMs": 0}}}
+        old = {**item, "source": "historical", "codeVersion": "old-candidate", "resumedAt": None,
+               "segments": {"dispatch": {"wallMs": 30000, "awakeMs": 0, "sleepMs": 30000},
+                            "collection": {"wallMs": 718000, "awakeMs": None, "sleepMs": None}}}
+        html = self.render("eventLogDetails()", {"id": "task-key", "handoffTimingView": {"items": [item, old]}})
+        self.assertIn("阻塞交接计时 · 2 条记录", html)
+        self.assertIn("task-key", html)
+        _, first, second = html.split('<article class="handoff-round">')
+        for text in ("CK-REVIEW", "入口 &lt;核查&gt;", "独立审查", "new-candidate", "30 秒", "11 分 58 秒", "20 秒",
+                     item["detectedAt"], item["dispatchedAt"], item["evidenceReadyAt"], item["resumedAt"]):
+            self.assertIn(text, first)
+        for text in ("历史记录还原", "old-candidate", "<dd>0 秒</dd>", "已扣休眠 30 秒", "休眠记录不足",
+                     "墙钟经过 11 分 58 秒", "缺少时间点", "<dt>恢复执行</dt><dd>未记录</dd>"):
+            self.assertIn(text, second)
+        self.assertNotIn("<核查>", html)
+        self.assertNotIn("阻塞交接计时", self.render("eventLogDetails()", {"id": "empty", "handoffTimingView": {"items": []}}))
 
     def test_running_plan_shown_on_discussion_page_keeps_plan_logs(self) -> None:
         task = {

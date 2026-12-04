@@ -292,6 +292,13 @@ def build_blocker_recheck_prompt(
             "请引用观察证据，仅解除该条维护诊断对当前任务的阻塞，保留原 failed 和历史日志错误。"
             "其他业务检查、独立 Review 和人工验收仍须各自取得证据。"
         )
+    daily3_guidance = ""
+    if code_context.get("baseline_daily3_assessment"):
+        daily3_guidance = (
+            "\n   对 Daily3 回归，引用服务端 baseline_daily3_assessment 中的起点和当前套件结果，"
+            "分别核对旧阻塞 ID 对应的检查及完整范围。只有证据覆盖的历史失败可解除其实施阻塞，"
+            "原测试仍为 failed；共享注册和快捷操作检查分别按当前候选的证据判断。"
+        )
     return f"""只读核实当前任务阻塞，使用独立的新会话。禁止修改业务文件、修改其他任务、提交或合并 Git、启动实施、编译、Unity 或真机运行。
 本次输出只是是否可以继续原工作流的复核依据，不是实施完成、Review 通过或人工验收通过；禁止清空旧错误、把原 failed 改成 passed 或直接标记 completed。
 
@@ -329,10 +336,11 @@ def build_blocker_recheck_prompt(
    若含服务端 baseline_host_projection_assessment：固定宿主投影检查在当前、HEAD 与批准任务起点重现相同首错，40 个源码和 4 个检查器输入相同。仅解除该精确检查阻塞当前任务的适用性，保留原 failed、全部历史差异及首错后未执行断言；不得修改无关宿主、把未执行断言写成通过或绕过独立 Review 和人工验收。
    若含服务端 baseline_hrx_structure_assessment：固定历史 p12 检查器重跑保留原失败与未执行断言；服务端核对任务起点、未变的历史偏差及 10 个任务接缝余部和反例。仅对该精确历史检查解除当前任务阻塞适用性，不把全套历史检查写成通过；实际生命周期缺陷、HRX-C07 独立源码复核和后续 Review 仍须完成。
    若含 baseline_country_floor_assessment，仅对其中列出的八项旧广告检查解除实施阻塞。保留原 failed、首错后未执行的断言、当前业务独立 Review 和 iOS 设备、事件、MAX 后台验收。
-   若含 baseline_r4h_legacy_assessment，仅对其中列出的旧 V4 和首通检查解除实施阻塞。保留旧 failed 和首错后未验证的路径；当前 R4H 业务、双端真实升级和独立 Review 按各自门禁处理。
+   若含 baseline_r4h_legacy_assessment，仅对其中列出的旧 V4 和首通检查解除实施阻塞。保留旧 failed 和首错后未验证的路径；当前 R4H 业务、双端真实升级和独立 Review 按各自门禁处理。{daily3_guidance}
 7. 可在本轮只读授权内实际重跑或读取仍缺证据的必需实施检查，将结果放入 verification；没有实际新检查或没有当前已批准检查契约则填 null。精确沿用已批准的 check_id 和 scope，command 填本轮工具实际执行的完整命令（可省略外层 shell 包装，不改写、截取或拼接），evidence 引用本轮输出或实际源码观察，supersedes 必须为空数组，不在只读复核中迁移其它检查身份。服务端会核对本轮命令完成回执及当前输入，再登记新结果；复述旧报告、只把问题标记 resolved 或沿用旧 PASS 不能刷新账本。不得回填验收阶段、Unity/真机或后台运行的 passed；原失败必须实际复测，不能用另一范围结果覆盖。尚未重查的项保留缺口，不编造证据。
    历史阶段的只读或授权义务应读取对应阶段原始工具记录、当时规则和后续授权核对；后续已授权实施发生修改，不等于此前只读阶段违规。须提供实际读取原记录的本轮命令和依据，不自动排除该项，也不把它当成永久禁止已批准实施。
-8. 存在 open 时 can_continue 必须为 false；没有 open 时必须为 true。无法继续的原因必须明确列为 open，不能只写在 summary。can_continue=true 仅允许进入原实施/Review 门禁，不代表已完成交付或已通过人工验收。仅按给定 JSON Schema 返回。
+8. 已查明旧检查与批准方案冲突时，保留 open 和真实 failed；finding 逐字引用旧 check_id、完整 scope 及与其冲突的批准规则 ID，给出明确取舍的来源，并记录本轮实际复测的原检查证据。已有授权交总监办理更正，只有需要新的产品决定才向用户提问。
+9. 存在 open 时 can_continue 必须为 false；没有 open 时必须为 true。无法继续的原因必须明确列为 open，不能只写在 summary。can_continue=true 仅允许进入原实施/Review 门禁，不代表已完成交付或已通过人工验收。仅按给定 JSON Schema 返回。
 """.strip()
 
 
@@ -448,11 +456,15 @@ def _recheck_inputs(task: dict[str, Any], context: dict[str, Any], feedback: str
         basis["baseline_r4h_legacy_assessment"] = context["baseline_r4h_legacy_assessment"]
     if context.get("baseline_hrx_structure_assessment"):
         basis["baseline_hrx_structure_assessment"] = context["baseline_hrx_structure_assessment"]
+    if context.get("baseline_daily3_assessment"):
+        basis["baseline_daily3_assessment"] = context["baseline_daily3_assessment"]
     if context.get("baseline_c210_compound_assessment"):
         basis["baseline_c210_compound_assessment"] = context["baseline_c210_compound_assessment"]
     if context.get("save_upgrade_assessment"):
         basis["save_upgrade_assessment"] = context["save_upgrade_assessment"]
     execution = task.get("execution") or {}
+    if execution.get("historicalCheckSources"):
+        basis["historicalCheckSources"] = execution["historicalCheckSources"]
     result = execution.get("result") or {}
     problems = {"blockers": execution.get("completionBlockers") or [], "issues": result.get("issues") or [],
                 "failed_checks": [item for item in result.get("verification") or [] if item.get("status") == "failed"],
@@ -469,6 +481,20 @@ def _recheck_digest(value: Any) -> str:
 def recheck_fingerprint(task: dict[str, Any], context: dict[str, Any], feedback: str = "") -> str:
     """Ignore resubmission timestamps; only changed facts justify another check."""
     return _recheck_digest(_recheck_inputs(task, context, feedback))
+
+
+def new_local_evidence_gaps(execution, context):
+    ledger = execution.get("checkResults") or {}
+    previous = execution.get("blockerRecheck") or {}
+    assigned = set()
+    if same_recheck_basis(previous, context):
+        for issue in (previous.get("dispatch") or {}).get("issues") or []:
+            check = issue.get("check") or {}
+            if issue.get("responsibility") == "local_check":
+                assigned.add((check.get("check_id"), check.get("scope")))
+    return [row for row in ledger.get("items") or [] if row.get("route") == "blocking"
+            and row.get("next_step") == "refresh_evidence" and (row.get("binding") or {}).get("executor") == "local_check"
+            and (row.get("check_id"), row.get("scope")) not in assigned]
 
 
 def recheck_dispatch(task: dict[str, Any], context: dict[str, Any], feedback: str,
@@ -520,6 +546,8 @@ def recheck_dispatch(task: dict[str, Any], context: dict[str, Any], feedback: st
         issue = {"issueId": identity}
         if matches:
             row = matches[0]
+            if canonical_id != identity:
+                issue["canonicalIssueId"] = canonical_id
             issue["check"] = {"check_id": row.get("check_id"), "scope": row.get("scope"),
                               "record_ids": sorted({item["record_id"] for item in matches if item.get("record_id")})}
             steps = {item.get("next_step") for item in matches}
@@ -528,6 +556,9 @@ def recheck_dispatch(task: dict[str, Any], context: dict[str, Any], feedback: st
                 issue["nextStep"] = step
                 responsibility = {"independent_review": "independent_reviewer", "repair": "implementation",
                                   "acceptance": "acceptance"}.get(step)
+                if step == "refresh_evidence" and all(
+                        (item.get("binding") or {}).get("executor") == "local_check" for item in matches):
+                    responsibility = "local_check"
                 if responsibility:
                     issue["responsibility"] = responsibility
         if canonical_id in review_defect_ids:
@@ -652,7 +683,10 @@ def review_blockers(execution: dict[str, Any]) -> list[dict[str, Any]]:
     """
     if not readonly_verification(execution):
         return []
-    review = execution.get("review") or execution.get("previousReview") or {}
+    return review_finding_issues(execution.get("review") or execution.get("previousReview") or {})
+
+
+def review_finding_issues(review):
     if review.get("verdict") != "needs_fix":
         return []
     findings = review.get("findings") or []

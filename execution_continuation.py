@@ -7,6 +7,8 @@ Legacy tasks keep their existing policy until the user starts execution again.
 from __future__ import annotations
 
 import director_check_recovery
+import director_scope_correction
+import review_evidence_dispatch
 import review_repair_window
 
 POLICY = "until_review_v1"
@@ -97,6 +99,8 @@ def recover_interrupted_implementation(c, task: dict, exc: Exception) -> bool:
 
 def restore(c, task: dict) -> bool:
     """Recover a service restart, never a user's paused or legacy task."""
+    if director_scope_correction.restore(c, task):
+        return True
     execution = task.get("execution") or {}
     state = execution.get("automaticRecovery") or {}
     if (not enabled(execution) or not state.get("enabled")
@@ -176,7 +180,9 @@ def run(c, task_id: str) -> None:
             continue
         if not c.automatic_recovery_eligible(task, active=True):
             return
-        if any((row.get("binding") or {}).get("executor") == "independent_review"
+        if director_scope_correction.handoff(c, task, generation):
+            return
+        if any(row.get("next_step") == "independent_review"
                and row.get("route") == "blocking"
                for row in (execution.get("checkResults") or {}).get("items", [])):
             if c.can_handoff_required_review(c.copy.deepcopy(task)):
@@ -186,6 +192,9 @@ def run(c, task_id: str) -> None:
                 continue
         if director_check_recovery.wait_for_required_review(c, task, generation):
             return
+        if review_evidence_dispatch.pending(c, task, active=True):
+            if review_evidence_dispatch.run(c, task_id, generation):
+                continue
         direct = c.prepare_direct_check_recovery(task_id, generation)
         if not direct:
             with c.mutate_task(task_id) as live:
@@ -197,6 +206,11 @@ def run(c, task_id: str) -> None:
                 live["execution"]["recheckBlockers"] = True
             if not c.recheck_execution_blockers(task_id, feedback):
                 current = c.get_task_copy(task_id)
+                if director_scope_correction.handoff(c, current, generation):
+                    return
+                if review_evidence_dispatch.pending(c, current, active=True):
+                    if review_evidence_dispatch.run(c, task_id, generation):
+                        continue
                 with c.mutate_task(task_id) as live:
                     automatic = live["execution"]["automaticRecovery"]
                     if automatic.get("generation") != generation or not c.automatic_recovery_authorized(live, active=True):

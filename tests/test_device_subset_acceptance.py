@@ -40,7 +40,7 @@ class DeviceSubsetAcceptanceTests(unittest.TestCase):
         rows = []
         for index, case in enumerate(cases):
             screenshot = directory / f"case-{index + 1}.png"
-            screenshot.write_bytes(b"\x89PNG\r\n\x1a\nfixture")
+            screenshot.write_bytes(fixture.SCREENSHOT_PNG)
             row = {"index": index, "title": case["title"], "required": True, "status": "passed",
                    "reason": "画面证据通过", "steps": [],
                    "evidence": [{"type": "screenshot", "path": str(screenshot)}]}

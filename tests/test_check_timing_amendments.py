@@ -291,6 +291,7 @@ class CheckTimingAmendmentTests(unittest.TestCase):
         result = self.result([self.row()])
         result["manual_cases"] = [{"title": "补充观察", "required": False, "rule_ids": ["R-recovery"]}]
         self.task["execution"]["result"] = server.ensure_rule_acceptance_cases(self.task, result)
+        self.task["execution"]["status"] = "complete"
         self.task.update(stage="verify", acceptancePlatforms=["ios"])
         self.task["git"].update(committed=True, commitId="a" * 40)
         self.assertEqual(server.required_manual_case_indexes(self.task), [1])

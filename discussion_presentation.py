@@ -18,22 +18,26 @@ def audience_rules() -> str:
 方案说明将怎样满足需求；实施总结区分做了什么、实际验证了什么与还没验证什么；审查总结先说明用户会遇到的影响。"""
 
 
-def schema_for_discussion(schema: dict, *, native: bool) -> dict:
+def schema_for_discussion(schema: dict, *, native: bool, director: bool = False) -> dict:
     """Keep stored/legacy fields optional while satisfying native strict output.
 
-    All new requests need usable display text. Native requests additionally
+    All new requests need usable display text and explicit decision evidence. Native requests additionally
     include the two recommendation strings, which may be empty if inapplicable.
     Stored schemas stay optional so historical results need no migration.
     """
     result = copy.deepcopy(schema)
     properties = result.get("properties", {})
+    if director and "plan_routing" in properties:
+        result["required"] = list(dict.fromkeys([*result["required"], "plan_routing"]))
+    else:
+        properties.pop("plan_routing", None)
     question = properties.get("questions", {}).get("items", {})
     option = question.get("properties", {}).get("options", {}).get("items", {})
     check = properties.get("technical_checks", {}).get("items", {})
-    for node, fields in (
-        (question, ("context",)),
-        (option, ("outcome",)),
-        (check, ("title", "plain_finding")),
+    for node, fields, decision_field in (
+        (question, ("context",), "evidence_review"),
+        (option, ("outcome",), "conditional_delivery"),
+        (check, ("title", "plain_finding"), "followup_owner"),
     ):
         if node:
             for field in fields:
@@ -41,7 +45,7 @@ def schema_for_discussion(schema: dict, *, native: bool) -> dict:
                     node["properties"][field].update(minLength=1, pattern=r"\S")
             node["required"] = list(dict.fromkeys([
                 *node.get("required", []),
-                *(field for field in fields if field in node.get("properties", {})),
+                *(field for field in (*fields, decision_field) if field in node.get("properties", {})),
             ]))
     if native and question:
         question["required"] = list(dict.fromkeys([

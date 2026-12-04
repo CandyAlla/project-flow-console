@@ -8,9 +8,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from datetime import datetime
+from functools import lru_cache
 from pathlib import Path
 import re
+import stat
 import subprocess
 import sys
 import tempfile
@@ -153,20 +156,109 @@ def _head_bytes(root: Path, head: str, value: str) -> bytes:
     return baseline
 
 
-def _committed_code_bytes(root: Path, head: str, value: str) -> bytes:
-    """Observe previously owned code now committed without adopting ownership.
+def _stat_key(info):
+    return info.st_dev, info.st_ino, info.st_mode, info.st_size, info.st_mtime_ns, info.st_ctime_ns
 
-    A merge may replace the task's old content fingerprint. That must not make
-    an unrelated log-format observation depend on re-adopting the merged code.
-    Both the index and working file must match HEAD, including Git modes; an
-    uncommitted external write still fails closed.
-    """
-    content = _head_bytes(root, head, value)
-    if _git(root, "show", f":{value}") != content:
-        raise ValueError("Index differs from HEAD")
-    _git(root, "-c", "core.fileMode=true", "diff", "--no-ext-diff", "--no-textconv", "--quiet", "--", value)
-    _git(root, "diff", "--cached", "--no-ext-diff", "--no-textconv", "--quiet", head, "--", value)
-    return content
+
+@lru_cache(maxsize=4096)
+def _file_input(root, name, stamp):
+    # Reuse the dependency reader's anchored, no-follow open and read-stability
+    # checks. A fresh stat is required for each lookup, including cache hits.
+    entry = check_dependencies._working_manifest(root, [name]).get(name)
+    if not entry or entry[0] not in {"100644", "100755"}:
+        raise ValueError("Log input is not a regular file")
+    return entry
+
+
+@lru_cache(maxsize=1024)
+def _directory_names(path, stamp):
+    return tuple(child.name for child in path.iterdir())
+
+
+def _log_input_signature(root: Path, committed_code) -> str:
+    """Bind the actual log scanner inputs, even files hidden from Git status."""
+    if not isinstance(committed_code, list) or any(not isinstance(name, str) for name in committed_code):
+        raise ValueError("Missing log observation index paths")
+    observed = {}
+    files = {}
+
+    def observe(path):
+        info = path.lstat()
+        observed[path] = _stat_key(info)
+        return info.st_mode
+
+    def add(path):
+        if not stat.S_ISREG(observe(path)):
+            raise ValueError("Log input is not a regular file")
+        name = path.relative_to(root).as_posix()
+        files[name] = _file_input(root, name, observed[path])
+
+    add(_safe_path(root, SCANNER))
+    doc = root / "Doc"
+    if not stat.S_ISDIR(observe(doc)):
+        raise ValueError("Invalid log directory")
+    # The scanner reads the entry, archives in the Doc root, and Markdown
+    # beneath Doc/logs. Other Doc subtrees and binary attachments are irrelevant.
+    directories = []
+    for name in _directory_names(doc, observed[doc]):
+        child = doc / name
+        if name == "logs":
+            directories.append(child)
+        elif name == "log.md" or child.match("log-archive-before-*.md"):
+            add(child)
+    while directories:
+        directory = directories.pop()
+        if not stat.S_ISDIR(observe(directory)):
+            raise ValueError("Invalid task log directory")
+        for name in _directory_names(directory, observed[directory]):
+            path = directory / name
+            if path.is_dir():
+                directories.append(path)
+            elif path.name.endswith(".md"):
+                add(path)
+    patterns = [":(literal)" + name for name in [SCANNER, "Doc/log.md", *committed_code]]
+    patterns += [":(glob)Doc/log-archive-before-*.md", ":(glob)Doc/logs/**/*.md"]
+    index = _git(root, "ls-files", "--stage", "-z", "--", *patterns)
+    if any(_stat_key(path.lstat()) != expected for path, expected in observed.items()):
+        raise ValueError("Log inputs changed during observation")
+    return _signature({"files": files, "index": hashlib.sha256(index).hexdigest()})
+
+
+def current_inputs_match(assessment: dict[str, Any], root: Path) -> bool:
+    if "log_input_signature" not in assessment:
+        return True  # Records created before input binding retain their original checks.
+    try:
+        root = root.resolve(strict=True)
+        return (Path(assessment["basis"]["worktree"]).resolve(strict=True) == root
+                and assessment["log_input_signature"] == _log_input_signature(root, assessment["committed_code_paths"]))
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        return False
+
+
+@lru_cache(maxsize=4096)
+def _code_fingerprints(path, stamp, hash_name):
+    content = path.read_bytes()
+    info = path.lstat()
+    if _stat_key(info) != stamp:
+        raise ValueError("Task source changed while reading")
+    owner = hashlib.sha256(str(info.st_mode).encode("ascii") + content).hexdigest()
+    blob = hashlib.new(hash_name, b"blob " + str(len(content)).encode("ascii") + b"\0")
+    blob.update(content)
+    mode = b"100755" if info.st_mode & stat.S_IXUSR else b"100644"
+    return owner, mode + b" " + blob.hexdigest().encode("ascii")
+
+
+def _require_committed_code(root, head, working):
+    """Compare the working bytes and modes independently with the index and fixed commit."""
+    if not working:
+        return
+    specs = [":(literal)" + path for path in sorted(working)]
+    index = {entry + b" 0\t" + os.fsencode(path) for path, entry in working.items()}
+    if set(_git(root, "ls-files", "--stage", "-z", "--", *specs).split(b"\0")) != index | {b""}:
+        raise ValueError("Task source differs from the Git index")
+    tree = {entry.replace(b" ", b" blob ", 1) + b"\t" + os.fsencode(path) for path, entry in working.items()}
+    if set(_git(root, "ls-tree", "-r", "-z", head, "--", *specs).split(b"\0")) != tree | {b""}:
+        raise ValueError("Task source differs from HEAD")
 
 
 def _filters(command: Any, root: Path) -> list[str] | None:
@@ -324,6 +416,39 @@ def scope_requires_global_logs(task: dict[str, Any]) -> bool:
         return True
 
 
+
+def conflicting_delivery_directive(task: dict[str, Any]) -> bool:
+    """An unapproved Plan edit cannot authorize or silently waive a full-scan requirement."""
+    execution = task.get("execution") or {}
+    assessment = execution.get("baselineLogAssessment") or {}
+    failed = {r.get("check_id") for r in (execution.get("result") or {}).get("verification") or []
+              if r.get("status") == "failed"}
+    if assessment.get("kind") != KIND or not failed.intersection(assessment.get("check_ids") or []):
+        return False
+    plan = task.get("plan") or {}
+    path = plan.get("finalPath") or (task.get("paths") or {}).get("planRelative")
+    if not path:
+        return False
+    path = Path(task["worktree"]["path"]) / path
+    approved = approved_plan.context(task)
+    if approved.get("status") != "approved_saved_body" or not path.is_file():
+        return True
+    saved_lines = set(_normative_plan_lines(approved["body"]))
+    for line in _normative_plan_lines(path.read_text(encoding="utf-8")):
+        if line in saved_lines:
+            continue
+        for clause in re.split(r"[。，；;,]|但(?:是)?|\bbut\b", line, flags=re.I):
+            clause = _without_explicit_log_exclusions(clause)
+            if not _GLOBAL_LOG_SCOPE.search(clause):
+                continue
+            if re.search(r"不(?:代表|等于|意味着|必|须|需要|要求|强制)|无需|不用|不能声称|未证明|"
+                         r"\b(?:must not|need not|not required|does not)\b", clause, re.I):
+                continue
+            if (re.search(r"必须|须|需|应当|要求|\b(?:must|required|shall)\b", clause, re.I)
+                    and re.search(r"通过|零错|完整成功|修复|清理|有效|\b(?:pass|succeed|fix|valid)\b", clause, re.I)):
+                return True
+    return False
+
 def _observed_log_receipts(task: dict[str, Any], root: Path) -> dict[str, dict[str, str]]:
     """Observe task log bytes from a completed runner, without adopting ownership.
 
@@ -393,6 +518,41 @@ def _observed_log_receipt_state(task: dict[str, Any], root: Path, state: Any) ->
         return {}
 
 
+def _task_sources(task, result, root, head, round_paths=()):
+    """Resolve the recorded log and code paths that support a maintenance notice."""
+    execution = task.get("execution") or {}
+    owned = set(execution.get("taskChangedFiles") or [])
+    mixed = set(execution.get("taskMixedChangedFiles") or [])
+    observed_logs = _observed_log_receipts(task, root)
+    logs = {path for path in owned - mixed if isinstance(path, str) and path.startswith("Doc/logs/") and path.endswith(".md")}
+    logs.update(observed_logs)
+    code = {path for path in owned - mixed if isinstance(path, str)
+            and not path.lower().startswith(("doc/", "docs/")) and Path(path).suffix in _CODE_SUFFIXES}
+    excluded = owned | mixed | set(execution.get("roundChangedFiles") or []) | set(round_paths or [])
+    excluded.update(result.get("changed_files") or [])
+    excluded.update(observed_logs)
+    if not logs or not code or SCANNER in excluded:
+        raise ValueError("Current task paths cannot establish a log baseline")
+
+    fingerprints = execution.get("taskChangedFileFingerprints") or {}
+    if not isinstance(fingerprints, dict):
+        raise ValueError("Invalid task file fingerprints")
+    committed_code = {}
+    for path in logs | code:
+        previous = observed_logs.get(path, {}).get("fingerprint") or fingerprints.get(path)
+        if not isinstance(previous, str) or not re.fullmatch(r"[a-f0-9]{64}", previous):
+            raise ValueError("Missing task file fingerprint")
+        if path in code:
+            source = _safe_path(root, path)
+            digest, entry = _code_fingerprints(source, _stat_key(source.lstat()), "sha256" if len(head) == 64 else "sha1")
+            if previous != digest:
+                # A private recheck may have observed committed bytes while the
+                # original registration retains its earlier fingerprint.
+                committed_code[path] = entry
+    _require_committed_code(root, head, committed_code)
+    return logs, code, excluded, observed_logs, committed_code
+
+
 def classify(task: dict[str, Any], result: dict[str, Any], context: dict[str, Any],
              round_paths: Any = ()) -> dict[str, Any] | None:
     """Observe and bind a narrow nonblocking baseline assessment, or fail closed.
@@ -427,39 +587,10 @@ def classify(task: dict[str, Any], result: dict[str, Any], context: dict[str, An
                 candidates.append((check, filters))
         if not candidates:
             return None
-        execution = task.get("execution") or {}
-        owned = set(execution.get("taskChangedFiles") or [])
-        mixed = set(execution.get("taskMixedChangedFiles") or [])
-        excluded = owned | mixed | set(execution.get("roundChangedFiles") or []) | set(round_paths or [])
-        excluded |= set(result.get("changed_files") or [])
-        if SCANNER in excluded:
-            return None
-        fingerprints = execution.get("taskChangedFileFingerprints") or {}
-        logs = {path for path in owned - mixed if isinstance(path, str) and path.startswith("Doc/logs/") and path.endswith(".md")}
-        observed_logs = _observed_log_receipts(task, root)
-        logs |= observed_logs.keys()
-        excluded |= observed_logs.keys()
-        code = {path for path in owned - mixed if isinstance(path, str)
-                and not path.lower().startswith(("doc/", "docs/")) and Path(path).suffix in _CODE_SUFFIXES}
-        if not logs or not code:
-            return None
-        # A model-provided changed_files list cannot establish a known task
-        # path. Code needs exact current ownership or an unchanged, committed
-        # snapshot of a previously registered path. For a previously
-        # registered, non-mixed log, this assessment only proves that its
-        # current metadata is valid and searchable, not who wrote new content.
-        # Re-observing that fact must never update Stage/Commit ownership.
-        committed_code = {}
-        for path in logs | code:
-            candidate = _safe_path(root, path)
-            content = candidate.read_bytes()
-            digest = hashlib.sha256(str(candidate.lstat().st_mode).encode("ascii") + content).hexdigest()
-            previous = (observed_logs.get(path) or {}).get("fingerprint") or fingerprints.get(path)
-            if not isinstance(previous, str) or not re.fullmatch(r"[a-f0-9]{64}", previous):
-                return None
-            if path in code and previous != digest:
-                committed_code[path] = _committed_code_bytes(root, head, path)
+        logs, code, excluded, observed_logs, committed_code = _task_sources(task, result, root, head, round_paths)
         scanner = _head_bytes(root, head, SCANNER)
+        committed_paths = sorted(committed_code)
+        input_signature = _log_input_signature(root, committed_paths)
         before = {path: _safe_path(root, path).read_bytes() for path in logs | code}
         with tempfile.TemporaryDirectory(prefix="pfc-baseline-log-") as temporary:
             script = Path(temporary) / "search_maintenance_logs.py"
@@ -493,15 +624,18 @@ def classify(task: dict[str, Any], result: dict[str, Any], context: dict[str, An
         for path, original in {**before, **unchanged, SCANNER: scanner}.items():
             if _safe_path(root, path).read_bytes() != original:
                 return None
-        for path, original in committed_code.items():
-            if _committed_code_bytes(root, head, path) != original:
+        for path, entry in committed_code.items():
+            source = _safe_path(root, path)
+            if _code_fingerprints(source, _stat_key(source.lstat()), "sha256" if len(head) == 64 else "sha1")[1] != entry:
                 return None
-        if _git(root, "rev-parse", "HEAD").decode().strip() != head:
+        _require_committed_code(root, head, committed_code)
+        if (_git(root, "rev-parse", "HEAD").decode().strip() != head
+                or _log_input_signature(root, committed_paths) != input_signature):
             return None
         return {"kind": KIND, "task_id": str(task.get("id") or ""), "basis": basis, "checks": accepted,
                 "check_ids": [item["check_id"] for item in accepted],
                 "errors": errors, "affected_paths": sorted(affected), "task_log_paths": sorted(logs),
-                "committed_code_paths": sorted(committed_code),
+                "task_code_paths": sorted(code), "committed_code_paths": committed_paths, "log_input_signature": input_signature,
                 "task_log_write_observations": observed_logs,
                 "task_log_content_fingerprints": {path: hashlib.sha256(before[path]).hexdigest() for path in sorted(logs)},
                 "evidence": [
@@ -531,14 +665,19 @@ def matches(check: dict[str, Any], assessment: Any, context: dict[str, Any]) -> 
 
 
 def current_task_matches(task: dict[str, Any], assessment: dict[str, Any]) -> bool:
-    """A saved notice cannot outlive the trusted receipt or its observed bytes."""
-    observed = assessment.get("task_log_write_observations")
-    if not observed:
-        return True
+    """Recheck task ownership during reads without running either scanner."""
     try:
         root = Path((task.get("worktree") or {}).get("path") or "").resolve()
-        return (assessment.get("task_id") == task.get("id")
-                and (assessment.get("basis") or {}).get("worktree") == str(root)
-                and observed == _observed_log_receipts(task, root))
-    except (OSError, ValueError, TypeError):
+        basis = assessment.get("basis") or {}
+        if assessment.get("task_id") != (task.get("id") or "") or Path(basis["worktree"]).resolve() != root:
+            return False
+        result = (task.get("execution") or {}).get("result") or {}
+        logs, code, excluded, observed, _ = _task_sources(task, result, root, basis["head"])
+        return (assessment.get("task_log_paths") == sorted(logs)
+                and (assessment.get("task_log_write_observations") or {}) == observed
+                and not excluded.intersection(assessment["affected_paths"])
+                # Historical receipts recorded only the subset observed from HEAD.
+                and set(assessment.get("committed_code_paths") or []) <= code
+                and ("task_code_paths" not in assessment or assessment["task_code_paths"] == sorted(code)))
+    except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
         return False

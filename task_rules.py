@@ -73,9 +73,9 @@ def proposal_schema() -> dict:
                         "type": "object", "additionalProperties": False,
                         "required": ["check_id", "scope"],
                         "properties": {"check_id": _ID, "scope": _TEXT}},
-                        "description": "Exact old check identities explicitly replaced by this proposal. Requires change_reason, preserves requiredness, phase and covered rules; the revised contract still requires approval. Omitted checks otherwise carry forward."},
+                        "description": "List only distinct old (check_id, scope) pairs retired by this proposal. For a new check or an update to the same pair, use []. Give the source of a changed criterion in change_reason. A replacement requires change_reason, preserves requiredness, phase and covered rules, and awaits approval."},
                     "change_reason": {"anyOf": [{"type": "string", "maxLength": 4000}, {"type": "null"}],
-                        "description": "Existing user decision or source explaining replacement of an old check; null when no replacement is proposed. Not approval or execution evidence."},
+                        "description": "Existing user decision or source explaining a changed criterion or the replacement of an old check. Use null when unchanged. Not approval or execution evidence."},
                     "input_dependencies": {"anyOf": [{
                         "type": "object", "additionalProperties": False,
                         "required": ["paths", "complete"],
@@ -91,6 +91,12 @@ def proposal_schema() -> dict:
                                                 "required": ["scope"], "properties": {
                                                     "scope": {"type": "string", "enum": ["all"]}}}}}, {"type": "null"}],
                         "description": "Optional controller preflight for a repository-wide maintenance log scan. Requires approved optional local implementation check, record_if_unchanged, and complete inputs including Doc and the pinned scanner. Use null for other checks."},
+                    "historical_sources": {"anyOf": [{"type": "object", "additionalProperties": False,
+                        "required": ["revisions", "paths"], "properties": {
+                            "revisions": {"type": "array", "minItems": 1, "maxItems": 16,
+                                "items": {"type": "string", "pattern": "^(task_start|[0-9a-f]{40}|[0-9a-f]{64})$"}},
+                            "paths": {"type": "array", "minItems": 1, "maxItems": 32, "items": _TEXT}}},
+                        {"type": "null"}], "description": "Historical source comparison required by this implementation check. Declare exact repository-relative inputs and full Git commit IDs (or task_start). Null when inapplicable. This only collects source evidence, never a passing check."},
                     "baseline_policy": {"type": "string", "enum": ["block", "record_if_unchanged"],
                         "description": "Default block. record_if_unchanged applies only to optional deterministic local checks with complete approved input_dependencies, including the checker and every input. Server comparison against the fixed pre-implementation baseline may record unchanged failures separately, never as passed. Required implementation and acceptance checks cannot use this exclusion; external/runtime inputs are not covered."}},
             }},
@@ -108,6 +114,8 @@ def schema_for_rules(schema: dict, *, enabled: bool, discussion: bool = False,
         # must not silently keep an older check contract after a rule update.
         properties["rule_contract"] = proposal_schema()
     required = list(result.get("required", []))
+    if discussion and "local_check_input_reviews" in properties:
+        required = list(dict.fromkeys([*required, "local_check_input_reviews"]))
     for field in ("rule_contract", "rule_contract_digest"):
         include = (discussion or enabled) and field == ("rule_contract" if discussion else "rule_contract_digest")
         if include and field in properties:
@@ -174,6 +182,12 @@ def _proposal(value: Any) -> dict:
         inputs = check.get("input_dependencies")
         if inputs is not None:
             inputs["paths"] = check_dependencies.normalize_paths(inputs["paths"])
+        history = check.get("historical_sources")
+        if history is not None:
+            if check["phase"] != "implementation" or len(set(history["revisions"])) != len(history["revisions"]):
+                raise ValueError("历史源码取证须绑定实施检查和互不重复的固定版本。")
+            history["paths"] = check_dependencies.normalize_paths(history["paths"])
+            history["revisions"].sort()
         if check.get("baseline_policy") == "record_if_unchanged" and not check_dependencies.declaration(check):
             raise ValueError("历史失败保留策略必须有完整且待批准的检查输入依赖。")
         if check.get("preflight_spec") is not None:
@@ -212,7 +226,7 @@ def _content_digest(rules: list, checks: list) -> str:
             check["input_dependencies"]["paths"] = sorted(check["input_dependencies"]["paths"])
         if check.get("baseline_policy", "block") == "block":
             check.pop("baseline_policy", None)
-        for field in ("executor", "supersedes", "change_reason", "preflight_spec"):
+        for field in ("executor", "supersedes", "change_reason", "preflight_spec", "historical_sources"):
             if not check.get(field):
                 check.pop(field, None)
         if check.get("supersedes"):
@@ -220,6 +234,114 @@ def _content_digest(rules: list, checks: list) -> str:
     content = {"schema_version": 1, "rules": sorted(rules, key=lambda item: item["id"]),
                "checks": sorted(checks, key=lambda item: (item["check_id"], item["scope"]))}
     return hashlib.sha256(json.dumps(content, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def _preserves_check_obligations(previous: dict, revised: dict) -> bool:
+    for field in ("phase", "required", "executor", "preflight_spec"):
+        if previous.get(field) is not None and previous[field] != revised.get(field):
+            return False
+    if not set(previous["rule_ids"]) <= set(revised["rule_ids"]):
+        return False
+    if previous.get("baseline_policy", "block") == "block" and revised.get("baseline_policy", "block") != "block":
+        return False
+    # An undeclared or incomplete dependency list covers the whole worktree.
+    old_inputs = check_dependencies.declaration(previous)
+    new_inputs = check_dependencies.declaration(revised)
+    if new_inputs is not None and (old_inputs is None or not set(old_inputs) <= set(new_inputs)):
+        return False
+    old_sources = previous.get("historical_sources") or {}
+    new_sources = revised.get("historical_sources") or {}
+    return all(set(old_sources.get(field, [])) <= set(new_sources.get(field, [])) for field in ("revisions", "paths"))
+
+
+def normalize_discussion_check_updates(task: dict, payload: dict) -> dict:
+    """Validate fresh discussion declarations without changing saved contracts or receipts."""
+    proposal = payload.get("rule_contract")
+    if not isinstance(proposal, dict):
+        return payload
+    # The transport already validated the report schema. Validate the complete
+    # contract and its replacement lineage through the usual merge afterwards.
+    checks = list(proposal.get("checks", []))
+    has_input_review = "local_check_input_reviews" in payload
+    if has_input_review:
+        checks = _review_local_check_inputs(task, checks, payload["local_check_input_reviews"])
+    active = None
+    for index, check in enumerate(checks):
+        refs = check.get("supersedes", [])
+        if not refs:
+            continue
+        identity = {"check_id": check["check_id"], "scope": check["scope"]}
+        if identity not in refs:
+            continue
+        if active is None:
+            current = _load(task) or {}
+            active = {(item["check_id"], item["scope"]): item for item in current.get("checks", [])}
+        previous = active.get((identity["check_id"], identity["scope"]))
+        label = f'{check["check_id"]}（{check["scope"]}）'
+        if previous is None or len({(ref["check_id"], ref["scope"]) for ref in refs}) != len(refs):
+            raise ValueError(f"检查替代关系无效：{label}。新增检查填空列表，替换旧检查须引用其原 ID 和完整范围，每项仅列一次。")
+        remaining = [ref for ref in refs if ref != identity]
+        prior_refs = previous.get("supersedes", [])
+        inherited_only = all(ref in prior_refs for ref in remaining)
+        candidate = {**check, "supersedes": remaining}
+        if remaining and inherited_only and not candidate.get("change_reason"):
+            candidate["change_reason"] = previous.get("change_reason")
+        try:
+            revised = _proposal({"rules": [], "checks": [candidate]})["checks"][0]
+        except ValueError as exc:
+            raise ValueError(f"检查替代关系无效：{label}。{exc}") from exc
+        for ref in refs:
+            original = active.get((ref["check_id"], ref["scope"]))
+            if original and not _preserves_check_obligations(original, revised):
+                raise ValueError(f"检查替代关系无效：{label} 未保留 {ref['check_id']} 的检查义务。"
+                                 "请核对阶段、必需性、执行者、规则覆盖、输入范围和取证要求。")
+        # A restatement must retain the original approval and the reasons for
+        # any earlier real replacements, even if the model supplied new prose.
+        if inherited_only:
+            restated = {**revised, "supersedes": prior_refs, "change_reason": previous.get("change_reason")}
+            if _content_digest([], [restated]) == _content_digest([], [previous]):
+                checks[index] = copy.deepcopy(previous)
+                continue
+        if not str(check.get("change_reason") or "").strip():
+            raise ValueError(f"检查替代关系无效：{label} 修订了原标准或替代关系，请在 change_reason 写明已有决定或来源。")
+        checks[index] = revised
+    if active is None and not has_input_review:
+        return payload
+    return {**payload, "rule_contract": {**proposal, "checks": checks}}
+
+
+def _review_local_check_inputs(task: dict, checks: list, rows: list) -> list:
+    # This field belongs only to new discussion requests. Never reinterpret a
+    # stored rule, an in-flight report from an older schema, or a run receipt.
+    by_check = {}
+    identities = {(check["check_id"], check["scope"]) for check in checks}
+    for row in rows:
+        key = (row["check_id"], row["scope"])
+        if key in identities:
+            by_check[key] = None if key in by_check else row["inputs"]
+    previous = {(c["check_id"], c["scope"]): c for c in (task.get("ruleContract") or {}).get("checks", [])}
+    revised = []
+    for check in checks:
+        key = (check["check_id"], check["scope"])
+        review = by_check.get(key)
+        old = previous.get(key)
+        # The native maintenance preflight has its own server-owned checker
+        # and required inputs validated in _proposal. It is not a business check.
+        if key not in by_check and (check.get("preflight_spec") is not None
+                                    or (old and _content_digest([], [old]) == _content_digest([], [check]))):
+            revised.append(check)
+            continue
+        declared = check.get("input_dependencies")
+        paths = None
+        if (check.get("executor") == "local_check" and check.get("phase") == "implementation"
+                and review is not None and "whole_candidate_reason" not in review
+                and (declared is None or declared.get("complete") is True)):
+            paths = check_dependencies.reviewed_paths(check, review)
+        inputs = declared if declared and declared.get("complete") is False else None
+        if paths:
+            inputs = {"complete": True, "paths": paths}
+        revised.append({**check, "input_dependencies": inputs})
+    return revised
 
 
 def _rule_lineage(contract: dict) -> dict[str, str]:
@@ -764,13 +886,18 @@ def prompt(task: dict) -> str:
             "implementation 检查包含实施自检和交付前独立 Review；acceptance 检查安排到人工/设备验收。"
             "executor 明确证据执行者：local_check、independent_review 或 manual_acceptance；未知填 null。"
             "独立 Review 必须由控制台接续，作者自检不能代替，未完成的真实失败仍保留。"
-            "检查口径被已有决定替代时，在新检查 supersedes 中列出旧 check_id 和完整 scope，并填写 change_reason；"
+            "修订同一 check_id 和 scope 的标准时沿用原身份，supersedes 填 []。"
+            "确实退役另一项检查时，在 supersedes 中列出该旧项的 check_id 和完整 scope，并填写 change_reason；"
             "保留阶段、必需性和规则覆盖，提交完整新标准等待原批准流程。未明确替代的旧检查继续保留。"
             "规划确定性本地检查时先核对输入，在 input_dependencies 中列出可确认完整的仓库相对文件/目录依赖，包括检查器、配置、资源和消费者；"
-            "仅在可明确完整覆盖时 complete=true，目录包含递归新增及忽略文件。无法完整界定时填 null，沿用全库依据。"
+            "在新讨论的 local_check_input_reviews 逐项给出同一 ID 和完整 scope 的核对。列全检查器及其辅助脚本、配置资源、业务源码、调用端；"
+            "只在确认无相应依赖时将配置或调用端填空数组。可封闭的路径会形成待批准的 input_dependencies，目录包含递归新增及忽略文件；"
+            "不能界定时说明 whole_candidate_reason，沿用全候选。独立审查和真机验收沿用完整候选。"
             "该依赖须随 Plan 获批；执行报告不得临时缩小范围。baseline_policy 默认 block；"
             "只有明确可选且完全依赖本地确定性输入的检查，才可批准 record_if_unchanged；服务端须核对其与首次实施前基线一致。必需实施和验收检查、外部环境与运行失败不适用。"
             "若批准可选全库维护日志扫描的首次实施前预检，用 preflight_spec={type:maintenance_log_scan,args:{scope:all}} 并声明完整 Doc 和固定检查器依赖，其他检查填 null。"
+            "实施检查需要历史源码对照时，在 historical_sources 中列出已核实的完整 Git 提交号或 task_start 及仓库相对路径，供服务端提前取证。"
+            "版本未知继续由读取历史的执行者核实，不能猜测发布版本或据此确认升级通过。"
             "verification 结果以批准契约中的 (check_id, scope) 完整组合作为身份；两个字段必须逐字原样填写，"
             "不得概括、缩写或改写 scope。相同 check_id 的不同 scope 是不同检查，必须分别核对对应 pass_criteria 后报告。"
             "同一实际命令可覆盖多项检查，但须逐项确认其证据覆盖该范围及通过标准，不得仅因 ID 相同就复制 passed。"
@@ -811,10 +938,21 @@ def markdown(task: dict) -> str:
             check_responsibility_label(check),
             "是" if check["required"] else "否", check["pass_criteria"])) + " |")
     for check in value["checks"]:
+        if check.get("historical_sources"):
+            historical = check["historical_sources"]
+            lines.append("\n检查 " + cell(check["check_id"]) + " 的历史源码取证版本为 " + cell(historical["revisions"])
+                         + "，路径为 " + cell(historical["paths"]) + "。\n")
         if check.get("input_dependencies") is not None:
             inputs = check["input_dependencies"]
             lines.append("\n检查 " + cell(check["check_id"]) + " 的输入声明：" + cell(inputs["paths"])
                          + "；完整声明：" + ("是" if inputs["complete"] else "否（沿用全库依据）")
                          + "；历史失败策略：" + cell(check.get("baseline_policy", "block")) + "。\n")
+        elif check.get("executor") == "local_check":
+            discussion = (task.get("discussion") or {}).get("result") or {}
+            if "local_check_input_reviews" in discussion:
+                reason = next((row["inputs"].get("whole_candidate_reason") for row in discussion["local_check_input_reviews"]
+                               if (row["check_id"], row["scope"]) == (check["check_id"], check["scope"])), None)
+                lines.append("\n检查 " + cell(check["check_id"]) + " 依据完整候选，"
+                             + cell(reason or "尚无完整且一致的本地依赖声明") + "。\n")
     lines.extend(["", "检查安排不代表检查已执行或通过；排除条件及非必需项不会自动清除真实失败。"])
     return "\n".join(lines)

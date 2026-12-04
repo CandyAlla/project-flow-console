@@ -33,10 +33,27 @@ def bound_required_review_check(task, row):
 
 def review_gap_issue(task, issue, row):
     """A shared ID alone cannot turn a prerequisite into a Review request."""
+    if director_check_recovery.review_prerequisite(issue):
+        return False
     if issue.get("finding") == recovery_issue_identity.blocker_message(row):
         return not issue.get("next_action") or issue["next_action"] == row.get("next_action")
     if issue.get("next_action"):
-        return director_check_recovery.requests_review_now(issue)
+        if director_check_recovery.requests_review_now(issue):
+            return True
+        if (row.get("next_step") == "independent_review" and issue["next_action"] == row.get("next_action")
+                and not director_check_recovery.review_prerequisite(issue)):
+            # Reconciliation replaces an author's pending action with the
+            # runner's instruction. Require the original explicit handoff too.
+            execution = task.get("execution") or {}
+            for entry in reversed(execution.get("recoveryIssueHistory") or []):
+                if entry.get("basis") != (execution.get("checkResults") or {}).get("basis"):
+                    continue
+                originals = [item for item in (entry.get("original") or {}).get("issues") or []
+                             if item.get("id") == issue.get("id") and item.get("finding") == issue.get("finding")]
+                if originals:
+                    return all(item.get("status") == "pending_verification"
+                               and director_check_recovery.requests_review_now(item) for item in originals)
+        return False
     # Completion messages retain the ID and finding but omit the action.
     # Recover it only from the exact current structured issue, never a stale
     # report or another issue that happens to reuse the same ID.
@@ -45,7 +62,7 @@ def review_gap_issue(task, issue, row):
                 and source.get("id") == issue.get("id")
                 and source.get("finding") == issue.get("finding")]
     return bool(matching and all(source.get("status") == "actionable"
-                                 and director_check_recovery.requests_review_now(source)
+                                 and source.get("next_action") and review_gap_issue(task, source, row)
                                  for source in matching))
 
 
@@ -85,10 +102,12 @@ def pending_review_checks(task, blockers):
 def review_check_prompt(checks):
     if not checks:
         return ""
+    mixed = ("对 review_only=false 的复合检查，check_reviews 的状态只评价独立审查部分，记录其余待执行项。"
+             if any(check.get("review_only") is False for check in checks) else "")
     return ("\n以下已批准检查由本轮独立 Review 执行。逐项保留精确 check_id 和 scope，"
             "在 check_reviews 中记录覆盖标准的实际观察。evidence_refs 每项使用工作树内的相对文件路径:行号。"
             "证据不足填 skipped，有具体缺陷写入 findings；运行验收按原安排执行。\n"
-            + json.dumps(checks, ensure_ascii=False))
+            + mixed + json.dumps(checks, ensure_ascii=False))
 
 
 def schema_for_review(schema, *, checks_pending=False):

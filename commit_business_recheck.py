@@ -17,6 +17,7 @@ import commit_check_recheck
 import commit_merge_context
 import commit_repair_scope
 import evidence_reuse
+import external_chain_review
 import task_rules
 import verification_results
 
@@ -44,7 +45,7 @@ def signature(task):
 
 def requirement_revision(c, task):
     """Bind original material bytes, including documents outside the checkout."""
-    requirement = c.source_prompt(task) if task.get("source") else ""
+    requirement = c.source_prompt(task) if task.get("source") or task.get("supplementalMaterials") else ""
     source = task.get("source") or {}
     if source.get("type") in {"file", "existing_file"}:
         requirement += "\ncontent-sha256:" + hashlib.sha256(Path(source["filePath"]).read_bytes()).hexdigest()
@@ -80,11 +81,45 @@ def basis(c, task, *, include_merge=None, working=None):
     return result
 
 
+def registered_chain(task, record):
+    registered = (task.get("git") or {}).get("externalChainReview") or {}
+    return bool(registered and record.get("externalChain") and registered.get("digest") == record["externalChain"]["digest"]
+                      and registered.get("runId") == (record.get("reviewRun") or {}).get("runId")
+                      and registered.get("head") == record.get("head") and registered.get("authorizedBy") == "user")
+
+
+def matched_signature(task):
+    """A device transition can continue only the exact business receipt it received."""
+    record = state(task)
+    if record.get("status") != "complete":
+        return ""
+    registered = registered_chain(task, record)
+    expected_signature = record.get("registeredSignature") if registered else record.get("resultSignature")
+    observed = signature(task)
+    device = record.get("deviceAcceptanceTransition") or {}
+    # Moving from the accepted delivery to knowledge capture changes no review input.
+    if (task.get("stage") == "knowledge" and (task.get("verification") or {}).get("approved")
+            and (task.get("verification") or {}).get("source") == "device_acceptance"):
+        observed_device = signature({**task, "stage": "bugfix"})
+    else:
+        observed_device = observed
+    if expected_signature and (expected_signature == observed or (
+            (task.get("git") or {}).get("committed") and device.get("commitId") == task["git"].get("commitId")
+            and device.get("origin") == expected_signature and device.get("signature") in (observed, observed_device))):
+        return expected_signature
+    return ""
+
+
 def current(c, task):
     record = state(task)
-    if record.get("status") != "complete" or record.get("resultSignature") != signature(task):
+    if not matched_signature(task):
         return False
+    registered = registered_chain(task, record)
     try:
+        if record.get("externalChain"):
+            if external_chain_review.inspect(c, task, record["externalOrigin"], registered=registered) != record["externalChain"]:
+                return False
+            external_chain_review.validate_review(c, task, record)
         if record.get("mergeContext"):
             commit_merge_context.validate_packet(c, task, record["mergeContext"])
         if record.get("mode") == "working_tree":
@@ -196,6 +231,14 @@ def start(c, task_id, payload, *, working=False):
                 or payload.get("head") and status["head"] != payload["head"]):
             raise c.WorkflowError("Git 状态已变化，请刷新后重新核实业务检查。")
         repair = commit_repair_scope.capture(c, task, payload.get("repairPaths"), status=status) if working else None
+        external_origin = None
+        if "chainDigest" in payload:
+            if working or not payload["chainDigest"]:
+                raise c.WorkflowError("多笔提交补审需要已核对的干净提交链。")
+            external_origin = external_chain_review.origin(c, task)
+            chain = external_chain_review.inspect(c, task, external_origin)
+            if chain["digest"] != payload["chainDigest"] or payload.get("head") != chain["head"]:
+                raise c.WorkflowError("多笔提交清单已变化，请重新核对。")
         input_task = copy.deepcopy(task)
         input_task["execution"][FIELD] = {"mode": "working_tree", "repairScope": repair} if working else {}
         provenance = commit_merge_context.capture_provenance(task) if not working else None
@@ -215,6 +258,8 @@ def start(c, task_id, payload, *, working=False):
                   "error": "", "summary": "等待核实当前提交的业务检查。"}
         if provenance:
             record["provenanceSource"] = provenance
+        if external_origin:
+            record.update(externalChain=chain, externalOrigin=external_origin)
         if working:
             record.update({"mode": "working_tree", "repairScope": repair,
                            "summary": "等待检查所选工作区修复；通过后才能 Stage/Commit，未执行 Git 写入。"})
@@ -261,6 +306,8 @@ def _guard(c, task_id, run_id):
             or task_id in c.CANCEL_REQUESTED or c.SERVER_SHUTTING_DOWN.is_set()):
         raise c.WorkflowError("业务复核已停止或被替换，未采用本轮报告。")
     _allowed(c, task, running=True, working=record.get("mode") == "working_tree")
+    if record.get("externalChain") and external_chain_review.inspect(c, task, record["externalOrigin"]) != record["externalChain"]:
+        raise c.WorkflowError("外部提交链或审查依据已变化，未采用补审结果。")
     if record.get("mode") == "working_tree":
         commit_repair_scope.validate(c, task, record["repairScope"])
     if record.get("mergeContext"):
@@ -437,9 +484,12 @@ def run(c, task_id, run_id):
             return
         review_paths = (record["repairScope"]["paths"] if working else
                         task["execution"].get("taskChangedFiles") or result.get("changed_files") or [])
-        cached_review = evidence_reuse.reusable_review(c, task, review_paths, record["basis"], result)
-        if record.get("previousReviewFindings"):
-            cached_review = None
+        if record.get("externalChain"):
+            chain = record["externalChain"]
+            prior = {finding.get("file") for finding in record.get("previousReviewFindings") or []}
+            review_paths = sorted(set(chain["reviewPaths"]) | {row["path"] for row in chain["files"] if row["path"] in prior})
+        cached_review = (None if record.get("previousReviewFindings") or record.get("externalChain") else
+                         evidence_reuse.reusable_review(c, task, review_paths, record["basis"], result))
         with c.mutate_task(task_id) as live:
             _guard(c, task_id, run_id)
             summary = (f"{target}的完整 Review 凭证仍有效，复用原审查结论。" if cached_review else
@@ -469,6 +519,8 @@ def run(c, task_id, run_id):
                                    "summary": str(review.get("summary") or "独立 Review 尚未通过。"),
                                    "error": "独立 Review 尚未通过；请处理本轮发现后重新复核，原交付记录保留。"})
             return
+        if record.get("externalChain"):
+            external_chain_review.validate_review(c, task, state(task))
         # The final Review is part of the maintenance receipt signature too.
         # Re-observe fixed checks for the exact result/review being adopted.
         candidate["execution"]["review"] = copy.deepcopy(review)

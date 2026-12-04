@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 from pathlib import Path, PurePosixPath
+import re
 import stat
 import subprocess
 from typing import Any
@@ -47,12 +48,38 @@ def declaration(binding: Any) -> list[str] | None:
     return normalize_paths(inputs.get("paths"))
 
 
+def reviewed_paths(check: dict, review: dict) -> list[str] | None:
+    """Cross-check a new local check's inventory before its Plan may narrow freshness."""
+    roles = ("checker_paths", "config_paths", "business_paths", "consumer_paths")
+    if set(review) != set(roles) or not review["checker_paths"] or not review["business_paths"]:
+        return None
+    traced = {path for role in roles for path in (normalize_paths(review[role]) if review[role] else [])}
+    if len(traced) > 128:
+        return None
+    declared = check.get("input_dependencies")
+    paths = normalize_paths(declared["paths"]) if declared is not None else sorted(traced)
+    required = traced | set((check.get("historical_sources") or {}).get("paths", []))
+    # Check the inventory against paths independently named by the actual
+    # check, not just the repeated list. Only use explicit relative file refs;
+    # uncertainty may widen freshness but can never narrow it.
+    criteria = check["scope"] + "\n" + check["pass_criteria"]
+    quoted_path = r"`([\w.-]+/(?:[\w. -]+/)*[\w. -]+\.[\w-]+)(?::\d+)?`"
+    required.update(re.findall(quoted_path, criteria))
+    unquoted = re.sub(quoted_path, "", criteria)
+    required.update(re.findall(r"(?<![A-Za-z0-9_./:-])(?:[A-Za-z0-9_.-]+/)+[A-Za-z0-9_.-]+\.[A-Za-z0-9_]+", unquoted))
+    # A declared directory covers its descendants. A single file that happens
+    # to share a prefix with another path does not cover it.
+    if not all(any(path == root or path.startswith(root + "/") for root in paths) for path in required):
+        return None
+    return paths
+
+
 def declaration_digest(paths: list[str]) -> str:
     return hashlib.sha256(json.dumps(normalize_paths(paths), ensure_ascii=False).encode()).hexdigest()
 
 
 def _git(root: Path, *args: str, data: bytes | None = None) -> bytes:
-    result = subprocess.run(["git", "--no-optional-locks", "--literal-pathspecs", "-c", "core.fsmonitor=false", *args],
+    result = subprocess.run(["git", "--no-replace-objects", "--no-optional-locks", "--literal-pathspecs", "-c", "core.fsmonitor=false", *args],
                             cwd=root, input=data, capture_output=True, check=False, timeout=30)
     if result.returncode:
         raise ValueError("无法只读核对检查依赖的 Git 内容。")

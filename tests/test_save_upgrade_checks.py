@@ -11,6 +11,7 @@ import tempfile
 import unittest
 from unittest import mock
 
+import approved_case_steps
 import check_results
 import save_upgrade_checks as upgrade
 import task_rules
@@ -210,6 +211,134 @@ class SaveUpgradeChecksTests(unittest.TestCase):
                 self.assertEqual(upgrade.route(self.check, assessment), "verification")
                 self.assertEqual((self.task, self.result), before)
                 self.assertFalse(self.task["verification"]["approved"])
+
+    def referenced_routes(self):
+        self.case.update(precondition="准备实际历史版本及备份。", expected="正式组不重抽。",
+                         steps=["按Plan SAVE-01测试旧包覆盖。", "按SAVE-02测试直接和连续升级。"])
+        body = """### 候选包验收
+
+| Case ID | 操作步骤 | 预期结果 |
+| --- | --- | --- |
+| SAVE-01 | 从真实旧包直接覆盖候选包，冷启动。 | 原题与进度保持。 |
+| SAVE-02 | 从另一备份经中间已发布版本连续升级候选包。 | 原题与进度保持。 |
+"""
+        self.task["plan"].update(markdown=body, result={"markdown": body})
+        return body
+
+    def test_recovery_policy_wakes_only_newly_recognized_approved_steps(self):
+        inline = copy.deepcopy(self.case)
+        self.assertIsNone(upgrade.automatic_recovery_policy(self.task))
+        self.referenced_routes()
+        before = copy.deepcopy(self.task)
+        policy = upgrade.automatic_recovery_policy(self.task)
+        self.assertIsNotNone(policy)
+        self.assertEqual(upgrade.automatic_recovery_policy(self.task), policy)
+        self.assertEqual(self.task, before)
+
+        # UI projections and display-only result text cannot produce a second wake.
+        self.task["execution"]["checkResults"] = {"items": [{"check_id": "SAVE-RISK", "route": "verification"}]}
+        self.task["execution"]["saveUpgradeAssessment"] = {"createdAt": "later", "route": "verification"}
+        self.check.update(check="updated title", evidence="display changed", result="new summary")
+        self.assertEqual(upgrade.automatic_recovery_policy(self.task), policy)
+        for changes in ({"status": "passed"}, {"command": "python3 Tools/other.py"}):
+            with self.subTest(changes=changes), mock.patch.dict(self.check, changes):
+                self.assertIsNone(upgrade.automatic_recovery_policy(self.task))
+        with mock.patch.dict(self.result, {"manual_cases": [self.case, inline]}):
+            self.assertIsNone(upgrade.automatic_recovery_policy(self.task))
+        with mock.patch.dict(self.case, {"precondition": "准备旧包和候选包。", "expected": "原题进度保持。"}):
+            self.assertIsNone(upgrade.automatic_recovery_policy(self.task))
+        with mock.patch.dict(self.task["plan"], {"approved": False}):
+            self.assertIsNone(upgrade.automatic_recovery_policy(self.task))
+        with mock.patch.dict(self.result, {"changed_files": [upgrade.SCANNER]}):
+            self.assertIsNone(upgrade.automatic_recovery_policy(self.task))
+        with mock.patch.dict(self.case, {"steps": [self.case["steps"][0]]}):
+            self.assertIsNone(upgrade.automatic_recovery_policy(self.task))
+
+        task_rules.update_from_discussion(self.task, {"rule_contract": {
+            "rules": [{"id": "R-save", "statement": "实施期解决风险", "applies_to": [], "excludes": [],
+                       "expected_behavior": "完成升级检查", "source": "原要求"}],
+            "checks": [{"check_id": self.check["check_id"], "scope": self.check["scope"], "rule_ids": ["R-save"],
+                        "required": True, "phase": "implementation", "pass_criteria": "解决全部风险"}]}}, "now")
+        self.task["plan"]["ruleContractDigest"] = task_rules.plan_binding(self.task)
+        task_rules.confirm(self.task, "approved")
+        self.assertIsNone(upgrade.automatic_recovery_policy(self.task))
+
+    def test_explicit_approved_rows_drive_routing_and_cache_without_changing_cases(self):
+        body = self.referenced_routes()
+        before = copy.deepcopy(self.task)
+        assessment = self.classify()
+        self.assertIsNotNone(assessment)
+        self.assertTrue(upgrade.manual_cases_match(self.task, assessment))
+        self.assertFalse(upgrade.missing_required_upgrade_case(self.task))
+        reference = approved_case_steps.references(self.task, self.result["manual_cases"])[0]
+        self.assertEqual(reference, assessment["manual_cases"][0]["approved_plan_reference"])
+        self.assertEqual(reference["plan_sha256"], hashlib.sha256(body.encode()).hexdigest())
+        self.assertEqual([(r["id"], r["line"], r["step_index"]) for r in reference["rows"]],
+                         [("SAVE-01", 5, 0), ("SAVE-02", 6, 1)])
+        self.assertEqual(reference["rows"][1]["operation"], "从另一备份经中间已发布版本连续升级候选包。")
+        self.assertEqual(self.task, before)
+        self.assertEqual(self.check["status"], "failed")
+        self.assertEqual(upgrade.route(self.check, assessment), "verification")
+
+        for part in ("new version", "different case"):
+            self.task["plan"]["markdown"] = self.task["plan"]["result"]["markdown"] = body
+            if part == "new version":
+                updated = body.replace("冷启动", "冷启动并留存证据")
+                self.task["plan"].update(markdown=updated, result={"markdown": updated})
+            else:
+                self.case["steps"].reverse()
+            self.assertFalse(upgrade.manual_cases_match(self.task, assessment), part)
+            self.assertFalse(upgrade.missing_required_upgrade_case(self.task), part)
+
+    def test_invalid_references_cannot_move_a_risk_scan_to_acceptance(self):
+        body = self.referenced_routes()
+        first, second = self.case["steps"]
+        action = "从另一备份经中间已发布版本连续升级候选包。"
+        first_row = body.splitlines()[4]
+        cases = {
+            "omitted direct reference": ([second], body),
+            "omitted intermediate reference": ([first], body),
+            "range shorthand": (["按SAVE-01–SAVE-02测试直接及连续升级"], body),
+            "only nearby prose": (["直接查看进度。"], body),
+            "negated citation": ([first, "无需执行SAVE-02"], body),
+            "optional citation": ([first, "按SAVE-02可选测试"], body),
+            "countermanded route": ([first, second, "本次跳过中间版本连续升级。"], body),
+            "unknown citation": ([first, second, "按NO-99测试"], body),
+            "duplicate definition": ([first, second], body + first_row + "\n"),
+            "negated route": ([first, second], body.replace(action, "无需执行经中间版本连续升级。")),
+            "route only in expected column": ([first, second], body.replace(action, "检查版本登记。").replace("原题与进度保持。", action + "原题与进度保持。")),
+            "no preservation": ([first, second], body.replace("原题与进度保持。", "无需保持既有进度。")),
+            "unsupported conditional column": ([first, second], body.replace("操作步骤 |", "额外条件 | 操作步骤 |")),
+            "code sample": ([first, second], "```markdown\n" + body + "```"),
+        }
+        for label, (steps, changed) in cases.items():
+            with self.subTest(label=label):
+                self.case["steps"] = steps
+                self.task["plan"].update(markdown=changed, result={"markdown": changed})
+                self.assertTrue(upgrade.missing_required_upgrade_case(self.task))
+        self.task["plan"].update(markdown=body, result={"markdown": body})
+        self.case["steps"] = [first]
+        self.result["manual_cases"].append({**self.case, "steps": [second]})
+        self.assertTrue(upgrade.missing_required_upgrade_case(self.task))
+        self.case["steps"] = [first, second]
+        for change in ({"approved": False}, {"approved": True, "result": {"markdown": body + "changed"}}):
+            self.task["plan"].update(change)
+            with mock.patch.object(upgrade, "_report") as report:
+                self.assertIsNone(self.classify())
+                report.assert_not_called()
+
+    def test_named_case_projection_preserves_each_column_and_ignores_examples_in_code(self):
+        body = """| Case | Expected result | Steps |
+| --- | --- | --- |
+| direct-path | Original progress is preserved. | Direct upgrade from old build to candidate. |
+"""
+        self.case["steps"] = ["Run case direct-path."]
+        self.task["plan"]["markdown"] = body + "\n~~~markdown\n" + body + "~~~\n"
+        ref = approved_case_steps.references(self.task, [self.case])[0]
+        self.assertEqual(ref["rows"], [{"id": "direct-path", "line": 3, "step_index": 0,
+                                        "operation": "Direct upgrade from old build to candidate.",
+                                        "expected": "Original progress is preserved."}])
+        self.assertTrue(upgrade.missing_required_upgrade_case(self.task))
 
     def test_distinct_old_package_and_intermediate_routes_only_request_device_verification(self):
         self.case.update(title="多版本直接与连续升级", precondition="双端准备真实历史包、中间包、候选包及基线 A 的副本。")
@@ -491,6 +620,94 @@ class SaveUpgradeChecksTests(unittest.TestCase):
         with mock.patch.object(upgrade, "_report") as report:
             self.assertIsNone(self.classify())
             report.assert_not_called()
+
+    def test_quick_actions_supplement_preserves_originals_and_leaves_both_routes_for_acceptance(self):
+        policy = "Doc/rules/save-upgrade-redline.md"
+        self.write(policy, "对每个兼容区间审查直接跳版本升级\n中间版实际启动、读写后再升级")
+        self.git("add", policy)
+        self.git("commit", "-qm", "Upgrade policy")
+        start = self.git("rev-parse", "HEAD").strip()
+        self.task.update(stage="execute")
+        self.task["worktree"]["dispatchCommit"] = start
+        self.task["plan"]["markdown"] = "The approved QA-MC-06 plan"
+        task_rules.update_from_discussion(self.task, {"rule_contract": {
+            "rules": [{"id": "R1", "statement": "验证存档升级", "applies_to": ["候选包"],
+                       "excludes": [], "expected_behavior": "保留进度", "source": "方案"}],
+            "checks": [{"check_id": "QA-AC-BUILD-UPGRADE", "scope": "双端编译装包、保留数据覆盖安装及原有原生能力回归",
+                        "rule_ids": ["R1"], "phase": "acceptance", "required": True, "pass_criteria": "旧档和原生回调正常"}]}}, "now")
+        self.task["plan"]["ruleContractDigest"] = task_rules.plan_binding(self.task)
+        task_rules.confirm(self.task, "approved")
+        self.case.update(title="QA-MC-06：覆盖升级", steps=["覆盖安装候选包，运行原有 SDK 回归。"])
+        self.check.update(check_id="QA-LOCAL-SAVE-RISK", scope="本次新增实验持久化及统计模块的升级风险识别",
+                          command=f"python3 -B {upgrade.SCANNER} --base {start} --json")
+        self.result["manual_cases"].append({**self.case, "case_id": "unrelated", "title": "已有验证"})
+        self.task["verification"]["checks"] = [True, True]
+        self.task["execution"].update(feedback="处理当前阻塞", lastRecoveryChoice={"kind": "repair"})
+        original = copy.deepcopy(self.task)
+        with mock.patch.multiple(upgrade, _QUICK_ACTIONS_PLAN=hashlib.sha256(self.task["plan"]["markdown"].encode()).hexdigest(),
+                                 _QUICK_ACTIONS_SOURCE_CASE=upgrade.baseline._signature(self.case), _QUICK_ACTIONS_START=start):
+            self.assertTrue(upgrade.supplement_upgrade_case(self.task))
+            cases = self.result["manual_cases"]
+            originals = original["execution"]["result"]["manual_cases"]
+            self.assertEqual(len(cases), len(originals))
+            self.assertEqual(cases[1:], originals[1:])
+            self.assertEqual({k: v for k, v in cases[0].items() if k != "steps"},
+                             {k: v for k, v in originals[0].items() if k != "steps"})
+            self.assertEqual([s for s in cases[0]["steps"] if s in originals[0]["steps"]], originals[0]["steps"])
+            self.assertEqual(self.result["manual_cases_history"][-1]["case"], originals[0])
+            self.assertIn("每次实际启动、读取、合法操作并保存", " ".join(cases[0]["steps"]))
+            self.assertIn("直接跳版本升级", " ".join(cases[0]["steps"]))
+            self.assertTrue(cases[0]["required"])
+            self.assertEqual(self.task["verification"]["checks"], [False, True])
+            self.assertEqual(self.result["verification"], original["execution"]["result"]["verification"])
+            self.assertFalse(upgrade.missing_required_upgrade_case(self.task))
+            self.assertFalse(upgrade.supplement_upgrade_case(self.task))
+            for field, value in (("deviceAcceptance", {"runs": [{"status": "complete"}]}), ("git", {"committed": True})):
+                candidate = {**copy.deepcopy(original), field: value}
+                self.assertFalse(upgrade.supplement_upgrade_case(candidate))
+            for change in ("plan", "case", "check", "policy"):
+                candidate = copy.deepcopy(original)
+                if change == "plan":
+                    candidate["plan"]["markdown"] += " updated"
+                elif change == "case":
+                    candidate["execution"]["result"]["manual_cases"][0]["required"] = False
+                elif change == "check":
+                    candidate["execution"]["result"]["verification"][0]["command"] += " --head HEAD"
+                else:
+                    self.write(policy, "Updated policy")
+                self.assertFalse(upgrade.supplement_upgrade_case(candidate), change)
+                self.assertEqual(candidate["execution"]["result"]["manual_cases"][0]["steps"], originals[0]["steps"])
+
+    def test_candidate_destination_is_bound_to_its_own_approved_case_and_platform(self):
+        self.case.update(title="AT-03 Android覆盖升级与存储", precondition="准备真实旧包和旧档",
+                         steps=["保留数据执行跳版本及连续覆盖升级；不能卸载重装代替。"],
+                         expected="原存档和进度保持")
+        header = "| 用例 | 操作 | 预期 | 取证 |\n|---|---|---|---|\n"
+        line = "| AT-03 Android升级 | 旧MAX各保留数据覆盖候选包 | 原进度保持 | 日志 |"
+        self.task["plan"]["markdown"] = header + line
+        original = copy.deepcopy(self.result)
+        assessment = self.classify()
+        self.assertEqual(assessment["manual_cases"][0]["approved_plan_reference"]["rows"][0]["line"], 3)
+        self.assertTrue(upgrade.manual_cases_match(self.task, assessment))
+        self.assertEqual(self.result, original)
+        for body in (header + line.replace("Android", "iOS"), header + line.replace("AT-03", "AT-04"),
+                     header + line + "\n" + line, "```\n" + header + line + "\n```",
+                     header + line.replace("旧MAX各", "旧MAX无需"), header + line.replace("候选包", "旧包"),
+                     header + line.replace("候选包", "候选包；取消本次升级")):
+            with self.subTest(body=body):
+                self.task["plan"]["markdown"] = body
+                self.assertFalse(upgrade.manual_cases_match(self.task, assessment))
+                with mock.patch.object(upgrade, "_report") as report:
+                    self.assertIsNone(self.classify())
+                    report.assert_not_called()
+        self.task["plan"]["markdown"] = header + line
+        self.result["manual_cases"].append(copy.deepcopy(self.case))
+        self.assertTrue(upgrade.missing_required_upgrade_case(self.task))
+        self.result["manual_cases"].pop()
+        with mock.patch.dict(self.case, expected="原存档与进度不保留"):
+            self.assertTrue(upgrade.missing_required_upgrade_case(self.task))
+        self.case["steps"] = ["只执行一次覆盖升级。"]
+        self.assertTrue(upgrade.missing_required_upgrade_case(self.task))
 
     def test_actual_exit_two_diagnostic_routes_only_to_manual_verification(self):
         other = {**self.check, "check_id": "REAL-FAILURE", "scope": "actual behavior",

@@ -322,6 +322,31 @@ class BaselineLogFlowTests(unittest.TestCase):
         self.assert_failed_log_preserved(task)
         review.assert_not_called()
 
+    def test_get_hides_stale_ignored_log_observation_but_keeps_unrelated_new_receipts(self):
+        task_id = self.seed_log_baseline()
+        ignored = "Doc/logs/private/hidden.md"
+        (self.repo / ".git/info/exclude").write_text("Doc/logs/private/\n")
+        self.write(ignored, self.log_text("valid ignored log"))
+        current, _ = self.execute(task_id)
+        self.assertIn("baselineLogAssessment", current["execution"])
+        stored = server.TASKS[task_id]["execution"]
+        stored["result"]["verification"].append({"check_id": "other", "status": "passed",
+                                                 "check": "Unrelated new receipt", "scope": "unrelated"})
+        with mock.patch.object(server.baseline_log_checks, "_report", side_effect=AssertionError("GET ran scanner")):
+            def route():
+                visible = server.get_task_copy(task_id)
+                return next(row["route"] for row in visible["execution"]["checkResults"]["items"]
+                            if row.get("check_id") == "experiment.maintenance-log-search")
+            self.assertEqual(route(), "notice")
+            self.write(ignored, self.log_text("invalid ignored log", invalid=True))
+            self.assertEqual(route(), "blocking")
+            self.write(ignored, self.log_text("valid ignored log"))
+            self.assertEqual(route(), "notice")
+            self.write("Doc/logs/private/extra.md", self.log_text("new input"))
+            self.assertEqual(route(), "blocking")
+            self.assertIn("baselineLogAssessment", stored)
+            self.assertFalse(server.TASKS[task_id]["verification"]["approved"])
+
     def test_task_view_and_review_omit_stale_assessment_without_rescanning_or_mutating_history(self):
         for change in ("source", "plan", "failed_check"):
             with self.subTest(change=change):
@@ -363,6 +388,48 @@ class BaselineLogFlowTests(unittest.TestCase):
                     self.assertEqual(server.TASKS[task_id], changed_task)
                     self.assertIn("baselineLogAssessment", server.TASKS[task_id]["execution"])
                     self.assertEqual(server.task_file(task_id).read_bytes(), original_file)
+
+    def test_saved_notice_follows_current_file_ownership_without_a_rescan(self):
+        task_id = self.seed_log_baseline()
+        server.TASKS[task_id].update(acceptanceMode="device_after_commit", acceptancePlatforms=["ios"])
+        self.execute(task_id)
+        self.write(self.code_path, "class Feature { /* externally committed revision */ }")
+        controller.run(["git", "add", "--", self.code_path, self.own_log, "plan.md"], self.repo)
+        controller.run(["git", "commit", "-m", "External task commit"], self.repo)
+        digest = server.git_status(self.repo)["digest"]
+        server.commit_check_recheck.refresh(server.DEVICE_CONTROLLER, task_id, digest)
+        server.confirm_manual_commit(task_id, digest)
+        original = server.get_task_state_copy(task_id)
+        actual = original["execution"]["commitCheckRecheck"]["fingerprints"][self.code_path]
+        self.assertNotEqual(actual, original["execution"]["taskChangedFileFingerprints"][self.code_path])
+
+        with mock.patch.object(server.baseline_log_checks, "_report", side_effect=AssertionError("GET ran scanner")):
+            for change in ("none", "older_notice", "missing", "malformed", "mixed", "error_now_owned", "checker_now_changed"):
+                with self.subTest(change=change):
+                    live = server.TASKS[task_id] = copy.deepcopy(original)
+                    execution = live["execution"]
+                    if change == "older_notice":
+                        execution["baselineLogAssessment"].pop("task_code_paths")
+                    elif change == "missing":
+                        execution["taskChangedFileFingerprints"].pop(self.code_path)
+                    elif change == "malformed":
+                        execution["taskChangedFileFingerprints"][self.own_log] = "invalid"
+                    elif change == "mixed":
+                        execution["taskMixedChangedFiles"].append(self.code_path)
+                    elif change == "error_now_owned":
+                        execution["roundChangedFiles"] = [self.old_log]
+                    elif change == "checker_now_changed":
+                        execution["result"]["changed_files"].append(self.scanner_path)
+                    saved = copy.deepcopy(live)
+                    visible = server.get_task_copy(task_id)
+                    expects_notice = change in {"none", "older_notice"}
+                    self.assertEqual("baselineLogAssessment" in visible["execution"], expects_notice)
+                    row = next(item for item in visible["execution"]["checkResults"]["items"]
+                               if item["check_id"] == "experiment.maintenance-log-search")
+                    self.assertEqual(row["route"], "notice" if expects_notice else "blocking")
+                    self.assert_failed_log_preserved(visible)
+                    self.assertEqual(visible["execution"]["commitCheckRecheck"], original["execution"]["commitCheckRecheck"])
+                    self.assertEqual(live, saved)
 
 
 if __name__ == "__main__":

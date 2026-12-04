@@ -150,6 +150,20 @@ class NativeCheckSchemaTests(unittest.TestCase):
             self.assertNotIn("status", contract["properties"])
             self.assertNotIn("digest", contract["properties"])
 
+    def test_director_discussion_requests_locality_evidence_without_migrating_old_reports(self):
+        stored = self.schema("discussion")
+        self.assertNotIn("plan_routing", stored["required"])
+        self.assertNotIn("plan_routing", self.request_schema("discussion")["properties"])
+        base = collaboration_report.schema_for_report(schema_for_rules(
+            schema_for_usage(stored, False), enabled=False, discussion=True))
+        for native in (False, True):
+            routed = discussion_presentation.schema_for_discussion(base, native=native, director=True)
+            self.assertIn("plan_routing", routed["required"])
+            if native:
+                self.assert_strict(routed)
+            route = {"scope": "full", "scope_check_id": "", "device_cases": []}
+            self.assertEqual(self.parse_field(route, routed["properties"]["plan_routing"]), route)
+
     def test_new_discussion_display_fields_are_required_without_requiring_stored_fields(self):
         stored = self.schema("discussion")
         before = copy.deepcopy(stored)

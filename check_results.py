@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import baseline_log_checks
+import baseline_daily3_checks
 import baseline_skill_checks
 import baseline_ending_checks
 import save_upgrade_checks
@@ -39,6 +40,7 @@ SCHEMA_VERSION = 1
 _ASSESSORS = {
     check_baselines.KIND: check_baselines,
     baseline_log_checks.KIND: baseline_log_checks,
+    baseline_daily3_checks.KIND: baseline_daily3_checks,
     baseline_skill_checks.KIND: baseline_skill_checks,
     baseline_ending_checks.KIND: baseline_ending_checks,
     save_upgrade_checks.KIND: save_upgrade_checks,
@@ -362,7 +364,7 @@ def _required_rows(task_id, basis, checks, rules, rule_contract, contract_errors
             route = "blocking" if check["phase"] == "implementation" else "verification"
             required_row(check["check_id"], check["scope"],
                          "已确认的必需检查尚无结果；未执行不代表通过。", route, binding)
-    return recovery_issue_identity.annotate_rows(rows)
+    return rows
 
 
 def required_contract_rows(task: dict[str, Any], result: dict[str, Any], context: dict[str, Any]) -> list[dict[str, Any]]:
@@ -376,7 +378,8 @@ def required_contract_rows(task: dict[str, Any], result: dict[str, Any], context
     checks = result.get("verification")
     checks = checks if isinstance(checks, list) else []
     basis = {key: str(context.get(key) or "") for key in baseline_log_checks.BASIS_KEYS}
-    return _required_rows(_text(task.get("id")), basis, checks, rules, contract, errors)
+    rows = _required_rows(_text(task.get("id")), basis, checks, rules, contract, errors)
+    return _annotate_recovery_rows(rows)
 
 
 def recovery_step(row: dict[str, Any]) -> str:
@@ -392,11 +395,22 @@ def recovery_step(row: dict[str, Any]) -> str:
         return "check_contract"
     if row.get("status") == "failed":
         return "repair"
-    if director_check_recovery.required_review_binding(row.get("binding")) and not row.get("spec"):
+    if (director_check_recovery.required_review_binding(row.get("binding")) and not row.get("spec")
+            or row.get("missing_executor") == "independent_review"
+            and director_check_recovery.separate_review_required(row.get("binding"))):
         return "independent_review"
     if reason in {"missing_result", "missing_evidence", "stale_evidence"}:
         return "refresh_evidence"
     return "investigate"
+
+
+def _annotate_recovery_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    rows = recovery_issue_identity.annotate_rows(rows)
+    for row in rows:
+        row["next_step"] = recovery_step(row)
+        if row["next_step"] == "independent_review":
+            row["next_action"] = "接续独立审查并登记本项当前证据；未审查不代表业务代码需要重复实现。"
+    return rows
 
 
 def _retire_replaced_rows(rows, checks, rules, contract, contract_errors, current_context):
@@ -508,6 +522,7 @@ def build(task: dict[str, Any], result: dict[str, Any], context: dict[str, Any],
         scope = item.get("scope") if isinstance(item.get("scope"), str) else ""
         label = _text(item.get("check")) or identity
         status = item.get("status", "unknown")
+        missing_review_receipt = False
         source = "reported"
         evidence = _evidence(item.get("evidence"))
         matched = next((observed for observed in observations
@@ -607,7 +622,9 @@ def build(task: dict[str, Any], result: dict[str, Any], context: dict[str, Any],
                 reason = "原通过记录缺少当前有效的源码/执行依据：" + "；".join(freshness["reasons"]) + "；原 passed 保留。"
                 next_action = f"按当前源码重新核实“{label}”并记录本项结果；通过标准：{binding['pass_criteria']}"
             elif (director_check_recovery.required_review_binding(binding)
-                  and recorded.get("executor") != "independent_review"):
+                  and recorded.get("executor") != "independent_review"
+                  or director_check_recovery.missing_separate_review(task, binding, recorded, current_context)):
+                missing_review_receipt = True
                 reason_category = "missing_evidence"
                 route = "blocking"
                 freshness = {"status": "unknown", "reasons": ["缺少独立 Review 执行回执"]}
@@ -635,17 +652,14 @@ def build(task: dict[str, Any], result: dict[str, Any], context: dict[str, Any],
             "reason": reason, "next_action": next_action,
             "evidence": list(dict.fromkeys(evidence)), "command": _text(item.get("command")),
             "freshness": freshness,
+            **({"missing_executor": "independent_review"} if missing_review_receipt else {}),
             "spec": check_specs.request(item, root),
             "binding": binding,
             "context": {"task_id": task_id, "current": copy.deepcopy(basis), "reported": reported_context},
         })
     _retire_replaced_rows(rows, checks, rules, rule_contract, contract_errors, verification_context)
     rows.extend(_required_rows(task_id, basis, checks, rules, rule_contract, contract_errors))
-    rows = recovery_issue_identity.annotate_rows(rows)
-    for row in rows:
-        row["next_step"] = recovery_step(row)
-        if row["next_step"] == "independent_review":
-            row["next_action"] = "接续独立审查并登记本项当前证据；未审查不代表业务代码需要重复实现。"
+    rows = _annotate_recovery_rows(rows)
     counts = {route: sum(row["route"] == route for row in rows) for route in _ROUTES}
     return {"schema_version": SCHEMA_VERSION, "task_id": task_id, "basis": basis,
             "items": rows, "counts": counts, "can_continue": counts["blocking"] == 0,

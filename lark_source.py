@@ -21,6 +21,10 @@ LARK_HOST_SUFFIXES = ("feishu.cn", "larksuite.com", "larkoffice.com")
 MAX_SHEETS = 20
 _IDENTIFIER = re.compile(r"[A-Za-z0-9]{1,200}\Z")
 _DOCUMENT_PATH = re.compile(r"/(?:docx|wiki)/[A-Za-z0-9]{1,200}/?\Z")
+_INLINE_TEXT_TAGS = frozenset({
+    "a", "b", "br", "cite", "code", "del", "em", "i", "latex", "mark", "s",
+    "span", "strike", "strong", "sub", "sup", "time", "u",
+})
 _ATTACHMENT_TAGS = frozenset({
     "img", "image", "source", "whiteboard", "sheet", "bitable",
     "synced_reference", "synced-reference", "file", "attachment", "video",
@@ -62,6 +66,16 @@ def _data(result: Any) -> dict[str, Any]:
 
 def _tag(element: ET.Element) -> str:
     return element.tag.rsplit("}", 1)[-1].lower()
+
+
+def _heading_text(element: ET.Element) -> str:
+    # Full Lark XML can nest an entire section's blocks inside its heading.
+    parts = [element.text or ""]
+    for child in element:
+        if _tag(child) in _INLINE_TEXT_TAGS:
+            parts.extend(child.itertext())
+        parts.append(child.tail or "")
+    return "".join(parts).strip()
 
 
 def _cite_requires_read(element: ET.Element) -> bool:
@@ -172,7 +186,7 @@ def fetch_document(url: str, call: Callable[[list[str]], dict[str, Any]]) -> dic
     for element in root.iter():
         tag = _tag(element)
         if tag == "title" or re.fullmatch(r"h[1-6]", tag):
-            text = "".join(element.itertext()).strip()
+            text = _heading_text(element)
             if text:
                 if len(text) > 500:
                     _add(missing_sections, "文档标题或章节名称超过支持长度，需核对完整目录。")

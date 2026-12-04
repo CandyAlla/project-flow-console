@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import copy
 import importlib.util
 import json
@@ -18,6 +19,12 @@ server = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(server)
 import device_acceptance
 import device_discovery
+
+
+# A complete 1x1 PNG, like the images written by the device runner.
+SCREENSHOT_PNG = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC"
+)
 
 
 class PostCommitAcceptanceTests(unittest.TestCase):
@@ -362,7 +369,7 @@ class PostCommitAcceptanceTests(unittest.TestCase):
         run_id = f"{len(task['deviceAcceptance']['runs']) + 1:032x}"
         evidence_path = server.task_dir(self.task_id) / "device-acceptance" / run_id / "screen.png"
         evidence_path.parent.mkdir(parents=True, exist_ok=True)
-        evidence_path.write_bytes(b"\x89PNG\r\n\x1a\ntest-fixture")
+        evidence_path.write_bytes(SCREENSHOT_PNG)
         run = {
             "id": run_id, "platform": platform, "commitId": task["git"]["commitId"],
             "caseDigest": device_acceptance.case_digest(task), "status": status,
@@ -494,6 +501,95 @@ class PostCommitAcceptanceTests(unittest.TestCase):
         self.assertEqual([{key: item[key] for key in ("type", "path", "label")} for item in reviewed["evidence"]], evidence_before)
         self.assertEqual(reviewed["review"]["decision"], "passed")
         self.assertTrue(result["verification"]["approved"])
+
+    def test_reviewing_an_optional_case_after_approval_updates_the_case_and_its_issue(self) -> None:
+        task = self.seed_committed()
+        task["acceptancePlatforms"] = ["ios"]
+        result = task["execution"]["result"]
+        result["manual_cases"].append({"title": "补充观察", "required": False, "issue_id": "optional"})
+        result["issues"] = [{"id": "optional", "status": "pending_verification"}]
+        run = self.add_run(task, "ios")
+        run["cases"][1]["status"] = "needs_review"
+        device_acceptance.recompute(server, task)
+        self.assertTrue(task["verification"]["approved"])
+        self.assertEqual(task["verification"]["checks"], [True, False])
+        approved_at = task["verification"]["approvedAt"]
+        task["stage"] = "knowledge"
+        with mock.patch.object(server, "now_iso", return_value="2027-01-02T00:00:00+08:00"):
+            reviewed = device_acceptance.review(server, self.task_id, {
+                "runId": run["id"], "caseIndex": 1, "decision": "passed", "note": "截图已确认补充预期",
+            })
+        self.assertEqual(reviewed["verification"]["checks"], [True, True])
+        self.assertEqual(reviewed["execution"]["result"]["issues"][0]["status"], "resolved")
+        self.assertEqual(reviewed["stage"], "knowledge")
+        self.assertEqual(reviewed["verification"]["approvedAt"], approved_at)
+        self.assertEqual(reviewed["verification"]["runIds"], [run["id"]])
+
+    def test_review_pass_requires_a_readable_screenshot_from_this_case_and_run(self) -> None:
+        task = self.seed_committed()
+        older = self.add_run(task, "ios")
+        run = self.add_run(task, "ios", status="failed")
+        entry = run["cases"][0]["evidence"][0]
+        screen = Path(entry["path"])
+        root = screen.parent
+        outside = Path(older["cases"][0]["evidence"][0]["path"])
+        wrong_case = root / "case-002" / "observation-000.png"
+        wrong_case.parent.mkdir()
+        wrong_case.write_bytes(screen.read_bytes())
+        (root / "link.png").symlink_to(outside)
+        (root / "screen.log").write_bytes(screen.read_bytes())
+        (root / "fake.png").write_text("connection lost", encoding="utf-8")
+        (root / "truncated.png").write_bytes(screen.read_bytes()[:24])
+        unreadable = root / "unreadable.png"
+        unreadable.write_bytes(screen.read_bytes())
+        screen.unlink()
+        payload = {"runId": run["id"], "caseIndex": 0, "decision": "passed", "note": "已核对界面"}
+        for path in (str(screen), str(outside), f"../{older['id']}/screen.png", "link.png",
+                     "case-002/observation-000.png", "screen.log", "fake.png", "truncated.png", "", None, ["screen.png"]):
+            with self.subTest(path=path):
+                entry["path"] = path
+                before = server.get_task_state_copy(self.task_id)
+                with self.assertRaises(server.WorkflowError):
+                    device_acceptance.review(server, self.task_id, payload)
+                self.assertEqual(server.get_task_state_copy(self.task_id), before)
+
+        entry["path"] = str(unreadable)
+        before = server.get_task_state_copy(self.task_id)
+        open_path = Path.open
+
+        def deny_screenshot_read(path, *args, **kwargs):
+            if path == unreadable.resolve():
+                raise PermissionError("fixture denies screenshot access")
+            return open_path(path, *args, **kwargs)
+
+        with mock.patch.object(Path, "open", deny_screenshot_read), self.assertRaises(server.WorkflowError):
+            device_acceptance.review(server, self.task_id, payload)
+        self.assertEqual(server.get_task_state_copy(self.task_id), before)
+
+        entry["path"] = str(screen)
+        result = device_acceptance.review(server, self.task_id, {**payload, "decision": "failed", "note": "未能复核到预期画面"})
+        self.assertEqual(result["deviceAcceptance"]["runs"][-1]["cases"][0]["review"]["decision"], "failed")
+        self.assertFalse(result["verification"]["approved"])
+
+    def test_review_accepts_relative_screenshot_for_selected_case_suite_index(self) -> None:
+        task = self.seed_committed()
+        cases = task["execution"]["result"]["manual_cases"]
+        cases.append({**cases[0], "title": "第二条用例"})
+        run = self.add_run(task, "ios", status="failed")
+        run.update({"selectedCaseIndexes": [1], "caseScope": "subset"})
+        row = run["cases"][1]
+        row["suiteIndex"] = 0
+        entry = row["evidence"][0]
+        screen = Path(entry["path"])
+        relative = "case-001/observation-000.png"
+        (screen.parent / relative).parent.mkdir()
+        screen.rename(screen.parent / relative)
+        row["evidence"] = [{**entry, "path": ["invalid"]}, {**entry, "path": "missing.png"}, {**entry, "path": relative}]
+        result = device_acceptance.review(server, self.task_id, {
+            "runId": run["id"], "caseIndex": 1, "decision": "passed", "note": "本轮截图显示第二条用例的预期画面",
+        })
+        self.assertEqual(result["deviceAcceptance"]["runs"][-1]["cases"][1]["status"], "passed")
+        self.assertFalse(result["verification"]["approved"])
 
     def test_review_rejects_older_cancelled_and_stale_case_runs(self) -> None:
         for invalid in ("older", "cancelled", "changed_case", "changed_commit"):

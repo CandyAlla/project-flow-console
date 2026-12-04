@@ -102,6 +102,20 @@ def handle(
                 raise ManagerError("本地尚未配置该项目。", 404)
             return value
 
+        def decision_analysis(project_id, version, run_id, catalog, *, named_snapshot=False):
+            from task_manager_analysis import get_service
+
+            if not isinstance(version, str) or not version.strip() or not isinstance(run_id, str) or not _TASK.fullmatch(run_id):
+                raise ManagerError("请选择有版本号的分析报告。")
+            service = get_service(root, runtime_base, slot_dir=analysis_slot_dir, max_jobs=analysis_max_jobs)
+            profile = _analysis_profile(root, project_configs[project_id], version)
+            run = service.get(project_id, version, catalog, profile, **({"run_id": run_id} if named_snapshot else {}))
+            if (not run or run.get("runId") != run_id or run.get("projectId") != project_id
+                    or run.get("version") != version or run.get("status") not in {"completed", "partial"}
+                    or not run.get("report") or (not named_snapshot and run.get("stale"))):
+                raise ManagerError("这份报告已过期或未完成，请打开当前版本的最新有效报告再同步。", 409)
+            return run
+
         if method == "GET" and path == API_PREFIX + "context":
             from task_manager_browser import native_focus_enabled
 
@@ -140,10 +154,13 @@ def handle(
             if len(query.get("projectId", [])) != 1 or len(query.get("version", [])) != 1:
                 raise ManagerError("请选择一个项目和版本。")
             project_id = valid_project(query["projectId"][0])
-            handler.send_json({"ok": True, "resolutions": list(
-                DirectorStore(root).resolutions(project_id, query["version"][0]).values())})
+            version = query["version"][0]
+            store = DirectorStore(root)
+            handler.send_json({"ok": True, "resolutions": list(store.resolutions(project_id, version).values()),
+                               "publication": store.publication(project_id, version)})
             return
         if method == "GET" and path == API_PREFIX + "analysis":
+            from director_decisions import decision_digest, scheduling_finding
             from task_manager_analysis import get_service
 
             query = parse_qs(parsed.query, keep_blank_values=True)
@@ -159,6 +176,12 @@ def handle(
             version = query["version"][0]
             result = service.get(project_id, version, Manager(root).state(project_id),
                                  _analysis_profile(root, project_configs[project_id], version), **run_options)
+            if result and result.get("report"):
+                result = {**result, "decisionDigest": decision_digest(result["report"]),
+                          "findingBases": {row["id"]: scheduling_finding(row).get("basis", "")
+                                           for row in result["report"].get("findings", [])
+                                           if row.get("id") and row.get("certainty") == "confirmed"
+                                           and row.get("kind") in {"code_overlap", "rule_conflict"}}}
             handler.send_json({"ok": True, "analysis": result})
             return
         if method != "POST":
@@ -201,16 +224,58 @@ def handle(
             order = payload.get("orderIds") or []
             if not isinstance(order, list) or any(not isinstance(i, str) for i in order):
                 raise ManagerError("先后顺序应为需求标识列表。")
-            result = DirectorStore(root).resolve(project_id, payload.get("version"), payload.get("requirementIds"),
-                                                 payload["choice"], order, payload.get("note", ""))
+            store = DirectorStore(root)
+            version, ids = payload.get("version"), payload.get("requirementIds")
+            source = {}
+            if "runId" in payload:
+                from director_decisions import covers_finding, decision_digest, scheduling_finding, scheduling_findings
+
+                catalog = store.manager.state(project_id)
+                run = decision_analysis(project_id, version, payload["runId"], catalog, named_snapshot=True)
+                findings = scheduling_findings(run["report"], ids)
+                if not findings:
+                    raise ManagerError("当前报告没有这组需求的已确认冲突或代码交叉，请刷新后核对。", 409)
+                saved = store.resolutions(project_id, version).get("|".join(sorted(ids)))
+                if run.get("stale") and not saved:
+                    raise ManagerError("这份报告的需求或代码已经变化，请在最新报告中核对新增的排期。", 409)
+                if "decisionDigest" in payload and payload["decisionDigest"] != decision_digest(run["report"]):
+                    raise ManagerError("报告中的排期依据已变化，请刷新后核对。", 409)
+                if "findingId" in payload:
+                    clicked = next((row for row in run["report"]["findings"] if row.get("id") == payload["findingId"]
+                                    and row.get("certainty") == "confirmed" and row.get("kind") in {"rule_conflict", "code_overlap"}
+                                    and set(row["requirementIds"]) == set(ids)), None)
+                    if not clicked:
+                        raise ManagerError("所选冲突不属于这组需求，请刷新版本分析。", 409)
+                    findings = [scheduling_finding(row) for row in run["report"]["findings"]
+                                if set(row.get("requirementIds", [])) == set(ids) and row.get("certainty") == "confirmed"
+                                and row.get("kind") in {"rule_conflict", "code_overlap"}
+                                and (row is clicked or covers_finding(saved or {}, row))]
+                source = {"run_id": payload["runId"], "findings": findings, "catalog_revision": catalog["revision"]}
+            result = store.resolve(project_id, version, ids, payload["choice"], order, payload.get("note", ""), **source)
             handler.send_json({"ok": True, "resolutions": list(result.values())})
             return
-        if path in {API_PREFIX + "analysis/start", API_PREFIX + "analysis/cancel"}:
+        if path == API_PREFIX + "director/decisions":
+            from director_decisions import decision_digest, resolve_answers
+            from director_store import DirectorStore
+
+            project_id = valid_project(payload.get("projectId"))
+            version, run_id = payload.get("version"), payload.get("runId")
+            store = DirectorStore(root)
+            catalog = store.manager.state(project_id)
+            report = decision_analysis(project_id, version, run_id, catalog)["report"]
+            if "decisionDigest" in payload and payload["decisionDigest"] != decision_digest(report):
+                raise ManagerError("这份报告的问题或选项已经更新，请刷新核对后再同步。", 409)
+            answers = resolve_answers(report, payload.get("answers"))
+            result = store.publish_decisions(project_id, version, run_id, answers, expected_revision=payload.get("expectedRevision"),
+                                             catalog_revision=catalog["revision"])
+            handler.send_json({"ok": True, "publication": result})
+            return
+        if path in {API_PREFIX + "analysis/start", API_PREFIX + "analysis/cancel", API_PREFIX + "analysis/materials"}:
             from task_manager_analysis import get_service
 
             project_id = valid_project(payload.get("projectId"))
             service = get_service(root, runtime_base, slot_dir=analysis_slot_dir, max_jobs=analysis_max_jobs)
-            if path.endswith("/start"):
+            if not path.endswith("/cancel"):
                 if not isinstance(payload.get("version"), str):
                     raise ManagerError("请选择要分析的版本。")
                 version = payload["version"]
@@ -225,6 +290,10 @@ def handle(
                     options["dispatch_commit"] = commit
                 else:
                     profile = _analysis_profile(root, profile, version)
+                if path.endswith("/materials"):
+                    if not isinstance(payload.get("runId"), str) or not payload["runId"] or payload.get("choice") not in ("reread", "table_code"):
+                        raise ManagerError("请选择需恢复的材料记录和处理方式。")
+                    options.update(material_run_id=payload["runId"], material_action=payload["choice"])
                 result = service.start(profile, catalog, version, **options)
             else:
                 result = service.cancel(project_id, str(payload.get("runId") or ""))

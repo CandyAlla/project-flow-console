@@ -185,6 +185,9 @@ class AutomaticRecoveryTests(unittest.TestCase):
             server.poll_automatic_execution_recovery()
             launch.assert_called_once()
             self.assertEqual(launch.call_args.args[:2], (task_id, "execution"))
+            event = server.TASKS[task_id]["events"][-1]["message"]
+            self.assertIn("变化项为工作区或提交", event)
+            self.assertNotIn("feature.cs", event)
             server.poll_automatic_execution_recovery()
             launch.assert_called_once()
 

@@ -6,6 +6,7 @@ import re
 from datetime import datetime
 
 import blocker_recovery
+import discussion_handoffs
 import task_rules
 
 
@@ -76,6 +77,7 @@ def unanswered_questions(task):
     limit = len(discussion.get("messages") or []) + len(task.get("userInputHistory") or []) + 1
     answered = {key for item in blocker_recovery.latest_user_inputs(task, limit=limit)
                 for key in item.get("answers") or {}}
+    answered = discussion_handoffs.answered_ids(discussion, answered)
     return [q for q in (discussion.get("result") or {}).get("questions") or []
             if isinstance(q, dict) and q.get("question") and q.get("id") not in answered]
 

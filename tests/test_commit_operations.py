@@ -315,6 +315,24 @@ class AsyncCommitTests(unittest.TestCase):
         self.assertEqual(self.fixture.git("rev-parse", "HEAD").strip(), self.fixture.base_head)
         self.assertIn(failure, self.task["execution"]["result"]["verification"])
 
+    def test_new_decision_at_last_precommit_gate_stops_worker_without_creating_commit(self):
+        progress = commit_operations.progress
+
+        def publish_before_phase(c, task_id, operation_id, phase, **values):
+            if phase == "committing":
+                with c.mutate_task(task_id) as live:
+                    live["directorDecisionPending"] = {}
+            return progress(c, task_id, operation_id, phase, **values)
+
+        with mock.patch.object(commit_operations, "progress", side_effect=publish_before_phase):
+            self.start()
+            self.drain()
+        self.assertEqual(self.view()["status"], "failed")
+        self.assertIn("业务决定", self.view()["error"])
+        self.assertFalse(self.view()["mayHaveCreatedCommit"])
+        self.assertFalse(self.task["git"]["committed"])
+        self.assertEqual(self.fixture.git("rev-parse", "HEAD").strip(), self.fixture.base_head)
+
     def test_explicit_new_request_can_retry_restart_before_git_write(self):
         with mock.patch.object(self.server, "launch_job"):
             original = self.start()

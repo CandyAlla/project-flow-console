@@ -38,7 +38,7 @@ class BlockerRecoveryUiTests(unittest.TestCase):
             "challengeReviewDetails", "renderCollaborationEvidence",
             "renderProgress", "escapeHTML", "callout", "formatTime", "formatDateTime",
             "renderBugfix", "statusText", "jobLabel", "renderVerification", "verificationStatusText", "verificationRouteExplanation", "renderMinimumVerification",
-            "renderManualCase", "renderManualCaseNavigation", "renderAcceptanceLogs", "logFilterToken",
+            "renderManualCase", "renderCaseSteps", "materialCaseHistory", "renderMaterialCaseHistory", "renderManualCaseNavigation", "renderAcceptanceLogs", "logFilterToken",
             "isRequiredManualCase", "requiredManualIndexes", "allManualCasesAreGate", "effectiveManualCases",
             "memoryBlock", "renderAgentMemory",
         ):
@@ -488,6 +488,28 @@ post = async (url, payload) => {
             self.assertIn(phrase, result["html"])
         self.assertTrue(result["taskUnchanged"])
 
+    def test_material_history_keeps_case_indexes_and_displays_no_checkbox(self):
+        task = self.task(stage="verify")
+        old = {"title": "旧编号要求", "required": True, "steps": ["催交编号"]}
+        current = {"title": "实际播放和奖励", "required": True, "steps": ["验证真实回调"]}
+        cases = [old, current]
+        task["execution"]["result"] = {"manual_cases": cases}
+        task["execution"]["manualCaseRouting"] = {
+            "source_cases": cases, "manual_cases": [{**old, "required": False}, current],
+            "supersededMaterialCases": [{"index": 0, "original": old, "sourceRevision": 152,
+                                        "sourceFile": "source.json", "configFile": "config.json",
+                                        "sourceSha256": "source-digest", "configSha256": "config-digest"}]}
+        task["verification"] = {"approved": False, "checks": [False, False]}
+        html = self.evaluate("renderVerification()", task)
+        self.assertIn("已由新版材料替代的验收要求（1）", html)
+        self.assertIn("原用例 1 · 旧编号要求", html)
+        self.assertNotIn('data-check-index="0"', html)
+        self.assertNotIn('data-manual-case-jump="0"', html)
+        self.assertIn('data-check-index="1"', html)
+        self.assertIn('data-manual-case-jump="1"', html)
+        self.assertIn("实际播放和奖励", html)
+        self.assertIn("source-digest", html)
+
     def test_check_changes_update_pending_labels_without_approving_the_task(self):
         task = self.task(stage="verify")
         task["execution"]["result"] = {"manual_cases": [{"title": "主流程", "required": True}]}
@@ -646,7 +668,8 @@ post = async () => {
     def test_plan_return_keeps_note_and_answers_for_following_request(self):
         task = self.task(stage="plan")
         task["plan"].update(approved=False, blockingIssues=["缺少数据"])
-        task["discussion"]["result"]["questions"] = [{"id": "q1", "options": []}]
+        task["discussion"]["result"]["questions"] = [{"id": "q1", "options": [{"value": "rule", "label": "明确规则"}]}]
+        task["discussion"]["questionPublication"] = "original"
         setup = """
 post = async (url, payload) => {
   requests.push({url, payload, noteBeforeResponse: ui.discussionNote});
@@ -654,9 +677,12 @@ post = async (url, payload) => {
   return {task: {...task, activeJob: "discussion"}};
 };
 """
-        result = self.evaluate("verifyBlockers().then(() => ({requests, ui}))", task, setup, ui={"discussionNote": "已补材料", "answers": {"q1": "明确规则"}})
+        result = self.evaluate("verifyBlockers().then(() => ({requests, ui}))", task, setup,
+                               ui={"discussionNote": "已补材料", "answers": {"q1": "rule"}, "answerPublication": "original"})
         self.assertEqual(len(result["requests"]), 2)
         self.assertEqual(result["requests"][1]["payload"]["answers"], {"q1": "明确规则"})
+        self.assertEqual(result["requests"][1]["payload"]["questionChoices"], {"q1": "rule"})
+        self.assertEqual(result["requests"][1]["payload"]["questionPublication"], "original")
         self.assertEqual(result["requests"][1]["payload"]["userNote"], "已补材料")
         self.assertEqual(result["requests"][1]["noteBeforeResponse"], "已补材料")
 

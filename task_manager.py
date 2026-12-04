@@ -86,6 +86,22 @@ def current_version(runtime_base: Path, project_id: str) -> str:
     return current
 
 
+def bound_task_versions(runtime_base: Path, project_id: str) -> dict[str, str]:
+    """Use each bound requirement's version, even when the selected version changes."""
+    root = manager_root(runtime_base)
+    database = root / "manager.sqlite3"
+    if not enabled(root) or not database.is_file():
+        return {}
+    try:
+        with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True, timeout=2)) as db:
+            rows = db.execute("""SELECT b.task_id, json_extract(r.data, '$.version') FROM bindings b
+                JOIN requirements r ON r.id=b.requirement_id AND r.project_id=b.project_id
+                WHERE b.project_id=?""", (_project(project_id),))
+            return {task: version for task, version in rows if version}
+    except sqlite3.DatabaseError as exc:
+        raise ManagerError("无法读取任务绑定的版本。") from exc
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 

@@ -334,7 +334,12 @@ def validate_report(
     """
     requirement_map, document_map = _materials(requirements, documents)
     try:
-        result, _ = parse_structured_output(json.dumps(report, ensure_ascii=False, allow_nan=False), report_schema())
+        schema = report_schema()
+        # Older snapshots lack the handoff kind. Dispatch requires verifiable
+        # code delivery for these edges; the model schema for new reports is strict.
+        schema["properties"]["dependencies"]["items"]["required"].remove("handoffKind")
+        schema["properties"]["dependencies"]["items"]["required"].remove("handoffReference")
+        result, _ = parse_structured_output(json.dumps(report, ensure_ascii=False, allow_nan=False), schema)
     except (StructuredOutputError, TypeError, ValueError, RecursionError) as exc:
         raise AnalysisContractError("版本分析结果格式无效或含有不允许的字段。") from exc
     for name in ("requirementReviews", "priorities"):
@@ -377,11 +382,16 @@ def validate_report(
         edge_ids.add(endpoints)
         if not row["reason"].strip():
             raise AnalysisContractError("依赖关系缺少理由。")
+        if row.get("handoffKind") == "decision" and not (row.get("handoffReference") or "").strip():
+            raise AnalysisContractError("产品决定依赖须引用版本议题中要确认的完整问题。")
         evidence(row["evidence"])
         if row["strength"] == "hard" and row["certainty"] == "confirmed":
             if not (any(item["kind"] == "code" for item in row["evidence"])
                     or any(body_evidence(key, row["evidence"]) for key in endpoints)):
                 raise AnalysisContractError("确定的硬依赖必须有正文或实际代码依据。")
+            if row.get("handoffKind") == "material" and row.get("handoffReference") and not any(
+                    row["handoffReference"] == quote for _, _, quote in body_evidence(endpoints[0], row["evidence"])):
+                raise AnalysisContractError("已具备的交接材料须直接引用前置需求或其文档的正文。")
     for row in result["priorities"]:
         if not row["reason"].strip():
             raise AnalysisContractError("执行紧急程度缺少理由。")
@@ -396,6 +406,12 @@ def validate_report(
         result["decisionBrief"] = _validate_decision_brief(
             result["decisionBrief"], requirement_map, document_map, result["findings"], evidence,
         )
+    for edge in result["dependencies"]:
+        if edge.get("handoffKind") == "decision" and edge["strength"] == "hard" and edge["certainty"] == "confirmed":
+            if not any(edge["handoffReference"] in topic["decisions"]
+                       and {edge["prerequisiteId"], edge["dependentId"]} <= set(topic["requirementIds"])
+                       for topic in (result.get("decisionBrief") or {}).get("agenda", [])):
+                raise AnalysisContractError("已确认的产品决定依赖须引用同时涉及前后两项需求的版本议题问题。")
     result.update(_execution_batches(requirement_map, result["dependencies"], result["priorities"]))
     result["codeEvidenceFiles"] = dict(sorted(code_digests.items()))
     return result
@@ -420,7 +436,8 @@ def build_analysis_prompt(requirements: list[dict], documents: list[dict], repo_
 
 findings.kind 区分 rule_conflict（规则冲突）、potential_overlap（可能交叉）、code_overlap（实际代码交叉）、decision_needed（待决问题）。certainty 区分 confirmed/inferred/needs_confirmation。confirmed rule_conflict 必须至少涉及两条需求，分别引用双方正文，并解释适用条件为何相交、具体哪两条规则不能同时满足；标题相似、共用文件、时间较新或未读到某规则都不能证明冲突。历史规则和示例不能直接当作现行要求。代码交叉必须有实际工作区代码引用，共用文件本身不等于行为冲突。已确认、推断与需要决策的内容不得混写。
 
-dependencies 的方向是 prerequisiteId（前置）→dependentId（后置）；strength 为 hard/suggested，certainty 如上。硬依赖需要实际正文或代码依据，推断依赖不要写成 confirmed。保留环供服务端显示，不要为得到排序擅自删除依赖。涉及版本外条件时写入 questions/limitations，不虚构需求 ID。
+dependencies 的方向是 prerequisiteId（前置）→dependentId（后置）；strength 为 hard/suggested，certainty 如上。handoffKind 按后置开工实际需要的成果填写。需要前序实现、同时需要代码和其他成果或无法区分时填 implementation；只需产品的确定答复时填 decision；只需已核实文档或需求材料时填 material，并引用前置材料原文。硬依赖需要实际正文或代码依据，推断依赖不要写成 confirmed。保留环供服务端显示，不要为得到排序擅自删除依赖。涉及版本外条件时写入 questions/limitations，不虚构需求 ID。
+decision 依赖的 handoffReference 逐字引用 decisionBrief 中覆盖前后两条需求的问题，交接时核对已同步的对应答案。material 依赖中，如果前置正文已给出后续需要的材料内容，handoffReference 逐字填写能支持交接的前置正文引文并列入 evidence。仅有“需补充材料”的说明、材料链接、未读附件或内容不足时留空。implementation 的 handoffReference 留空。
 
 priorities.urgency 只能为 high/medium/low/undetermined，并解释影响和不确定性。它是执行建议，不是 source priority 的改写；P00 等未定义标签不得自行解释。模型不输出 rank、batch、executionBatches、cycleIds、blockedIds、sourcePriority 或代码 digest，这些由服务端计算。分析完整需求之间的关系，包括分组之间的交叉；无法覆盖的部分须明确列入 limitations，不能自称绝对无冲突。
 

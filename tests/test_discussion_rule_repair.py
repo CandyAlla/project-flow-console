@@ -145,6 +145,207 @@ class DiscussionRuleRepairTests(unittest.TestCase):
         self.assertEqual(len(calls), 1)
         self.assertEqual(server.TASKS[task_id]["discussion"]["status"], "ready")
 
+    def test_retry_and_followup_publish_same_check_updates_without_retiring_the_check(self):
+        task_id = self.seed_discussion()
+        task = server.TASKS[task_id]
+        confirmed = copy.deepcopy(task["ruleContract"])
+        report = self.report()
+        check = report["rule_contract"]["checks"][0]
+        identity = {"check_id": "inventory.charge", "scope": "inventory operation"}
+        check.update(supersedes=[identity], change_reason="原文明确一次扣一件。")
+        receipt = {**identity, "status": "failed", "evidence": "同一次回调被重复扣库存。"}
+        task["execution"]["result"] = {"verification": [copy.deepcopy(receipt)]}
+
+        # A retry may repeat an already-approved definition with a redundant self link.
+        retry_error = "检查替代关系无效：inventory.charge（inventory operation）。"
+        task["discussion"].update(status="error", error=retry_error)
+        handler = server.WorkflowHandler.__new__(server.WorkflowHandler)
+        handler.path = f"/api/tasks/{task_id}/discussion/retry"
+        handler.host_allowed = handler.token_allowed = lambda: True
+        handler.read_json = lambda: {}
+        handler.send_json = mock.Mock()
+        handler.send_error_json = mock.Mock()
+        with self.responses(report) as calls, mock.patch.object(server, "apply_semantic_worktree_slug"), \
+                mock.patch.object(server, "apply_semantic_document_paths"), \
+                mock.patch.object(server, "launch_job", side_effect=lambda task_id, job, callback: callback()):
+            handler.do_POST()
+        handler.send_error_json.assert_not_called()
+        handler.send_json.assert_called_once()
+        self.assertEqual(len(calls), 1)
+        self.assertIn(retry_error, calls[0]["command"][-1])
+        self.assertEqual(json.loads(calls[0]["output"].read_text()), report)
+        self.assertEqual(task["ruleContract"], confirmed)
+        self.assertFalse(task["discussion"]["result"]["rule_contract"]["checks"][0].get("supersedes"))
+
+        check.update(pass_criteria="一次有效使用扣一个库存；重复回调不再扣。",
+                     change_reason="用户明确一次有效使用只扣一个，需验证重复回调。",
+                     historical_sources={"revisions": ["task_start"], "paths": ["Inventory.cs"]})
+        with self.responses(report) as calls:
+            self.continue_discussion(task_id)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(json.loads(calls[0]["output"].read_text()), report)
+        revised = task["ruleContract"]
+        self.assertEqual(task["discussion"]["status"], "ready")
+        self.assertEqual(revised["status"], "draft")
+        self.assertEqual(revised["revision"], confirmed["revision"] + 1)
+        self.assertEqual(revised["history"][-1]["checks"], confirmed["checks"])
+        self.assertEqual(len(revised["checks"]), 1)
+        for row in (revised["checks"][0], task["discussion"]["result"]["rule_contract"]["checks"][0]):
+            self.assertEqual(row["pass_criteria"], check["pass_criteria"])
+            self.assertEqual(row["change_reason"], check["change_reason"])
+            self.assertEqual(row["historical_sources"], check["historical_sources"])
+            self.assertFalse(row.get("supersedes"))
+        self.assertEqual(task["execution"]["result"]["verification"], [receipt])
+
+    def test_same_check_update_retains_a_real_replacement_with_the_same_id_and_different_scope(self):
+        task = server.TASKS[self.seed_discussion()]
+        report = self.report()
+        check = report["rule_contract"]["checks"][0]
+        obsolete = {**check, "scope": "inventory on first use"}
+        server.task_rules.update_from_discussion(task, {"rule_contract": {"rules": [], "checks": [obsolete]}}, "added")
+        server.task_rules.confirm(task, "approved")
+        previous = copy.deepcopy(task["ruleContract"])
+        self_ref = {"check_id": check["check_id"], "scope": check["scope"]}
+        old_ref = {"check_id": obsolete["check_id"], "scope": obsolete["scope"]}
+        check.update(supersedes=[self_ref, old_ref], change_reason="完整检查取代原先只检查首次使用的范围。")
+        raw = copy.deepcopy(report)
+        corrected = server.task_rules.normalize_discussion_check_updates(task, report)
+        revised = server.task_rules.update_from_discussion(task, corrected, "discussed")
+        self.assertEqual(report, raw)
+        self.assertEqual(revised["status"], "draft")
+        self.assertEqual(revised["history"][-1]["checks"], previous["checks"])
+        self.assertEqual(len(revised["checks"]), 1)
+        self.assertEqual(revised["checks"][0]["scope"], self_ref["scope"])
+        self.assertEqual(revised["checks"][0]["supersedes"], [old_ref])
+        self.assertEqual(revised["checks"][0]["change_reason"], check["change_reason"])
+        confirmed = server.task_rules.confirm(task, "approved again")
+        check.update(supersedes=[self_ref], change_reason="沿用完整检查。")
+        corrected = server.task_rules.normalize_discussion_check_updates(task, report)
+        self.assertEqual(server.task_rules.update_from_discussion(task, corrected, "repeated"), confirmed)
+
+    def test_mixed_replacement_cannot_move_the_other_checks_independent_review_to_the_author(self):
+        task = server.TASKS[self.seed_discussion()]
+        report = self.report()
+        local = report["rule_contract"]["checks"][0]
+        local["executor"] = "local_check"
+        review = {**local, "scope": "independent inventory audit", "executor": "independent_review"}
+        listed = {"rule_contract": {"rules": [], "checks": [local, review]}}
+        server.task_rules.update_from_discussion(task, listed, "separate audit")
+        approved = server.task_rules.confirm(task, "approved")
+        local.update(supersedes=[{"check_id": row["check_id"], "scope": row["scope"]} for row in (local, review)],
+                     change_reason="将库存自查和独立审查合并到同一项。")
+        with self.assertRaises(ValueError):
+            corrected = server.task_rules.normalize_discussion_check_updates(task, report)
+            server.task_rules.update_from_discussion(task, corrected, "invalid")
+        self.assertEqual(task["ruleContract"], approved)
+
+    def test_self_link_preserves_historical_sources_and_the_inputs_used_to_detect_stale_results(self):
+        task = server.TASKS[self.seed_discussion()]
+        report = self.report()
+        check = report["rule_contract"]["checks"][0]
+        revisions = ["1" * 40, "task_start"]
+        paths = ["Inventory.cs", "InventoryConfig.cs"]
+        check.update(historical_sources={"revisions": revisions, "paths": paths},
+                     input_dependencies={"paths": paths, "complete": True}, baseline_policy="block",
+                     required=False, executor="local_check")
+        server.task_rules.update_from_discussion(task, report, "fixed sources")
+        approved = server.task_rules.confirm(task, "approved")
+        check.update(supersedes=[{"check_id": check["check_id"], "scope": check["scope"]}],
+                     change_reason="比较历史实现与当前库存行为。")
+
+        for changes in (
+            {"historical_sources": {"revisions": revisions[:1], "paths": paths}},
+            {"historical_sources": {"revisions": revisions, "paths": paths[:1]}},
+            {"historical_sources": None},
+            {"input_dependencies": {"paths": paths[:1], "complete": True}},
+            {"baseline_policy": "record_if_unchanged"},
+        ):
+            with self.subTest(changes=changes):
+                candidate = copy.deepcopy(report)
+                state = copy.deepcopy(task)
+                candidate["rule_contract"]["checks"][0].update(changes)
+                with self.assertRaises(ValueError):
+                    corrected = server.task_rules.normalize_discussion_check_updates(state, candidate)
+                    server.task_rules.update_from_discussion(state, corrected, "narrowed")
+                self.assertEqual(state["ruleContract"], approved)
+
+        check["historical_sources"] = {"revisions": list(reversed(revisions)), "paths": list(reversed(paths))}
+        corrected = server.task_rules.normalize_discussion_check_updates(task, report)
+        self.assertEqual(server.task_rules.update_from_discussion(task, corrected, "restated"), approved)
+
+    def test_self_link_cannot_narrow_whole_worktree_freshness_or_silently_remove_preflight(self):
+        task = server.TASKS[self.seed_discussion()]
+        report = self.report()
+        check = report["rule_contract"]["checks"][0]
+        self_ref = {"check_id": check["check_id"], "scope": check["scope"]}
+        inputs = {"paths": ["Doc", "Tools/Docs/search_maintenance_logs.py"], "complete": True}
+        check.update(supersedes=[self_ref], change_reason="改用限定范围的文件检查。", input_dependencies=inputs)
+        with self.subTest("narrowing whole-worktree freshness"), self.assertRaises(ValueError):
+            copy_of_task = copy.deepcopy(task)
+            corrected = server.task_rules.normalize_discussion_check_updates(copy_of_task, report)
+            server.task_rules.update_from_discussion(copy_of_task, corrected, "narrowed")
+
+        check.update(supersedes=[], required=False, executor="local_check", baseline_policy="record_if_unchanged",
+                     preflight_spec={"type": "maintenance_log_scan", "args": {"scope": "all"}})
+        server.task_rules.update_from_discussion(task, report, "preflight required")
+        approved = server.task_rules.confirm(task, "approved")
+        check.update(supersedes=[self_ref], preflight_spec=None)
+        with self.subTest("dropping an approved preflight"):
+            with self.assertRaises(ValueError):
+                corrected = server.task_rules.normalize_discussion_check_updates(task, report)
+                server.task_rules.update_from_discussion(task, corrected, "skipped preflight")
+            self.assertEqual(task["ruleContract"], approved)
+
+    def test_self_link_cannot_hide_missing_identity_reason_or_weakened_obligation(self):
+        task = server.TASKS[self.seed_discussion()]
+        reviewed = self.report()
+        review_check = reviewed["rule_contract"]["checks"][0]
+        review_check.update(executor="independent_review", rule_ids=["inventory.title-and-charge", "inventory.refund"])
+        reviewed["rule_contract"]["rules"].append({**self.original_rule(), "id": "inventory.refund"})
+        server.task_rules.update_from_discussion(task, reviewed, "require independent review")
+        original = copy.deepcopy(task)
+        identity = {"check_id": "inventory.charge", "scope": "inventory operation"}
+        unknown = {**identity, "scope": "new and unbound scope"}
+        for changes in (
+            {**unknown, "supersedes": [unknown]},
+            {"supersedes": [identity, identity]},
+            {"supersedes": [identity, unknown]},
+            {"change_reason": " "},
+            {"required": False},
+            {"phase": "acceptance"},
+            {"executor": "local_check"},
+            {"rule_ids": ["inventory.title-and-charge"]},
+        ):
+            with self.subTest(changes=changes):
+                report = copy.deepcopy(reviewed)
+                check = report["rule_contract"]["checks"][0]
+                check.update(pass_criteria="变更同一检查的通过标准。", change_reason="用户补充要求。",
+                             supersedes=[identity])
+                check.update(changes)
+                with self.assertRaises(ValueError):
+                    corrected = server.task_rules.normalize_discussion_check_updates(task, report)
+                    server.task_rules.update_from_discussion(task, corrected, "invalid")
+                self.assertEqual(task, original)
+
+    def test_stored_history_with_an_impossible_self_link_is_rejected_even_with_a_matching_digest(self):
+        task = server.TASKS[self.seed_discussion()]
+        report = self.report()
+        check = report["rule_contract"]["checks"][0]
+        check["pass_criteria"] = "核对同一操作不会重复扣库存。"
+        server.task_rules.update_from_discussion(task, report, "next")
+        snapshot = task["ruleContract"]["history"][0]
+        original = snapshot["checks"][0]
+        original.update(supersedes=[{"check_id": original["check_id"], "scope": original["scope"]}],
+                        change_reason="伪造旧版本记录。")
+        snapshot["digest"] = server.task_rules._content_digest(snapshot["rules"], snapshot["checks"])
+        check.update(supersedes=[{"check_id": check["check_id"], "scope": check["scope"]}],
+                     change_reason="沿用当前口径。")
+        before = copy.deepcopy(task)
+        with self.assertRaises(ValueError):
+            corrected = server.task_rules.normalize_discussion_check_updates(task, report)
+            server.task_rules.update_from_discussion(task, corrected, "invalid")
+        self.assertEqual(task, before)
+
     def test_wording_is_repaired_without_changing_policy_or_clearing_actual_blocker(self):
         task_id = self.seed_discussion()
         contract = copy.deepcopy(server.TASKS[task_id]["ruleContract"])

@@ -150,6 +150,19 @@ assert.equal(writes.length,1);
 assert.match(panel(), /已同步当前队列/);
 """)
 
+    def test_archived_evidence_gap_counts_separately_and_keeps_its_task_link(self):
+        self.js(r"""
+const s = snapshots.get('1');
+s.enabled = true;
+Object.assign(s.items[0], {selected:true, status:'archived_unverified', taskId:'archived-task', canDeselect:false});
+Object.assign(s.items[1], {selected:true, status:'blocked', reason:'需要产品决定'});
+await boot();
+assert.match(panel(), /已归档未验收 1/);
+assert.match(panel(), /受阻 1/);
+assert.match(list(), /总监 · 已归档 · 验收依据未齐/);
+assert.match(list(), /data-open-task="archived-task"/);
+""")
+
     def test_failing_batch_reconciles_newly_locked_row_and_preserves_other_drafts_while_paused(self):
         self.js(r"""
 capabilities.directorQueueUpdate = true;

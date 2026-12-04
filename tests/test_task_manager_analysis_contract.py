@@ -91,6 +91,27 @@ class VersionAnalysisContractTests(unittest.TestCase):
         schema["properties"].clear()
         self.assertIn("summary", report_schema()["properties"])
 
+    def test_material_handoff_keeps_missing_content_pending_and_checks_the_actual_source(self):
+        edge = {**self.edge("R1", "R2"), "handoffKind": "material", "handoffReference": ""}
+        self.report["dependencies"] = [edge]
+        self.assertEqual(self.validate()["dependencies"][0]["handoffReference"], "")
+        edge["handoffReference"] = edge["evidence"][0]["quote"]
+        self.assertEqual(self.validate()["dependencies"][0], edge)
+        edge["prerequisiteId"] = "R3"
+        edge["evidence"].append(ref("requirement", "R3", self.requirements[2]["description"]))
+        with self.assertRaisesRegex(AnalysisContractError, "前置"):
+            self.validate()
+
+    def test_decision_dependency_references_a_real_question_covering_both_requirements(self):
+        self.report.update(findings=[self.conflict()], decisionBrief=self.brief())
+        topic = self.report["decisionBrief"]["agenda"][0]
+        edge = {**self.edge("R1", "R2"), "handoffKind": "decision", "handoffReference": topic["decisions"][0]}
+        self.report["dependencies"] = [edge]
+        self.assertEqual(self.validate()["dependencies"][0], edge)
+        edge["dependentId"] = "R3"
+        with self.assertRaisesRegex(AnalysisContractError, "议题"):
+            self.validate()
+
     def test_each_requirement_needs_exactly_one_review_and_priority(self):
         for section in ("requirementReviews", "priorities"):
             for change in ("missing", "duplicate", "unknown"):

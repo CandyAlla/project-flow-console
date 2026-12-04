@@ -82,6 +82,20 @@ class RequiredReviewHandoffTests(unittest.TestCase):
                 self.assertFalse(server.can_handoff_required_review(server.get_task_copy(task_id)))
                 self.assertEqual(server.TASKS[task_id]["execution"]["result"]["verification"], original)
 
+    def test_initial_handoff_preserves_explicit_prerequisite_after_reconciliation(self):
+        for status in ("actionable", "pending_verification"):
+            with self.subTest(status=status):
+                task_id, _, _ = self.seed_gap()
+                task = server.TASKS[task_id]
+                execution = task["execution"]
+                row = execution["checkResults"]["items"][0]
+                result = execution["result"]
+                result["issues"] = [{"id": row["recovery_issue_id"], "status": status,
+                    "finding": "必须先获得授权后再做独立审查。", "next_action": "控制台执行独立审查。", "evidence": ["授权待办"]}]
+                self.assertTrue(server.hold_incomplete_execution(task, result, server.worktree_change_snapshot(self.repo),
+                    [], False, allow_review_handoff=True))
+                self.assertFalse(execution.get("pendingReviewChecks"))
+
     def test_bare_review_pass_does_not_close_a_required_check(self):
         task_id, digest, _ = self.seed_gap()
         with mock.patch.object(server, "run_review", return_value={

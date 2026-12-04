@@ -122,7 +122,13 @@ class WorkingMaintenanceReceiptTests(unittest.TestCase):
         self.assertIs(commit_check_recheck.candidate(task, context), task)
         with self.assertRaises(ValueError):
             commit_check_recheck.working_receipt(task, context, scope)
-        self.assertTrue(server.blocking_verification_checks(task, task["execution"]["result"]))
+        with self.assertRaises(ValueError):
+            commit_repair_scope.validate(server.DEVICE_CONTROLLER, task, scope, allow_adopted=True)
+        self.assertEqual(server.blocking_verification_checks(task, task["execution"]["result"]), [])
+        observed = task["execution"]["baselineLogAssessment"]
+        self.assertEqual(observed["basis"]["code_digest"], context["code_digest"])
+        self.assertEqual(observed["affected_paths"], [self.old_log])
+        self.assertNotIn("README.md", task["execution"]["taskChangedFiles"])
 
     def test_foreign_task_or_repair_run_cannot_use_receipt(self):
         _, _, task, context, _ = self.fixture()

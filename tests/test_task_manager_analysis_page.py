@@ -84,6 +84,15 @@ assert.equal(page.managerHref(scope),'/manager?project=p%26other%3Dx&version=');
 for(const query of ['?project=p','?version=1','?project=p&project=q&version=1','?project=p&version=1&version=2','?project=p&version=1&runId=','?project=p&version=1&runId=a&runId=b']) assert.throws(()=>page.parseScope(query));
 """)
 
+    def test_waiting_snapshot_opens_current_materials_without_exporting_an_action(self):
+        self.run_js("""
+const run={...fixture(),status:'waiting_materials',report:null};
+const html=page.renderReport(run,{interactive:true});
+assert.ok(html.includes('/manager?project=p&amp;materialsVersion=1.18.0'));
+assert.ok(html.includes('等待恢复 PRD'));
+assert.ok(!page.renderReport(run,{interactive:false}).includes('materialsVersion='));
+""")
+
     def test_fixed_report_exposes_the_dispatch_base_and_legacy_reports_do_not(self) -> None:
         self.run_js(r"""
 const run=fixture();
@@ -194,11 +203,36 @@ assert.equal(await controller.resolve(['a','b'],'serial',['b','a']),true);
 const post=calls.find(x=>x.path.endsWith('/director/resolve'));
 assert.equal(post.options.method,'POST');
 assert.equal(post.options.headers['X-Requirement-Flow-Token'],'PRIVATE_ROOT_TOKEN');
-assert.deepEqual(JSON.parse(post.options.body),{projectId:'p',version:'1.18.0',requirementIds:['a','b'],choice:'serial',orderIds:['b','a']});
+assert.deepEqual(JSON.parse(post.options.body),{projectId:'p',version:'1.18.0',runId:'run-1',requirementIds:['a','b'],choice:'serial',orderIds:['b','a']});
 assert.deepEqual(controller.model.resolutions.map(x=>x.choice),['serial']);
 assert.ok(!JSON.stringify(controller.model).includes('PRIVATE_ROOT_TOKEN'));
 const exported=page.downloadHTML(controller.model.run,{projectName:'示例项目'},'');
 assert.ok(!exported.includes('data-resolve'));
+""")
+
+    def test_unchanged_finding_remains_confirmed_and_new_rule_gets_its_own_action(self) -> None:
+        self.run_js(r"""
+const run=fixture(), original=run.report.findings[0];
+original.certainty='confirmed';
+run.report.findings.push({...original,id:'f2',kind:'rule_conflict',title:'新规则互斥'});
+run.findingBases={f1:'old-source',f2:'new-source'};
+run.decisionDigest='this-report';
+const saved={requirementIds:['r1','r2'],choice:'parallel',findings:[{basis:'old-source'}]};
+const html=page.renderReport(run,{interactive:true,resolutions:[saved]});
+assert.ok(html.includes('本条依据已确认'));
+assert.ok(html.includes('请核对本条新增或变更的依据'));
+assert.ok(html.includes('data-finding-id="f2"'));
+const calls=[], scope={projectId:'p',version:run.version,runId:run.runId};
+const controller=page.createPageController(async(path,options)=>{
+  if(path.endsWith('/context')) return context();
+  if(path.endsWith('/director/resolve')) { calls.push(JSON.parse(options.body)); return response({ok:true,resolutions:[saved]}); }
+  if(path.includes('/director/resolutions')) return response({ok:true,resolutions:[saved]});
+  return response({ok:true,analysis:run});
+},scope);
+await controller.refresh();
+assert.ok(await controller.resolve(['r1','r2'],'parallel',[],'f2'));
+assert.equal(calls[0].findingId,'f2');
+assert.equal(calls[0].decisionDigest,'this-report');
 """)
 
     def test_controller_rejects_wrong_scope_and_preserves_last_snapshot_on_failures(self) -> None:

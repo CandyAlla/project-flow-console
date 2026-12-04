@@ -9,6 +9,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from itertools import product
 from pathlib import Path
 from unittest import mock
 
@@ -1029,11 +1030,11 @@ class ControllerTests(unittest.TestCase):
     def test_discussion_reader_rules_are_shared_and_do_not_repeat_in_planning_read(self) -> None:
         task_id = self.seed_execution_task()
         rules = server.discussion_audience_rules()
-        for phrase in ("产品或策划", "一道题只问一个决定", "总数仍不超过 3 题", "不写实现方式",
+        for phrase in ("产品或策划", "一道题只问一个决定", "业务决定一次列全", "不写实现方式",
                        "recommended_reason", "default_if_unsure", "summary 最多 3 句",
-                       "technical_checks.evidence", "坏：", "好：", "默认建议不等于用户已作出选择"):
+                       "technical_checks.evidence", "坏：", "好：", "没有用户明确选择就等答复"):
             self.assertIn(phrase, rules)
-        context = {"cwd": str(self.repo)}
+        context = {"mode": "worktree", "cwd": str(self.repo)}
         for prompt in ("核实当前需求", "核实当前需求\n" + rules):
             with mock.patch.object(server, "planning_read_command", return_value=["codex", "resume"]) as command, \
                     mock.patch.object(server, "run_codex_structured", return_value=({}, "thread")):
@@ -1046,8 +1047,9 @@ class ControllerTests(unittest.TestCase):
     def test_discussion_runner_requires_display_fields_for_both_connection_modes(self) -> None:
         stored_path = server.SCHEMA_ROOT / "discussion.schema.json"
         stored_before = stored_path.read_text(encoding="utf-8")
-        for mode, display in (("schema", True), ("prompt", True), ("prompt", False), ("schema", False)):
-            with self.subTest(mode=mode, display=display):
+        omissions = ("", "display", "evidence_review", "followup_owner", "conditional_delivery")
+        for mode, missing in product(("schema", "prompt"), omissions):
+            with self.subTest(mode=mode, missing=missing):
                 task_id = self.seed_execution_task()
                 payload = {
                     "summary": "需要确认广告结束后的操作时间。", "worktree_slug": "ad-return-timer",
@@ -1058,14 +1060,30 @@ class ControllerTests(unittest.TestCase):
                     "technical_checks": [{"id": "timer-read", "status": "verified", "finding": "已查到当前计时方式",
                                           "evidence": ["Timer.cs:30"], "next_action": ""}],
                     "rule_contract": {"rules": [], "checks": []},
+                    "local_check_input_reviews": [],
                 }
-                if display:
+                if missing != "display":
                     payload["questions"][0].update(context="需要统一广告结束后的体验", recommended_reason="提供完整操作时间",
-                                                    default_if_unsure="先重新计时，之后可改")
+                                                    default_if_unsure="等待选择后确定计时方式",
+                                                    evidence_review={"requirement": "需求没有约定广告结束后的计时",
+                                                                     "prior_answers": "尚无此项选择",
+                                                                     "technical_check_ids": ["timer-read"],
+                                                                     "no_technical_dependency": "", "remaining_lookup": ""})
+                    payload["technical_checks"][0]["followup_owner"] = "none"
                     for option in payload["questions"][0]["options"]:
+                        option["conditional_delivery"] = None
                         option["outcome"] = "玩家获得完整时间" if option["recommended"] else "玩家延续剩余时间"
                     payload["technical_checks"][0].update(title="目前计时方式", plain_finding="当前计时方式已确认")
+                    question = payload["questions"][0]
+                    if mode == "prompt":
+                        del question["recommended_reason"], question["default_if_unsure"]
+                    if missing:
+                        owner = {"evidence_review": question, "followup_owner": payload["technical_checks"][0],
+                                 "conditional_delivery": question["options"][0]}[missing]
+                        del owner[missing]
                 content = json.dumps(payload, ensure_ascii=False)
+                if missing:
+                    self.assertEqual(server.codex_output.parse_structured_output(content, json.loads(stored_before))[0], payload)
                 output = self.root / "discussion-output.json"
                 command = ["/test/codex", "exec", "--json", "--output-schema", str(stored_path), "-o", str(output), "核实需求"]
                 actual_commands = []
@@ -1091,19 +1109,21 @@ class ControllerTests(unittest.TestCase):
                         mock.patch.object(server.codex_connections, "background_execution_options",
                                           return_value={"structuredOutput": mode, "multiAgent": True}), \
                         mock.patch.object(server.subprocess, "Popen", side_effect=launch):
-                    if not display:
-                        with self.assertRaisesRegex(server.WorkflowError, "结构化结果校验失败"):
+                    if missing:
+                        with self.assertRaisesRegex(server.WorkflowError, "结构化结果缺少 Schema 要求的必填字段"):
                             server.run_codex_structured(task_id, "discussion", command, self.repo, output, "discussion")
                     else:
                         actual, thread_id = server.run_codex_structured(task_id, "discussion", command, self.repo, output, "discussion")
                         self.assertEqual(actual, payload)
                         self.assertEqual(thread_id, "discussion-thread")
                 effective = json.loads(output.with_name("discussion-output.schema.json").read_text())
+                self.assertIn("local_check_input_reviews", effective["required"])
                 question = effective["properties"]["questions"]["items"]
                 option = question["properties"]["options"]["items"]
                 technical = effective["properties"]["technical_checks"]["items"]
-                for node, fields in ((question, ("context", "recommended_reason", "default_if_unsure")),
-                                     (option, ("outcome",)), (technical, ("title", "plain_finding"))):
+                for node, fields in ((question, ("context", "recommended_reason", "default_if_unsure", "evidence_review")),
+                                     (option, ("outcome", "conditional_delivery")),
+                                     (technical, ("title", "plain_finding", "followup_owner"))):
                     for field in fields:
                         self.assertEqual(field in node["required"], mode == "schema" or field not in {"recommended_reason", "default_if_unsure"})
                 self.assertEqual("--output-schema" in actual_commands[0], mode == "schema")
@@ -1535,6 +1555,23 @@ class ControllerTests(unittest.TestCase):
         self.assertIn("acceptance_logs", contract)
         self.assertIn("low-frequency", contract)
         self.assertIn("never `passed`", contract)
+
+    def test_first_implementation_checks_observable_async_completion(self):
+        for index, (execute, transport) in enumerate((
+            (server.execution_job, "run_implementation"),
+            (server.quick_execution_job, "run_app_server_structured"),
+        )):
+            task_id = self.seed_execution_task(f"00000000-0000-0000-0000-00000000009{index}")
+            with self.subTest(transport=transport), mock.patch.object(
+                    server, transport, side_effect=server.WorkflowError("已捕获首轮请求")) as captured:
+                with self.assertRaisesRegex(server.WorkflowError, "已捕获首轮请求"):
+                    execute(task_id, "")
+                captured.assert_called_once()
+                prompt = next(arg for arg in captured.call_args.args if isinstance(arg, str) and "最终生效点" in arg)
+                self.assertIn("触发次序、最终状态和可追溯证据", prompt)
+        task = server.get_task_copy(task_id)
+        task["execution"]["result"] = {"summary": "已有实施结果"}
+        self.assertNotIn("首帧与超时同刻", server.execution_prompt(task, "定向补验"))
 
     def test_prompt_references_large_memory_by_path_and_hash(self) -> None:
         task_id = "00000000-0000-0000-0000-000000000062"

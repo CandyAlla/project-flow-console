@@ -10,8 +10,11 @@ import unittest
 from unittest import mock
 
 import device_acceptance
+import device_automation
 import device_discovery
+import device_model
 import test_commit_baseline_continuity as continuity
+from test_device_automation import png
 
 
 server = continuity.server
@@ -69,7 +72,22 @@ class DeviceCommitGateTests(unittest.TestCase):
         with self.no_models(), mock.patch.object(device_discovery, "prepare", return_value=self.observed()) as prepare, \
                 mock.patch.object(server, "launch_job") as launch:
             result = device_acceptance.start(server, task_id, self.payload(task))
-        self.assertEqual(prepare.call_count, 1)
+        prepare.assert_called_once()
+        # Inspect the evidence the real gate supplied to discovery.
+        execution = prepare.call_args.args[1]["execution"]
+        assessment = execution["baselineLogAssessment"]
+        status = server.git_status(self.repo)
+        self.assertEqual(assessment["basis"]["head"], status["head"])
+        self.assertEqual(assessment["basis"]["code_digest"], status["digest"])
+        self.assertEqual(assessment["affected_paths"], [self.old_log])
+        self.assertEqual(assessment["task_log_paths"], [self.own_log])
+        check, = [row for row in execution["checkResults"]["items"]
+                  if row["check_id"] == "experiment.maintenance-log-search"]
+        self.assertEqual((check["status"], check["route"]), ("failed", "notice"))
+        published = result["execution"]
+        self.assertEqual(published["checkResults"]["counts"]["blocking"], 0)
+        self.assertEqual(published["checkResults"]["counts"]["notice"], 1)
+        self.assertEqual(published["baselineLogAssessment"]["basis"], assessment["basis"])
         launch.assert_called_once()
         self.assertFalse(result["verification"]["approved"])
         self.assertEqual(result["stage"], "verify")
@@ -118,9 +136,13 @@ class DeviceCommitGateTests(unittest.TestCase):
         self.assertNotEqual(receipt["basis"]["code_digest"], status["digest"])
         self.assertEqual(receipt["sourceSignature"], server.commit_check_recheck.source_signature(original))
         self.assertEqual(receipt["fingerprints"], server.commit_check_recheck.committed_fingerprints(original, context))
-        # A changed global basis cannot silently reuse an old maintenance
-        # observation. Any future scoped refresh requires a separate contract.
-        self.assert_refused_before_device(task_id)
+        self.assertIs(server.commit_check_recheck.candidate(original, context), original)
+        with mock.patch.object(server.assessment_reuse, "get", return_value=None), \
+                mock.patch.object(server.baseline_log_checks, "classify", return_value=None):
+            self.assertIn("experiment.maintenance-log-search", self.assert_refused_before_device(task_id))
+        started = self.start(task_id)
+        self.assert_ledger_preserved(started, original)
+        self.assertEqual(started["execution"]["commitCheckRecheck"], receipt)
         self.assertEqual(server.git_status(self.repo)["digest"], status["digest"])
         self.assertEqual((self.repo / "foreign-font.asset").read_text(), "unrelated user draft after commit confirmation\n")
 
@@ -134,6 +156,25 @@ class DeviceCommitGateTests(unittest.TestCase):
         self.assertIn("真机验收", message)
         self.assertNotIn("任务日志检索", message)
         self.assertNotIn("不能提前提交", message)
+
+    def test_start_publishes_the_check_made_after_device_discovery(self):
+        task_id, original = self.confirmed()
+
+        def discover(_controller, _task, _payload):
+            self.write("foreign-font.asset", "unrelated draft created during discovery\n")
+            return self.observed()
+
+        with self.no_models(), mock.patch.object(device_discovery, "prepare", side_effect=discover), \
+                mock.patch.object(server, "launch_job") as launch:
+            result = device_acceptance.start(server, task_id, self.payload(original))
+        launch.assert_called_once()
+        digest = server.git_status(self.repo)["digest"]
+        self.assertNotEqual(digest, original["execution"]["commitCheckRecheck"]["basis"]["code_digest"])
+        for task in (server.get_task_state_copy(task_id), result):
+            self.assertEqual(task["execution"]["baselineLogAssessment"]["basis"]["code_digest"], digest)
+            self.assertEqual(task["execution"]["checkResults"]["counts"]["blocking"], 0)
+            self.assertEqual(task["deviceAcceptance"]["runs"][-1]["status"], "queued")
+            self.assert_ledger_preserved(task, original)
 
     def test_new_committed_owned_code_reports_version_before_stale_log_failure(self):
         task_id, original = self.confirmed()
@@ -158,8 +199,47 @@ class DeviceCommitGateTests(unittest.TestCase):
         self.write(self.own_log, self.log_text("CurrentExperiment owned log", invalid=True))
         self.assert_refused_before_device(task_id)
 
+    def test_owned_log_changes_during_complete_suite_then_recovers_at_same_head(self):
+        task_id, task = self.confirmed()
+        original_log = (self.repo / self.own_log).read_bytes()
+        payload = self.payload(task)
+        del payload["caseIndexes"]
+
+        def passing_suite(config, cases, directory, decide, update, cancelled):
+            self.write(self.own_log, self.log_text("CurrentExperiment owned log", invalid=True))
+            rows = []
+            for i in range(len(cases)):
+                screen = directory / f"case-{i + 1:03d}" / "result.png"
+                screen.parent.mkdir()
+                screen.write_bytes(png())
+                rows.append({"index": i, "status": "passed", "evidence": [{"type": "screenshot", "path": str(screen)}]})
+            return {"status": "passed", "cases": rows}
+
+        with self.no_models(), mock.patch.object(device_discovery, "prepare", return_value=self.observed()), \
+                mock.patch.object(device_model, "Decider"), mock.patch.object(server, "launch_job") as launch, \
+                mock.patch.object(device_automation, "run_suite", side_effect=passing_suite) as suite:
+            device_acceptance.start(server, task_id, payload)
+            launch.call_args.args[2]()
+            blocked = server.get_task_state_copy(task_id)
+            self.assertEqual(server.git_status(self.repo)["head"], task["git"]["commitId"])
+            run, = blocked["deviceAcceptance"]["runs"]
+            self.assertEqual(run["status"], "passed")
+            self.assertTrue(all(row["status"] == "passed" for row in run["cases"]))
+            self.assertEqual(blocked["deviceAcceptance"]["status"], "waiting_implementation")
+            self.assertIn("experiment.maintenance-log-search", blocked["deviceAcceptance"]["error"])
+            self.assertFalse(blocked["verification"]["approved"])
+            (self.repo / self.own_log).write_bytes(original_log)
+            accepted = device_acceptance.recheck_result(server, task_id, device_acceptance.result_binding(blocked))
+            self.assertTrue(accepted["verification"]["approved"], accepted["deviceAcceptance"].get("error"))
+            self.assertEqual(accepted["verification"]["runIds"], [run["id"]])
+            self.assertEqual(accepted["deviceAcceptance"]["runs"], [run])
+            launch.assert_called_once()
+            suite.assert_called_once()
+
     def test_changed_task_signature_cannot_reuse_confirmed_receipt(self):
-        task_id, original = self.confirmed()
+        task_id, _ = self.confirmed()
+        original = server.get_task_state_copy(task_id)
+        receipt = original["execution"]["commitCheckRecheck"]
         for field in ("summary", "ownership", "plan"):
             with self.subTest(field=field):
                 server.TASKS[task_id] = copy.deepcopy(original)
@@ -170,7 +250,31 @@ class DeviceCommitGateTests(unittest.TestCase):
                     task["execution"]["taskChangedFileFingerprints"][self.code_path] = "f" * 64
                 else:
                     task["plan"]["result"]["scope"].append("New task scope after confirmation")
-                self.assert_refused_before_device(task_id)
+                context = server.execution_recheck_context(task, server.git_status(self.repo))
+                self.assertNotEqual(receipt["sourceSignature"], server.commit_check_recheck.source_signature(task))
+                self.assertIs(server.commit_check_recheck.candidate(task, context), task)
+                before = copy.deepcopy(task)
+                started = self.start(task_id)
+                self.assert_ledger_preserved(started, before)
+                self.assertEqual(started["execution"]["commitCheckRecheck"], receipt)
+
+    def test_missing_ownership_or_required_global_log_success_blocks_before_discovery(self):
+        task_id, _ = self.confirmed()
+        self.start(task_id)
+        original = server.get_task_state_copy(task_id)
+        for change in ("missing_ownership", "global_log_requirement"):
+            with self.subTest(change=change):
+                task = copy.deepcopy(original)
+                server.TASKS[task_id] = task
+                if change == "missing_ownership":
+                    del task["execution"]["taskChangedFileFingerprints"][self.code_path]
+                else:
+                    task["plan"]["markdown"] += "\n## 验收标准\n全库日志扫描必须通过。\n"
+                self.assertIn("experiment.maintenance-log-search", self.assert_refused_before_device(task_id))
+                visible = server.get_task_copy(task_id)["execution"]
+                self.assertIsNone(visible.get("baselineLogAssessment"))
+                self.assertEqual(visible["checkResults"]["counts"]["blocking"], 1)
+                self.assertIn("baselineLogAssessment", server.get_task_state_copy(task_id)["execution"])
 
     def test_real_task_failure_and_open_issue_remain_blocking(self):
         task_id, original = self.confirmed()

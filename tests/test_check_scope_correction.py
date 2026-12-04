@@ -11,7 +11,7 @@ import task_rules
 from test_recheck_evidence_partition import server
 
 
-def fixture():
+def fixture(example="85选142、110、85"):
     rule = {"id": "selection", "statement": "原来使用缓存价格", "applies_to": ["插页"], "excludes": [],
             "expected_behavior": "已就绪广告仍独立比价", "source": "原讨论"}
     old = {"check_id": "ANCHOR", "scope": "核实启动，缓存提高锚点，展示比价", "pass_criteria": "达到门槛；按缓存定档；展示取高",
@@ -20,14 +20,14 @@ def fixture():
     device = {**old, "check_id": "DEVICE", "scope": "实际设备验收", "phase": "acceptance"}
     backend = {**device, "check_id": "BACKEND", "scope": "实际后台事件验收"}
     new = {**old, "scope": "核实启动，按展示选档，展示比价", "pass_criteria": "达到门槛；按展示选最近三层；展示取高"}
-    new_rule = {**rule, "statement": "仅按展示价格选择基准及上方两档", "expected_behavior": "85选142、110、85。已就绪广告仍独立比价", "source": "PRD 正文"}
+    new_rule = {**rule, "statement": "仅按展示价格选择基准及上方两档", "expected_behavior": example + "。已就绪广告仍独立比价", "source": "PRD 正文"}
     task = {"id": "scope-task", "directorRequirementId": "managed", "stage": "execute"}
     task_rules.update_from_discussion(task, {"rule_contract": {"rules": [rule], "checks": [old, other, device, backend]}}, "one")
     proposal = {"rules": [new_rule], "checks": [new, other, device, backend]}
     task_rules.update_from_discussion(task, {"rule_contract": proposal}, "two")
     task_rules.confirm(task, "approved")
     rc = task["ruleContract"]
-    plan = "启动达到门槛。按缓存定档：不采用。仅按展示价格选择基准及上方两档。85选142、110、85。展示时继续比价。"
+    plan = f"启动达到门槛。按缓存定档：不采用。仅按展示价格选择基准及上方两档。{example}。已就绪广告仍独立比价。展示时继续比价。"
     task["plan"] = {"approved": True, "markdown": plan, "ruleContractDigest": rc["digest"]}
     source = "展示选档、保留展示比价。"
     snap = {"body": source, "url": "source-document", "coverage": "complete", "missingSections": [], "missingAttachments": [],

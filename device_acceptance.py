@@ -13,12 +13,15 @@ import re
 import subprocess
 import uuid
 import task_rules
+import commit_business_recheck
 from pathlib import Path
 from urllib.parse import quote, urlparse
 
+import device_case_platforms
+
 MANUAL = "manual_before_commit"
 DEVICE = "device_after_commit"
-PLATFORMS = ("android", "ios")
+PLATFORMS = device_case_platforms.PLATFORMS
 ACTIVE = {"queued", "running"}
 
 
@@ -55,8 +58,12 @@ def require_cases(c, task: dict) -> None:
 
 def case_digest(task: dict) -> str:
     cases = cases_for(task)
+    revisions = task.get("directorDecisionHistory") or []
+    if revisions:
+        return hashlib.sha256(json.dumps({"cases": cases, "rules": task_rules.current_digest(task),
+                                         "decisionRevision": Path(revisions[-1]["path"]).name},
+                                        ensure_ascii=False, sort_keys=True).encode()).hexdigest()
     if task.get("ruleContract"):
-        import task_rules
         return hashlib.sha256(json.dumps({"cases": cases, "rules": task_rules.current_digest(task)},
                                          ensure_ascii=False, sort_keys=True).encode()).hexdigest()
     return hashlib.sha256(json.dumps(cases, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
@@ -133,15 +140,26 @@ def set_mode(c, task_id: str, mode: str, platforms=None, *, return_task: bool = 
     return c.get_task_copy(task_id) if return_task else None
 
 
-def require_implementation(c, task: dict, *, for_device: bool = False) -> None:
+def require_implementation(c, task: dict, *, for_device: bool = False, for_result: bool = False) -> dict | None:
+    """Return the check results rebuilt by this gate, when it performs that check."""
     if for_device:
         # A newer failed/read-only review must block device acceptance even
         # though the previous delivery and Review remain in the history.
-        import commit_business_recheck
         commit_business_recheck.require_current(c, task)
+        if (task.get("git") or {}).get("commitSource") == "reviewed_external":
+            import external_commit_registration
+            if not external_commit_registration.authorized_for_device(c, task):
+                raise c.WorkflowError("暂不能开始真机验收，当前提交、用例或阻塞记录与受审提交登记时的依据不符。")
+            require_cases(c, task)
+            return
     execution = task.get("execution") or {}
     review = execution.get("review") or {}
     result = execution.get("result") or {}
+    operation = "提交或确认人工提交"
+    next_action = "提交"
+    if for_device:
+        operation = "批准任务验收" if for_result else "开始真机验收"
+        next_action = "重新核实验收结果" if for_result else "开始验收"
 
     def brief(value, limit=240):
         if isinstance(value, (dict, list)):
@@ -152,7 +170,7 @@ def require_implementation(c, task: dict, *, for_device: bool = False) -> None:
     def reject(items):
         # Toasts give a short cause and next step; the unchanged ledger and
         # Review retain every result, observation and acceptance requirement.
-        message = "暂不能开始真机验收，当前阻塞项：" if for_device else "暂不能提交或确认人工提交，当前阻塞项："
+        message = f"暂不能{operation}，当前阻塞项："
         for item in items[:3]:
             message += "\n- " + brief(item, 170)
         if len(items) > 3:
@@ -169,8 +187,7 @@ def require_implementation(c, task: dict, *, for_device: bool = False) -> None:
                     execution.get("flowMode") == "fast" and review.get("verdict") == "skipped")
     if not implementation_ready:
         blockers.append(f"实施状态：{brief(execution.get('status') or '未开始', 80)}。"
-                        + ("处理：先完成实施与自检，处理实施记录中的阻塞后再开始验收。" if for_device
-                           else "处理：先完成实施与自检，处理实施记录中的阻塞后再提交。"))
+                        f"处理：先完成实施与自检，处理实施记录中的阻塞后再{next_action}。")
     if not review_ready:
         detail = brief(review.get("summary") or review.get("findings"))
         blockers.append(f"Code Review：{brief(review.get('verdict') or '未完成', 80)}"
@@ -192,7 +209,8 @@ def require_implementation(c, task: dict, *, for_device: bool = False) -> None:
     blocking_checks = c.blocking_verification_checks(task, result) or []
     projection = execution.get("checkResults")
     # Old controllers may have no projection, or leave an old one untouched.
-    rows = (projection.get("items") or []) if isinstance(projection, dict) and projection is not previous_projection else []
+    fresh_projection = projection if isinstance(projection, dict) and projection is not previous_projection else None
+    rows = (fresh_projection or {}).get("items") or []
     ledger = result.get("verification") or []
     stale_checks = []
     for check in blocking_checks:
@@ -219,6 +237,7 @@ def require_implementation(c, task: dict, *, for_device: bool = False) -> None:
     if blockers:
         reject(blockers)
     require_cases(c, task)
+    return fresh_projection
 
 
 def latest_runs(task: dict, device_kind="real") -> dict:
@@ -241,10 +260,11 @@ def current_run(task: dict, run_id) -> dict | None:
 
 def partial_run(run: dict) -> bool:
     selected = run.get("selectedCaseIndexes")
+    applicable = run.get("applicableCaseIndexes", list(range(len(run.get("cases") or []))))
     return (run.get("caseScope") == "subset" or
             selected is not None and (not isinstance(selected, list) or
                 any(type(index) is not int for index in selected) or
-                sorted(selected) != list(range(len(run.get("cases") or [])))))
+                sorted(selected) != applicable))
 
 
 def run_passes(run: dict, required: list[int]) -> bool:
@@ -257,7 +277,95 @@ def run_passes(run: dict, required: list[int]) -> bool:
         for index in required)
 
 
-def recompute(c, task: dict, device_kind="real") -> None:
+def unresolved_device_failures(task: dict) -> dict:
+    """A partial rerun can resolve only the individual real-device observations it covers."""
+    state = task.get("deviceAcceptance") or {}
+    runs = state.get("runs") or []
+    if not runs:
+        return {("", None): "本轮真机验收"} if state.get("status") == "failed" else {}
+    commit = (task.get("git") or {}).get("commitId")
+    digest = case_digest(task)
+    cases = cases_for(task)
+    scopes = device_case_platforms.matrix(task)
+    applicable = {p: device_case_platforms.indexes(scopes, p) for p in required_platforms(task)}
+    failures = {}
+    for run in runs:
+        platform = run.get("platform")
+        if (platform not in applicable or run.get("deviceKind", "real") != "real"
+                or not commit or run.get("commitId") != commit or run.get("caseDigest") != digest):
+            continue
+        indexes = applicable[platform]
+        subset = run.get("caseScope") == "subset" or run.get("status") == "partial"
+        selected = run.get("selectedCaseIndexes", [] if subset else indexes)
+        finished = (run.get("finishedAt") and not run.get("cleanupError")
+                    and run.get("status") in {"passed", "partial", "failed", "needs_review"}
+                    and run.get("applicableCaseIndexes", indexes) == indexes
+                    and isinstance(selected, list) and all(type(i) is int and i in indexes for i in selected))
+        failed = set()
+        recorded_failure = False
+        for row in run.get("cases") or []:
+            index = row.get("index")
+            if type(index) is not int or not 0 <= index < len(cases):
+                continue
+            if row.get("status") == "failed":
+                recorded_failure = True
+            if index not in indexes:
+                continue
+            if finished and index in selected and row.get("status") == "passed" and _screenshot_entries(row):
+                failures.pop((platform, index), None)
+            elif (row.get("status") == "failed" or row.get("automaticStatus") == "failed"
+                  or any(review.get("decision") == "failed" for review in row.get("reviewHistory") or [])):
+                failed.add(index)
+        for index in sorted(failed):
+            case = cases[index]
+            title = case.get("title") if isinstance(case, dict) else case
+            failures[platform, index] = " ".join(str(title or f"用例 {index + 1}").split())
+        # An older aggregate failure without case detail needs a complete rerun.
+        if run.get("status") == "failed" and not recorded_failure:
+            failures[platform, None] = "整轮验收（未记录失败用例）"
+        elif (platform, None) in failures and finished and run_passes(run, indexes):
+            failures.pop((platform, None))
+    return failures
+
+
+def failure_handoff(failures: dict) -> str:
+    labels = {"android": "Android ", "ios": "iOS ", "": ""}
+    cases = [f"{labels[platform]}「{title[:80]}」" for (platform, _), title in failures.items()]
+    if not cases:
+        return ""
+    summary = "、".join(cases[:3]) + (f" 等 {len(cases)} 项" if len(cases) > 3 else "")
+    reason = f"验收负责人处理仍未解决的真机失败项：{summary}。"
+    if any(index is not None for _, index in failures):
+        reason += "请定向复测失败用例。若本轮已执行该项，可依据本轮设备证据复核。"
+    if any(index is None for _, index in failures):
+        reason += "缺少失败用例明细的平台需完整复测。"
+    return reason
+
+
+def platform_runs_pass(task: dict, latest: dict, required: list[int]) -> bool:
+    scopes = device_case_platforms.matrix(task)
+    platforms = required_platforms(task)
+    if not required or any(type(i) is not int or not 0 <= i < len(scopes) or not set(platforms).intersection(scopes[i])
+                           for i in required):
+        return False
+    for platform in platforms:
+        run = latest.get(platform) or {}
+        applicable = device_case_platforms.indexes(scopes, platform)
+        if "applicableCaseIndexes" in run and run["applicableCaseIndexes"] != applicable:
+            return False
+        if not run_passes(run, [i for i in required if i in applicable] or applicable):
+            return False
+    return True
+
+
+def result_binding(task: dict) -> dict:
+    latest = latest_runs(task)
+    return {"commitId": (task.get("git") or {}).get("commitId"), "caseDigest": case_digest(task),
+            "runIds": [latest.get(p, {}).get("id") for p in required_platforms(task)],
+            "revision": (task.get("verification") or {}).get("revision") or 0}
+
+
+def recompute(c, task: dict, device_kind="real", *, require_finished=False) -> None:
     state = task.setdefault("deviceAcceptance", {"runs": []})
     if device_kind == "emulator":
         # Emulator smoke tests cannot approve, revoke or resolve physical-device
@@ -268,20 +376,50 @@ def recompute(c, task: dict, device_kind="real") -> None:
         return
     latest = latest_runs(task)
     required = c.required_manual_case_indexes(task)
+    business_origin = commit_business_recheck.matched_signature(task)
     platforms = required_platforms(task)
-    passed = all(platform in latest and run_passes(latest[platform], required) for platform in platforms)
+    scopes = device_case_platforms.matrix(task)
+    passed = platform_runs_pass(task, latest, required)
+    if require_finished and not passed:
+        raise c.WorkflowError("当前各目标平台缺少完整、已通过的真机记录，请核对最新设备证据。")
+    external = (task.get("git") or {}).get("commitSource") == "reviewed_external"
+    receipt = task.get("reviewedExternalRegistration") if external else None
+    hold = ""
     if passed:
+        try:
+            c.require_current_director_decision(task)
+        except c.WorkflowError as exc:
+            passed, hold, state["error"] = False, "waiting_decision", str(exc)
+    if passed:
+        try:
+            if external:
+                import external_commit_registration
+                external_commit_registration.require_result(c, task, [latest[p]["id"] for p in platforms])
+            else:
+                require_implementation(c, task, for_device=True, for_result=True)
+        except c.WorkflowError as exc:
+            passed, hold = False, "waiting_implementation"
+            state["error"] = "设备用例已通过，任务验收待核实。" + str(exc)
+    if passed:
+        verification = task.get("verification") or {}
+        run_ids = [latest[p]["id"] for p in platforms]
+        already_approved = (verification.get("approved") and verification.get("source") == "device_acceptance"
+                            and verification.get("runIds") == run_ids and state.get("status") == "passed")
         proposed = copy.deepcopy(task)
-        proposed.setdefault("verification", {}).update({"approved": True, "approvedAt": c.now_iso(),
-            "checks": [all(next((row for row in latest[p]["cases"] if row.get("index") == i), {}).get("status") == "passed"
-                           for p in platforms) for i in range(len(cases_for(task)))],
-            "source": "device_acceptance", "runIds": [latest[p]["id"] for p in platforms]})
+        proposed.setdefault("verification", {}).update({"approved": True,
+            "approvedAt": verification.get("approvedAt") if already_approved else c.now_iso(),
+            "checks": [bool(set(platforms).intersection(scope)) and all(
+                next((row for row in latest[p]["cases"] if row.get("index") == i), {}).get("status") == "passed"
+                for p in platforms if p in scope) for i, scope in enumerate(scopes)],
+            "source": "device_acceptance", "runIds": run_ids})
         try:
             c.require_knowledge_usage(proposed, "commit")
         except c.WorkflowError as exc:
-            passed = False
+            passed, hold = False, "waiting_implementation"
             state["error"] = str(exc)
         else:
+            if already_approved and verification.get("checks") == proposed["verification"]["checks"]:
+                return
             task["verification"] = proposed["verification"]
             if "knowledgeUsage" in proposed:
                 task["knowledgeUsage"] = proposed["knowledgeUsage"]
@@ -292,18 +430,79 @@ def recompute(c, task: dict, device_kind="real") -> None:
                     issue["status"] = "resolved"
                     issue["next_action"] = ""
                     issue["evidence"] = list(issue.get("evidence") or []) + ["当前 Commit 的目标平台真机验收已通过；运行记录：" + ", ".join(task["verification"]["runIds"])]
-            task["stage"] = "bugfix"
+            if not already_approved or task.get("stage") != "knowledge":
+                task["stage"] = "bugfix"
             task["maxStageIndex"] = max(int(task.get("maxStageIndex") or 0), 7)
             c.complete_bugfix_cycle(task, task["git"]["commitId"])
+            resume = state.pop("resumeKnowledgeAfterRecheck", None)
+            if resume == {"commitId": task["git"]["commitId"], "caseDigest": case_digest(task), "runIds": run_ids}:
+                task["stage"] = "knowledge"
             state.update({"status": "passed", "error": ""})
+            if receipt:
+                import task_queue
+                state.pop("suspendedExternalApproval", None)
+                receipt["acceptedRequiredCaseIndexes"] = list(required)
+                receipt["acceptedStateDigest"] = task_queue.reviewed_external_state_digest(task)
     if not passed:
+        previous = task.get("verification") or {}
+        if hold and previous.get("approved") and previous.get("source") == "device_acceptance":
+            if receipt and receipt.get("acceptedStateDigest"):
+                state["suspendedExternalApproval"] = copy.deepcopy(previous)
+            if task.get("stage") == "knowledge":
+                state["resumeKnowledgeAfterRecheck"] = {"commitId": task["git"]["commitId"],
+                    "caseDigest": case_digest(task), "runIds": list(previous.get("runIds") or [])}
         task.setdefault("verification", {}).update({"approved": False, "approvedAt": "", "checks": []})
         task["stage"] = "verify"
-        state["status"] = "running" if any(run.get("status") in ACTIVE for run in latest.values()) else "needs_review" if latest else "waiting_build"
+        state["status"] = hold or ("running" if any(run.get("status") in ACTIVE for run in latest.values())
+                                   else "needs_review" if latest else "waiting_build")
     task["verification"]["revision"] = int(task["verification"].get("revision") or 0) + 1
+    if business_origin and enabled(task):
+        commit_business_recheck.state(task)["deviceAcceptanceTransition"] = {
+            "origin": business_origin, "commitId": task["git"]["commitId"],
+            "signature": commit_business_recheck.signature(task)}
 
 
-def require_startable(c, task: dict, payload: dict) -> None:
+def recheck_result(c, task_id: str, binding: dict, *, authorized=None) -> dict:
+    """Re-evaluate finished evidence without starting a run or changing the linked commit."""
+    task = c.get_task_state_copy(task_id)
+    git = task.get("git") or {}
+    repair = task.get("bugfix") or {}
+    if (not enabled(task) or not git.get("committed") or not git.get("commitId")
+            or task.get("archivedAt") or c.manual_completion_active(task) or task.get("activeJob")
+            or task.get("jobState") in ACTIVE or task.get("stage") not in {"verify", "bugfix", "knowledge"}
+            or repair.get("status", "idle") not in {"idle", "complete", "verify"}
+            or repair.get("status") == "verify" and (task.get("stage") != "verify" or repair.get("resultCommit") != git["commitId"])):
+        raise c.WorkflowError("仅可重新核实空闲、未关闭且已提交的设备验收任务。")
+    if type(binding.get("revision")) is not int or binding != result_binding(task) or not all(binding["runIds"]):
+        raise c.WorkflowError("当前提交、用例、验收版本或设备证据已变化，请刷新任务并核对各目标平台的最新完整记录。")
+    verification = task.get("verification") or {}
+    state = task["deviceAcceptance"].get("status")
+    if verification.get("approved"):
+        if (verification.get("source") != "device_acceptance" or state != "passed"
+                or verification.get("runIds") != binding["runIds"]):
+            raise c.WorkflowError("现有批准未绑定这组设备轮次，请核对原验收记录。")
+    elif state not in {"waiting_implementation", "waiting_decision"} or task.get("stage") != "verify":
+        raise c.WorkflowError("当前没有等待重新核实的设备验收结果。")
+    candidate = copy.deepcopy(task)
+    recompute(c, candidate, require_finished=True)
+    with c.LOCK:
+        if c.TASKS.get(task_id) != task:
+            raise c.WorkflowError("核实期间任务状态或检查依据已变化，请刷新后重试。")
+        if (candidate["deviceAcceptance"] == task["deviceAcceptance"]
+                and candidate["verification"].get("approved") == verification.get("approved")
+                and candidate["verification"].get("checks") == verification.get("checks")
+                and candidate.get("stage") == task.get("stage")):
+            return task
+        if authorized is not None and not authorized():
+            raise c.WorkflowError("托管已暂停，保留原验收记录。")
+        with c.mutate_task(task_id) as live:
+            live.update(candidate)
+            c.add_event(live, "已重新核实现有设备结果。" + (live["deviceAcceptance"].get("error") or "当前任务验收已通过。"))
+        return c.get_task_state_copy(task_id)
+
+
+def require_startable(c, task: dict, payload: dict) -> dict | None:
+    c.require_current_director_decision(task)
     if not enabled(task) or not (task.get("git") or {}).get("committed") or task.get("stage") != "verify":
         raise c.WorkflowError("请先选择提交后真机验收模式并完成 Commit。")
     if task.get("activeJob") or task.get("archivedAt"):
@@ -319,7 +518,7 @@ def require_startable(c, task: dict, payload: dict) -> None:
     import device_case_plan
     if device_case_plan.maintenance_recheck_required(task):
         raise c.WorkflowError("用例整理后，原维护核实证据已过期。请点击“核实并关联当前提交”重新核实后开始；原失败及历史验收记录保留。")
-    require_implementation(c, task, for_device=True)
+    return require_implementation(c, task, for_device=True)
 
 
 def recheck_committed(c, task_id: str, payload: dict) -> dict:
@@ -529,23 +728,28 @@ def start(c, task_id: str, payload: dict) -> dict:
     values = validate_request(c, snapshot, payload)
     with c.LOCK:
         task = c.get_task_copy(task_id)
-        require_startable(c, task, payload)
-        if case_digest(snapshot) != case_digest(task) or required_platforms(snapshot) != required_platforms(task):
+        current_checks = require_startable(c, task, payload)
+        if (case_digest(snapshot) != case_digest(task) or required_platforms(snapshot) != required_platforms(task)
+                or device_case_platforms.matrix(snapshot) != device_case_platforms.matrix(task)):
             raise c.WorkflowError("识别手机期间测试用例或平台范围已变化，请刷新任务后重试。")
         run_id = uuid.uuid4().hex
         run = {key: value for key, value in values.items() if key != "config"}
-        required_indexes = c.required_manual_case_indexes(task)
+        applicable = device_case_platforms.indexes(device_case_platforms.matrix(task), values["platform"])
+        run["applicableCaseIndexes"] = applicable
+        required_indexes = [i for i in c.required_manual_case_indexes(task) if i in applicable] or applicable
         run.update({"id": run_id, "commitId": task["git"]["commitId"], "caseDigest": case_digest(task),
             "status": "queued", "startedAt": c.now_iso(), "finishedAt": "",
             "cases": [{"index": i, "title": case.get("title", ""), "required": i in required_indexes,
-                       "status": "pending" if i in values["selectedCaseIndexes"] else "not_run",
-                       "reason": "" if i in values["selectedCaseIndexes"] else
+                       "status": "not_applicable" if i not in applicable else "pending" if i in values["selectedCaseIndexes"] else "not_run",
+                       "reason": "此用例不适用于本平台。" if i not in applicable else "" if i in values["selectedCaseIndexes"] else
                            ("待准备：" + "；".join(case["automation"]["missingPrerequisites"])
                             if (case.get("automation") or {}).get("missingPrerequisites") else "本轮未选择此用例，尚未测试。"),
                        "caseId": case.get("id", ""), "automation": copy.deepcopy(case.get("automation")),
                        "definition": copy.deepcopy(case),
                        "evidence": [], "steps": []} for i, case in enumerate(cases_for(task))]})
         with c.mutate_task(task_id) as live:
+            if current_checks is not None:
+                c.publish_check_projection(live, task)
             live.setdefault("deviceAcceptance", {"runs": []})["runs"].append(run)
             recompute(c, live, values["deviceKind"])
             if values["deviceKind"] == "real":
@@ -686,6 +890,7 @@ def review(c, task_id: str, payload: dict) -> dict:
     if not note or len(note) > 8000 or payload.get("decision") not in {"passed", "failed"}:
         raise c.WorkflowError("复核需选择通过或失败，并填写实际操作、结果与证据依据。")
     with c.mutate_task(task_id) as task:
+        c.require_current_director_decision(task)
         if not enabled(task) or task.get("activeJob") or task.get("archivedAt") or not (task.get("git") or {}).get("committed"):
             raise c.WorkflowError("当前任务不能复核真机验收结果。")
         run = current_run(task, payload.get("runId"))
@@ -700,8 +905,10 @@ def review(c, task_id: str, payload: dict) -> dict:
         if row.get("status") not in {"failed", "blocked", "needs_review"}:
             raise c.WorkflowError("只能复核失败、受阻或无法判断的异常用例。")
         # A failed environment/connection has no case observation to review.
-        if not any(isinstance(item, dict) and item.get("type") == "screenshot" for item in row.get("evidence", [])):
+        if not _screenshot_entries(row):
             raise c.WorkflowError("这条用例没有采集到设备证据，请先重新执行，不能直接改为通过。")
+        if payload["decision"] == "passed" and not has_review_screenshot(c, task_id, run, row):
+            raise c.WorkflowError("当前轮次没有可读取的该用例截图，请重新执行用例后再复核通过。")
         row.setdefault("reviewHistory", []).append({"decision": payload["decision"], "note": note,
             "at": c.now_iso(), "automaticStatus": row.get("automaticStatus", row["status"])})
         row.setdefault("automaticStatus", row["status"])
@@ -733,32 +940,93 @@ def recover(task: dict, now: str) -> None:
                 task["deviceAcceptance"]["status"] = "needs_review"
 
 
+def _run_artifact_file(c, task_id: str, run_id: str, stored_path: str) -> tuple[Path, Path] | None:
+    if (not isinstance(run_id, str) or not run_id or run_id in {".", ".."} or Path(run_id).name != run_id
+            or not isinstance(stored_path, str) or not stored_path):
+        return None
+    try:
+        root = c.task_dir(task_id).resolve() / "device-acceptance" / run_id
+        if root.resolve() != root:
+            return None
+        target = (root / stored_path).resolve()
+        relative = target.relative_to(root)
+        if target.suffix in {".png", ".txt", ".log"} and target.is_file():
+            return target, relative
+    except (OSError, RuntimeError, ValueError):
+        pass
+    return None
+
+
+def _screenshot_entries(row: dict) -> list[dict]:
+    evidence = row.get("evidence")
+    if not isinstance(evidence, list):
+        return []
+    return [item for item in evidence if isinstance(item, dict) and item.get("type") == "screenshot"]
+
+
+def has_review_screenshot(c, task_id: str, run: dict, row: dict) -> bool:
+    suite_index = row.get("suiteIndex", row.get("index"))
+    for item in _screenshot_entries(row):
+        artifact = _run_artifact_file(c, task_id, run.get("id"), item.get("path"))
+        if not artifact:
+            continue
+        path, relative = artifact
+        if path.suffix != ".png" or Path(item["path"]).suffix != ".png":
+            continue
+        # Subset runs write the runner's local case number. Older receipts can
+        # name an image in the run root directly.
+        if (re.fullmatch(r"case-\d+", relative.parts[0])
+                and (type(suite_index) is not int or relative.parts[0] != f"case-{suite_index + 1:03d}")):
+            continue
+        try:
+            with path.open("rb") as stream:
+                header = stream.read(24)
+                length = stream.seek(0, 2)
+                if length < 45:
+                    continue
+                stream.seek(-8, 2)
+                end = stream.read(8)
+            # Match the PNG signature, dimensions and end marker required by
+            # both device capture backends.
+            if (header[:8] == b"\x89PNG\r\n\x1a\n" and header[12:16] == b"IHDR" and end[:4] == b"IEND"
+                    and 1 <= int.from_bytes(header[16:20], "big") <= 16000
+                    and 1 <= int.from_bytes(header[20:24], "big") <= 16000):
+                return True
+        except OSError:
+            continue
+    return False
+
+
 def artifact_path(c, task_id: str, run_id: str, relative: str) -> Path:
-    task = c.get_task_copy(task_id)
+    task = c.get_task_state_copy(task_id)
     if not any(run.get("id") == run_id for run in (task.get("deviceAcceptance") or {}).get("runs", [])):
         raise c.WorkflowError("验收轮次不存在。")
-    root = (c.task_dir(task_id) / "device-acceptance" / run_id).resolve()
-    target = (root / relative).resolve()
-    if not target.is_relative_to(root) or not target.is_file() or target.suffix not in {".png", ".txt", ".log"}:
+    artifact = _run_artifact_file(c, task_id, run_id, relative)
+    if not artifact:
         raise c.WorkflowError("验收证据不存在或路径无效。")
-    return target
+    return artifact[0]
 
 
 def decorate(c, task: dict) -> None:
     if enabled(task):
         state = task.setdefault("deviceAcceptance", {"status": "waiting_commit", "runs": []})
-        state.update({"currentCaseDigest": case_digest(task), "requiredPlatforms": required_platforms(task)})
+        scopes = device_case_platforms.matrix(task)
+        state.update({"currentCaseDigest": case_digest(task), "requiredPlatforms": required_platforms(task),
+                      "casePlatforms": [list(scope) for scope in scopes]})
         if state.get("casePlan"):
             import device_case_plan
+            state["currentDefinitionsDigest"] = device_case_plan.digest(cases_for(task))
             state["casePlan"]["maintenanceRecheckRequired"] = device_case_plan.maintenance_recheck_required(task)
     for run in (task.get("deviceAcceptance") or {}).get("runs", []):
         run.setdefault("deviceKind", "real")
         root = (c.task_dir(task["id"]) / "device-acceptance" / run["id"]).resolve()
         for row in run.get("cases", []):
             for evidence in row.get("evidence", []):
-                if not isinstance(evidence, dict) or not evidence.get("path"):
+                if not isinstance(evidence, dict) or not isinstance(evidence.get("path"), str) or not evidence["path"]:
                     continue
-                path = Path(evidence["path"])
-                path = (path if path.is_absolute() else root / path).resolve()
+                try:
+                    path = (root / evidence["path"]).resolve()
+                except (OSError, RuntimeError, ValueError):
+                    continue
                 if path.is_relative_to(root) and path.suffix in {".png", ".txt", ".log"}:
                     evidence["url"] = f"/api/tasks/{task['id']}/device-acceptance/artifacts/{run['id']}/{quote(str(path.relative_to(root)), safe='/')}"

@@ -8,6 +8,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+from pathlib import Path
 import re
 
 
@@ -101,18 +102,25 @@ def selection(task: dict, payload: dict) -> tuple[list, bool]:
     prepared = isinstance(plan, dict) and plan.get("schemaVersion") == 1
     if prepared and plan.get("preparedCaseDigest") != digest(cases):
         raise ValueError("测试用例在整理后发生变化，请重新核对前置条件和用例映射再开始。")
-    ready = [i for i, row in enumerate(cases) if (row.get("automation") or {}).get("readiness") == "ready"]
-    selected = payload.get("caseIndexes", ready if prepared else list(range(len(cases))))
+    import device_case_platforms
+    platform = payload.get("platform")
+    applicable = (device_case_platforms.indexes(device_case_platforms.matrix(task), platform)
+                  if platform in device_case_platforms.PLATFORMS else list(range(len(cases))))
+    ready = [i for i in applicable if (cases[i].get("automation") or {}).get("readiness") == "ready"]
+    selected = payload.get("caseIndexes", ready if prepared else applicable)
     if (not isinstance(selected, list) or not selected
             or any(type(i) is not int or not 0 <= i < len(cases) for i in selected)
             or len(set(selected)) != len(selected)):
         raise ValueError("当前没有可执行的选择，请先补齐前置条件或选择有效且不重复的用例编号。")
+    if any(i not in applicable for i in selected):
+        raise ValueError("所选用例不适用于当前设备平台，请刷新用例清单。")
     if prepared:
         missing = [cases[i] for i in selected if i not in ready]
         if missing:
             detail = "；".join(row["title"] + "：" + "、".join(row["automation"]["missingPrerequisites"]) for row in missing)
             raise ValueError("以下用例尚不可自动执行，未连接设备或创建测试轮次：" + detail)
-    return sorted(selected), prepared or "caseIndexes" in payload
+    full_prepared = payload.get("caseScope") == "all" and platform in device_case_platforms.PLATFORMS and ready == applicable
+    return sorted(selected), "caseIndexes" in payload or prepared and not full_prepared
 
 
 def maintenance_recheck_required(task: dict) -> bool:
@@ -125,34 +133,46 @@ def maintenance_recheck_required(task: dict) -> bool:
 
 def apply(c, task_id: str, payload: dict) -> dict:
     import device_acceptance
-    with c.LOCK:
-        task = c.get_task_copy(task_id)
-        if (not device_acceptance.enabled(task) or task.get("archivedAt") or task.get("activeJob")
-                or not (task.get("git") or {}).get("committed") or task.get("stage") != "verify"
-                or task.get("jobState") in {"running", "queued"}
-                or any(run.get("status") in device_acceptance.ACTIVE
-                       for run in (task.get("deviceAcceptance") or {}).get("runs", []))):
-            raise c.WorkflowError("只能整理已提交、待验收、空闲且未归档的设备验收任务；运行中记录不会被改写。")
-        originals = device_acceptance.cases_for(task)
-        try:
-            cases = validate(payload, originals)
-        except ValueError as exc:
-            raise c.WorkflowError(str(exc)) from exc
-        prepared_at = c.now_iso()
-        with c.mutate_task(task_id) as live:
-            state = live.setdefault("deviceAcceptance", {"runs": []})
-            if state.get("casePlan"):
-                state.setdefault("casePlanHistory", []).append(copy.deepcopy(state["casePlan"]))
-            state["casePlan"] = {
-                "schemaVersion": 1, "sourceDigest": digest(originals), "preparedCaseDigest": digest(cases),
-                "preparedAt": prepared_at, "originalCount": len(originals), "caseCount": len(cases),
-                "originalCases": copy.deepcopy(originals), "previousVerification": copy.deepcopy(live.get("verification") or {}),
-                "mapping": [{"id": row["id"], "sourceIndexes": row["sourceIndexes"]} for row in cases],
-            }
-            live["execution"]["result"]["manual_cases"] = cases
-            device_acceptance.recompute(c, live)
-            ready = sum(row["automation"]["readiness"] == "ready" for row in cases)
-            c.add_event(live, f"已整理设备用例：{len(originals)} 条归并为 {len(cases)} 项，{ready} 项可自动执行。"
-                        "全部原要求、问题和历史运行证据保留；缺少前置条件的项目仍待验，未自动改判任何结果。"
-                        + (" 原维护核实证据已过期，开始前需核实并关联当前提交。" if maintenance_recheck_required(live) else ""))
+    import external_commit_registration
+    task = c.get_task_state_copy(task_id)
+    if (not device_acceptance.enabled(task) or task.get("archivedAt") or task.get("activeJob")
+            or not (task.get("git") or {}).get("committed") or task.get("stage") != "verify"
+            or task.get("jobState") in {"running", "queued"}
+            or any(run.get("status") in device_acceptance.ACTIVE
+                   for run in (task.get("deviceAcceptance") or {}).get("runs", []))):
+        raise c.WorkflowError("只能整理已提交、待验收、空闲且未归档的设备验收任务；运行中记录不会被改写。")
+    originals = device_acceptance.cases_for(task)
+    try:
+        cases = validate(payload, originals)
+    except ValueError as exc:
+        raise c.WorkflowError(str(exc)) from exc
+    registered_cases = None
+    if task["git"].get("commitSource") == "reviewed_external":
+        registered_cases = external_commit_registration.case_preparation_source(c, task)
+    prepared_at = c.now_iso()
+    with c.mutate_task(task_id) as live:
+        if live != task:
+            raise c.WorkflowError("整理期间任务或验收记录已变化，请刷新后重试。")
+        if registered_cases:
+            status = c.git_status(Path(live["worktree"]["path"]))
+            if (status.get("entries") != [] or status["head"] != live["git"]["commitId"]
+                    or status["digest"] != live["git"]["digest"]):
+                raise c.WorkflowError("整理期间 Git 状态已变化，请核对当前提交。")
+        state = live.setdefault("deviceAcceptance", {"runs": []})
+        if state.get("casePlan"):
+            state.setdefault("casePlanHistory", []).append(copy.deepcopy(state["casePlan"]))
+        state["casePlan"] = {
+            "schemaVersion": 1, "sourceDigest": digest(originals), "preparedCaseDigest": digest(cases),
+            "preparedAt": prepared_at, "originalCount": len(originals), "caseCount": len(cases),
+            "originalCases": copy.deepcopy(originals), "previousVerification": copy.deepcopy(live.get("verification") or {}),
+            "mapping": [{"id": row["id"], "sourceIndexes": row["sourceIndexes"]} for row in cases],
+        }
+        live["execution"]["result"]["manual_cases"] = cases
+        if registered_cases:
+            external_commit_registration.record_case_preparation(live, registered_cases)
+        device_acceptance.recompute(c, live)
+        ready = sum(row["automation"]["readiness"] == "ready" for row in cases)
+        c.add_event(live, f"已整理设备用例：{len(originals)} 条归并为 {len(cases)} 项，{ready} 项可自动执行。"
+                    "全部原要求、问题和历史运行证据保留；缺少前置条件的项目仍待验，未自动改判任何结果。"
+                    + (" 原维护核实证据已过期，开始前需核实并关联当前提交。" if maintenance_recheck_required(live) else ""))
     return c.get_task_copy(task_id)

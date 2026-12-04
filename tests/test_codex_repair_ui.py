@@ -19,7 +19,7 @@ class CodexRepairUiTests(unittest.TestCase):
         source = (ROOT / "app.js").read_text(encoding="utf-8")
         parts = []
         for name in (
-            "projectApiPath", "api", "refreshSessionToken", "applyHealth", "setServiceState",
+            "projectApiPath", "assertTaskWriteReady", "api", "refreshSessionToken", "applyHealth", "setServiceState",
             "renderServiceControls", "repairCodexConnection", "stopLocalService",
         ):
             match = re.search(rf"^  (?:async )?function {name}\([^\n]*\) \{{.*?^  \}}", source, re.MULTILINE | re.DOTALL)
@@ -64,7 +64,7 @@ const fetch = async (path, options = {}) => {requests.push({path, options}); ret
 })().catch(error => {console.error(error); process.exitCode = 1;});
 """
         result = subprocess.run([NODE_BIN, "-e", script], input=json.dumps({"hub": hub}),
-                                text=True, capture_output=True, check=True)
+                                text=True, capture_output=True, check=True, timeout=10)
         return json.loads(result.stdout)
 
     def test_preflight_failure_can_repair_and_stop_with_red_status(self) -> None:
@@ -169,7 +169,8 @@ fetchHandler = async path => path.endsWith("/health")
   ? new Promise(resolve => {resolveHealth = resolve;})
   : response({ok: false, error: "会话已失效"}, 403);
 const pending = repairCodexConnection();
-while (!resolveHealth) await Promise.resolve();
+await new Promise(resolve => setImmediate(resolve));
+if (!resolveHealth) throw new Error("Token refresh did not request health");
 currentProjectId = "project-b"; projectSelectionVersion++;
 applyHealth({...readyHealth, codex: {...readyHealth.codex, version: "project-b version"}});
 resolveHealth(response(readyHealth));

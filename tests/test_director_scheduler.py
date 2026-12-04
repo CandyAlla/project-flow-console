@@ -46,6 +46,7 @@ class VersionDispatchTests(TestCase):
                                         "strength": "hard", "certainty": "confirmed"}],
                        "executionBatches": [[self.a, self.c, self.d], [self.b]]}
         self.analysis = Mock()
+        self.analysis.last_dispatch_report.return_value = None
         self.analysis.get.return_value = {"status": "completed", "report": self.report}
         def snapshot(*args):
             run = self.analysis.get.return_value
@@ -123,6 +124,40 @@ class VersionDispatchTests(TestCase):
         self.tick(cache)
         self.assertEqual([(name, prerequisites) for name, create, prerequisites in self.calls if create],
                          [("A", []), ("C", []), ("B", [first_id])])
+
+    def test_archived_predecessor_waits_without_repeated_dispatch_and_resumes_when_reopened(self):
+        self.settings(enabled=True)
+        self.select(self.a, True)
+        self.select(self.b, True)
+        self.outcomes[self.a] = "archived_unverified"
+        self.tick()
+        task = {"archivedAt": "2026-01-01", "updatedAt": "2026-01-01T00:00:00Z"}
+        self.controller.TASKS[self.ids[self.a]] = task
+        self.calls.clear()
+        self.store = DirectorStore(self.store.manager.root)
+        rows = self.tick()
+        self.assertEqual(self.calls, [])
+        self.assertFalse(rows[self.b]["started"])
+        self.assertIn("已归档", rows[self.b]["reason"])
+        task.pop("archivedAt")
+        self.outcomes[self.a] = "running"
+        self.assertEqual(self.tick()[self.a]["status"], "running")
+        self.assertNotIn(self.b, self.ids)
+        self.outcomes[self.a] = "completed"
+        self.assertTrue(self.tick()[self.b]["started"])
+
+    def test_hold_does_not_hide_an_archived_evidence_gap(self):
+        self.settings(enabled=True)
+        self.select(self.a, True)
+        self.tick()
+        task_id = self.ids[self.a]
+        self.controller.TASKS[task_id] = {"id": task_id, "archivedAt": "2026-01-01"}
+        self.controller.get_task_state_copy = lambda key: dict(self.controller.TASKS[key])
+        self.resolve([self.a, self.c], "hold")
+        self.calls.clear()
+        rows = self.tick()
+        self.assertEqual(rows[self.a]["status"], "archived_unverified")
+        self.assertFalse(self.calls)
 
     def test_selection_to_dispatch_repair_and_dependency_release_after_restart(self):
         self.settings(autoEnroll=True, owner="我")
@@ -233,7 +268,7 @@ class VersionDispatchTests(TestCase):
         self.tick()
         self.assertEqual(self.calls, [("B", False, [self.ids[self.a]])])
         self.analysis.get.assert_not_called()
-        self.analysis.last_dispatch_report.assert_not_called()
+        self.analysis.last_dispatch_report.assert_called_once()
 
     def test_saved_hold_is_kept_for_a_new_task_even_if_the_next_report_omits_the_original_finding(self):
         self.settings(enabled=True)
@@ -402,8 +437,101 @@ class VersionDispatchTests(TestCase):
         self.assertEqual(director_scheduler._conditions(self.b, requirements, items, report), ("", ["task-a"]))
 
     def resolve(self, ids, choice, order=None):
-        return self.request("director/resolve", {"projectId": self.project, "version": self.version,
-                                                 "requirementIds": ids, "choice": choice, "orderIds": order or []})
+        payload = {"projectId": self.project, "version": self.version,
+                   "requirementIds": ids, "choice": choice, "orderIds": order or []}
+        if any(set(finding["requirementIds"]) == set(ids) for finding in self.report.get("findings", [])):
+            run = {"projectId": self.project, "version": self.version, "status": "completed", "report": self.report,
+                   "runId": "00000000-0000-4000-8000-000000000001"}
+            payload["runId"] = run["runId"]
+            service = Mock()
+            service.get.return_value = run
+            with patch("task_manager_analysis.get_service", return_value=service):
+                return self.request("director/resolve", payload)
+        return self.request("director/resolve", payload)
+
+    def test_unbound_completion_requires_a_specific_code_delivery(self):
+        self.settings(enabled=True)
+        self.select(self.b, True)
+        def completed(evidence):
+            self.manager.set_progress(self.a, self.project, "completed", evidence=evidence,
+                                      expected_revision=self.manager.state(self.project)["revision"])
+        completed("另一工作树已经验收通过，尚未合入版本分支")
+        self.assertIn("交接提交", self.tick()[self.b]["reason"])
+        self.assertEqual(self.calls, [])
+        completed("交接提交：" + self.dispatch_commit)
+        self.assertTrue(self.tick()[self.b]["started"])
+        self.assertIn(("B", True, [{"requirementId": self.a, "externalCommit": self.dispatch_commit}]), self.calls)
+        self.controller.TASKS[self.ids[self.b]] = {"stage": "execute"}
+        self.calls.clear()
+        completed("旧交接提交已撤回，等待重新登记。")
+        self.assertIn("交接提交", self.tick()[self.b]["reason"])
+        self.assertEqual(self.calls, [])
+        self.analysis.last_dispatch_report.return_value = self.report
+        completed("交接提交：" + "d" * 40)
+        self.tick()
+        self.assertIn(("B", False, [{"requirementId": self.a, "externalCommit": "d" * 40}]), self.calls)
+
+    def test_confirmed_material_and_exact_product_answer_can_release_without_code(self):
+        items = self.snapshot()["items"]
+        items = {row["requirementId"]: row for row in items}
+        requirements = {row["id"]: row for row in self.state["requirements"]}
+        edge = self.report["dependencies"][0]
+        edge.update(handoffKind="material", handoffReference="交付格式为整数秒",
+                    evidence=[{"kind": "document", "sourceId": "D001", "quote": "交付格式为整数秒"}])
+        self.report["_documentOwners"] = {"D001": [self.a]}
+        reason, receipts = director_scheduler._conditions(self.b, requirements, items, self.report)
+        self.assertEqual((reason, receipts[0]["material"]), ("", "交付格式为整数秒"))
+        self.report["_documentOwners"]["D001"] = [self.c]
+        self.assertIn("补齐", director_scheduler._conditions(self.b, requirements, items, self.report)[0])
+        edge.update(handoffKind="decision", handoffReference="使用什么口径？")
+        self.report["decisionBrief"] = {"agenda": [{"title": "分组", "discussionStage": "first",
+                                                    "requirementIds": [self.a, self.b], "decisions": [edge["handoffReference"]]}]}
+        answer = {"requirementIds": [self.a, self.b], "question": edge["handoffReference"], "answer": "保留累计值", "choice": "custom"}
+        def conditions(row):
+            return director_scheduler._conditions(self.b, requirements, items, self.report, publication={"answers": {"1": row}})
+        self.assertEqual(conditions(answer), ("", []))
+        for changes in ({"choice": "defer"}, {"requirementIds": [self.b]}, {"question": "其他问题"}, {"scenario": "另一批人"}):
+            self.assertIn("同步答案", conditions({**answer, **changes})[0])
+
+    def test_new_conflict_between_same_pair_preserves_only_confirmed_choices(self):
+        self.settings(enabled=True)
+        self.select(self.a, True)
+        first = {"id": "F1", "kind": "code_overlap", "certainty": "confirmed", "requirementIds": [self.a, self.b],
+                 "title": "共用入口", "explanation": "两个功能共用入口", "impact": "同一方法会同时修改",
+                 "evidence": [{"kind": "code", "sourceId": "entry.py", "quote": "def enter():"}]}
+        self.report.update(findings=[first], dependencies=[])
+        self.resolve([self.a, self.b], "parallel")
+        self.report["findings"] = [{**first, "id": "new-id", "title": "入口共用"}]
+        self.assertTrue(self.tick()[self.a]["started"])
+        self.controller.TASKS[self.ids[self.a]] = {"stage": "plan"}
+        self.report["findings"].append({**first, "id": "F2", "kind": "rule_conflict", "title": "入组条件互斥"})
+        self.analysis.last_dispatch_report.return_value = self.report
+        self.calls.clear()
+        self.assertIn("入组条件互斥", self.tick()[self.a]["reason"])
+        self.assertEqual(self.calls, [])
+        self.resolve([self.a, self.b], "parallel")
+        self.assertEqual(self.tick()[self.a]["status"], "running")
+
+    def test_reopened_predecessor_blocks_an_already_admitted_successor_in_reverse_visit_order(self):
+        self.settings(enabled=True)
+        self.select(self.a, True)
+        self.select(self.b, True)
+        self.outcomes[self.a] = "completed"
+        self.tick()
+        self.controller.TASKS[self.ids[self.b]] = {"stage": "execute"}
+        self.controller.TASKS[self.ids[self.a]] = {"stage": "verify", "directorRequirementId": self.a}
+        answers = {"q": {"requirementIds": [self.a], "question": "哪组？", "answer": "新用户", "choice": "custom"}}
+        self.store.publish_decisions(self.project, self.version, "v2", answers, expected_revision="",
+                                     catalog_revision=self.manager.state(self.project)["revision"])
+        real_state = self.store.state
+        def reversed_state(*args, **kwargs):
+            snapshot = real_state(*args, **kwargs)
+            snapshot["items"].reverse()
+            return snapshot
+        self.calls.clear()
+        with patch.object(self.store, "state", side_effect=reversed_state):
+            self.assertIn("业务决定已变更", self.tick()[self.b]["reason"])
+        self.assertNotIn("B", [call[0] for call in self.calls])
 
     def test_dependency_release_is_scoped_to_a_bound_reviewed_commit_and_preserves_other_gates(self):
         self.settings(enabled=True, autoEnroll=True, owner="我")

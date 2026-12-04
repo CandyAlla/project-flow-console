@@ -10,7 +10,7 @@
   "use strict";
 
   const ACTIVE = new Set(["queued", "reading", "analyzing"]);
-  const STATUS = { queued: "等待分析", reading: "读取资料中", analyzing: "正在分析需求与代码", completed: "分析完成", partial: "部分材料分析", error: "分析失败", cancelled: "已取消" };
+  const STATUS = { waiting_materials: "等待恢复 PRD", queued: "等待分析", reading: "读取资料中", analyzing: "正在分析需求与代码", completed: "分析完成", partial: "部分材料分析", error: "分析失败", cancelled: "已取消" };
   const STAGES = { first: "现在就要定", before_integration: "联调验收前定", needs_material: "先补材料" };
   const CERTAINTY = { confirmed: "有明确依据", inferred: "分析推断", needs_confirmation: "待确认" };
   const KINDS = { rule_conflict: "规则冲突", potential_overlap: "潜在交叉", code_overlap: "代码交叉", decision_needed: "需要决策" };
@@ -77,11 +77,12 @@
 
   function reportAgenda(report) {
     const brief = usableBrief(report);
-    return brief ? records(brief.agenda) : records(report?.findings).map(finding => ({
-      id: finding.id, title: finding.title, requirementIds: finding.requirementIds, findingIds: [finding.id],
-      reason: finding.impact || finding.explanation, fallback: finding,
-      decisions: records(report?.questions).filter(question => strings(question.requirementIds).some(id => strings(finding.requirementIds).includes(id))).map(question => question.question),
-    }));
+    return brief ? records(brief.agenda) : records(report?.findings).map(finding => {
+      const questions = records(report?.questions).filter(question => strings(question.requirementIds).some(id => strings(finding.requirementIds).includes(id)));
+      return { id: finding.id, title: finding.title, requirementIds: finding.requirementIds, findingIds: [finding.id],
+        reason: finding.impact || finding.explanation, fallback: finding, questions,
+        decisions: questions.map(question => question.question) };
+    });
   }
 
   function decisionQuestions(run) {
@@ -91,28 +92,46 @@
     }));
   }
 
+  function matchesPublishedQuestion(row, { question, item, index, spec }) {
+    if (!row || row.title !== item.title || row.question !== question ||
+        row.scenario !== (item.fallback ? text(item.fallback.explanation) : text(item.scenario))) return false;
+    const ids = strings(item.fallback ? item.questions[index].requirementIds : item.requirementIds);
+    if (JSON.stringify(ids.sort()) !== JSON.stringify(strings(row.requirementIds).sort())) return false;
+    if (row.choice === "custom") return row.answer === row.note && Boolean(row.note.trim());
+    if (row.choice === "defer") return true;
+    const option = records(spec?.options).find((_, i) => row.choice === `option-${i}`);
+    return Boolean(option && row.answer === option.label && row.consequence === option.consequence);
+  }
+
   function createAnswerDrafts(getStorage) {
     const cache = new Map();
-    let message = "选择后自动保存到此浏览器；仅为讨论草稿，未提交需求。";
+    let message = "选择后会在此浏览器保存草稿。";
     const scopeKey = run => `version-analysis-answers:v1:${JSON.stringify([run?.projectId, run?.version, run?.runId])}`;
-    function read(run) {
+    function read(run, publication) {
       if (!run?.runId) return {};
       const key = scopeKey(run);
       if (!cache.has(key)) {
-        try { cache.set(key, JSON.parse(getStorage().getItem(key) || "{}")); }
-        catch (_) { cache.set(key, {}); message = "无法读取本机草稿；本页仍可作答，下载 HTML 可保留答案。"; }
+        try { cache.set(key, JSON.parse(getStorage().getItem(key))); }
+        catch (_) { cache.set(key, null); message = "无法读取本机草稿；本页仍可作答，下载 HTML 可保留答案。"; }
       }
       const answers = {};
-      decisionQuestions(run).forEach(({ key: id, item, index, spec }) => {
-        const answer = answerRecord(cache.get(key), id, item, index, spec);
+      decisionQuestions(run).forEach(question => {
+        const { key: id, item, index, spec } = question;
+        const local = cache.get(key);
+        let record = local;
+        if (local == null && publication?.runId === run.runId && matchesPublishedQuestion(publication.answers[id], question)) {
+          const { choice, note } = publication.answers[id];
+          record = { [id]: { choice, note, fingerprint: decisionFingerprint(item, index, spec) } };
+        }
+        const answer = answerRecord(record, id, item, index, spec);
         if (answer) answers[id] = answer;
       });
       return answers;
     }
-    function save(run, id, choice, note = "") {
+    function save(run, id, choice, note = "", publication) {
       const question = decisionQuestions(run).find(item => item.key === id);
-      if (!question) return read(run);
-      const answers = read(run), { item, index, spec } = question;
+      if (!question) return read(run, publication);
+      const answers = read(run, publication), { item, index, spec } = question;
       if (!choice) delete answers[id];
       else {
         const answer = { fingerprint: decisionFingerprint(item, index, spec), choice, note: text(note).slice(0, 2000) };
@@ -120,7 +139,7 @@
         answers[id] = answer;
       }
       cache.set(scopeKey(run), answers);
-      try { getStorage().setItem(scopeKey(run), JSON.stringify(answers)); message = "草稿已保存到此浏览器，未提交需求。"; }
+      try { getStorage().setItem(scopeKey(run), JSON.stringify(answers)); message = "草稿已保存到此浏览器。"; }
       catch (_) { message = "浏览器未能保存草稿，当前仅本页保留；离开前请下载 HTML。"; }
       return answers;
     }
@@ -132,6 +151,61 @@
     if (answer.choice === "defer") return "暂不决定";
     if (answer.choice === "custom") return answer.note.trim() ? `补充答案：${answer.note}` : "补充答案尚未填写";
     return text(records(question.spec?.options)[Number(answer.choice.slice(7))]?.label);
+  }
+
+  function readPublication(value) {
+    if (!value || typeof value.runId !== "string" || typeof value.revision !== "string" ||
+        !value.answers || typeof value.answers !== "object" || Array.isArray(value.answers) ||
+        !Object.values(value.answers).every(row => row && typeof row.question === "string" &&
+          typeof row.answer === "string" && typeof row.choice === "string" && typeof row.note === "string")) {
+      throw new Error("未取得总监的同步记录，请刷新报告后重试。");
+    }
+    return value;
+  }
+
+  function publicationAction(run, drafts, publication) {
+    const answers = {};
+    const questions = decisionQuestions(run);
+    for (const { key, item, index, spec } of questions) {
+      const draft = answerRecord(drafts, key, item, index, spec);
+      if (!draft) continue;
+      const note = draft.choice === "custom" ? draft.note.trim() : "";
+      if (draft.choice === "custom" && !note) return { disabled: true, hint: "请填写补充答案，或清除这项选择。" };
+      answers[key] = { choice: draft.choice, note };
+    }
+    if (!publication || !run.version) return { disabled: true };
+    if (run.stale || !["completed", "partial"].includes(run.status)) return { disabled: true, hint: "请打开最新有效的分析报告同步答案。" };
+    const saved = Object.keys(publication.answers), keys = Object.keys(answers);
+    const otherReport = saved.length > 0 && publication.runId !== run.runId;
+    const removed = saved.filter(key => !answers[key]).length;
+    const same = !otherReport && saved.length === keys.length && questions.every(question => {
+      const draft = answers[question.key], previous = publication.answers[question.key];
+      return !draft || (matchesPublishedQuestion(previous, question) && previous.choice === draft.choice && previous.note === draft.note);
+    });
+    if (same) return { disabled: true, label: keys.length ? "已同步给总监" : "同步给总监" };
+    let confirmation = "";
+    if (!keys.length) confirmation = `从总监记录中撤回这个版本的全部 ${saved.length} 条答案？`;
+    else if (otherReport) confirmation = `用本报告勾选的 ${keys.length} 条答案，替换另一次分析已同步的全部 ${saved.length} 条记录？`;
+    else if (removed) confirmation = `同步本次勾选的 ${keys.length} 条答案，并撤回已清除的 ${removed} 条记录？`;
+    return { answers, label: keys.length ? "同步给总监" : "撤回已同步答案", confirmation };
+  }
+
+  function renderPublication(run, drafts, options) {
+    const { publication, publicationError, publishing } = options;
+    const saved = Object.values(publication?.answers || {});
+    const action = publicationAction(run, drafts, publication);
+    const titles = new Map(records(run.requirements).map(row => [row.id, row.title]));
+    let html = "<h3>传给任务 Agent 的注意事项</h3><p>同步后，总监会在派发相关需求时带上这些答案。选择“暂不决定”的问题会标为待确认。</p>";
+    if (saved.length) {
+      const origin = publication.runId === run.runId ? "本报告" : "另一份分析报告";
+      html += `<details><summary>查看总监记录的 ${saved.length} 条答案（来自${origin}）</summary><ul>${saved.map(row => {
+        const related = strings(row.requirementIds).map(id => titles.get(id) || id).join("、");
+        return `<li><strong>${escapeHTML(row.question)}</strong> · ${escapeHTML(row.choice === "defer" ? "暂不决定，待确认" : row.answer)}${row.consequence ? `<br>${escapeHTML(row.consequence)}` : ""}${related ? `<br>涉及需求：${escapeHTML(related)}` : ""}</li>`;
+      }).join("")}</ul></details>`;
+    } else if (publication) html += "<p>总监当前还没有记录这个版本的答案。</p>";
+    const feedback = publicationError || (!publication ? "尚未读取到总监的同步记录。" : action.hint);
+    if (feedback) html += `<p role="status">${escapeHTML(feedback)}</p>`;
+    return html + `<button type="button" data-publish-decisions${action.disabled || publishing || publicationError || options.loading ? " disabled" : ""}>${publishing ? "正在同步…" : escapeHTML(action.label || "同步给总监")}</button>`;
   }
 
   function renderQuestion(question, answers, interactive) {
@@ -194,12 +268,15 @@
       if (ids.length < 2) return "";
       const key = values => values.slice().sort().join("|");
       const saved = records(options.resolutions).find(item => key(strings(item.requirementIds)) === key(ids));
+      const basis = run.findingBases?.[finding.id];
+      const confirmed = records(saved?.findings).some(row => basis ? row.basis === basis :
+        ["title", "kind", "explanation", "impact"].every(field => (row[field] || "") === (finding[field] || "")));
       const names = { serial: "按顺序做", parallel: "可以并行", hold: "暂不派发" };
       const title = id => text(requirementMap.get(id)?.title) || "未命名需求";
-      const current = saved ? `<p class="subtle">已记录：${names[saved.choice] || "未知"}${saved.choice === "serial" ? `（${strings(saved.orderIds).map(title).join(" → ")}）` : ""}。总监会按这个派活。</p>` : `<p class="subtle">${finding.kind === "rule_conflict" ? "还没有选择，总监现在会先暂停这几个需求。" : "还没有选择，总监默认谁先开工谁先做，其余的等它结束。"}</p>`;
+      const current = saved ? `<p class="subtle">这组需求已记录「${names[saved.choice] || "未知"}」${saved.choice === "serial" ? `（${strings(saved.orderIds).map(title).join(" → ")}）` : ""}。${confirmed ? "本条依据已确认。" : "请核对本条新增或变更的依据，重新选择后方可派发。"}</p>` : `<p class="subtle">${finding.kind === "rule_conflict" ? "还没有选择，总监现在会先暂停这几个需求。" : "还没有选择，总监默认谁先开工谁先做，其余的等它结束。"}</p>`;
       const attr = escapeHTML(ids.join(","));
       const buttons = ids.map(id => `<button type="button" data-resolve="serial" data-ids="${attr}" data-first="${escapeHTML(id)}">先做「${escapeHTML(title(id))}」</button>`).join("");
-      return `<div class="resolve"><strong>怎么排？选好后记录给总监</strong>${current}<div class="resolve-actions">${buttons}<button type="button" data-resolve="parallel" data-ids="${attr}">可以同时做</button><button type="button" data-resolve="hold" data-ids="${attr}">先别派</button></div></div>`;
+      return `<div class="resolve" data-finding-id="${escapeHTML(finding.id || "")}"><strong>确认本条依据并设置这些需求的排期</strong>${current}<div class="resolve-actions">${buttons}<button type="button" data-resolve="parallel" data-ids="${attr}">可以同时做</button><button type="button" data-resolve="hold" data-ids="${attr}">先别派</button></div></div>`;
     }
     const coverage = run.coverage || {}, scope = run.scope || {}, code = run.codeContext || {};
     const total = coverage.totalRequirements === undefined ? requirements.length : number(coverage.totalRequirements);
@@ -219,11 +296,21 @@
     if (code.evidenceFileCount !== undefined && number(code.evidenceFileCount) === 0) html += '<p class="warning">本次没有可核对的代码引用；代码实现仍需检查。</p>';
     if (number(scope.pendingChangesCount)) html += `<p class="warning">已导入来源有 ${number(scope.pendingChangesCount)} 项变化待确认；本报告使用分析时的本地需求快照。</p>`;
     if (strings(report?.cycleIds).length) html += '<p class="warning">存在循环依赖，需要先确认。详见<a href="#delivery">推进建议</a>。</p>';
+    if (run.status === "waiting_materials" && options.interactive) {
+      const href = `/manager?project=${encodeURIComponent(run.projectId)}&materialsVersion=${encodeURIComponent(run.version || "")}`;
+      html += `<p><a href="${escapeHTML(href)}">打开该版本当前材料，重新读取 PRD 或选择仅按需求表和代码分析</a></p>`;
+    }
+    if (run.materialResolution?.choice === "table_code") html += "<p>本次按用户选择，仅使用需求表和代码分析。</p>";
     if (ACTIVE.has(run.status)) html += `<p class="snapshot-note">PRD 读取进度 ${Math.min(number(run.progress?.completed), number(run.progress?.total))} / ${number(run.progress?.total)} 份${run.status === "analyzing" ? "，正在分析需求与代码" : ""}。本页只读取分析记录，可点击“刷新报告”查看后续结果。</p>`;
     html += `</div></header><nav class="wrap report-nav" aria-label="报告目录">${report ? '<a href="#agenda">讨论清单</a><a href="#delivery">推进建议</a><a href="#priorities">原优先级与建议</a>' : ""}<a href="#scope">资料范围</a></nav><main class="wrap">`;
     if (report) {
-      html += `<section id="agenda"><p class="section-label">01 / 先看结论</p><h2>${brief ? "建议先讨论什么" : "报告列出的交叉与待确认事项"}</h2><p class="section-intro">${brief ? "点击议题逐项作答，详细依据可展开。答案是尚未提交的讨论草稿，不会自动改需求。" : "这个历史报告没有单独的拍板清单。以下按原报告顺序展示解释、影响和建议，没有补造场景、已定规则或讨论优先级。"}</p>${agenda.length ? `<details class="agenda-index"><summary>查看全部 ${agenda.length} 项议题与讨论理由</summary><div class="table-scroll" role="region" tabindex="0" aria-label="讨论事项一览"><table class="agenda-table"><thead><tr><th>${brief ? "什么时候定" : "原报告顺序"}</th><th>要定的事</th><th>为什么要定</th></tr></thead><tbody>${agenda.map((item, index) => `<tr><th scope="row">${String(index + 1).padStart(2, "0")} · ${brief ? escapeHTML(STAGES[item.discussionStage]) : "分析发现"}</th><td><a href="#decision-${index + 1}">${escapeHTML(item.title || "待确认事项")}</a></td><td>${escapeHTML(item.reason || "原报告未说明排序理由。")}</td></tr>`).join("")}</tbody></table></div></details>` : '<p>本报告没有列出交叉发现；请继续查看待确认问题和材料覆盖，不能据此认定不存在冲突。</p>'}</section>`;
-      if (options.interactive) html += `<p id="answer-draft-status" class="draft-status" role="status" aria-live="polite">${escapeHTML(options.draftStatus || "选择后自动保存到此浏览器；仅为讨论草稿，未提交需求。")}</p>`;
+      html += `<section id="agenda"><p class="section-label">01 / 先看结论</p><h2>${brief ? "建议先讨论什么" : "报告列出的交叉与待确认事项"}</h2><p class="section-intro">${brief ? "每道题列出可选方案和影响，展开议题可查看依据。" : "这个历史报告没有单独的拍板清单。以下按原报告顺序展示解释、影响和建议，没有补造场景、已定规则或讨论优先级。"}</p>${agenda.length ? `<details class="agenda-index"><summary>查看全部 ${agenda.length} 项议题与讨论理由</summary><div class="table-scroll" role="region" tabindex="0" aria-label="讨论事项一览"><table class="agenda-table"><thead><tr><th>${brief ? "什么时候定" : "原报告顺序"}</th><th>要定的事</th><th>为什么要定</th></tr></thead><tbody>${agenda.map((item, index) => `<tr><th scope="row">${String(index + 1).padStart(2, "0")} · ${brief ? escapeHTML(STAGES[item.discussionStage]) : "分析发现"}</th><td><a href="#decision-${index + 1}">${escapeHTML(item.title || "待确认事项")}</a></td><td>${escapeHTML(item.reason || "原报告未说明排序理由。")}</td></tr>`).join("")}</tbody></table></div></details>` : '<p>本报告没有列出交叉发现；请继续查看待确认问题和材料覆盖，不能据此认定不存在冲突。</p>'}</section>`;
+      if (options.interactive) {
+        html += `<p id="answer-draft-status" class="draft-status" role="status" aria-live="polite">${escapeHTML(options.draftStatus || "选择后会在此浏览器保存草稿。")}</p>`;
+        if (run.version && (decisionQuestions(run).length || Object.keys(options.publication?.answers || {}).length)) {
+          html += `<div id="director-decisions" class="resolve">${renderPublication(run, answers, options)}</div>`;
+        }
+      }
       html += '<section aria-label="逐项讨论内容">';
       const usedFindings = new Set();
       agenda.forEach((item, index) => {
@@ -290,7 +377,8 @@
   }
 
   function createPageController(fetcher, scope, onChange = () => {}) {
-    const model = { scope, projectName: scope.projectId, run: null, loading: false, error: "", loaded: false };
+    const model = { scope, projectName: scope.projectId, run: null, loading: false, error: "", loaded: false,
+      publication: null, publishing: false, publicationError: "" };
     let token = "", contextLoaded = false, sequence = 0, disposed = false;
     async function get(path, authenticated = false) {
       const response = await fetcher(path, { method: "GET", cache: "no-store", credentials: "same-origin", headers: authenticated ? { "X-Requirement-Flow-Token": token } : {} });
@@ -300,7 +388,7 @@
       return body;
     }
     async function refresh() {
-      if (disposed || model.loading) return;
+      if (disposed || model.loading || model.publishing) return;
       const requestSequence = ++sequence;
       model.loading = true; model.error = ""; onChange();
       try {
@@ -321,8 +409,17 @@
         if (model.run) {
           try {
             const saved = await get(`/api/task-manager/director/resolutions?projectId=${encodeURIComponent(scope.projectId)}&version=${encodeURIComponent(scope.version)}`, true);
-            if (!disposed && requestSequence === sequence) model.resolutions = records(saved?.resolutions);
-          } catch (_) { /* 排期记录读取失败不影响报告本身 */ }
+            if (!disposed && requestSequence === sequence) {
+              model.resolutions = records(saved?.resolutions);
+              model.publication = readPublication(saved?.publication);
+              model.publicationError = "";
+            }
+          } catch (error) {
+            if (!disposed && requestSequence === sequence) {
+              model.publication = null;
+              model.publicationError = `同步记录暂不可用。请刷新报告。 ${errorText(error)}`;
+            }
+          }
         }
       } catch (error) {
         if (!disposed && requestSequence === sequence) model.error = errorText(error);
@@ -331,10 +428,13 @@
       }
       return model.run;
     }
-    async function resolve(requirementIds, choice, orderIds = []) {
+    async function resolve(requirementIds, choice, orderIds = [], findingId = "") {
       if (disposed || !token) return false;
       try {
-        const response = await fetcher("/api/task-manager/director/resolve", { method: "POST", cache: "no-store", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-Requirement-Flow-Token": token }, body: JSON.stringify({ projectId: scope.projectId, version: scope.version, requirementIds, choice, orderIds }) });
+        const payload = { projectId: scope.projectId, version: scope.version, runId: model.run?.runId, requirementIds, choice, orderIds };
+        if (findingId) payload.findingId = findingId;
+        if (model.run?.decisionDigest) payload.decisionDigest = model.run.decisionDigest;
+        const response = await fetcher("/api/task-manager/director/resolve", { method: "POST", cache: "no-store", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-Requirement-Flow-Token": token }, body: JSON.stringify(payload) });
         let body;
         try { body = await response.json(); } catch (_) { throw new Error("总监没有返回有效数据，选择可能没有记录成功。"); }
         if (!response.ok || body?.ok === false) throw new Error(errorText(body?.error || `记录失败（${response.status}）`));
@@ -346,7 +446,41 @@
         return false;
       }
     }
-    return { model, refresh, resolve, dispose() { disposed = true; ++sequence; token = ""; } };
+    async function publish(drafts, confirmReplacement) {
+      if (disposed || !token || !model.run || model.loading || model.publishing || model.publicationError) return false;
+      const action = publicationAction(model.run, drafts, model.publication);
+      if (action.disabled || (action.confirmation && !confirmReplacement?.(action.confirmation))) return false;
+      const payload = { projectId: scope.projectId, version: scope.version, runId: model.run.runId,
+        expectedRevision: model.publication.revision, answers: action.answers };
+      if (model.run.decisionDigest) payload.decisionDigest = model.run.decisionDigest;
+      model.publishing = true; onChange();
+      try {
+        const response = await fetcher("/api/task-manager/director/decisions", { method: "POST", cache: "no-store",
+          credentials: "same-origin", headers: { "Content-Type": "application/json", "X-Requirement-Flow-Token": token },
+          body: JSON.stringify(payload) });
+        const result = await response.json();
+        if (!response.ok || !result?.ok) throw new Error(errorText(result?.error || `同步失败（${response.status}）`));
+        if (disposed) return false;
+        const receipt = readPublication(result.publication);
+        if (receipt.runId !== payload.runId || !receipt.revision ||
+            Object.keys(receipt.answers).length !== Object.keys(payload.answers).length ||
+            !decisionQuestions(model.run).every(question => {
+              const answer = payload.answers[question.key], row = receipt.answers[question.key];
+              return !answer || (matchesPublishedQuestion(row, question) && row.choice === answer.choice && row.note === answer.note);
+            })) {
+          throw new Error("总监返回的记录与这次提交不一致。");
+        }
+        model.publication = receipt;
+        return true;
+      } catch (error) {
+        if (!disposed) model.publicationError = `${errorText(error)} 请刷新报告核对总监记录，当前草稿已保留。`;
+        return false;
+      } finally {
+        model.publishing = false;
+        if (!disposed) onChange();
+      }
+    }
+    return { model, refresh, resolve, publish, dispose() { disposed = true; ++sequence; token = ""; } };
   }
 
   function mount(win) {
@@ -373,12 +507,12 @@
       const model = controller.model;
       $("page-error").hidden = !model.error; $("page-error").textContent = model.error ? `${model.run ? "读取未成功，当前保留上次快照。" : ""}${model.error}` : "";
       $("page-status").textContent = model.loading ? "正在读取分析快照…" : model.loaded ? scope.runId ? "正在查看指定分析快照。刷新只重新读取这份记录。" : "正在查看这个版本最近的分析记录。刷新只读取已有结果。" : "尚未成功读取报告。";
-      $("refresh-report").disabled = model.loading; $("refresh-report").textContent = model.loading ? "正在刷新…" : "刷新报告";
+      $("refresh-report").disabled = model.loading || model.publishing; $("refresh-report").textContent = model.loading ? "正在刷新…" : "刷新报告";
       $("download-report").disabled = downloading || !model.run?.report; $("print-report").disabled = !model.run?.report;
       $("report-root").setAttribute("aria-busy", String(model.loading));
       if (!model.loaded && !model.run) return;
-      const answers = drafts.read(model.run);
-      const markup = renderReport(model.run, { projectName: model.projectName, interactive: true, resolutions: model.resolutions, answers, draftStatus: drafts.message });
+      const answers = drafts.read(model.run, model.publication);
+      const markup = renderReport(model.run, { ...model, interactive: true, answers, draftStatus: drafts.message });
       if (markup !== lastMarkup) {
         const runKey = JSON.stringify([model.run?.projectId, model.run?.version, model.run?.runId]);
         const opened = runKey === lastRunKey ? [...$("report-root").querySelectorAll("details")].map(detail => detail.open) : [];
@@ -394,16 +528,23 @@
       const key = target.dataset.answer || target.dataset.answerNote || target.dataset.clearAnswer;
       const question = decisionQuestions(controller.model.run).find(item => item.key === key);
       if (!question) return;
-      const fieldset = target.closest(".question"), previous = drafts.read(controller.model.run)[key];
+      const { run, publication } = controller.model;
+      const fieldset = target.closest(".question"), previous = drafts.read(run, publication)[key];
       const choice = clear ? "" : target.dataset.answerNote ? "custom" : target.value;
       const note = target.dataset.answerNote ? target.value : previous?.note || "";
-      const answers = drafts.save(controller.model.run, key, choice, note);
+      const answers = drafts.save(run, key, choice, note, publication);
       fieldset.querySelectorAll("input[data-answer]").forEach(input => { input.checked = input.value === choice; });
       fieldset.querySelector(".answer-note").hidden = choice !== "custom";
       if (clear) fieldset.querySelector("textarea").value = "";
       fieldset.querySelector(".clear-answer").hidden = !choice;
       fieldset.querySelector(".answer-summary").textContent = `讨论草稿：${answerSummary(question, answers[key])}`;
       $("answer-draft-status").textContent = drafts.message;
+      const panel = $("director-decisions");
+      if (panel) {
+        const opened = panel.querySelector("details")?.open;
+        panel.innerHTML = renderPublication(run, answers, controller.model);
+        if (opened) panel.querySelector("details").open = true;
+      }
     }
     $("report-root").addEventListener("change", event => {
       if (event.target.matches?.("input[data-answer]")) updateAnswer(event.target);
@@ -416,6 +557,11 @@
       if (link) revealTarget(link.getAttribute("href"));
       const clear = event.target.closest?.("button[data-clear-answer]");
       if (clear) { updateAnswer(clear, true); return; }
+      if (event.target.closest?.("button[data-publish-decisions]")) {
+        const { run, publication } = controller.model;
+        await controller.publish(drafts.read(run, publication), message => win.confirm(message));
+        return;
+      }
       const button = event.target.closest?.("button[data-resolve]");
       if (!button || button.disabled) return;
       const ids = (button.dataset.ids || "").split(",").filter(Boolean), choice = button.dataset.resolve;
@@ -424,7 +570,7 @@
       const group = button.closest(".resolve");
       const buttons = group ? [...group.querySelectorAll("button")] : [button];
       buttons.forEach(item => { item.disabled = true; });
-      await controller.resolve(ids, choice, order);
+      await controller.resolve(ids, choice, order, group?.dataset.findingId);
       buttons.forEach(item => { item.disabled = false; });
     });
     let printDetails = [];
@@ -445,7 +591,7 @@
           if (!response.ok) throw new Error("无法读取报告样式，下载未完成，请重试。");
           cssText = await response.text();
         }
-        const blob = new win.Blob([downloadHTML(run, { projectName, readError: error, answers: drafts.read(run) }, cssText)], { type: "text/html;charset=utf-8" });
+        const blob = new win.Blob([downloadHTML(run, { projectName, readError: error, answers: drafts.read(run, controller.model.publication) }, cssText)], { type: "text/html;charset=utf-8" });
         const url = win.URL.createObjectURL(blob), link = doc.createElement("a");
         link.href = url; link.download = downloadFilename(run, projectName);
         doc.body.appendChild(link); link.click(); link.remove();

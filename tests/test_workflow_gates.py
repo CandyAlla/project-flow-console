@@ -304,8 +304,9 @@ class WorkflowGateTests(unittest.TestCase):
         self.assertNotIn("blockingIssues", server.TASKS[task_id]["plan"])
 
     def test_quick_documentation_delivery_is_explicit_and_frozen(self):
-        with mock.patch.object(server, "worktree_preview", return_value="ok"):
+        with mock.patch.object(server, "worktree_preview", return_value="ok"), mock.patch.object(server, "launch_job") as launch:
             task = server.create_task({"title": "更新 README", "workflowMode": "quick", "sourceType": "paste", "sourceText": "更新 README 安装说明。", "deliveryKind": "documentation"})
+        self.assertEqual(launch.call_args.args[:2], (task["id"], "discussion"))
         # Quick tasks defer the direct-execution plan until clarification ends;
         # the explicit delivery kind is frozen in intake at creation.
         self.assertIsNone(task["plan"]["result"])

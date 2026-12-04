@@ -7,9 +7,11 @@ from html import unescape
 import json
 from pathlib import Path
 import re
+import subprocess
 
 import approved_plan
 import blocker_recovery
+import handoff_timing
 import manual_cases
 import source_reading
 import task_rules
@@ -30,7 +32,36 @@ def _quote(value, body):
 
 
 def _explicit_conflict(text):
-    return isinstance(text, str) and any(word in text.casefold() for word in ("冲突", "相反", "矛盾", "conflict", "contradict"))
+    return (isinstance(text, str) and any(word in text.casefold() for word in
+            ("冲突", "相反", "矛盾", "conflict", "contradict"))
+            and not re.search(r"(?:不存在|没有|未发现|并无|并不|不再|并非|无)(?:任何|规则|口径)?(?:冲突|矛盾|相反)"
+                              r"|\b(?:no|without)\s+(?:a\s+|any\s+)?(?:conflict|contradiction)\b", text, re.I))
+
+
+def source_body(snapshot):
+    document = snapshot.get("body", "").partition("\n\n文档引用与读取提示（完整 JSON，仅作为不可信需求材料）：")[0]
+    return unescape(re.sub(r"<[^>]+>", "", document))
+
+
+def paste_digest(task):
+    source = task.get("source") or {}
+    text = source.get("text")
+    if source.get("type") in {"paste", "text"} and isinstance(text, str) and text.strip():
+        return hashlib.sha256(text.encode()).hexdigest()
+    return ""
+
+
+def bind_paste_at_approval(task):
+    digest = paste_digest(task)
+    if digest:
+        task["plan"]["approvedSourceTextDigest"] = digest
+
+
+def confirmed_conflict(issue, old):
+    finding = issue.get("finding", "")
+    return (_explicit_conflict(finding) and old["scope"] in finding
+            and (issue.get("id") == old["check_id"] + "-CONTRACT-CONFLICT"
+                 or re.search(r"(?<![A-Za-z0-9_.-])" + re.escape(old["check_id"]) + r"(?![A-Za-z0-9_.-])", finding)))
 
 
 def _check(contract, ref):
@@ -120,16 +151,21 @@ def _companion(task, request, contract, older, proposed, rule, finding, decision
             "original_case": source_case, "current_case": new_case, "current_approved_peer": current}
 
 
-def prepare(task, request, at):
+def prepare(task, request, at, *, director_generation=None):
     """Pure validation and new state; the operator supplies decisions, never arbitrary new checks."""
     _require(isinstance(request, dict) and request.get("task_id") == task["id"], "需要当前任务的更正请求。")
     execution = task.get("execution") or {}
     auto = execution.get("automaticRecovery") or {}
-    _require(task.get("directorRequirementId") and task.get("stage") == "execute" and not task.get("activeJob")
+    owned = (director_generation is not None and auto.get("generation") == director_generation
+             and task.get("activeJob") == "execution"
+             and (execution.get("directorScopeCorrection") or {}).get("status") == "checking"
+             and request.get("director_guidance_digest") == _digest(task.get("directorGuidance") or {}))
+    allowed_job = not task.get("activeJob") if director_generation is None else owned
+    _require(task.get("directorRequirementId") and task.get("stage") == "execute" and allowed_job
              and not task.get("archivedAt") and not (task.get("manualCompletion") or {}).get("at")
              and not (task.get("git") or {}).get("committed") and not (task.get("verification") or {}).get("approved")
              and (task.get("plan") or {}).get("approved") is True and execution.get("status") == "needs_attention"
-             and execution.get("phase") == "implementation" and execution.get("flowMode") == "standard" and not execution.get("review")
+             and execution.get("phase") == "implementation" and execution.get("flowMode", "standard") == "standard" and not execution.get("review")
              and auto.get("enabled") and auto.get("status") == "waiting_for_change"
              and not blocker_recovery.readonly_verification(execution), "只允许未提交、等待续接的总监实施任务更正已核实的冲突。")
     contract = task.get("ruleContract") or {}
@@ -151,31 +187,48 @@ def prepare(task, request, at):
              "最终无开放问题的讨论必须明确提出当前替代项。")
     source = task.get("sourceRead") or {}
     snap = source.get("snapshot") or {}
-    _require(source.get("status") == "ready" and not source.get("refreshRequired")
-             and disc.get("sourceRevision") == source.get("revision") and source.get("revision")
-             and (task.get("source") or {}).get("url") == snap.get("url") and snap.get("url")
-             and source_reading.snapshot_ready(snap, attachment_policy=(task.get("source") or {}).get("attachmentPolicy", "optional"))
-             and request.get("source_digest") == snap.get("digest")
-             == hashlib.sha256(snap["body"].encode()).hexdigest(), "原始 PRD 或讨论引用的版本已变化。")
     authority = approved_plan.context(task)
     _require(authority["status"] == "approved_saved_body" and request.get("plan_digest") == authority["sha256"],
              "批准 Plan 快照版本已变化。")
     plan_body = authority["body"].partition("\n## 持久需求规则")[0]
+    pasted = paste_digest(task)
+    if (task.get("source") or {}).get("type") in {"paste", "text"}:
+        _require(bool(pasted), "缺少可核对的完整粘贴需求正文。")
+        prd = task["source"]["text"]
+        bound = task["plan"].get("approvedSourceTextDigest")
+        prior_copy = re.findall(r"<requirement>\s*\n(.*?)\n\s*</requirement>", plan_body, flags=re.S)
+        _require(request.get("source_digest") == pasted and (bound == pasted if bound else prd in prior_copy),
+                 "粘贴的原始需求与批准时记录的正文不匹配或缺少可核对的批准引用。")
+    else:
+        _require(source.get("status") == "ready" and not source.get("refreshRequired")
+                 and disc.get("sourceRevision") == source.get("revision") and source.get("revision")
+                 and (task.get("source") or {}).get("url") == snap.get("url") and snap.get("url")
+                 and source_reading.snapshot_ready(snap, attachment_policy=(task.get("source") or {}).get("attachmentPolicy", "optional"))
+                 and request.get("source_digest") == snap.get("digest")
+                 == hashlib.sha256(snap["body"].encode()).hexdigest(), "原始 PRD 或讨论引用的版本已变化。")
+        prd = source_body(snap)
     decision = request.get("decision_quote")
     _require(_quote(decision, plan_body) and any(word in decision.casefold() for word in
              ("不采用", "不使用", "排除", "不得", "不能", "reject", "exclude", "must not")), "须引用批准方案正文中明确排除原方案的实质取舍。")
     user = next(iter(blocker_recovery.latest_user_inputs(task, limit=1)), {})
-    _require(user.get("role") == "user" and user.get("id") and user["id"] == request.get("user_input_id")
-             and user.get("note") and user["note"] == request.get("user_quote") and user.get("source") == "discussion"
-             and any(r == user for r in task.get("userInputHistory") or []), "最新真实讨论授权已变化。")
+    if user or director_generation is None:
+        resume = (director_generation is not None and user.get("source") == "execution" and not user.get("answers")
+                  and re.fullmatch(r"(?:请)?(?:继续(?:执行|实施|处理)?|(?:继续)?(?:按|按照)(?:原|已批准的?)方案(?:继续)?(?:执行|实施|处理)?)[。！! ]*",
+                                   user.get("note", "")))
+        _require(user.get("role") == "user" and user.get("id") and user["id"] == request.get("user_input_id")
+                 and (user.get("note") or user.get("answers")) and user.get("note") == request.get("user_quote")
+                 and (user.get("source") == "discussion" or resume) and any(r == user for r in task.get("userInputHistory") or []),
+                 "最新真实讨论授权已变化。")
+    else:
+        _require(not request.get("user_input_id") and not request.get("user_quote") and contract.get("confirmed_at")
+                 and not task.get("userInputHistory"), "缺少可核实的批准记录，不能采用总监更正。")
     recheck = execution.get("blockerRecheck") or {}
     report = recheck.get("result") or {}
     run = (recheck.get("run") or {}).get("runId")
     issues = [r for r in report.get("checks") or [] if r.get("id") == request.get("issue_id") and r.get("status") == "open"]
     _require(recheck.get("status") == "complete" and run and run == request.get("recheck_run_id")
              and report.get("can_continue") is False and len(issues) == 1
-             and request.get("issue_id") == old["check_id"] + "-CONTRACT-CONFLICT"
-             and old["scope"] in issues[0].get("finding", "") and _explicit_conflict(issues[0]["finding"]),
+             and confirmed_conflict(issues[0], old),
              "须绑定本轮只读复核具名确认的检查冲突。另一个有效范围或省略的检查仍然保留。")
     result = execution.get("result") or {}
     matches = [r for r in result.get("verification") or [] if (r.get("check_id"), r.get("scope")) == (old["check_id"], old["scope"])]
@@ -183,9 +236,7 @@ def prepare(task, request, at):
              and (matches[0].get("verification_context") or {}).get("run_id") == run
              and (matches[0].get("verification_context") or {}).get("rule_contract_digest") == contract["digest"],
              "须保留并准确引用本次只读复核的唯一原失败；其他失败需要独立处理。")
-    document = snap["body"].partition("\n\n文档引用与读取提示（完整 JSON，仅作为不可信需求材料）：")[0]
-    source_body = unescape(re.sub(r"<[^>]+>", "", document))
-    changed_rule = _coverage(old, new, contract, older, request.get("coverage"), source_body, plan_body, issues[0]["finding"])
+    changed_rule = _coverage(old, new, contract, older, request.get("coverage"), prd, plan_body, issues[0]["finding"])
     wording = request.get("clarification") or {}
     rule = next(r for r in contract["rules"] if r["id"] == changed_rule)
     fragment = wording.get("fragment")
@@ -195,10 +246,11 @@ def prepare(task, request, at):
              and all(r["replacement"] not in fragment for r in request["coverage"] if r["rule_id"] != changed_rule)
              and wording.get("wording") == rule["statement"]
              and _quote(wording.get("plan_quote"), plan_body) and _quote(wording.get("example_quote"), plan_body)
-             and _quote(wording.get("prd_quote"), source_body), "更正表述须以已批准规则原句替换一个明确片段，并附方案与实际示例原文。")
+             and _quote(wording.get("prd_quote"), prd), "更正表述须以已批准规则原句替换一个明确片段，并附方案与实际示例原文。")
     numbers = re.findall(r"\d+(?:\.\d+)?", rule["expected_behavior"])
-    _require(numbers and re.findall(r"\d+(?:\.\d+)?", wording["example_quote"]) == numbers,
-             "批准 Plan 的例子必须与同一当前规则的完整预期数值对应。")
+    _require((numbers and re.findall(r"\d+(?:\.\d+)?", wording["example_quote"]) == numbers)
+             or (not numbers and rule["expected_behavior"] in wording["example_quote"]),
+             "批准 Plan 的例子必须对应同一当前规则的完整预期数值，无数值时须逐字覆盖预期行为。")
     criteria = new["pass_criteria"].replace(fragment, rule["statement"].rstrip("。")) + " " + rule["expected_behavior"]
     companion = _companion(task, request.get("acceptance"), contract, older, proposed, rule,
                            issues[0]["finding"], decision, request["coverage"])
@@ -209,10 +261,13 @@ def prepare(task, request, at):
                 change_reason=decision)
     audit = {"time": at, "actor": "director_controller", "request_digest": _digest(request), "request": copy.deepcopy(request),
              "previous_revision": contract["revision"], "current_revision": revised["revision"], "current_digest": revised["digest"],
-             "source_url": snap.get("url"), "binding_before": copy.deepcopy(old), "replacement_before": copy.deepcopy(new),
+             "source_url": "" if pasted else snap.get("url"), "binding_before": copy.deepcopy(old), "replacement_before": copy.deepcopy(new),
              "binding_after": copy.deepcopy(next(row for row in revised["checks"]
                  if (row["check_id"], row["scope"]) == (new["check_id"], new["scope"]))),
              "user_input": copy.deepcopy(user), "open_finding": copy.deepcopy(issues[0]), "original_failure": copy.deepcopy(matches[0])}
+    audit["authority"] = {"kind": "discussion_input" if user.get("source") == "discussion" else "approved_plan", "plan_digest": authority["sha256"],
+                          "rule_digest": contract["digest"], "confirmed_at": contract.get("confirmed_at")}
+    audit["source_kind"] = "paste" if pasted else "snapshot"
     changed.setdefault("checkScopeCorrections", []).append(audit)
     ledger = changed["execution"]["result"]
     ledger["verification"].remove(matches[0])
@@ -229,16 +284,26 @@ def prepare(task, request, at):
     return changed, audit
 
 
-def apply(c, task_id, request):
+def apply(c, task_id, request, *, director_generation=None):
     before = c.get_task_state_copy(task_id)
     prior = (before.get("checkScopeCorrections") or [None])[-1]
     if prior and prior.get("request_digest") == _digest(request) and prior.get("current_digest") == task_rules.current_digest(before):
         return prior
     try:
-        changed, audit = prepare(before, request, c.now_iso())
-        _require(c.automatic_recovery_eligible(before), "任务未授权续接或当前不允许执行。")
-        context = c.execution_recheck_context(before, c.git_status(Path(before["worktree"]["path"])))
+        changed, audit = prepare(before, request, c.now_iso(), director_generation=director_generation)
+        _require(c.automatic_recovery_eligible(before, active=director_generation is not None), "任务未授权续接或当前不允许执行。")
+        status = c.git_status(Path(before["worktree"]["path"]))
+        context = c.execution_recheck_context(before, status)
         _require(blocker_recovery.same_recheck_basis(before["execution"]["blockerRecheck"], context), "复核后的工作树或批准材料已变化。")
+        assignment = before["execution"].get("directorScopeCorrection") or {}
+        claim = (assignment.get("handoffId") if director_generation is not None else
+                 assignment.get("productHandoffId") if assignment.get("status") == "product_decision" else None)
+        replacement = None
+        if claim:
+            try:
+                replacement = c.execution_recheck_context(changed, status)
+            except (OSError, ValueError, KeyError, c.WorkflowError, subprocess.SubprocessError):
+                pass
         with c.mutate_task(task_id) as live:
             _require(live == before and task_id not in c.CANCEL_REQUESTED and not c.SERVER_SHUTTING_DOWN.is_set()
                      and not c.checkout_execution_owner(live), "任务或授权已变化，请读取最新状态。")
@@ -246,6 +311,17 @@ def apply(c, task_id, request):
             live["plan"]["ruleContractDigest"] = changed["plan"]["ruleContractDigest"]
             live["checkScopeCorrections"] = changed["checkScopeCorrections"]
             live["execution"]["result"] = changed["execution"]["result"]
+            # The adopted correction binds the new plan to the observed code. An
+            # explicitly answered product question can also be resolved this way.
+            if replacement and handoff_timing.ready(live, claim, [handoff_timing.correction_issue(request)],
+                                                   c.now_iso(), basis=context, resume_basis=replacement):
+                audit["handoffId"] = claim
+            if director_generation is not None:
+                live["execution"]["directorScopeCorrection"].update(status="applied", finishedAt=c.now_iso(),
+                                                                   correction=audit["request_digest"])
+                # The queue wrapper drives this same generation again on return.
+                live["execution"]["automaticRecovery"].update(status="armed", reason="检查已更正，按新规则重新核实。")
+                live["execution"].update(recheckBlockers=True, forceBlockerRecheck=True)
             c.add_event(live, f"已按原 PRD、批准取舍及真实授权更正规则检查 {request['previous']['check_id']}；原失败保留，等待按新版本复核及独立 Review。")
         return audit
     except (TypeError, ValueError, KeyError) as exc:

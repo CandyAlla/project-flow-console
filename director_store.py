@@ -17,9 +17,10 @@ from task_manager import Manager, ManagerError, _now, _project, _text, enabled a
 
 UNASSIGNED = "__unassigned__"
 LEASE_SECONDS = 120
-STATUSES = {"queued", "preparing", "running", "review", "repair", "waiting", "blocked", "completed"}
+STATUSES = {"queued", "preparing", "running", "review", "repair", "waiting", "blocked", "completed", "archived_unverified"}
 OWNER_SEPARATOR = re.compile(r"[,，、;；/|\r\n]")
 INACTIVE_PROGRESS = {"completed", "cancelled", "deferred", "merged", "merged_inactive"}
+_observed_managed_tasks = set()
 
 
 def active_versions(root: Path, project: str | None = None) -> list[tuple[str, str]]:
@@ -35,6 +36,42 @@ def active_versions(root: Path, project: str | None = None) -> list[tuple[str, s
         if project is None:
             return db.execute("SELECT project_id,version FROM director_settings WHERE enabled=1 ORDER BY project_id,version").fetchall()
         return db.execute("SELECT project_id,version FROM director_settings WHERE enabled=1 AND project_id=? ORDER BY version", (project,)).fetchall()
+
+
+def published_task_decisions(root, project, task_id, *, known_managed=False):
+    """Read applicable answers for a currently bound, selected task without initializing a manager."""
+    database = Path(root).resolve() / "manager.sqlite3"
+    binding = (database, project, task_id)
+    if not task_id or not manager_enabled(root) or not database.is_file():
+        _observed_managed_tasks.discard(binding)
+        return None
+    try:
+        with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True, timeout=2)) as db:
+            db.row_factory = sqlite3.Row
+            db.execute("BEGIN")
+            if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='director_decision_publications'").fetchone():
+                _observed_managed_tasks.discard(binding)
+                return None
+            row = db.execute("""SELECT r.id, s.version, p.answers FROM bindings b
+                JOIN requirements r ON r.id=b.requirement_id AND r.project_id=b.project_id
+                JOIN director_settings s ON s.project_id=r.project_id AND s.version=json_extract(r.data, '$.version') AND s.enabled=1
+                LEFT JOIN director_decision_publications p ON p.project_id=s.project_id AND p.version=s.version
+                WHERE b.project_id=? AND b.task_id=?""", (project, task_id)).fetchone()
+            if not row:
+                _observed_managed_tasks.discard(binding)
+                return None
+            bound = DirectorStore._rows(db, project, row["version"], row["id"]).fetchone()
+            settings = DirectorStore._settings(db, project, row["version"])
+            if (not DirectorStore._item(bound, settings, time.time())["selected"]
+                    or bound["started"] and bound["reserved_task"] != task_id):
+                _observed_managed_tasks.discard(binding)
+                return None
+            _observed_managed_tasks.add(binding)
+            return [answer for answer in json.loads(row["answers"] or "{}").values() if row["id"] in answer["requirementIds"]]
+    except (sqlite3.DatabaseError, ValueError, TypeError, KeyError, AttributeError) as exc:
+        if known_managed or binding in _observed_managed_tasks:
+            raise ManagerError("暂时无法核对托管任务的最新业务决定，请稍后重试。", 409) from exc
+        return None
 
 
 def _version(value: str) -> str:
@@ -75,6 +112,17 @@ class DirectorStore:
                     choice TEXT NOT NULL, order_ids TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '',
                     updated_at TEXT NOT NULL,
                     PRIMARY KEY(project_id,version,scope)
+                );
+                CREATE TABLE IF NOT EXISTS director_resolution_sources (
+                    project_id TEXT NOT NULL, version TEXT NOT NULL, scope TEXT NOT NULL,
+                    run_id TEXT NOT NULL, findings TEXT NOT NULL,
+                    PRIMARY KEY(project_id,version,scope),
+                    FOREIGN KEY(project_id,version,scope) REFERENCES director_resolutions(project_id,version,scope)
+                );
+                CREATE TABLE IF NOT EXISTS director_decision_publications (
+                    project_id TEXT NOT NULL, version TEXT NOT NULL, run_id TEXT NOT NULL,
+                    revision TEXT NOT NULL, answers TEXT NOT NULL,
+                    PRIMARY KEY(project_id,version)
                 );
             """)
             columns = {"analysis_run_id": "TEXT NOT NULL DEFAULT ''", "prerequisites": "TEXT", "commit_releases": "TEXT"}
@@ -253,14 +301,43 @@ class DirectorStore:
         """Saved conflict choices, keyed by the conflict's sorted requirement-ID scope."""
         project, version = _project(project), _version(version)
         with self._transaction(write=False) as db:
-            rows = db.execute("SELECT * FROM director_resolutions WHERE project_id=? AND version=?",
+            rows = db.execute("SELECT r.*,s.run_id,s.findings FROM director_resolutions r "
+                              "LEFT JOIN director_resolution_sources s USING(project_id,version,scope) "
+                              "WHERE r.project_id=? AND r.version=?",
                               (project, version)).fetchall()
         return {row["scope"]: {"requirementIds": row["scope"].split("|"), "choice": row["choice"],
                                "orderIds": [i for i in row["order_ids"].split(",") if i],
+                               "runId": row["run_id"] or "", "findings": json.loads(row["findings"] or "[]"),
                                "note": row["note"], "updatedAt": row["updated_at"]} for row in rows}
 
+    def publication(self, project: str, version: str) -> dict:
+        with self._transaction(write=False) as db:
+            row = db.execute("SELECT run_id,revision,answers FROM director_decision_publications "
+                             "WHERE project_id=? AND version=?", (_project(project), _version(version))).fetchone()
+        if not row:
+            return {"runId": "", "revision": "", "answers": {}}
+        return {"runId": row["run_id"], "revision": row["revision"], "answers": json.loads(row["answers"])}
+
+    def publish_decisions(self, project, version, run_id, answers, *, expected_revision, catalog_revision):
+        project, version = _project(project), _version(version)
+        if not isinstance(expected_revision, str):
+            raise ManagerError("缺少已同步答案的修订号，请刷新后重试。")
+        revision = uuid.uuid4().hex
+        # Use the same catalog revision checked for report freshness. A publish
+        # also invalidates any dispatch claim still using the previous answers.
+        with self.manager._write(project, catalog_revision) as db:
+            row = db.execute("SELECT revision FROM director_decision_publications WHERE project_id=? AND version=?",
+                             (project, version)).fetchone()
+            if expected_revision != (row["revision"] if row else ""):
+                raise ManagerError("该版本的答案已在其他页面更新，请刷新核对后再同步。", 409)
+            db.execute("""INSERT INTO director_decision_publications(project_id,version,run_id,revision,answers)
+                VALUES(?,?,?,?,?) ON CONFLICT(project_id,version) DO UPDATE SET run_id=excluded.run_id,
+                revision=excluded.revision, answers=excluded.answers""",
+                       (project, version, run_id, revision, json.dumps(answers, ensure_ascii=False)))
+        return {"runId": run_id, "revision": revision, "answers": answers}
+
     def resolve(self, project: str, version: str, requirement_ids, choice: str,
-                order_ids=None, note: str = "") -> dict:
+                order_ids=None, note: str = "", *, run_id="", findings=None, catalog_revision=None) -> dict:
         """Record how the user wants a confirmed rule conflict handled; the scheduler reads it."""
         project, version = _project(project), _version(version)
         if (not isinstance(requirement_ids, list) or len(requirement_ids) < 2
@@ -278,7 +355,7 @@ class DirectorStore:
         scope = "|".join(sorted(requirement_ids))
         # Invalidate a claim prepared with a previous hold/order at its next
         # authorization check, exactly as for a changed requirement or binding.
-        with self.manager._write(project) as db:
+        with self.manager._write(project, catalog_revision) as db:
             known = {row["id"] for row in self._rows(db, project, version)}
             if not set(requirement_ids) <= known:
                 raise ManagerError("冲突涉及的需求不属于该项目和版本。", 404)
@@ -286,6 +363,13 @@ class DirectorStore:
                 DO UPDATE SET choice=excluded.choice, order_ids=excluded.order_ids, note=excluded.note,
                 updated_at=excluded.updated_at""",
                        (project, version, scope, choice, ",".join(order_ids), note, _now()))
+            if run_id:
+                db.execute("""INSERT INTO director_resolution_sources VALUES(?,?,?,?,?)
+                    ON CONFLICT(project_id,version,scope) DO UPDATE SET run_id=excluded.run_id,
+                    findings=excluded.findings""", (project, version, scope, run_id, json.dumps(findings, ensure_ascii=False)))
+            else:
+                db.execute("DELETE FROM director_resolution_sources WHERE project_id=? AND version=? AND scope=?",
+                           (project, version, scope))
         return self.resolutions(project, version)
 
     def still_authorized(self, project, version, requirement_id, token, *, expected_revision=None):
@@ -384,7 +468,7 @@ class DirectorStore:
             started = bool(task_id or row["started"])
             changed = (status, reason, started, analysis_run_id) != (
                 row["status"], row["reason"], bool(row["started"]), row["analysis_run_id"])
-            updated = _now() if changed or status == "completed" else row["updated_at"]
+            updated = _now() if changed or status in {"completed", "archived_unverified"} else row["updated_at"]
             db.execute("""UPDATE director_entries SET status=?,reason=?,started=?,lease='',lease_until=0,updated_at=?,analysis_run_id=?,
                 prerequisites=COALESCE(prerequisites,?)
                 WHERE requirement_id=? AND version=?""", (status, reason, int(started), updated, analysis_run_id,

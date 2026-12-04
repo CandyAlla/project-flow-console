@@ -21,9 +21,10 @@ class DeviceAcceptanceUiTests(unittest.TestCase):
             "escapeHTML", "callout", "flowStages", "deviceStageReached", "currentStageId",
             "activeFlowStageId", "isCompletedStage", "isCompletedStageView", "isReadOnlyStageView",
             "renderSteps", "summaryFromTask", "queueStateFor", "taskStateLabel", "jobLabel", "renderAcceptanceModeControl",
-            "changeTaskAcceptanceMode", "deviceRequiredPlatforms", "deviceCasePlan", "deviceCaseReadiness", "deviceReadyCaseIndexes", "deviceCasePlanError", "renderDeviceCaseReadiness", "deviceAcceptanceDraft", "deviceAcceptanceStatus", "deviceEvidenceUrl",
-            "renderDeviceEvidence", "deviceRunCurrent", "deviceCaseReviewAllowed", "deviceRunPartial", "renderDeviceStep", "renderDeviceRun", "renderDeviceAcceptance",
+            "changeTaskAcceptanceMode", "deviceRequiredPlatforms", "deviceCasePlan", "deviceCaseReadiness", "deviceCaseApplies", "isRequiredManualCase", "requiredManualIndexes", "deviceReadyCaseIndexes", "deviceCasePlanError", "renderDeviceCaseReadiness", "deviceAcceptanceDraft", "deviceAcceptanceStatus", "deviceEvidenceUrl",
+            "renderDeviceEvidence", "deviceRunCurrent", "deviceCaseReviewAllowed", "deviceRunPartial", "renderDeviceStep", "renderDeviceRun", "renderDeviceAcceptance", "renderCaseSteps", "renderReviewedExternalReceipt", "renderReviewedExternalBlockers",
             "captureDeviceAcceptanceFields", "startDeviceAcceptance", "reviewDeviceCase", "openDeviceBugfix",
+            "deviceResultBinding", "deviceResultRecheckPayload", "renderDeviceResultRecheck", "recheckDeviceResult",
             "renderVerify", "commitPathEntries", "commitWorkingTreeSelection", "commitIncludesReviewedRepairs", "reviewedCommitSelection", "renderCommit", "commitBusinessRecheckState", "commitBusinessRepairState", "renderCommitBusinessRecheck", "renderUnifiedCheckResults", "textItems", "startDiscussion", "openDeviceArtifact", "effectiveManualCases",
         )
         cls.functions = "\n".join(re.search(
@@ -76,6 +77,20 @@ const projectApiPath=(path,project)=>`/api/projects/${project || currentProjectI
         self.assertEqual(self.run_ui("flowStages().map(x=>x.id)")[5:7], ["commit", "verify"])
         self.assertEqual(self.run_ui("renderVerify()", old), "<manual-verification>")
 
+    def test_case_steps_show_approved_operation_and_expected_only_for_current_case(self):
+        task = self.task()
+        case = {"title": "升级验证", "required": True, "steps": ["按 Plan UP03 测试"], "expected": "保存进度"}
+        task["execution"] = {"result": {"manual_cases": [case]}, "manualCaseRouting": {
+            "manual_cases": [dict(case)], "source_cases": [dict(case)],
+            "approvedPlanReferences": {"0": {"rows": [{"id": "UP03", "step_index": 0,
+                "operation": "覆盖 <候选包>", "expected": "进度 & 分组保留"}]}}}}
+        html = self.run_ui("renderDeviceAcceptance()", task)
+        self.assertIn("批准方案 · UP03", html)
+        self.assertIn("覆盖 &lt;候选包&gt;", html)
+        self.assertIn("预期：进度 &amp; 分组保留", html)
+        task["execution"]["result"]["manual_cases"][0] = {**case, "steps": ["更换候选"]}
+        self.assertNotIn("批准方案 · UP03", self.run_ui("renderDeviceAcceptance()", task))
+
     def test_precommit_device_navigation_does_not_infer_acceptance_from_old_index(self):
         task = self.task(committed=False, stage="commit")
         task["maxStageIndex"] = 6
@@ -84,6 +99,23 @@ const projectApiPath=(path,project)=>`/api/projects/${project || currentProjectI
         self.assertFalse(result["complete"])
         self.assertRegex(result["html"], r'data-stage-jump="verify" disabled')
         self.assertLess(result["html"].index('data-stage-jump="commit"'), result["html"].index('data-stage-jump="verify"'))
+
+    def test_retained_diagnostics_and_authorization_only_for_registered_device_commit(self):
+        task = self.task()
+        task["git"].update(commitSource="reviewed_external", head="a" * 40)
+        task["reviewedExternalRegistration"] = {"head": "a" * 40, "reason": "<待设备核实>",
+            "at": "2026-12-03T12:00:00+08:00", "reviewId": "review-1", "blockers": [
+                {"id": "save-risk", "label": "<升级检查>", "scope": "存储契约报告"}]}
+        html = self.run_ui("renderVerify()", task)
+        for value in ("登记时保留的未通过检查", "&lt;待设备核实&gt;", "&lt;升级检查&gt;", "存储契约报告"):
+            self.assertIn(value, html)
+        self.assertNotIn("<升级检查>", html)
+        task["git"]["commitId"] = "b" * 40
+        self.assertNotIn("外部提交登记记录", self.run_ui("renderVerify()", task))
+        task["git"].update(commitId="a" * 40, head="b" * 40)
+        self.assertNotIn("外部提交登记记录", self.run_ui("renderVerify()", task))
+        task["git"].update(commitId="a" * 40, committed=False)
+        self.assertNotIn("外部提交登记记录", self.run_ui("renderVerify()", task))
 
     def test_committed_task_remains_pending_and_verification_is_editable(self):
         result = self.run_ui("({stage:activeFlowStageId(),readonly:isReadOnlyStageView('verify'),complete:isCompletedStage('commit'),summary:summaryFromTask(task),label:taskStateLabel(summaryFromTask(task))})")
@@ -171,6 +203,57 @@ const projectApiPath=(path,project)=>`/api/projects/${project || currentProjectI
         self.assertNotIn('id="approveVerification"', html)
         self.assertNotIn('data-manual-check', html)
         self.assertRegex(html, r'id="startDeviceAcceptance"[^>]*disabled')
+
+    def test_recheck_uses_existing_platform_receipts_and_reports_current_blocker(self):
+        task = self.task()
+        task["verification"]["revision"] = 7
+        ios = dict(self.device_run("i", "ios", "passed"), caseDigest="cases")
+        android = dict(self.device_run("a", "android", "passed"), caseDigest="cases")
+        emulator = dict(android, id="emulator", deviceKind="emulator")
+        task["deviceAcceptance"].update(status="waiting_implementation", currentCaseDigest="cases",
+                                        runs=[ios, android, emulator], error="导出检查失败")
+        setup = "health.capabilities.deviceAcceptanceResultRecheck=true;"
+        result = self.run_ui("recheckDeviceResult().then(()=>({html:renderDeviceAcceptance(), requests, toasts}))", task, setup)
+        self.assertEqual(result["requests"], [{"url": "/api/tasks/task-1/device-acceptance/recheck-result",
+            "payload": {"commitId": "a" * 40, "caseDigest": "cases", "runIds": ["a", "i"], "revision": 7}}])
+        self.assertIn('id="recheckDeviceResult"', result["html"])
+        self.assertNotIn("请先安装测试包到手机", result["html"])
+        self.assertIn(["导出检查失败", True], result["toasts"])
+        decision = self.run_ui("renderDeviceAcceptance()", task, setup + "task.deviceAcceptance.status='waiting_decision';")
+        self.assertIn("任务等待业务决定复核", decision)
+        self.assertIn('id="recheckDeviceResult"', decision)
+        for mutation in ("task.archivedAt='today';", "task.manualCompletion={at:'today'};",
+                         "task.jobState='queued';", "task.deviceAcceptance.currentCaseDigest='new';",
+                         "task.deviceAcceptance.runs[0].caseScope='subset';", "delete health.capabilities.deviceAcceptanceResultRecheck;"):
+            with self.subTest(mutation=mutation):
+                self.assertEqual(self.run_ui("recheckDeviceResult().then(()=>[requests,renderDeviceResultRecheck()])",
+                                             task, setup + mutation), [[], ""])
+
+    def test_recheck_of_an_existing_approval_is_scoped_to_the_active_task_view(self):
+        task = self.task(stage="knowledge")
+        task["verification"].update(approved=True, source="device_acceptance", revision=8, runIds=["i"])
+        task["acceptancePlatforms"] = ["ios"]
+        task["deviceAcceptance"].update(status="passed", currentCaseDigest="cases",
+            runs=[dict(self.device_run("i", "ios", "passed"), caseDigest="cases")])
+        setup = "health.capabilities.deviceAcceptanceResultRecheck=true;"
+        self.assertIn('id="recheckDeviceResult"', self.run_ui("renderDeviceResultRecheck()", task, setup))
+        self.assertEqual(self.run_ui("renderDeviceResultRecheck()", task, setup + "ui.viewStage='verify';"), "")
+        self.assertEqual(self.run_ui("renderDeviceResultRecheck()", task, setup + "task.verification.runIds=['old'];"), "")
+        stale = self.run_ui("recheckDeviceResult().then(()=>({toasts,task}))", task, setup +
+            "post=async()=>{const previous=task;task={id:'other-task'};return {task:previous};};")
+        self.assertEqual(stale["task"]["id"], "other-task")
+        self.assertEqual(stale["toasts"], [])
+        for change in ("reply.deviceAcceptance.runs[0].id='later';",
+                       "reply.deviceAcceptance.currentCaseDigest='changed';", "reply.verification.revision=50;",
+                       "reply.verification.runIds=['old'];", "reply.verification.source='manual';"):
+            with self.subTest(change=change):
+                response = self.run_ui("recheckDeviceResult().then(()=>null,e=>e.message)", task, setup +
+                    "post=async()=>{const reply=structuredClone(task);reply.verification.runIds=['i'];"
+                    + change + "return {task:reply};};")
+                self.assertIn("核实期间已变化", response)
+        happy = self.run_ui("recheckDeviceResult().then(()=>toasts)", task,
+            setup + "post=async()=>{const reply=structuredClone(task);reply.verification.runIds=['i'];return {task:reply};};")
+        self.assertIn("核验通过", happy[0][0])
 
     def test_confirmed_start_binds_exact_commit_and_does_not_approve(self):
         setup = "Object.assign(deviceAcceptanceDraft(),{buildUrl:'https://fir.example.test/game?release_id=abc123',packageVersion:'1.0',deviceId:'phone',appId:'game.id',installedBuildConfirmed:true});"

@@ -55,6 +55,8 @@
     deviceBugfixOpen: false,
     sourceType: "link",
     title: "",
+    autoDraftAtIntake: false,
+    planReviewLocal: "",
     sourceUrl: "",
     sourceReader: "auto",
     attachmentPolicy: "",
@@ -68,10 +70,12 @@
     worktreeSelectionPath: "",
     existingPlanFileName: "",
     answers: {},
+    answerPublication: "",
     customAnswers: {},
     discussionNote: "",
     planView: "logic",
     agentMemoryOpen: false,
+    handoffTimingOpen: false,
     knowledgeUsageOpen: false,
     knowledgeUsageNotes: {},
     executionMode: "fast",
@@ -116,6 +120,7 @@
   let deviceArtifactScope = "";
   let deviceDiscovery = null;
   let taskSummaries = [];
+  let handoffView = null;
   let knowledgeCandidates = [];
   let knowledgeLoading = false;
   let knowledgeLoaded = false;
@@ -144,6 +149,10 @@
   let feedbackImageSequence = 0;
   let busy = false;
   let manualCommitProgress = null;
+  let commitHandoffTitleDraft = null;
+  let reviewedExternalCheck = null;
+  let externalChainCheck = null;
+  let worktreeAdoption = null;
   let pollTimer = null;
   let toastTimer = null;
   let taskNotificationBaseline = null;
@@ -259,6 +268,18 @@
     renderTaskConsole();
   });
   taskNotificationsButtonEl?.addEventListener("click", toggleTaskNotifications);
+  document.querySelector("#decisionInbox")?.addEventListener("click", event => {
+    const item = event.target.closest("[data-decision-task]");
+    if (item) switchTask(item.dataset.decisionTask);
+  });
+  document.querySelector("#deliveryHandoffsButton")?.addEventListener("click", openDeliveryHandoffs);
+  document.querySelector("#refreshDeliveryHandoffs")?.addEventListener("click", openDeliveryHandoffs);
+  document.querySelector("#closeDeliveryHandoffs")?.addEventListener("click", () => document.querySelector("#deliveryHandoffsDialog").close());
+  document.querySelector("#deliveryHandoffsDialog")?.addEventListener("close", event => {
+    if (!event.target.open) handoffView = null;
+  });
+  document.querySelector("#deliveryHandoffsBody")?.addEventListener("click", editDeliveryHandoff);
+  document.querySelector("#deliveryHandoffsBody")?.addEventListener("submit", saveDeliveryHandoff);
   taskListEl.addEventListener("click", (event) => {
     const action = event.target.closest("[data-task-action]");
     if (action) {
@@ -297,10 +318,12 @@
   versionDialog?.addEventListener("close", () => { if (!versionDialog.open) versionSelection = null; });
 
   const taskViewKeys = [
+    "answerPublication",
+    "planReviewLocal", "autoDraftAtIntake",
     "managerRequirementId", "managerCreatedTaskId", "managerBindingPending",
     "module", "viewStage", "knowledgeFilter", "knowledgeScopeFilter", "intakeMode", "workflowMode", "deliveryKind", "acceptanceMode", "acceptancePlatforms", "deviceAcceptanceDraft", "deviceReviewNotes", "deviceBugfixOpen", "sourceType", "title", "sourceUrl", "sourceReader", "attachmentPolicy", "sourceText", "sourceFileName", "baseBranch",
     "existingDocumentPath", "existingRequirementSource", "existingDocumentText", "existingWorktreePath", "worktreeSelectionPath", "existingPlanFileName",
-    "answers", "customAnswers", "discussionNote", "planView", "agentMemoryOpen", "knowledgeUsageOpen", "knowledgeUsageNotes", "executionMode", "executionBlockerNote", "executionRecoveryChoice", "executionRecoveryRevision", "executionRecoveryChoiceChanged", "codexAppConnectionMode", "checks", "verificationRevision", "verificationCaseKeys", "verificationNote", "commitMessage", "commitConfirmed", "commitSelectedPaths", "bugfixDescription", "askQuestion"
+    "answers", "customAnswers", "discussionNote", "planView", "agentMemoryOpen", "handoffTimingOpen", "knowledgeUsageOpen", "knowledgeUsageNotes", "executionMode", "executionBlockerNote", "executionRecoveryChoice", "executionRecoveryRevision", "executionRecoveryChoiceChanged", "codexAppConnectionMode", "checks", "verificationRevision", "verificationCaseKeys", "verificationNote", "commitMessage", "commitConfirmed", "commitSelectedPaths", "bugfixDescription", "askQuestion"
   ];
 
   function taskViewSnapshot(source) {
@@ -529,6 +552,9 @@
     }
     if (queueState === "queued") return "排队中";
     if (queueState === "running") return "正在运行";
+    if (item.awaitingPlanApproval) return Date.parse(item.handoffSchedule?.planReviewAt) <= Date.now() ? "已到方案审阅时间" : "待批准方案";
+    if (queueState === "attention" && item.deviceAcceptanceStatus === "waiting_implementation") return "实施与审查待复核";
+    if (queueState === "pendingTesting" && item.deviceAcceptanceStatus === "waiting_build") return "待出包";
     if (queueState === "pendingTesting") return item.acceptanceMode === "device_after_commit" ? "待真机验收" : "待人工验收";
     if (queueState === "done") return "已完成";
     if (item.state === "error" || item.hasExecutionBlockers) return "需要处理";
@@ -586,7 +612,7 @@
         ? `<div class="knowledge-grid">${visible.map((item) => renderKnowledgeCandidate(item, true, true)).join("")}</div>`
         : '<p class="task-empty">当前分类与状态下没有经验。可切换状态，或从已完成任务提炼、从文件导入。</p>'}${errorList}`;
     }
-    hubDashboardEl.innerHTML = `<div class="hub-dashboard-shell"><div class="hub-dashboard-head"><div><p class="eyebrow">Project Hub</p><h2>所有项目</h2><p>切换项目只改变当前查看内容；后台任务继续在各自 Worker、Profile、Git 仓库和任务记忆中运行。</p></div><button class="primary" type="button" data-hub-add-project>＋ 添加项目</button></div><div class="hub-tabs">${tabs}</div><div class="hub-dashboard-body">${summary}${content}</div></div>`;
+    hubDashboardEl.innerHTML = `<div class="hub-dashboard-shell"><div class="hub-dashboard-head"><div><p class="eyebrow">Project Hub</p><h2>所有项目</h2><p>切换项目只改变当前查看内容；后台任务继续在各自 Worker、Profile、Git 仓库和任务记忆中运行。</p></div><button class="primary" type="button" data-hub-add-project>＋ 添加项目</button></div><div class="hub-tabs">${tabs}</div><div class="hub-dashboard-body">${summary}${decisionInboxHTML(hubTasks, true)}${content}</div></div>`;
     attachKnowledgeHandlers(hubDashboardEl, true);
   }
 
@@ -622,7 +648,7 @@
     hubView = "home";
     hubSection = section;
     render();
-    loadHubSection(section);
+    loadHubSection(section === "projects" ? "tasks" : section);
     schedulePoll();
   }
 
@@ -1222,6 +1248,9 @@
   function taskNotificationSnapshot(item, projectId = currentProjectId) {
     return {
       key: taskNotificationKey(item, projectId),
+      approvalReady: Boolean(!item.archivedAt && item.awaitingPlanApproval),
+      approvalDue: !item.archivedAt && item.awaitingPlanApproval && Date.parse(item.handoffSchedule?.planReviewAt) <= Date.now() ? item.handoffSchedule.planReviewAt : "",
+      buildDue: !item.archivedAt && item.committed && item.deviceAcceptanceStatus === "waiting_build" && Date.parse(item.handoffSchedule?.buildWindowAt) <= Date.now() ? item.handoffSchedule.buildWindowAt : "",
       projectId: projectId || currentProjectId,
       taskId: item.id,
       title: item.title || "未命名任务",
@@ -1239,6 +1268,9 @@
   function taskNotificationMessage(previous, current) {
     const stageLabel = current.acceptanceMode === "device_after_commit" && current.stage === "verify" ? "真机自动验收" : stages.find((item) => item.id === current.stage)?.label || current.stage;
     if (!previous) return null;
+    if (current.approvalDue && current.approvalDue !== previous.approvalDue) return { title: "方案审阅已到约定时间", body: `${current.title}的方案已备好，请打开核对。`, error: false };
+    if (current.approvalReady && !previous.approvalReady) return { title: "方案待批准", body: `${current.title}的方案已备好，可以审阅。`, error: false };
+    if (current.buildDue && current.buildDue !== previous.buildDue) return { title: "已到出包窗口", body: `请在出包清单核对${current.title}的版本与提交。`, error: false };
     if (["retry_scheduled", "retrying", "continuation_scheduled"].includes(current.automaticRecoveryStatus)) return null;
     if (current.automaticRecoveryStatus === "retry_exhausted") return previous.automaticRecoveryStatus === "retry_exhausted" ? null
       : { title: "自动重试需要处理", body: `${current.title}：本轮自动重试次数已用完，可打开任务查看原因并再次重试；已有问题和验收记录保留。`, error: true };
@@ -1503,6 +1535,7 @@
     const manualOnly = health?.capabilities?.manualCommitWithoutRecheck === true;
     stageContentEl.querySelectorAll("button").forEach(button => {
       const readOnly = button.matches('[data-readonly-view], [data-manual-case-jump], [data-copy-log], [data-device-artifact], [data-image-pick], [data-image-remove], [data-ask-template], [data-plan-view]')
+        || button.id === "decisionImpactAction"
         || /^(retryTaskDetails|applyTaskDetails|cancel|pauseAutomaticRecovery|backTo|go[A-Z]|newTaskButton|copy)/.test(button.id)
         || manualOnly && ["confirmManualCommit", "refreshGit"].includes(button.id);
       if (!readOnly) button.disabled = true;
@@ -1540,6 +1573,11 @@
     task = next;
     if (changingTask) ui.reviewMethod = next?.execution?.reviewMethod || "standard";
     if (changingTask) activateTaskView(next?.id || "__new__", draftFallback);
+    const publication = next?.discussion?.questionPublication;
+    if (publication && publication !== ui.answerPublication) {
+      ui.answers = {};
+      ui.answerPublication = publication;
+    }
     ui.taskId = next?.id || "";
     if (next && (followStage || !hasStoredView)) {
       ui.module = "flow";
@@ -1574,9 +1612,15 @@
     else if (typeof value.manualCompletion?.at === "string" && value.manualCompletion.at.trim()) state = "done";
     else if (value.git?.committed && !((value.acceptanceMode === "device_after_commit" || value.git.commitSource === "manual") && value.verification?.approved !== true)) state = "done";
     else if ([value.sourceRead, value.discussion, value.plan, value.worktree, value.execution].some((section) => ["blocked", "error", "interrupted", "partial"].includes(section?.status))) state = "error";
+    const reviewedQueue = value.git?.commitSource === "reviewed_external" && typeof value.hasExecutionBlockers === "boolean" && value.queueState;
     const summary = {
       id: value.id,
       title: value.title,
+      handoffSchedule: value.handoffSchedule || {},
+      pendingDecision: value.pendingDecision || null,
+      awaitingPlanApproval: Object.hasOwn(value, "pendingDecision") ? value.pendingDecision?.stage === "plan"
+        : value.stage === "plan" && value.plan?.status === "ready" && !value.plan.approved && !value.activeJob
+        && value.detailState?.status !== "pending" && !value.plan.blockingIssues?.length && !value.plan.result?.blocking_issues?.length,
       createdAt: value.createdAt,
       updatedAt: value.updatedAt,
       stage: value.stage,
@@ -1587,7 +1631,7 @@
       executionPhase: value.execution?.phase || "",
       executionStatus,
       bugfixStatus,
-      hasExecutionBlockers: value.hasExecutionBlockers === true || [executionStatus, execution.phase].some((status) => ["blocked", "error", "interrupted", "partial", "needs_attention"].includes(status))
+      hasExecutionBlockers: reviewedQueue ? value.hasExecutionBlockers : value.hasExecutionBlockers === true || [executionStatus, execution.phase].some((status) => ["blocked", "error", "interrupted", "partial", "needs_attention"].includes(status))
         || Boolean(execution.completionBlockers?.length || execution.blockers?.length)
         || execution.review?.verdict === "needs_fix" || !manualCommitRegistered && (Boolean(execution.checkResults?.counts?.blocking)
         || (execution.checkResults?.items || []).some((item) => item?.route === "blocking")),
@@ -1630,6 +1674,7 @@
     if (typeof item.manualCompletion?.at === "string" && item.manualCompletion.at.trim()) return "done";
     if (["done", "attention", "pendingTesting"].includes(item.queueState)) return item.queueState;
     // Old services and locally refreshed details use the same queue rules.
+    if (!item.verificationApproved && item.committed && item.deviceAcceptanceStatus === "waiting_implementation") return "attention";
     if (item.state === "error" || item.hasExecutionBlockers || ["blocked", "error", "interrupted", "partial", "needs_attention"].includes(item.executionStatus) || ["blocked", "error", "interrupted", "partial", "needs_attention"].includes(item.executionPhase) || (item.hasExecutionBlockers === undefined && item.reviewVerdict === "needs_fix")) return "attention";
     if (item.verificationApproved === true) return item.state === "done" ? "done" : "attention";
     if ((item.stage === "verify" || item.stage === "bugfix" && item.bugfixStatus === "verify") && item.acceptanceMode !== "device_after_commit") return "pendingTesting";
@@ -2217,6 +2262,77 @@
     return index >= 0 && index <= Math.max(0, Number(task.maxStageIndex) || 0);
   }
 
+  function renderManualContinuation() {
+    if (!task || task.archivedAt || task.directorRequirementId || task.manualCompletion?.at || task.git?.committed) return "";
+    const draft = task.stage === "discuss" && task.intake?.mode !== "quick_change";
+    const executing = task.manualContinuation?.execute || {};
+    const preparation = ["plan", "worktree", "execute"].includes(task.stage) && task.plan?.status === "ready"
+      && task.plan.mode !== "direct" && (task.execution?.status === "idle" || executing.status === "preparing");
+    if (!draft && !preparation) return "";
+    const kind = draft ? "draft" : "execute";
+    const record = task.manualContinuation?.[kind] || {};
+    const enabled = ["armed", "preparing"].includes(record.status);
+    const label = draft ? "澄清完成后自动起草完整方案" : task.plan?.approved ? "使用指定工作树开始实施" : "批准后准备指定工作树并开始实施";
+    const review = record.mode === "fast" ? "快速实施" : record.reviewMethod === "challenge" ? "标准实施与挑战式审查" : "标准实施与独立审查";
+    const target = record.target;
+    const details = enabled && target ? `<p>${escapeHTML(target.branch)} @ ${escapeHTML(target.head.slice(0, 12))} · ${escapeHTML(review)}</p>` : "";
+    const select = !draft && !enabled ? '<label>执行模式 <select id="manualContinuationMode"><option value="">请选择</option><option value="standard">标准实施与独立审查</option><option value="challenge">标准实施与挑战式审查</option><option value="fast">快速实施</option></select></label>' : "";
+    return `<section class="section"><details><summary>${enabled ? "已授权" : "任务续接"} · ${label}</summary>${details}${record.error ? `<p>${escapeHTML(record.error)}</p>` : ""}${select}<button type="button" id="manualContinuationGrant" data-kind="${kind}" data-enabled="${!enabled}">${enabled ? "撤销后续授权" : "核对并授权"}</button></details></section>`;
+  }
+
+  async function changeManualContinuation(event) {
+    const taskId = task.id, projectId = currentProjectId, version = projectSelectionVersion;
+    const {kind, enabled: flag} = event.currentTarget.dataset;
+    const enabled = flag === "true";
+    const mode = document.querySelector("#manualContinuationMode")?.value;
+    if (enabled && kind === "execute" && !mode) return showToast("请选择这次授权的执行模式。", true);
+    const shownBasis = task.manualContinuationBasis?.[kind];
+    const shown = task.manualContinuation?.[kind] || {};
+    const current = () => task?.id === taskId && currentProjectId === projectId && projectSelectionVersion === version;
+    await withAction(async () => {
+      const path = `/api/tasks/${taskId}/manual-continuation`;
+      const {offer} = await api(path + "/" + kind);
+      if (!current()) return;
+      if (offer.id !== (shown.id || null) || offer.status !== (shown.status || null) || offer.enabled === enabled || (enabled && (!offer.canArm || shownBasis !== offer.basis))) throw new Error("任务或授权已变化，请刷新后核对。");
+      if (enabled && kind === "execute") {
+        const t = offer.target;
+        const action = t.existing ? "使用已有工作树" : "创建工作树";
+        const modeLabel = mode === "fast" ? "快速实施" : mode === "challenge" ? "标准实施与挑战式审查" : "标准实施与独立审查";
+        const baseline = t.existing ? `工作树当前提交：${t.head}（已有改动 ${t.changedFiles} 个文件）` : `创建基准：${t.base} @ ${t.head}`;
+        const when = task.plan?.approved ? "当前方案已批准，现在授权" : "授权当前方案通过批准后";
+        if (!window.confirm(`${when}${action}并开始${modeLabel}？\n\n${baseline}\n目标分支：${t.branch}\n目录：${t.path}`)) return;
+      }
+      const result = await post(path, {kind, enabled, mode: mode === "challenge" ? "standard" : mode,
+        reviewMethod: mode === "challenge" ? "challenge" : "standard", revision: offer.revision, basis: offer.basis, target: offer.target});
+      if (current()) setTask(result.task, false);
+    });
+  }
+
+  function renderCommitAuthorization() {
+    if (!health?.capabilities?.reviewedCommitAuthorization || !task?.commitAuthorizationScope || task.git?.committed
+        || task.archivedAt || (task.bugfix?.status || "idle") !== "idle") return "";
+    const grant = task.commitAuthorization || {};
+    const enabled = grant.enabled && grant.scope === task.commitAuthorizationScope;
+    const locked = busy || task.activeJob === "commitOperation";
+    const title = commitHandoffTitleDraft?.scope === task.commitAuthorizationScope ? commitHandoffTitleDraft.title : "";
+    return `<section class="section" data-section-title="本地提交"><h3>本地提交</h3>${enabled ? `<p>已授权独立 Review 和原提交门禁通过后，提交本任务文件或登记内容一致的外部 SHA。</p>` : `<label for="handoffTitle">提交标题</label><input id="handoffTitle" maxlength="120" placeholder="按实际改动填写，例如 fix: 修复返回流程" value="${escapeHTML(title)}"><p class="hint">授权仅用于当前方案和任务分支。未授权时等待手动提交或登记。</p>`}${task.commitHandoffNotice ? `<p role="status">${escapeHTML(task.commitHandoffNotice)}</p>` : ""}<button id="changeCommitAuthorization" data-enabled="${!enabled}" ${locked ? "disabled" : ""}>${enabled ? "取消自动提交授权" : "授权审查后本地提交或登记"}</button></section>`;
+  }
+
+  async function changeCommitAuthorization(event) {
+    const id = task.id, project = currentProjectId;
+    const enabled = event.currentTarget.dataset.enabled === "true";
+    const payload = {enabled, scope: task.commitAuthorizationScope, previousId: task.commitAuthorization?.id || "",
+      message: document.getElementById("handoffTitle")?.value || ""};
+    if (enabled && !payload.message.trim()) return showToast("请填写本任务的提交标题。", true);
+    await withAction(async () => {
+      const result = await post(`/api/tasks/${id}/commit/authorization`, payload);
+      if (task?.id === id && currentProjectId === project) {
+        commitHandoffTitleDraft = null;
+        setTask(result.task, true);
+      }
+    });
+  }
+
   function renderAcceptanceModeControl() {
     if (!task || task.archivedAt) return "";
     const automatic = task.acceptanceMode === "device_after_commit";
@@ -2329,6 +2445,7 @@
           : jobLabel(task.activeJob);
       return `${label}${task.jobState === "queued" ? "排队中" : "正在运行"}`;
     }
+    if (task.deviceAcceptance?.status === "waiting_implementation") return "真机必测项已通过 · 实施与审查待复核";
     if (task.acceptanceMode === "device_after_commit" && task.git?.committed && task.verification?.approved !== true) return "代码已提交 · 等待目标平台真机验收";
     if (task.git?.commitSource === "manual" && task.git.committed && task.verification?.approved !== true) return "人工提交已登记 · 等待人工验收";
     if (task.git?.committed && task.stage !== "knowledge") return `Commit 完成 · ${task.git.commitId.slice(0, 12)}${task.stage === "bugfix" ? " · 可继续修 Bug" : ""}`;
@@ -2342,7 +2459,7 @@
       worktree: "等待创建 Worktree",
       execute: task.execution?.status === "partial" ? "已有修改 · 等待断点续跑" : task.execution?.status === "needs_attention" ? executionAttentionLabel(task.execution) : "等待执行 Plan",
       verify: "等待人工验收",
-      commit: "等待 Commit 确认",
+      commit: task.commitHandoffNotice || (task.commitAuthorization?.enabled && task.commitAuthorization.scope === task.commitAuthorizationScope ? "已授权，等待核对受审提交" : "等待提交授权或手动登记"),
       bugfix: task.execution?.status === "needs_attention" ? executionAttentionLabel(task.execution) : ({ running: "Bug 定向修改中", review: "Bug Review 等待继续修改", verify: "等待 Bug 人工复验", commit: "等待 Bug 修复 Commit" })[task.bugfix?.status] || "等待 Bug 反馈或提炼本次经验",
       knowledge: ({ queued: "经验提炼排队中", running: "正在提炼经验候选", ready: task.stage === "knowledge" ? knowledgeCandidateSummary(task.knowledge?.candidates || []) : "经验已提炼", error: "经验提炼需要处理", interrupted: "经验提炼已中断" })[task.knowledge?.status] || "等待提炼本次经验"
     };
@@ -2388,7 +2505,7 @@
       stageTitleEl.textContent = "读取需求文档，确认内容覆盖";
       stageDescriptionEl.textContent = "先保存来源正文与章节覆盖，再单独开始需求讨论。读取失败可在这里处理和重试。";
     }
-    const renderers = { input: renderInput, discuss: renderDiscuss, plan: renderPlan, worktree: renderWorktree, execute: renderExecute, verify: renderVerify, commit: renderCommit, bugfix: renderBugfix, knowledge: renderKnowledge };
+    const renderers = { input: renderInput, discuss: renderDiscuss, plan: renderPlan, worktree: renderWorktree, execute: () => renderReviewedExternalCommit() + renderWorktreeAdoption() + renderExecute(), verify: renderVerify, commit: renderCommit, bugfix: renderBugfix, knowledge: renderKnowledge };
     const archiveNotice = task?.archivedAt
       ? callout(`<strong>该任务已归档。</strong> ${stageId === "knowledge" ? "已有经验仍可审核、分类和导出；重新提炼需先恢复任务。" : "当前仅供回看；请从左侧归档列表恢复后再继续执行。"}`, "warning")
       : "";
@@ -2422,10 +2539,12 @@
       return;
     }
     const managerBindingNotice = ui.managerBindingPending ? renderManagerBindingNotice() : "";
-    stageContentEl.innerHTML = `<div id="taskDetailNotice">${taskDetailNotice()}</div>` + managerBindingNotice + (knowledgeCenterActive
+    stageContentEl.innerHTML = `<div id="taskDetailNotice">${taskDetailNotice()}</div>` + managerBindingNotice + renderDecisionImpact() + (knowledgeCenterActive
       ? stageView
       : (() => {
-        const settings = !readOnlyStageView && !askActive ? renderAcceptanceModeControl() : "";
+        const settings = !readOnlyStageView && !askActive ? renderAcceptanceModeControl() + renderCommitAuthorization()
+          + (health?.features?.manualContinuation ? renderManualContinuation() : "")
+          + (health?.capabilities?.deviceAcceptanceResultRecheck === true && ["bugfix", "knowledge"].includes(stageId) ? renderDeviceResultRecheck() : "") : "";
         const background = `${renderAgentMemory()}${detailPending ? '<p class="hint">本任务参考的经验：正在核对使用记录。</p>' : renderKnowledgeUsage()}`;
         return referenceLast
           ? `${archiveNotice}${settings}${completedNotice}${stageView}${renderCodexAppPanel()}${background}`
@@ -2709,6 +2828,9 @@
       if (bugfixExecution) return executionPhase === "review" ? "Bug Review 中" : "Bug 修改中";
       return `${jobLabel(item.activeJob)}中`;
     }
+    if (item.awaitingPlanApproval) return Date.parse(item.handoffSchedule?.planReviewAt) <= Date.now() ? "已到方案审阅时间" : "待批准方案";
+    if (queueState === "pendingTesting" && item.deviceAcceptanceStatus === "waiting_build") return "待出包";
+    if (queueState === "attention" && item.deviceAcceptanceStatus === "waiting_implementation") return "实施与审查待复核";
     if (queueState === "pendingTesting") return item.acceptanceMode === "device_after_commit" ? "待真机验收" : "待测试";
     if (queueState === "done") return "已完成";
     if (item.state === "error" || item.hasExecutionBlockers) return "需要处理";
@@ -2717,9 +2839,139 @@
     return "等待操作";
   }
 
+  const handoffFields = { planReviewAt: "方案审阅时间", buildWindowAt: "出包时间", buildBranch: "出包分支" };
+
+  async function openDeliveryHandoffs() {
+    const dialog = document.querySelector("#deliveryHandoffsDialog");
+    const body = document.querySelector("#deliveryHandoffsBody");
+    const view = { project: currentProjectId, rows: [] };
+    handoffView = view;
+    if (!dialog.open) dialog.showModal();
+    body.textContent = "正在核对本地版本与提交…";
+    try {
+      const result = await api("/api/delivery-handoffs");
+      if (handoffView !== view || view.project !== currentProjectId) return;
+      view.rows = result.tasks;
+      renderDeliveryHandoffs();
+    } catch (error) {
+      if (handoffView === view) body.textContent = error.message;
+    }
+  }
+
+  function renderDeliveryHandoffs() {
+    const { rows } = handoffView;
+    const button = (row, field) => {
+      const value = row.schedule[field];
+      const due = field !== "buildBranch" && Date.parse(value) <= Date.now();
+      const label = value ? (field === "buildBranch" ? value : formatDateTime(value) + (due ? "（已到时间）" : "")) : "设置";
+      const name = field === "planReviewAt" && Object.hasOwn(row, "directorApproval") ? "人工签核与预约时间" : handoffFields[field];
+      return `<button type="button" class="small" data-handoff-field="${field}" data-id="${escapeHTML(row.id)}">${name} · ${escapeHTML(label)}</button>`;
+    };
+    const title = row => `<button type="button" class="small" data-handoff-open="${escapeHTML(row.id)}">${escapeHTML(row.title)}</button>`;
+    const approvals = rows.filter(row => row.approval).sort((a, b) => Number(b.planReady) - Number(a.planReady) || (a.schedule.planReviewAt || "~").localeCompare(b.schedule.planReviewAt || "~"));
+    const builds = rows.filter(row => row.platforms.length);
+    const preparing = rows.filter(row => row.build && !row.commit);
+    let lastGroup = null;
+    const buildRows = builds.map(row => {
+      const group = [row.version || "版本待确认", row.branch ? `本地出包分支 ${row.branch}` : "出包分支待确认"].join(" · ");
+      const heading = group !== lastGroup ? `<h4>${escapeHTML(group)}</h4>` : "";
+      lastGroup = group;
+      const state = row.included === true ? "上述分支已包含此提交" : row.included === false ? "上述分支缺少此提交" : "提交是否已合入待核对";
+      const platforms = row.platforms.map(p => p === "ios" ? "iOS" : "Android").join("、");
+      return `${heading}<div class="field">${title(row)}<div>任务提交 <code title="${escapeHTML(row.commit)}">${escapeHTML(row.commit.slice(0, 12) || "待核实")}</code> · ${state}</div>${row.head ? `<small>${row.branchSource === "base" ? "按任务基准分支核对" : "核对的分支提交"} ${escapeHTML(row.head.slice(0, 12))}</small>` : ""}<div>待开始真机验收的平台：${platforms}</div><div>${button(row, "buildWindowAt")} ${button(row, "buildBranch")}</div></div>`;
+    }).join("");
+    document.querySelector("#deliveryHandoffsBody").innerHTML = `<h3>方案审阅</h3>${approvals.map(row => `<div class="field">${title(row)}<span>${row.directorApproval ? "由总监按门禁批准" : row.planReady ? "待人工批准" : row.planBlocked ? "待补实施依据" : "方案准备中"}</span>${button(row, "planReviewAt")}</div>`).join("") || "<p>当前没有待审方案。</p>"}
+      <h3>待出包清单</h3>${buildRows || "<p>当前没有等待候选包的提交。</p>"}
+      ${preparing.length ? `<details><summary>提前安排出包（${preparing.length}）</summary>${preparing.map(row => `<div class="field">${title(row)}<div>${button(row, "buildWindowAt")} ${button(row, "buildBranch")}</div></div>`).join("")}</details>` : ""}`;
+  }
+
+  function editDeliveryHandoff(event) {
+    if (!handoffView || handoffView.project !== currentProjectId) return;
+    const open = event.target.closest("[data-handoff-open]");
+    if (open) {
+      document.querySelector("#deliveryHandoffsDialog").close();
+      switchTask(open.dataset.handoffOpen);
+      return;
+    }
+    const button = event.target.closest("[data-handoff-field]");
+    if (!button || handoffView.saving) return;
+    const field = button.dataset.handoffField;
+    const row = handoffView.rows.find(item => item.id === button.dataset.id);
+    const value = row.schedule[field] || "";
+    document.querySelector("#handoffEditor")?.remove();
+    const editor = document.createElement("form");
+    editor.id = "handoffEditor";
+    editor.dataset.id = row.id;
+    editor.dataset.field = field;
+    editor.innerHTML = `<label>${handoffFields[field]}<input name="value" type="${field === "buildBranch" ? "text" : "datetime-local"}"></label> <button type="submit">保存</button> <span role="alert"></span>`;
+    if (field === "planReviewAt" && Object.hasOwn(row, "directorApproval")) {
+      const label = document.createElement("label");
+      const required = document.createElement("input");
+      required.type = "checkbox";
+      required.name = "requirePlanApproval";
+      required.checked = row.schedule.requirePlanApproval === true;
+      label.append(required, "未预约具体时间也须人工批准");
+      editor.querySelector('button[type="submit"]').before(label);
+    }
+    const input = editor.elements.namedItem("value");
+    if (value && field !== "buildBranch") {
+      const at = new Date(value);
+      input.value = new Date(at.getTime() - at.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    } else input.value = value;
+    button.after(editor);
+    input.focus();
+  }
+
+  async function saveDeliveryHandoff(event) {
+    event.preventDefault();
+    const form = event.target;
+    const view = handoffView;
+    if (!view || view.project !== currentProjectId || view.saving) return;
+    const { id, field } = form.dataset;
+    const row = view.rows.find(item => item.id === id);
+    const raw = form.elements.namedItem("value").value;
+    view.saving = true;
+    try {
+      const value = field === "buildBranch" || !raw ? raw.trim() : new Date(raw).toISOString();
+      const basis = field === "planReviewAt" ? row.approvalBasis : row.buildBasis;
+      const path = `/api/tasks/${id}/handoff-schedule`;
+      const payload = { field, value, previous: row.schedule[field] || "", basis };
+      const requireApproval = form.elements.namedItem("requirePlanApproval");
+      if (requireApproval) payload.requirePlanApproval = requireApproval.checked;
+      if (hubMode) await apiForProject(view.project, path, { method: "POST", body: JSON.stringify(payload) });
+      else await post(path, payload, { retryToken: false });
+      if (handoffView === view && view.project === currentProjectId) await openDeliveryHandoffs();
+    } catch (error) {
+      form.querySelector("[role=alert]").textContent = error.message;
+    } finally { view.saving = false; }
+  }
+
+  function decisionInboxHTML(items, hub = false) {
+    const rows = items.filter(item => item.pendingDecision && !item.archivedAt);
+    if (!rows.length) return "";
+    const buttons = rows.map(item => {
+      const decision = item.pendingDecision;
+      const questions = decision.questions || [];
+      const action = decision.stage === "plan" ? "批准方案" : `回答 ${questions.length} 个问题`;
+      const target = hub ? `data-hub-task="${escapeHTML(item.id)}" data-project-id="${escapeHTML(item.projectId)}"`
+        : `data-decision-task="${escapeHTML(item.id)}"`;
+      const title = hub ? `${item.projectName} · ${item.title}` : item.title;
+      return `<button type="button" ${target}><strong>${escapeHTML(title)}</strong><span>${action}</span>${questions.map(q => `<small>${escapeHTML(q)}</small>`).join("")}</button>`;
+    });
+    return `<section class="decision-inbox" aria-label="等你决定"><h3>等你决定 · ${rows.length} 个任务</h3>${buttons.join("")}</section>`;
+  }
+
   function renderTaskConsole() {
     renderTaskNotificationButton();
+    const handoffs = document.querySelector("#deliveryHandoffsButton");
+    if (handoffs) handoffs.hidden = health?.features?.deliveryHandoffs !== true;
     const activeTasks = taskSummaries.filter((item) => !item.archivedAt);
+    const inbox = document.querySelector("#decisionInbox");
+    if (inbox) {
+      const html = decisionInboxHTML(activeTasks);
+      if (inbox.innerHTML !== html) inbox.innerHTML = html;
+      inbox.hidden = !html;
+    }
     const archivedTasks = taskSummaries.filter((item) => item.archivedAt);
     const groups = {
       all: activeTasks,
@@ -2940,6 +3192,59 @@
     return detail ? String(detail.message).trim() : error;
   }
 
+  function handoffTimingDetails(items) {
+    if (!items.length) return "";
+    const producerNames = {
+      independent_review: "独立审查", local_check: "本地检查", scope_correction: "检查口径更正",
+      product: "产品答复", clarification: "澄清核实", blocker_recheck: "阻塞复核", implementation: "实施与返修"
+    };
+    const phases = [["dispatch", "派发等待"], ["collection", "取证耗时"], ["resume", "恢复等待"]];
+    const points = [["detectedAt", "记录缺口"], ["dispatchedAt", "派发接手"],
+      ["evidenceReadyAt", "登记证据"], ["resumedAt", "恢复执行"]];
+    const dates = new Intl.DateTimeFormat("zh-CN", {
+      year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
+      second: "2-digit", hour12: false
+    });
+    function duration(ms) {
+      const seconds = Math.floor(ms / 1000);
+      if (ms > 0 && !seconds) return "不足 1 秒";
+      const days = Math.floor(seconds / 86400), hours = Math.floor(seconds % 86400 / 3600);
+      const minutes = Math.floor(seconds % 3600 / 60);
+      return [days && `${days} 天`, hours && `${hours} 小时`, minutes && `${minutes} 分`,
+        `${seconds % 60} 秒`].filter(Boolean).join(" ");
+    }
+    function timestamp(value) {
+      const parsed = Date.parse(value);
+      return Number.isFinite(parsed)
+        ? `<time datetime="${escapeHTML(value)}">${escapeHTML(dates.format(parsed))}</time>` : "未记录";
+    }
+    const rows = items.map(item => {
+      const times = phases.map(([key, label]) => {
+        const segment = item.segments?.[key] || {};
+        let detail = "", value = "缺少时间点";
+        if (Number.isFinite(segment.awakeMs)) {
+          value = duration(segment.awakeMs);
+          if (segment.sleepMs > 0) detail = `已扣休眠 ${duration(segment.sleepMs)}`;
+        } else if (Number.isFinite(segment.wallMs)) {
+          value = "休眠记录不足";
+          detail = `墙钟经过 ${duration(segment.wallMs)}`;
+        }
+        return `<div><dt>${label}</dt><dd>${value}</dd>${detail ? `<dd class="hint">${detail}</dd>` : ""}</div>`;
+      }).join("");
+      const milestones = points.map(([key, label]) =>
+        `<div><dt>${label}</dt><dd>${timestamp(item[key])}</dd></div>`).join("");
+      const producer = producerNames[item.producer] || item.producer;
+      return `<article class="handoff-round"><div class="handoff-title"><strong>${escapeHTML(item.checkId || item.issueId || "阻塞项未记录")}</strong>
+        ${producer ? `<span>${escapeHTML(producer)}</span>` : ""}${item.source === "historical" ? "<span>历史记录还原</span>" : ""}</div>
+        ${item.scope ? `<p>${escapeHTML(item.scope)}</p>` : ""}
+        <p class="hint">代码版本 <code>${escapeHTML(item.codeVersion || "未记录")}</code></p>
+        <dl class="handoff-times">${milestones}</dl><dl class="handoff-durations">${times}</dl></article>`;
+    }).join("");
+    return `<details id="handoffTimingPanel" class="handoff-timing" ${ui.handoffTimingOpen ? "open" : ""}><summary>阻塞交接计时 · ${items.length} 条记录</summary>
+      <p class="hint">任务 <code>${escapeHTML(task.id)}</code> · 三段时长按相邻时间点计算，并扣除已核实的主机休眠。</p>
+      ${rows}</details>`;
+  }
+
   function eventLogDetails(section = null) {
     if (!task) return "";
     const sectionKey = ui.module === "ask" ? "ask"
@@ -2997,7 +3302,8 @@
       return `<li>${escapeHTML(label)} · ${escapeHTML(wait.endedAt ? elapsed(wait.durationMs) : `自 ${formatTime(wait.startedAt)} 起`)}</li>`;
     });
     const breakdown = jobRows.length || waitRows.length ? `<details><summary>查看耗时分布</summary><ul>${[...jobRows, ...waitRows].join("")}</ul><p class="hint">耗时来自控制台观测。已记录的睡眠和重连区间按并集合并扣减。调用耗时仍含工具、传输等时间。</p></details>` : "";
-    return `${breakdown}<details><summary>查看真实状态记录</summary><div class="event-log">${rows}</div></details>`;
+    const handoffs = task.handoffTimingView?.items;
+    return `${Array.isArray(handoffs) ? handoffTimingDetails(handoffs) : ""}${breakdown}<details><summary>查看真实状态记录</summary><div class="event-log">${rows}</div></details>`;
   }
 
   function memoryBlock(title, items) {
@@ -3250,6 +3556,8 @@
     return `<section class="section">${warning || callout(intro, "ok")}${managerHint}</section>
       <section class="section"><div class="field"><span>任务接入方式</span><div class="source-tabs" role="group" aria-label="选择任务接入方式">${intakeOptions.map((item) => `<button type="button" class="${ui.intakeMode === item.id ? "active" : ""}" data-intake-mode="${item.id}">${item.label}</button>`).join("")}</div></div>
       <div class="field"><label for="taskTitle">需求名称</label><input id="taskTitle" type="text" placeholder="例如：新手免费提示引导" value="${escapeHTML(ui.title)}"></div>
+      ${health?.features?.manualContinuation && !isPlan && !quickWorkflow ? `<div class="field"><label><input id="autoDraftAtIntake" type="checkbox" ${ui.autoDraftAtIntake ? "checked" : ""}> 本任务澄清完成后自动起草完整方案，交给我批准</label></div>` : ""}
+      ${health?.features?.deliveryHandoffs && !isPlan ? `<div class="field"><label for="planReviewLocal">${health.features.directorPlanSignoff ? "预约人工签核方案（可选）" : "预约方案审阅（可选）"}</label><input type="datetime-local" id="planReviewLocal" value="${escapeHTML(ui.planReviewLocal || "")}"></div>` : ""}
       <div class="field"><label for="deliveryKind">交付目标</label><select id="deliveryKind"><option value="implementation" ${ui.deliveryKind === "documentation" ? "" : "selected"}>功能、配置或资源修改</option><option value="documentation" ${ui.deliveryKind === "documentation" ? "selected" : ""}>仅文档修改</option></select><span class="hint">功能需求不能只凭 Plan 或说明文档改动进入人工验收。</span></div>
       <div class="field"><label for="acceptanceMode">验收方式</label><select id="acceptanceMode"><option value="manual_before_commit" ${ui.acceptanceMode === "device_after_commit" ? "" : "selected"}>提交前人工验收（默认）</option><option value="device_after_commit" ${ui.acceptanceMode === "device_after_commit" ? "selected" : ""} ${health?.capabilities?.deviceAcceptance === true ? "" : "disabled"}>提交后真机自动验收（可选）</option></select><span class="hint">${health?.capabilities?.deviceAcceptance === true ? "可选流程：实施 → Commit → 你打包并安装 → 目标平台自动逐条验收，异常由你复核。" : "服务需空闲后重启以启用此模式。"}</span></div>
       <div class="field"><label for="acceptancePlatforms">自动验收目标平台</label><select id="acceptancePlatforms" ${ui.acceptanceMode === "device_after_commit" && health?.capabilities?.deviceAcceptance === true ? "" : "disabled"}><option value="both" ${!ui.acceptancePlatforms || ui.acceptancePlatforms.length !== 1 ? "selected" : ""}>Android + iOS（默认）</option><option value="android" ${ui.acceptancePlatforms?.length === 1 && ui.acceptancePlatforms[0] === "android" ? "selected" : ""}>仅 Android</option><option value="ios" ${ui.acceptancePlatforms?.length === 1 && ui.acceptancePlatforms[0] === "ios" ? "selected" : ""}>仅 iOS</option></select><span class="hint">选择本任务涉及的平台；每个目标平台都需完成必测用例。</span></div>
@@ -3541,7 +3849,9 @@
     const questionTitle = questions.length ? `需要你确认 ${questions.length} 件事` : "当前没有需要你回答的问题";
     const locked = busy || Boolean(task.activeJob);
     const directExecutionReady = discussionReadyForPlan();
-    const directExecutionHint = directExecutionReady
+    const reservedApproval = health?.features?.directorPlanSignoff && (task.directorRequirementId || task.worktree?.dispatchCommit)
+      && (task.handoffSchedule?.planReviewAt || task.handoffSchedule?.requirePlanApproval);
+    const directExecutionHint = reservedApproval ? "此任务已指定人工签核，请生成方案后在方案页批准。" : directExecutionReady
       ? "简单需求可直接开始，后续仍需代码审查和人工验收。"
       : blocked && !questions.length ? "把缺少的信息查清后，才可以继续写方案或直接执行。" : "提交回答并完成讨论后，才可以继续写方案或直接执行。";
     return `<section class="section discussion-status"><div class="summary-item"><span>可以开始写方案了吗</span><strong>${directExecutionReady ? "是，可以开始写方案" : blocked ? "否，仍有信息需要查清" : "还需确认"}</strong></div><div class="summary-item"><span>目前的判断</span><strong>${escapeHTML(result.summary || "已阅读需求和项目，正在整理结论。")}</strong></div><div class="summary-item"><strong>需要你回答 ${questions.length} 个问题</strong></div><div class="summary-item"><strong>我还要再查 ${blockers.length} 项</strong></div></section>
@@ -3549,21 +3859,29 @@
       ${blockers.length ? `<section class="section discussion-blockers"><h3>还需要查清的事</h3>${callout(`<ul>${blockers.map(item => `<li>${escapeHTML(item)}</li>`).join("")}</ul>点击“继续查证”继续核对；需要你补充材料时，会说明具体缺少什么。`, "danger")}</section>` : ""}
       ${Array.isArray(result.assumptions) && result.assumptions.length ? `<section class="section discussion-assumptions"><h3>我先按这些假设往下走</h3><ul>${result.assumptions.map(item => `<li>${escapeHTML(item)}</li>`).join("")}</ul><p class="hint">这些还不是已确认的事实。如果不符合你的想法，请在下方补充说明中直接纠正。</p></section>` : ""}
       <section class="section"><h3>继续补充和讨论</h3><div class="conversation">${messages || `<div class="message"><span class="message-role">讨论助手</span>${questions.length ? "已读取需求和项目事实，等待你的回答。" : "已读取需求和项目事实，可在下方补充说明。"}</div>`}</div><div class="field"><label for="discussionNote">补充说明</label><textarea id="discussionNote" placeholder="补充你的想法，或指出上面的理解哪里不对……">${escapeHTML(ui.discussionNote)}</textarea></div></section>
-      <div class="actions discussion-actions"><div class="actions-secondary"><button id="backToInput" type="button">新建另一条需求</button><button id="sendDiscussionNote" type="button" ${locked ? "disabled" : ""}>${discussionActionLabel}</button>${blocked ? `<button id="verifyBlockers" type="button" ${locked ? "disabled" : ""}>继续查证</button>` : ""}<span class="hint">${directExecutionHint}</span></div><div class="actions-primary"><button id="directExecute" type="button" ${directExecutionReady && !locked ? "" : "disabled"}>按已确认内容准备修改</button><button class="primary" id="generatePlan" type="button" ${directExecutionReady && !locked ? "" : "disabled"}>生成完整方案</button></div></div>${result.confirmed_facts?.length ? `<section class="section discussion-facts"><details><summary><strong>已确认事实</strong></summary><div class="checklist">${result.confirmed_facts.map((item) => staticCheck(item, "来自需求材料或已核实的项目情况")).join("")}</div></details></section>` : ""}${renderTechnicalChecks(result)}${eventLogDetails()}`;
+      <div class="actions discussion-actions"><div class="actions-secondary"><button id="backToInput" type="button">新建另一条需求</button><button id="sendDiscussionNote" type="button" ${locked ? "disabled" : ""}>${discussionActionLabel}</button>${blocked ? `<button id="verifyBlockers" type="button" ${locked ? "disabled" : ""}>继续查证</button>` : ""}<span class="hint">${directExecutionHint}</span></div><div class="actions-primary"><button id="directExecute" type="button" ${directExecutionReady && !reservedApproval && !locked ? "" : "disabled"}>按已确认内容准备修改</button><button class="primary" id="generatePlan" type="button" ${directExecutionReady && !locked ? "" : "disabled"}>生成完整方案</button></div></div>${result.confirmed_facts?.length ? `<section class="section discussion-facts"><details><summary><strong>已确认事实</strong></summary><div class="checklist">${result.confirmed_facts.map((item) => staticCheck(item, "来自需求材料或已核实的项目情况")).join("")}</div></details></section>` : ""}${renderTechnicalChecks(result)}${eventLogDetails()}`;
   }
 
   function questionFieldset(question, index, total = (task?.discussion?.result?.questions || []).length) {
     const id = String(question.id || `q${index + 1}`);
-    const selected = ui.answers[id] || "";
+    const publication = task?.discussion?.questionPublication;
+    const selected = !publication || ui.answerPublication === publication ? ui.answers[id] || "" : "";
     const recommended = (question.options || []).find(option => option.recommended);
     const recommendationReason = typeof question.recommended_reason === "string" ? question.recommended_reason.trim() : "";
-    return `<fieldset class="question"><legend>第 ${index + 1} / 共 ${total} 题</legend><p class="question-help">${escapeHTML(question.context || question.reason)}</p><h4>${escapeHTML(question.question)}</h4>${(question.options || []).map((option) => `<label class="choice"><input type="radio" name="question-${escapeHTML(id)}" data-question-id="${escapeHTML(id)}" value="${escapeHTML(option.value)}" ${selected === option.value ? "checked" : ""}><span>${escapeHTML(option.label)}${option.recommended ? ` <span class="recommended">推荐${recommendationReason ? `：${escapeHTML(recommendationReason)}` : ""}</span>` : ""}${option.outcome ? `<br><small class="hint">${escapeHTML(option.outcome)}</small>` : ""}</span></label>`).join("")}
+    const review = question.evidence_review;
+    const evidence = review?.requirement && review?.prior_answers
+      ? `<details><summary>这题已经核对的依据</summary><p>${escapeHTML(review.requirement)}</p><p>${escapeHTML(review.prior_answers)}</p>${review.remaining_lookup ? `<p>还需核实：${escapeHTML(review.remaining_lookup)}</p>` : ""}</details>` : "";
+    return `<fieldset class="question"><legend>第 ${index + 1} / 共 ${total} 题</legend><p class="question-help">${escapeHTML(question.context || question.reason)}</p><h4>${escapeHTML(question.question)}</h4>${evidence}${(question.options || []).map((option) => `<label class="choice"><input type="radio" name="question-${escapeHTML(id)}" data-question-id="${escapeHTML(id)}" value="${escapeHTML(option.value)}" ${selected === option.value ? "checked" : ""}><span>${escapeHTML(option.label)}${option.recommended ? ` <span class="recommended">推荐${recommendationReason ? `：${escapeHTML(recommendationReason)}` : ""}</span>` : ""}${option.outcome ? `<br><small class="hint">${escapeHTML(option.outcome)}</small>` : ""}${option.conditional_delivery ? `<br><small>先做范围：${escapeHTML(option.conditional_delivery.scope)}<br>最终复验：${escapeHTML(option.conditional_delivery.final_check)}</small>` : ""}</span></label>`).join("")}
       <label class="choice"><input type="radio" name="question-${escapeHTML(id)}" data-question-id="${escapeHTML(id)}" value="__custom__" ${selected === "__custom__" ? "checked" : ""}><span>自定义回复</span></label>
       <div class="custom-answer" data-custom-wrap="${escapeHTML(id)}" ${selected === "__custom__" ? "" : "hidden"}><label>写下你的想法</label><textarea data-custom-id="${escapeHTML(id)}" placeholder="可以只写：先按 A 做，但……">${escapeHTML(ui.customAnswers[id] || "")}</textarea></div>${recommended ? `<button type="button" data-use-recommended="${escapeHTML(id)}" ${busy || task.activeJob ? "disabled" : ""}>不确定，按推荐走</button>` : ""}${question.default_if_unsure ? `<p class="question-help">${escapeHTML(question.default_if_unsure)}</p>` : ""}</fieldset>`;
   }
 
   function bindDiscussionInputs() {
+    const publication = task?.discussion?.questionPublication || "";
     document.querySelectorAll("[data-question-id]").forEach((input) => input.addEventListener("change", () => {
+      if (publication !== (task?.discussion?.questionPublication || "")) return render();
+      if (publication && ui.answerPublication !== publication) ui.answers = {};
+      ui.answerPublication = publication;
       ui.answers[input.dataset.questionId] = input.value;
       const wrap = document.querySelector(`[data-custom-wrap="${CSS.escape(input.dataset.questionId)}"]`);
       if (wrap) wrap.hidden = input.value !== "__custom__";
@@ -3584,12 +3902,14 @@
     }));
   }
 
-  function collectAnswers() {
+  function collectAnswers({ partial = false } = {}) {
     const questions = visibleDiscussionQuestions();
     const answers = {};
     for (const [index, question] of questions.entries()) {
       const id = String(question.id || `q${index + 1}`);
-      const selected = ui.answers[id];
+      const publication = task?.discussion?.questionPublication;
+      const selected = !publication || publication === ui.answerPublication ? ui.answers[id] : "";
+      if (!selected && partial) continue;
       if (!selected) throw new Error(`请先回答第 ${index + 1} 个问题。`);
       if (selected === "__custom__") {
         const custom = String(ui.customAnswers[id] || "").trim();
@@ -3600,7 +3920,8 @@
         if (!option || typeof option.label !== "string" || !option.label.trim()) {
           throw new Error(`第 ${index + 1} 个问题的选项已更新或说明不完整，请重新选择或写下你的想法。`);
         }
-        answers[id] = option.label;
+        const condition = option.conditional_delivery;
+        answers[id] = condition ? `${option.label}（先做范围：${condition.scope}；最终复验：${condition.final_check}）` : option.label;
       }
     }
     return answers;
@@ -4095,6 +4416,145 @@
     return panels.join("");
   }
 
+  function reviewedExternalScope() {
+    if (health?.capabilities?.reviewedExternalCommit !== true || task?.stage !== "execute"
+        || task.acceptanceMode !== "device_after_commit" || task.execution?.status !== "needs_attention"
+        || task.activeJob || ["queued", "running"].includes(task.jobState) || task.archivedAt
+        || task.manualCompletion?.at || task.git?.committed || task.detailState?.status === "pending") return "";
+    return JSON.stringify([currentProjectId, projectSelectionVersion, task.id, taskSelectionVersion,
+      task.updatedAt, task.git?.head, task.git?.digest]);
+  }
+
+  function worktreeAdoptionScope() {
+    const execution = task?.execution;
+    if (health?.capabilities?.reviewedWorktreeAdoption !== true || task?.stage !== "execute"
+        || !["needs_attention", "interrupted", "partial", "error"].includes(execution?.status)
+        || (execution.flowMode || "standard") !== "standard" || (execution.mode || "standard") !== "standard"
+        || !execution.result || task.worktree?.status !== "ready" || !task.worktree.branch
+        || task.archivedAt || task.manualCompletion?.at || task.activeJob || task.git?.committed
+        || task.verification?.approved || task.detailState?.status === "pending"
+        || [task.jobState, task.deviceAcceptance?.status].some(value => ["queued", "running"].includes(value))) return "";
+    return JSON.stringify([currentProjectId, projectSelectionVersion, task.id, taskSelectionVersion,
+      task.updatedAt, task.worktree.branch, task.git?.head, task.git?.digest, token]);
+  }
+
+  function worktreeFilesReady(draft) {
+    if (!draft?.selected.size || !draft.reason.trim() || !draft.evidence.trim()) return false;
+    const listed = new Set(draft.candidate.files.map(file => file.path));
+    return draft.candidate.files.every(file => !draft.selected.has(file.path) || file.kind !== "new_evidence"
+      || !file.references || file.references.some(ref => !listed.has(ref.path) || draft.selected.has(ref.path)));
+  }
+
+  function renderWorktreeAdoption() {
+    const scope = worktreeAdoptionScope();
+    if (!scope) return "";
+    const draft = worktreeAdoption?.scope === scope ? worktreeAdoption : null;
+    const view = draft?.candidate;
+    const content = view ? `<div id="worktreeAdoptionFields" data-digest="${escapeHTML(view.digest)}">
+      <p>分支 <code>${escapeHTML(view.branch)}</code> · 当前 HEAD <code>${escapeHTML(view.head)}</code></p>
+      <p>候选摘要 <code>${escapeHTML(view.digest)}</code></p>
+      <p>勾选已核对、属于本任务的文件。符合派审条件时，后台会安排独立审查。</p>
+      <div class="checklist">${view.files.map((file, index) => `<label class="check-row"><input type="checkbox" data-adoption-file="${index}" ${draft.selected.has(file.path) ? "checked" : ""} ${busy ? "disabled" : ""}>
+        <span><strong>${escapeHTML(file.path)}</strong><span>${file.kind === "new_evidence" ? "新增证据文件" : "已登记文件的新修订"} · SHA-256 <code>${escapeHTML(file.sha256)}</code></span>${file.references?.length ? `<span>关联校验文件：${file.references.map(ref => escapeHTML(ref.path)).join("、")}。若均在本次候选中，请同时勾选至少一项。</span>` : ""}</span></label>`).join("")}</div>
+      <div class="field"><label for="worktreeAdoptionReason">登记原因</label><textarea id="worktreeAdoptionReason" maxlength="4000" ${busy ? "disabled" : ""}>${escapeHTML(draft.reason)}</textarea></div>
+      <div class="field"><label for="worktreeAdoptionEvidence">来源证据</label><textarea id="worktreeAdoptionEvidence" maxlength="4000" placeholder="填写修订记录、比对结果或证据位置" ${busy ? "disabled" : ""}>${escapeHTML(draft.evidence)}</textarea></div>
+      <button id="confirmWorktreeAdoption" ${busy || !worktreeFilesReady(draft) ? "disabled" : ""}>确认登记所选文件</button></div>`
+      : draft ? "<p>当前没有可登记的工作区文件。</p>" : "";
+    return `<section class="section"><h3>登记外部工作区修订</h3><button id="previewWorktreeAdoption" ${busy ? "disabled" : ""}>核对候选文件</button>${content}</section>`;
+  }
+
+  function editWorktreeAdoption(event) {
+    const draft = worktreeAdoption;
+    if (busy || !draft?.candidate || draft.scope !== worktreeAdoptionScope()
+        || event.currentTarget.dataset.digest !== draft.candidate.digest) return;
+    const field = event.target;
+    if (field.id === "worktreeAdoptionReason") draft.reason = field.value;
+    else if (field.id === "worktreeAdoptionEvidence") draft.evidence = field.value;
+    else if (field.type === "checkbox") {
+      const file = draft.candidate.files[field.dataset.adoptionFile];
+      if (!file) return;
+      if (field.checked) draft.selected.add(file.path);
+      else draft.selected.delete(file.path);
+    }
+    document.getElementById("confirmWorktreeAdoption").disabled = !worktreeFilesReady(draft);
+  }
+
+  function renderExternalChain() {
+    if (task.stage !== "commit" || task.git?.committed) return "";
+    const receipt = task.execution?.commitBusinessRecheck;
+    const saved = receipt?.externalChain;
+    const selected = externalChainCheck?.project === currentProjectId && externalChainCheck?.packet?.taskId === task.id
+      ? externalChainCheck.packet : saved;
+    const packet = selected?.head === task.git?.head && selected?.gitDigest === task.git?.digest ? selected : null;
+    const locked = busy || task.activeJob || ["queued", "running"].includes(task.jobState) || task.archivedAt;
+    const approved = packet && saved?.digest === packet.digest && receipt?.current === true
+      && receipt.status === "complete" && receipt.review?.verdict === "pass" && receipt.reviewRun?.runId;
+    const groups = {same: "相同", modified: "改变", added: "新增", removed: "删除"};
+    const outside = Object.keys(packet?.unowned || {});
+    const details = packet ? Object.entries(groups).map(([key, title]) => {
+      const rows = packet.files.filter(row => row.change === key);
+      return `<details><summary>${title} ${rows.length} 项</summary><ul>${rows.map(row => `<li><code>${escapeHTML(row.path)}</code>${row.role === "approved_plan_evidence" ? " · 批准方案副本，仅作审查资料" : ""}</li>`).join("")}</ul></details>`;
+    }).join("") : "";
+    return `<section class="section"><h3>多笔外部提交补审</h3><button id="inspectExternalChain" ${locked ? "disabled" : ""}>核对提交链</button>
+      ${packet ? `<p>从 <code>${escapeHTML(packet.base.slice(0, 12))}</code> 起，${packet.commits.map(row => `<code>${escapeHTML(row.sha.slice(0, 12))}</code>`).join(" → ")}</p>${details}
+      ${receipt?.review?.external_chain_review && saved?.digest === packet.digest ? `<p>${escapeHTML(receipt.review.external_chain_review.chain_impact)}</p><ul>${receipt.review.external_chain_review.impacts.map(row => `<li><code>${escapeHTML(row.path)}</code> · ${escapeHTML(row.impact)} · ${escapeHTML(row.evidence)}</li>`).join("")}</ul>` : ""}
+      ${outside.length ? `<p>以下路径未归属原任务，提交链需要重新核对。</p><ul>${outside.map(path => `<li><code>${escapeHTML(path)}</code></li>`).join("")}</ul>` : approved ? `<button id="registerExternalChain" ${locked ? "disabled" : ""}>登记此受审 SHA，保留待验事项</button>`
+        : `<button id="reviewExternalChain" ${locked ? "disabled" : ""}>检查业务并独立补审这组差异</button>`}` : ""}</section>`;
+  }
+
+  async function externalChainAction(action) {
+    if (busy || !task?.id || task.stage !== "commit" || task.git?.committed || task.activeJob) return;
+    const id = task.id, project = currentProjectId, selection = taskSelectionVersion;
+    const current = () => task?.id === id && project === currentProjectId && selection === taskSelectionVersion;
+    const record = task.execution?.commitBusinessRecheck;
+    const packet = externalChainCheck?.project === project && externalChainCheck.packet?.taskId === id
+      ? externalChainCheck.packet : record?.externalChain;
+    await withAction(async () => {
+      if (action === "inspect") {
+        const status = await api(`/api/tasks/${id}/git-status`);
+        if (!current()) return;
+        setTask(status.task, false);
+        externalChainCheck = null;
+        const result = await api(`/api/tasks/${id}/external-commit-chain`, {cache: "no-store"});
+        if (!current()) return;
+        if (result.chain.taskId !== id || result.chain.head !== task.git?.head || result.chain.gitDigest !== task.git?.digest)
+          throw new Error("当前版本已变化，请重新核对提交链。");
+        externalChainCheck = {project, packet: result.chain};
+        render();
+        return;
+      }
+      if (!packet || packet.taskId !== id || packet.head !== task.git?.head || packet.gitDigest !== task.git?.digest)
+        throw new Error("请先核对当前提交链。");
+      const register = action === "register";
+      if (register && (record?.externalChain?.digest !== packet.digest || !record?.reviewRun?.runId))
+        throw new Error("请先完成当前提交链的独立补审。");
+      const body = register ? {digest: packet.gitDigest, chainReview: {digest: packet.digest, head: packet.head, runId: record.reviewRun.runId}}
+        : {digest: packet.gitDigest, head: packet.head, chainDigest: packet.digest};
+      const result = await post(`/api/tasks/${id}/commit/${register ? "register-reviewed-chain" : "recheck-business"}`, body, {retryToken: false});
+      if (current()) setTask(result.task, true);
+    });
+  }
+
+  function renderReviewedExternalCommit() {
+    const scope = reviewedExternalScope();
+    if (!scope) return "";
+    const check = reviewedExternalCheck?.scope === scope ? reviewedExternalCheck : null;
+    const candidate = check?.candidate;
+    const content = candidate
+      ? `<p>当前 Git HEAD <code>${escapeHTML(candidate.head)}</code></p>
+         <h4>登记后保留的阻塞项</h4>${renderReviewedExternalBlockers(candidate.blockers)}
+         <div class="field"><label for="reviewedExternalReason">本次登记的授权说明</label><textarea id="reviewedExternalReason" maxlength="4000" ${busy ? "disabled" : ""}>${escapeHTML(check.reason)}</textarea></div>
+         <button id="registerReviewedExternalCommit" ${busy || !check.reason.trim() ? "disabled" : ""}>登记此提交并转至真机验收</button>`
+      : check ? "<p>当前没有符合登记条件的提交。</p>" : "";
+    return `<section class="section"><h3>登记已审查的外部提交</h3><p>核对工作树中已提交的版本和剩余阻塞。登记后进入等待构建，真机验收仍待完成。</p>
+      <button id="checkReviewedExternalCommit" ${busy ? "disabled" : ""}>核对已有提交</button>${content}</section>`;
+  }
+
+  function renderReviewedExternalBlockers(blockers) {
+    return `<ul>${blockers.map(item => `<li><strong>${escapeHTML(item.label)}</strong>${item.checkId ? ` <code>${escapeHTML(item.checkId)}</code>` : ""}
+      ${item.scope ? `<p>${escapeHTML(item.scope)}</p>` : ""}${Array.isArray(item.evidence) && item.evidence.length ? `<details><summary>检查证据</summary><ul>${item.evidence.map(value => `<li>${escapeHTML(value)}</li>`).join("")}</ul></details>` : ""}</li>`).join("")}</ul>`;
+  }
+
   function renderExecute() {
     const section = task.execution;
     const background = health?.codex?.backgroundConnection;
@@ -4180,6 +4640,20 @@
       && JSON.stringify(routing.source_cases) === JSON.stringify(original) ? routing.manual_cases : original;
   }
 
+  function renderCaseSteps(item, caseIndex) {
+    const routing = task?.execution?.manualCaseRouting;
+    const reference = item === routing?.manual_cases?.[caseIndex] && routing.approvedPlanReferences?.[caseIndex];
+    const steps = Array.isArray(item.steps) ? item.steps : textItems(item.steps);
+    return steps.map((step, index) => {
+      if (!step) return "";
+      const rows = (reference?.rows || []).filter(row => row.step_index === index);
+      const details = rows.length ? `<dl class="approved-case-steps">${rows.map(row =>
+        `<dt>批准方案 · ${escapeHTML(row.id)}</dt><dd>${escapeHTML(row.operation)}</dd><dd>预期：${escapeHTML(row.expected)}</dd>`
+      ).join("")}</dl>` : "";
+      return `<li>${escapeHTML(step)}${details}</li>`;
+    }).join("");
+  }
+
   function requiredManualIndexes(cases) {
     const required = cases.map((item, index) => isRequiredManualCase(item) ? index : -1).filter((index) => index >= 0);
     // Keep an all-optional result actionable. When the producer forgot to
@@ -4210,14 +4684,13 @@
   function renderManualCase(item, index, requiredIndexes) {
     const required = requiredIndexes.includes(index);
     const priority = item.priority || "P0";
-    const steps = textItems(item.steps);
     const filters = textItems(item.log_filters);
     const expectedLogs = textItems(item.expected_logs);
     const failureSignals = textItems(item.failure_signals);
     return `<article class="test-case ${required ? "required" : "optional"}" id="manual-case-${index}" data-manual-case-index="${index}" tabindex="-1">
       <div class="test-case-head"><label class="test-case-check"><input type="checkbox" data-check-index="${index}" ${ui.checks[index] ? "checked" : ""}><span><strong>${escapeHTML(item.title)}</strong><small>${required ? "Commit 必测" : "补充回归"} · <span data-manual-case-state="${index}">${ui.checks[index] ? "已验证通过" : "还没验证"}</span></small></span></label><span class="priority priority-${escapeHTML(priority.toLowerCase())}">${escapeHTML(priority)}</span></div>
       <div class="test-case-body"><p class="precondition"><b>前置条件</b>${escapeHTML(item.precondition || "无特殊前置条件")}</p>
-        <div class="test-case-grid"><div><h4>操作步骤</h4><ol>${steps.map((step) => `<li>${escapeHTML(step)}</li>`).join("")}</ol></div><div><h4>通过标准</h4><p>${escapeHTML(item.expected)}</p></div></div>
+        <div class="test-case-grid"><div><h4>操作步骤</h4><ol>${renderCaseSteps(item, index)}</ol></div><div><h4>通过标准</h4><p>${escapeHTML(item.expected)}</p></div></div>
         <div class="case-evidence"><div><h4>Console / 设备日志筛选</h4><div class="log-filter-list">${filters.length ? filters.map(logFilterToken).join("") : '<span class="hint">本案例未指定日志筛选词</span>'}</div></div>
           <div class="evidence-ok"><h4>应看到</h4><ul>${expectedLogs.length ? expectedLogs.map((line) => `<li>${escapeHTML(line)}</li>`).join("") : "<li>以页面/功能预期结果为准。</li>"}</ul></div>
           <div class="evidence-fail"><h4>不能看到 / 失败信号</h4><ul>${failureSignals.length ? failureSignals.map((line) => `<li>${escapeHTML(line)}</li>`).join("") : "<li>异常、报错或与预期不一致。</li>"}</ul></div>
@@ -4226,14 +4699,31 @@
     </article>`;
   }
 
+  function materialCaseHistory(cases) {
+    const routing = task?.execution?.manualCaseRouting;
+    return cases === routing?.manual_cases && Array.isArray(routing.supersededMaterialCases)
+      ? routing.supersededMaterialCases : [];
+  }
+
+  function renderMaterialCaseHistory(rows) {
+    if (!rows.length) return "";
+    return `<details class="section"><summary>已由新版材料替代的验收要求（${rows.length}）</summary>${rows.map(row =>
+      `<article><strong>原用例 ${row.index + 1} · ${escapeHTML(row.original.title)}</strong><p>源表修订 ${escapeHTML(String(row.sourceRevision))} 的 57 档编号与生产配置一致。后台广告类型、真实请求和实际投放仍在当前必测清单。</p>
+       <ul>${textItems(row.original.steps).map(step => `<li>${escapeHTML(step)}</li>`).join("")}</ul>
+       <p>源表 <code>${escapeHTML(row.sourceFile)}</code> · <code>${escapeHTML(row.sourceSha256)}</code><br>配置 <code>${escapeHTML(row.configFile)}</code> · <code>${escapeHTML(row.configSha256)}</code></p></article>`
+    ).join("")}</details>`;
+  }
+
   function renderManualCaseNavigation(cases, requiredIndexes) {
+    const archived = new Set(materialCaseHistory(cases).map(row => row.index));
     const completedRequired = requiredIndexes.filter((index) => ui.checks[index]).length;
-    const completedAll = cases.filter((_, index) => ui.checks[index]).length;
+    const completedAll = cases.filter((_, index) => !archived.has(index) && ui.checks[index]).length;
     const progressLabel = allManualCasesAreGate(cases) ? "门禁" : "必测";
     return `<aside class="manual-case-nav" aria-label="人工验收用例导航">
       <div class="manual-case-nav-head"><div><p class="section-kicker">固定清单</p><h3>验收用例</h3></div><strong class="manual-case-nav-progress">${progressLabel} ${completedRequired} / ${requiredIndexes.length}</strong></div>
-      <p class="manual-case-nav-summary">全部完成 <span data-manual-case-completed>${completedAll}</span> / ${cases.length} · 点击可跳转</p>
+      <p class="manual-case-nav-summary">全部完成 <span data-manual-case-completed>${completedAll}</span> / ${cases.length - archived.size} · 点击可跳转</p>
       <div class="manual-case-nav-list">${cases.map((item, index) => {
+        if (archived.has(index)) return "";
         const required = requiredIndexes.includes(index);
         const priority = item.priority || "P0";
         const complete = Boolean(ui.checks[index]);
@@ -4293,6 +4783,8 @@
     const reviewLabel = reviewVerdict === "pass" ? "独立 Review 通过" : reviewVerdict === "skipped" ? "快速自检完成（未独立 Review）" : "请查看执行阶段";
     const effectiveCases = effectiveManualCases();
     const cases = effectiveCases.length ? effectiveCases : [{ title: "主流程", steps: "按 Plan 执行一次完整主流程。", expected: "结果与验收口径一致。" }];
+    const materialHistory = materialCaseHistory(cases);
+    const archived = new Set(materialHistory.map(row => row.index));
     const serverRevision = Number(task.verification?.revision) || 0;
     if (serverRevision !== Number(ui.verificationRevision || 0) && Array.isArray(task.verification?.checks)) {
       ui.checks = task.verification.checks.map(Boolean);
@@ -4320,7 +4812,8 @@
     const autoCheckList = `<section class="section"><details ${autoFailed ? "open" : ""}><summary><strong>AI 已做的自动检查</strong>（${autoChecks.length} 项${autoFailed ? `，${autoFailed} 项未通过` : autoChecks.length ? "，无失败" : ""}）</summary><p class="hint">这些是实现时自动跑过的检查，供参考；是否通过验收仍以下面的人工用例为准。</p><div class="checklist">${autoChecks.map((item, index) => `<div class="check-row"><span>${item.status === "passed" ? "✓" : item.status === "failed" ? "!" : "–"}</span><div><strong>${escapeHTML(item.check)}</strong><span>${escapeHTML(item.result)} · ${escapeHTML(({ passed: "通过", failed: "未通过", not_run: "未运行", skipped: "未运行" })[item.status] || item.status)}</span>${verificationRouteExplanation(item, index) ? `<span>${escapeHTML(verificationRouteExplanation(item, index))}</span>` : ""}</div></div>`).join("") || '<span class="hint">本次没有自动检查记录。</span>'}</div></details></section>`;
     // Ask and answer first: what still needs checking, then the cases themselves. Everything else is background.
     return `<section class="section" data-section-title="验收状态"><div class="callout ${approved ? "ok" : "warning"}"><p><strong data-verification-status>${escapeHTML(verificationStatusText(requiredIndexes))}</strong></p><p>${approved ? "验收结果已记录，可以继续后面的步骤。" : `按下面的用例逐条操作，结果符合“通过标准”就勾选；必测项全部勾完后，点页面底部的“${approveLabel}”。没勾选只表示还没验，不代表有问题；发现问题就在底部写下来并退回返修。`}</p></div></section>
-      <div class="verification-case-layout"><section class="section verification-case-content"><div class="section-heading"><div><p class="section-kicker">逐条勾选</p><h3>详细测试用例</h3></div><strong class="gate-progress">${gateLabel} ${completedRequired} / ${requiredIndexes.length}</strong></div><p class="section-copy">${gateHint}</p><div class="test-case-list">${cases.map((item, index) => renderManualCase(item, index, requiredIndexes)).join("")}</div></section>${renderManualCaseNavigation(cases, requiredIndexes)}</div>
+      <div class="verification-case-layout"><section class="section verification-case-content"><div class="section-heading"><div><p class="section-kicker">逐条勾选</p><h3>详细测试用例</h3></div><strong class="gate-progress">${gateLabel} ${completedRequired} / ${requiredIndexes.length}</strong></div><p class="section-copy">${gateHint}</p><div class="test-case-list">${cases.map((item, index) => archived.has(index) ? "" : renderManualCase(item, index, requiredIndexes)).join("")}</div></section>${renderManualCaseNavigation(cases, requiredIndexes)}</div>
+      ${renderMaterialCaseHistory(materialHistory)}
       ${renderUnifiedCheckResults(task.execution)}
       ${overview}
       ${renderMinimumVerification(result.minimum_manual_verification)}
@@ -4336,8 +4829,8 @@
     return task?.acceptanceMode === "device_after_commit" ? renderDeviceAcceptance() : renderVerification(false);
   }
 
-  function deviceRequiredPlatforms() {
-    const configured = task?.deviceAcceptance?.requiredPlatforms || task?.acceptancePlatforms || ["android", "ios"];
+  function deviceRequiredPlatforms(value = task) {
+    const configured = value?.deviceAcceptance?.requiredPlatforms || value?.acceptancePlatforms || ["android", "ios"];
     const selected = ["android", "ios"].filter(platform => configured.includes(platform));
     return selected.length ? selected : ["android", "ios"];
   }
@@ -4353,15 +4846,21 @@
     return automation.readiness === "ready" && Array.isArray(automation.missingPrerequisites) && !automation.missingPrerequisites.length ? "ready" : "needs_setup";
   }
 
-  function deviceReadyCaseIndexes() {
-    return effectiveManualCases().flatMap((item, index) => deviceCaseReadiness(item) === "ready" ? [index] : []);
+  function deviceCaseApplies(index, platform) {
+    const scope = task?.deviceAcceptance?.casePlatforms?.[index];
+    return !Array.isArray(scope) || scope.includes(platform);
+  }
+
+  function deviceReadyCaseIndexes(platform = ui.deviceAcceptanceDraft?.platform) {
+    return effectiveManualCases().flatMap((item, index) => deviceCaseApplies(index, platform) && deviceCaseReadiness(item) === "ready" ? [index] : []);
   }
 
   function deviceCasePlanError(draft) {
     const plan = deviceCasePlan();
+    if (Array.isArray(task?.deviceAcceptance?.casePlatforms) && !effectiveManualCases().some((_, i) => deviceCaseApplies(i, draft?.platform))) return "当前平台没有适用用例，请核对任务的目标平台和验收范围。";
     if (!plan) return "";
     if (health?.capabilities?.deviceAcceptanceCasePlan !== true || health?.capabilities?.deviceAcceptanceSubset !== true) return "当前服务尚不支持整理后的用例范围，请在服务空闲后更新；本次不会启动整套用例。";
-    if (!plan.preparedCaseDigest || plan.preparedCaseDigest !== task?.deviceAcceptance?.currentCaseDigest) return "用例已变化，当前整理结果已过期。请重新核对用例与前置条件后再开始。";
+    if (!plan.preparedCaseDigest || plan.preparedCaseDigest !== (task?.deviceAcceptance?.currentDefinitionsDigest || task?.deviceAcceptance?.currentCaseDigest)) return "用例已变化，当前整理结果已过期。请重新核对用例与前置条件后再开始。";
     if (plan.maintenanceRecheckRequired === true) return "用例整理后，原维护核实证据已过期。请点击“核实并关联当前提交”完成重新核实后开始。";
     const ready = deviceReadyCaseIndexes();
     if (!ready.length) return "当前没有可自动执行的用例。请先补齐下方前置条件或完成外部验收，原必测要求继续保留。";
@@ -4406,7 +4905,7 @@
       ui.deviceAcceptanceDraft.boundCaseDigest = digest;
     }
     const count = task?.execution?.result?.manual_cases?.length || 0;
-    ui.deviceAcceptanceDraft.caseIndexes = [...new Set((Array.isArray(ui.deviceAcceptanceDraft.caseIndexes) ? ui.deviceAcceptanceDraft.caseIndexes : []).filter(index => Number.isInteger(index) && index >= 0 && index < count))].sort((a, b) => a - b);
+    ui.deviceAcceptanceDraft.caseIndexes = [...new Set((Array.isArray(ui.deviceAcceptanceDraft.caseIndexes) ? ui.deviceAcceptanceDraft.caseIndexes : []).filter(index => Number.isInteger(index) && index >= 0 && index < count && deviceCaseApplies(index, ui.deviceAcceptanceDraft.platform)))].sort((a, b) => a - b);
     if (preparedPlan) {
       const ready = deviceReadyCaseIndexes();
       if (!["ready", "subset"].includes(ui.deviceAcceptanceDraft.caseScope)) ui.deviceAcceptanceDraft.caseScope = "ready";
@@ -4575,7 +5074,7 @@
   }
 
   function deviceAcceptanceStatus(status) {
-    return ({ idle: "待开始", pending: "未测试", not_run: "本轮未测试", partial: "本次部分用例通过", queued: "排队中", running: "测试中", passed: "通过", failed: "失败", blocked: "受阻", needs_review: "待复核", review: "待复核", completed: "本轮结束", complete: "本轮结束", cancelled: "已停止", interrupted: "已中断", error: "执行异常", skipped: "未执行" })[status] || "未测试";
+    return ({ waiting_decision: "等待业务决定复核", idle: "待开始", pending: "未测试", not_run: "本轮未测试", not_applicable: "不适用于此平台", partial: "本次部分用例通过", queued: "排队中", running: "测试中", passed: "通过", failed: "失败", blocked: "受阻", needs_review: "待复核", review: "待复核", completed: "本轮结束", complete: "本轮结束", cancelled: "已停止", interrupted: "已中断", error: "执行异常", skipped: "未执行" })[status] || "未测试";
   }
 
   function deviceEvidenceUrl(value) {
@@ -4631,7 +5130,10 @@
   }
 
   function deviceRunPartial(run) {
-    return Boolean(run && (run.caseScope === "subset" || (Array.isArray(run.selectedCaseIndexes) && (run.selectedCaseIndexes.length !== (run.cases || []).length || !(run.cases || []).every((item, index) => run.selectedCaseIndexes.includes(index))))));
+    if (!run) return false;
+    const applicable = run.applicableCaseIndexes || (run.cases || []).map((_, i) => i);
+    return run.caseScope === "subset" || (Array.isArray(run.selectedCaseIndexes) &&
+      (run.selectedCaseIndexes.length !== applicable.length || !applicable.every(i => run.selectedCaseIndexes.includes(i))));
   }
 
   function renderDeviceRun(run) {
@@ -4655,10 +5157,20 @@
       const blockerLabel = ({model_transport: "模型连接中断", model_timeout: "模型判断超时", model_format: "模型返回格式异常"})[item.blocker_category] || (item.verdict_guard === "target_unconfirmed" ? "测试目标尚未确认" : "");
       const retryLabels = {transport: "连接恢复", timeout: "超时恢复", format: "格式修正"};
       const retries = Array.isArray(item.model_retries) && item.model_retries.length ? `<details><summary>模型恢复记录 · ${item.model_retries.length}</summary><p class="hint">恢复判断时重新观察画面，不重复已经执行的手机动作；恢复记录不作为用例通过证据。</p><ol>${item.model_retries.map(entry => `<li>${escapeHTML(retryLabels[entry.category] || "重新判断")}：${escapeHTML(entry.reason || "重新获取模型判断")}</li>`).join("")}</ol></details>` : "";
-      return `<article class="device-case" data-device-case="${escapeHTML(key)}"><div class="section-heading"><h4>${index + 1}. ${escapeHTML(item.title || "未命名用例")}</h4><strong>${item.required === false ? "选测" : "必测"} · ${escapeHTML(deviceAcceptanceStatus(item.status))}</strong></div>${blockerLabel ? `<p><strong>${blockerLabel}</strong> · 需恢复判断或复核证据，尚不能认定产品失败。</p>` : ""}${item.reason ? `<p>${escapeHTML(item.reason)}</p>` : ""}${retries}${Array.isArray(item.steps) && item.steps.length ? `<details><summary>操作记录 · ${item.steps.length}</summary><ol>${item.steps.map(renderDeviceStep).join("")}</ol></details>` : ""}${renderDeviceEvidence(item.evidence)}${review}${needsReview && current ? `<div class="device-case-review"><label>复核依据<textarea data-device-review-note="${escapeHTML(key)}" maxlength="4000" placeholder="记录实际画面、操作或日志依据，再确认本条结果。" ${terminal ? "" : "disabled"}>${escapeHTML(note)}</textarea></label><div class="actions-primary"><button data-device-review-run="${escapeHTML(run.id)}" data-device-review-case="${index}" data-device-review-decision="passed" ${deviceCaseReviewAllowed(run, item, "passed") && note.trim() ? "" : "disabled"}>复核为通过</button><button class="danger" data-device-review-run="${escapeHTML(run.id)}" data-device-review-case="${index}" data-device-review-decision="failed" ${deviceCaseReviewAllowed(run, item, "failed") && note.trim() ? "" : "disabled"}>确认失败</button></div></div>` : ""}</article>`;
+      return `<article class="device-case" data-device-case="${escapeHTML(key)}"><div class="section-heading"><h4>${index + 1}. ${escapeHTML(item.title || "未命名用例")}</h4><strong>${item.status === "not_applicable" ? "本端不适用" : item.required === false ? "选测" : "必测"} · ${escapeHTML(deviceAcceptanceStatus(item.status))}</strong></div>${blockerLabel ? `<p><strong>${blockerLabel}</strong> · 需恢复判断或复核证据，尚不能认定产品失败。</p>` : ""}${item.reason ? `<p>${escapeHTML(item.reason)}</p>` : ""}${retries}${Array.isArray(item.steps) && item.steps.length ? `<details><summary>操作记录 · ${item.steps.length}</summary><ol>${item.steps.map(renderDeviceStep).join("")}</ol></details>` : ""}${renderDeviceEvidence(item.evidence)}${review}${needsReview && current ? `<div class="device-case-review"><label>复核依据<textarea data-device-review-note="${escapeHTML(key)}" maxlength="4000" placeholder="记录实际画面、操作或日志依据，再确认本条结果。" ${terminal ? "" : "disabled"}>${escapeHTML(note)}</textarea></label><div class="actions-primary"><button data-device-review-run="${escapeHTML(run.id)}" data-device-review-case="${index}" data-device-review-decision="passed" ${deviceCaseReviewAllowed(run, item, "passed") && note.trim() ? "" : "disabled"}>复核为通过</button><button class="danger" data-device-review-run="${escapeHTML(run.id)}" data-device-review-case="${index}" data-device-review-decision="failed" ${deviceCaseReviewAllowed(run, item, "failed") && note.trim() ? "" : "disabled"}>确认失败</button></div></div>` : ""}</article>`;
     }).join("");
     const failed = cases.some(item => ["failed", "blocked", "needs_review", "review", "error"].includes(item.status));
     return `<section class="section device-run" data-section-title="${run.platform === "ios" ? "iOS" : "Android"} ${kindLabel}记录"><div class="section-heading"><div><h3>${run.platform === "ios" ? "iOS" : "Android"} ${kindLabel} · ${escapeHTML(deviceAcceptanceStatus(run.status))}</h3><span class="hint">${current ? `当前提交的最新${kindLabel}轮次` : "历史记录，不计入本次验收"} · ${escapeHTML(formatDateTime(run.startedAt))}</span></div><strong>已通过 ${passed} / ${cases.length}</strong></div>${emulator ? callout("模拟器测试结果单独记录，不替代 Android 真机验收。", "warning") : ""}${planNotice}${selectionNotice}<p class="hint">版本 ${escapeHTML(run.packageVersion || "未记录")} · 设备 ${escapeHTML(run.deviceId || "未记录")} · Commit <code>${escapeHTML(run.commitId || "未记录")}</code> ${buildLink} · 操作 ${run.automationBackend === "mobile_mcp" ? "Mobile MCP" : "Appium"} · 日志 ${run.logSource === "logviewer" ? "LogViewer" : "Appium"}</p>${run.buildIdentitySource === "device_observed" ? '<p class="hint">版本来自所选设备读取；Commit 仅作任务关联，安装包与提交的对应关系尚未核实。</p>' : ""}${run.error || run.reason ? callout(escapeHTML(run.error || run.reason), "warning") : ""}${run.cleanupError ? callout(`设备会话未正常关闭：${escapeHTML(run.cleanupError)}。请排查后重新运行，本轮不能通过人工复核完成验收。`, "danger") : ""}<div class="device-case-list">${content || '<p class="hint">等待生成逐条运行记录。</p>'}</div>${failed && terminal ? `<button type="button" class="danger" data-device-bugfix-run="${escapeHTML(run.id)}">将本轮异常带入 Bug 修复</button>` : ""}</section>`;
+  }
+
+  function renderReviewedExternalReceipt(receipt) {
+    if (!task.git?.committed || task.git.commitSource !== "reviewed_external" || !receipt.head
+        || task.git.commitId !== receipt.head || task.git.head !== receipt.head) return "";
+    const blockers = Array.isArray(receipt.blockers) ? receipt.blockers : [];
+    return `<section class="section" data-section-title="外部提交登记记录"><h3>外部提交登记记录</h3>
+      <p>${escapeHTML(formatDateTime(receipt.at))} 登记提交 <code>${escapeHTML(receipt.head)}</code></p>
+      <h4>授权说明</h4><p>${escapeHTML(receipt.reason)}</p>
+      <h4>登记时保留的未通过检查</h4>${renderReviewedExternalBlockers(blockers)}</section>`;
   }
 
   function renderDeviceAcceptance() {
@@ -4674,31 +5186,47 @@
     const commitRecheckLocked = locked || !commitRecheckSupported || task.acceptanceMode !== "device_after_commit" || task.stage !== "verify" || currentStageId() !== "verify" || ["queued", "running"].includes(task.jobState);
     const commitAssociation = `<div class="device-commit-association"><p class="hint">已关联提交：<code>${escapeHTML(task.git?.commitId || "尚未登记")}</code>${task.git?.head && task.git.head !== task.git.commitId ? `<br>当前 HEAD：<code>${escapeHTML(task.git.head)}</code>` : ""}</p><button id="recheckDeviceCommit" ${commitRecheckLocked ? "disabled" : ""}>核实并关联当前提交</button><p class="hint">${commitRecheckSupported ? "重新读取当前 HEAD 并核实已有提交；不会提交代码或开始验收。手机安装包与提交的对应关系仍需另行核实。" : "服务需空闲后更新并重启，才能核实并关联当前提交；手机设置会保留。"}</p></div>`;
     const approved = task.verification?.approved === true;
+    const waitingImplementation = section.status === "waiting_implementation";
+    const waitingDecision = section.status === "waiting_decision";
+    const acceptanceNotice = approved
+      ? "<strong>目标平台真机验收已通过。</strong> 当前完成状态以服务端记录为准，可回看各条操作与证据。"
+      : waitingDecision
+        ? "<strong>任务等待业务决定复核。</strong> 请先在任务页处理待确认的决定。"
+      : waitingImplementation
+        ? "<strong>真机必测项已通过，实施与审查待复核。</strong> 处理下方阻塞后，可用本轮结果重新核验。"
+        : "<strong>代码已提交，真机验收尚未完成。</strong> 请先安装测试包到手机，然后在目标平台逐条自动验收；异常或无法判断的条目会停留待复核。";
     const plannedCases = effectiveManualCases();
+    const applicable = plannedCases.map((_, i) => i).filter(i => deviceCaseApplies(i, draft.platform));
     const preparedPlan = deviceCasePlan();
+    const required = requiredManualIndexes(plannedCases);
+    const orphaned = required.filter(i => !deviceRequiredPlatforms().some(p => deviceCaseApplies(i, p)));
+    const scopeWarning = orphaned.length ? callout("当前任务的目标平台未覆盖必测用例：" +
+      orphaned.map(i => escapeHTML(plannedCases[i]?.title || String(i + 1))).join("、") + "。请核对目标平台与该用例的适用范围。", "warning") : "";
     const readyIndexes = preparedPlan ? deviceReadyCaseIndexes() : [];
     const planSummary = preparedPlan ? `<p class="hint">原 ${Number(preparedPlan.originalCount) || 0} 条整理为 ${plannedCases.length} 条；可自动执行 ${readyIndexes.length} 条，缺前置条件 ${plannedCases.filter(item => deviceCaseReadiness(item) === "needs_setup").length} 条，外部验收 ${plannedCases.filter(item => deviceCaseReadiness(item) === "external").length} 条。合并重复用例不减少必测要求。</p>` : "";
-    const casePlan = plannedCases.length ? `<section class="section" data-section-title="本次测试用例">${planSummary}${casePlanError ? callout(escapeHTML(casePlanError), "warning") : ""}<details ${preparedPlan ? "open" : ""}><summary>查看本次测试用例 · ${plannedCases.length} 条</summary><ol>${plannedCases.map(item => `<li><strong>${escapeHTML(item.title)}</strong>${renderDeviceCaseReadiness(item)}${item.precondition ? `<p>前置条件：${escapeHTML(item.precondition)}</p>` : ""}<ol>${(item.steps || []).map(step => `<li>${escapeHTML(step)}</li>`).join("")}</ol><p>预期：${escapeHTML(item.expected || "按原用例判断")}</p></li>`).join("")}</ol></details></section>` : casePlanError ? callout(escapeHTML(casePlanError), "warning") : "";
+    const casePlan = plannedCases.length ? `<section class="section" data-section-title="本次测试用例">${scopeWarning}${planSummary}${casePlanError ? callout(escapeHTML(casePlanError), "warning") : ""}<details ${preparedPlan ? "open" : ""}><summary>查看本次测试用例 · ${draft.platform === "ios" ? "iOS" : "Android"} · ${applicable.length} 条</summary><ol>${plannedCases.map((item, index) => !applicable.includes(index) ? "" : `<li value="${index + 1}"><strong>${escapeHTML(item.title)}</strong>${renderDeviceCaseReadiness(item)}${item.precondition ? `<p>前置条件：${escapeHTML(item.precondition)}</p>` : ""}<ol>${renderCaseSteps(item, index)}</ol><p>预期：${escapeHTML(item.expected || "按原用例判断")}</p></li>`).join("")}</ol></details></section>` : casePlanError ? callout(escapeHTML(casePlanError), "warning") : "";
     const field = (key, label, placeholder = "") => `<div class="field"><label for="device-${key}">${label}</label><input id="device-${key}" data-device-field="${key}" type="text" maxlength="2000" value="${escapeHTML(draft[key])}" placeholder="${escapeHTML(placeholder)}" ${locked ? "disabled" : ""}></div>`;
     const backendOptions = `<div class="field"><label for="device-automationBackend">手机操作方式</label><select id="device-automationBackend" data-device-field="automationBackend" ${locked ? "disabled" : ""}><option value="appium" ${draft.automationBackend === "appium" ? "selected" : ""}>Appium（默认）</option><option value="mobile_mcp" ${draft.automationBackend === "mobile_mcp" ? "selected" : ""} ${health?.capabilities?.deviceAcceptanceMobileMcp === true && health?.capabilities?.deviceAcceptanceLogViewer === true ? "" : "disabled"}>Mobile MCP（可选）</option></select></div>${draft.automationBackend === "mobile_mcp" ? '<p class="hint">通过 Mobile MCP 操作所选设备，保留 LogViewer 日志采集；切换后需重新识别应用。</p>' : ""}`;
     const logOptions = `<div class="field"><label for="device-logSource">日志来源</label><select id="device-logSource" data-device-field="logSource" ${locked || draft.automationBackend === "mobile_mcp" ? "disabled" : ""}><option value="appium" ${draft.logSource === "appium" ? "selected" : ""}>Appium（默认）</option><option value="logviewer" ${draft.logSource === "logviewer" ? "selected" : ""} ${health?.capabilities?.deviceAcceptanceLogViewer === true ? "" : "disabled"}>LogViewer</option></select></div>${draft.logSource === "logviewer" ? `${field("logviewerUrl", "本机 LogViewer 地址", "http://127.0.0.1:8775")}<p class="hint">使用本轮专属日志采集；iOS 准备采集时可能重新启动测试应用。现有其他采集不会被停止。</p>` : ""}`;
     const scopeOptions = preparedPlan ? `<option value="ready" ${draft.caseScope === "ready" ? "selected" : ""}>可自动执行用例（${readyIndexes.length} 条）</option>` : `<option value="all" ${draft.caseScope === "all" ? "selected" : ""}>整套用例（默认）</option>`;
-    const executionOptions = `<section class="section" data-section-title="运行范围与日志"><h3>运行范围与日志</h3><div class="field"><label for="device-caseScope">本轮用例</label><select id="device-caseScope" data-device-field="caseScope" ${locked ? "disabled" : ""}>${scopeOptions}<option value="subset" ${draft.caseScope === "subset" ? "selected" : ""} ${health?.capabilities?.deviceAcceptanceSubset === true ? "" : "disabled"}>只运行所选用例</option></select></div>${draft.caseScope === "subset" ? `${callout("本次部分用例，尚非整套验收。本轮结果不累计为整套通过。", "warning")}<div class="checklist">${plannedCases.map((item, index) => `<label class="choice"><input type="checkbox" data-device-case-index="${index}" ${draft.caseIndexes.includes(index) ? "checked" : ""} ${locked || health?.capabilities?.deviceAcceptanceSubset !== true || (preparedPlan && !readyIndexes.includes(index)) ? "disabled" : ""}><span>${index + 1}. ${escapeHTML(item.title || "未命名用例")}${preparedPlan ? ` · ${({ready: "可自动执行", needs_setup: "缺前置条件", external: "外部验收"})[deviceCaseReadiness(item)]}` : ""}</span></label>`).join("")}</div>` : preparedPlan ? `<p class="hint">本轮只运行可自动执行的 ${readyIndexes.length} 条。其余条件与验收要求继续保留，不会逐条重复启动后再报受阻，也不会计为通过。</p>` : `<p class="hint">运行全部 ${plannedCases.length} 条用例，按原必测范围判断整体验收。</p>`}${connected ? "" : logOptions}</section>`;
+    const executionOptions = `<section class="section" data-section-title="运行范围与日志"><h3>运行范围与日志</h3><div class="field"><label for="device-caseScope">本轮用例</label><select id="device-caseScope" data-device-field="caseScope" ${locked ? "disabled" : ""}>${scopeOptions}<option value="subset" ${draft.caseScope === "subset" ? "selected" : ""} ${health?.capabilities?.deviceAcceptanceSubset === true ? "" : "disabled"}>只运行所选用例</option></select></div>${draft.caseScope === "subset" ? `${callout("本次部分用例，尚非整套验收。本轮结果不累计为整套通过。", "warning")}<div class="checklist">${plannedCases.map((item, index) => !applicable.includes(index) ? "" : `<label class="choice"><input type="checkbox" data-device-case-index="${index}" ${draft.caseIndexes.includes(index) ? "checked" : ""} ${locked || health?.capabilities?.deviceAcceptanceSubset !== true || (preparedPlan && !readyIndexes.includes(index)) ? "disabled" : ""}><span>${index + 1}. ${escapeHTML(item.title || "未命名用例")}${preparedPlan ? ` · ${({ready: "可自动执行", needs_setup: "缺前置条件", external: "外部验收"})[deviceCaseReadiness(item)]}` : ""}</span></label>`).join("")}</div>` : preparedPlan ? `<p class="hint">本轮只运行可自动执行的 ${readyIndexes.length} 条。其余条件与验收要求继续保留，不会逐条重复启动后再报受阻，也不会计为通过。</p>` : `<p class="hint">运行当前平台的 ${applicable.length} 条用例，按各目标平台的必测结果判断整体验收。</p>`}${connected ? "" : logOptions}</section>`;
     const platforms = deviceRequiredPlatforms();
     const coverage = platforms.map(platform => {
       const run = [...runs].reverse().find(item => item.platform === platform && (item.deviceKind || "real") === "real" && deviceRunCurrent(item));
       const cases = run?.cases || [];
       const required = cases.filter(item => item.required !== false);
       const expected = plannedCases.map((item, index) => item.required === false ? null : index).filter(index => index !== null);
-      const requiredIndexes = expected.length ? expected : plannedCases.map((_, index) => index);
+      const applicableIndexes = plannedCases.map((_, index) => index).filter(i => deviceCaseApplies(i, platform));
+      const platformRequired = expected.filter(i => applicableIndexes.includes(i));
+      const requiredIndexes = platformRequired.length ? platformRequired : applicableIndexes;
       const gate = plannedCases.length ? requiredIndexes.map(index => cases.find((item, position) => (Number.isInteger(item.index) ? item.index : position) === index)) : required.length ? required : cases;
       const passed = !deviceRunPartial(run) && run?.status === "passed" && run.finishedAt && !run.cleanupError && gate.length > 0 && gate.every(item => item?.status === "passed" && (item.evidence || []).some(evidence => evidence?.type === "screenshot" && deviceEvidenceUrl(evidence.url || evidence.artifactUrl)));
       return `<div class="summary-item"><span>${platform === "ios" ? "iOS" : "Android"}</span><strong>${deviceRunPartial(run) ? "部分用例，尚未整套验收" : passed ? "必测项已通过" : run?.status === "passed" ? "验收记录不完整，需重测" : run ? deviceAcceptanceStatus(run.status) : "尚未验收"}</strong></div>`;
     }).join("");
     const bugfix = ui.deviceBugfixOpen ? `<section class="section" data-section-title="异常反馈"><h3>基于本轮证据修复 Bug</h3>${renderExecutionModeSelector("bugfix")}<div class="field"><label for="bugfixDescription">复现与证据</label><textarea id="bugfixDescription" maxlength="8000" ${running ? "disabled" : ""}>${escapeHTML(ui.bugfixDescription || "")}</textarea>${renderFeedbackImageInput("bugfix")}</div><p class="hint">返修后需再次 Commit、打包安装并执行真机验收，旧包结果保留为历史记录。</p><button id="refreshGit" ${running ? "disabled" : ""}>刷新 Git 状态</button><button class="primary" id="startBugfix" ${locked || !ui.bugfixDescription?.trim() ? "disabled" : ""}>开始定向修复</button></section>` : "";
     const setup = connected ? renderConnectedDeviceSetup(draft, locked, running, logOptions, backendOptions) : `<section class="section" data-section-title="测试包与设备"><h3>测试包与设备</h3><details><summary>高级设置 · 手机操作方式</summary>${backendOptions}</details><p class="hint">当前服务尚不支持已连接手机自动识别，请在服务空闲后更新并重启；下方仍可手动填写设备信息。</p><select id="device-connectedDevice" disabled><option>已连接手机选择暂不可用</option></select><p class="section-copy">每次运行关联当前 Commit。手机需已安装对应测试包；链接可填写 FIR 分发页或安装包下载地址，无需 Jenkins 构建链接。控制台保留运行与复核证据。</p><div class="device-setup-grid">${field("buildUrl", "测试包 / 分发链接", "FIR 分发页或安装包下载链接")}<div class="field"><label>当前 Commit</label><input type="text" readonly value="${escapeHTML(task.git?.commitId || "尚未提交")}"></div>${field("packageVersion", "测试包版本", "1.18.0 (123)")}<div class="field"><label for="device-platform">平台</label><select id="device-platform" data-device-field="platform" ${locked ? "disabled" : ""}>${platforms.map(platform => `<option value="${platform}" ${draft.platform === platform ? "selected" : ""}>${platform === "ios" ? "iOS" : "Android"}</option>`).join("")}</select></div>${field("deviceId", "设备标识", "连接手机的设备 ID / UDID")}${field("appId", "应用标识", "com.example.game")}${draft.automationBackend === "appium" ? field("appiumUrl", "设备服务地址", "http://127.0.0.1:4723") : ""}</div><label class="choice"><input id="device-installedBuildConfirmed" type="checkbox" ${draft.installedBuildConfirmed ? "checked" : ""} ${locked ? "disabled" : ""}><span>我已确认手机安装的是上述链接对应的测试包，版本与当前任务提交一致。</span></label><div class="actions"><div class="actions-secondary">${running ? '<button id="cancelDeviceAcceptance" class="danger">停止自动验收</button>' : '<span class="hint">每次运行一个目标平台；所有目标平台完成必测后才算通过。</span>'}</div><div class="actions-primary"><button id="startDeviceAcceptance" class="primary" ${locked || casePlanError || !draft.installedBuildConfirmed ? "disabled" : ""}>开始 ${draft.platform === "ios" ? "iOS" : "Android"} 自动验收</button></div></div></section>`;
-    return `<section class="section">${supported ? "" : callout("服务需空闲后重启以启用此模式。", "warning")}${callout(approved ? "<strong>目标平台真机验收已通过。</strong> 当前完成状态以服务端记录为准，可回看各条操作与证据。" : "<strong>代码已提交，真机验收尚未完成。</strong> 请先安装测试包到手机，然后在目标平台逐条自动验收；异常或无法判断的条目会停留待复核。", approved ? "ok" : "warning")}${commitAssociation}<div class="summary-grid">${coverage}</div>${section.error ? callout(escapeHTML(section.error), "danger") : ""}</section>
-      ${connected ? setup : ""}${casePlan}${executionOptions}${connected ? "" : setup}${[...runs].reverse().map(renderDeviceRun).join("")}${bugfix}${eventLogDetails()}`;
+    return `<section class="section">${supported ? "" : callout("服务需空闲后重启以启用此模式。", "warning")}${callout(acceptanceNotice, approved ? "ok" : "warning")}${commitAssociation}<div class="summary-grid">${coverage}</div>${section.error ? callout(escapeHTML(section.error), "danger") : ""}${waitingImplementation || waitingDecision ? renderDeviceResultRecheck() : ""}</section>
+      ${task.reviewedExternalRegistration ? renderReviewedExternalReceipt(task.reviewedExternalRegistration) : ""}${task.git?.externalChainReview ? `<p>已登记独立补审的 ${task.git.externalChainReview.commits.length} 笔提交，最终 SHA 为 <code>${escapeHTML(task.git.externalChainReview.head)}</code>。</p>${(task.git.externalChainReview.evidenceOnlyPaths || []).map(path => `<p>批准方案副本，仅作审查资料 · <code>${escapeHTML(path)}</code></p>`).join("")}` : ""}${connected ? setup : ""}${casePlan}${executionOptions}${connected ? "" : setup}${[...runs].reverse().map(renderDeviceRun).join("")}${bugfix}${eventLogDetails()}`;
   }
 
   function captureDeviceAcceptanceFields() {
@@ -4723,6 +5251,64 @@
     if (health?.capabilities?.deviceAcceptanceDiscovery === true) invalidateDevicePreparation();
     saveUi();
     render();
+  }
+
+  function deviceResultBinding(value) {
+    const section = value?.deviceAcceptance;
+    if (!value?.git?.committed || !value.git.commitId || !section?.currentCaseDigest) return null;
+    const runs = [...(section.runs || [])].reverse();
+    const latest = deviceRequiredPlatforms(value).map(platform => runs.find(run => run.platform === platform
+      && (run.deviceKind || "real") === "real" && run.commitId === value.git.commitId && run.caseDigest === section.currentCaseDigest));
+    if (latest.some(run => !run?.id || run.status !== "passed" || !run.finishedAt || run.cleanupError || deviceRunPartial(run))) return null;
+    return {commitId: value.git.commitId, caseDigest: section.currentCaseDigest,
+      runIds: latest.map(run => run.id), revision: value.verification?.revision ?? 0};
+  }
+
+  function deviceResultRecheckPayload() {
+    const section = task?.deviceAcceptance;
+    if (health?.capabilities?.deviceAcceptanceResultRecheck !== true || task?.acceptanceMode !== "device_after_commit"
+        || !task.git?.committed || !task.git.commitId || !section?.currentCaseDigest || task.archivedAt || task.manualCompletion?.at
+        || task.activeJob || ["queued", "running"].includes(task.jobState) || ui.module !== "flow"
+        || currentStageId() !== activeFlowStageId()) return null;
+    const waiting = ["waiting_implementation", "waiting_decision"].includes(section.status) && task.stage === "verify";
+    const approved = section.status === "passed" && task.verification?.approved && task.verification.source === "device_acceptance"
+      && ["bugfix", "knowledge"].includes(task.stage) && ["idle", "complete"].includes(task.bugfix?.status || "idle");
+    if (!waiting && !approved) return null;
+    const binding = deviceResultBinding(task);
+    if (approved && JSON.stringify(task.verification.runIds) !== JSON.stringify(binding?.runIds)) return null;
+    return binding;
+  }
+
+  function renderDeviceResultRecheck() {
+    if (!deviceResultRecheckPayload()) return "";
+    return `<button type="button" id="recheckDeviceResult" ${busy ? "disabled" : ""}>重新核实验收结果</button>`;
+  }
+
+  async function recheckDeviceResult() {
+    if (busy) return;
+    const payload = deviceResultRecheckPayload();
+    if (!payload) return;
+    const taskId = task.id, projectId = currentProjectId;
+    const current = () => task?.id === taskId && currentProjectId === projectId
+      && JSON.stringify(deviceResultRecheckPayload()) === JSON.stringify(payload);
+    await withAction(async () => {
+      try {
+        const result = await post(`/api/tasks/${taskId}/device-acceptance/recheck-result`, payload);
+        if (!current()) return;
+        const binding = deviceResultBinding(result.task);
+        const approved = result.task?.verification?.approved;
+        if (result.task?.id !== taskId || !binding || binding.commitId !== payload.commitId || binding.caseDigest !== payload.caseDigest
+            || JSON.stringify(binding.runIds) !== JSON.stringify(payload.runIds) || ![payload.revision, payload.revision + 1].includes(binding.revision)
+            || approved && (result.task.verification.source !== "device_acceptance" || JSON.stringify(result.task.verification.runIds) !== JSON.stringify(payload.runIds))) {
+          throw new Error("验收记录在核实期间已变化，请刷新后查看最新结果。");
+        }
+        setTask(result.task, true);
+        if (approved) showToast("已按当前实施、审查和真机记录核验通过。");
+        else showToast(result.task.deviceAcceptance?.error || "验收仍有待处理项，请核对任务记录。", true);
+      } catch (error) {
+        if (current()) throw error;
+      }
+    });
   }
 
   async function recheckDeviceCommit() {
@@ -4790,7 +5376,10 @@
     payload.automationBackend = draft.automationBackend;
     payload.deviceKind = draft.deviceKind;
     payload.commitId = task.git.commitId;
-    if (deviceCasePlan() || draft.caseScope === "subset") payload.caseIndexes = [...draft.caseIndexes];
+    const allReady = task.deviceAcceptance?.casePlatforms && effectiveManualCases().every((item, index) =>
+      !deviceCaseApplies(index, draft.platform) || deviceCaseReadiness(item) === "ready");
+    if (draft.caseScope === "subset" || deviceCasePlan() && !allReady) payload.caseIndexes = [...draft.caseIndexes];
+    else if (deviceCasePlan()) payload.caseScope = "all";
     payload.logSource = draft.logSource;
     if (draft.logSource === "logviewer") payload.logviewerUrl = draft.logviewerUrl;
     await withAction(async () => {
@@ -5101,7 +5690,7 @@
     const lockedFileGroup = (items, title, reason) => items.length ? `<details class="commit-locked-files"><summary><strong>${title}（${items.length} 个）</strong>：${reason}</summary><div class="diff-wrap"><table class="diff-table"><thead><tr><th>状态</th><th>文件</th></tr></thead><tbody>${items.map((item) => `<tr><td class="diff-status">${escapeHTML(item.code)}</td><td class="mono">${escapeHTML(item.path)}</td></tr>`).join("")}</tbody></table></div></details>` : "";
     const confirmText = manualOnly ? "我已核对当前 Git 状态、文件选择与已有检查结果；人工确认只登记提交，待验事项继续保留。" : task.acceptanceMode === "device_after_commit" ? "我已确认文件选择与实施检查结果；提交后仍需打包并完成目标平台真机验收。" : "我已确认文件选择、自动验证和人工验收结果。";
     return `${task.commitOperation ? renderCommitOperation() : ""}<section class="section">${callout(`<strong>${inBugfix ? "Bug 修复的最后一步：写入 Git" : "最后一步：写入 Git"}。</strong> 只提交到当前 Worktree，不会 Push 或 Merge。`, "warning")}<p class="hint">配套验收 HTML 位于 docsRoot：<code>${escapeHTML(health?.paths?.docs || "")}</code>；它在仓库外时不属于此次提交。</p></section>
-      ${renderCommitBusinessRecheck()}${renderUnifiedCheckResults()}<section class="section" data-section-title="维护检查"><div class="section-heading"><h3>维护检查</h3><button id="recheckCommitChecks" ${recheckLocked ? "disabled" : ""}>重新核实维护检查</button></div><p class="hint">${recheckSupported ? "更新日志、Skill 等维护检查证据；业务检查过期时，请使用上方业务复核入口。" : "服务需空闲后更新并重启，才能重新核实当前版本；已填写内容会保留。"}</p></section>
+      ${health?.capabilities?.externalChainReview ? renderExternalChain() : ""}${renderCommitBusinessRecheck()}${renderUnifiedCheckResults()}<section class="section" data-section-title="维护检查"><div class="section-heading"><h3>维护检查</h3><button id="recheckCommitChecks" ${recheckLocked ? "disabled" : ""}>重新核实维护检查</button></div><p class="hint">${recheckSupported ? "更新日志、Skill 等维护检查证据；业务检查过期时，请使用上方业务复核入口。" : "服务需空闲后更新并重启，才能重新核实当前版本；已填写内容会保留。"}</p></section>
       ${!ownershipKnown ? callout("<strong>该任务缺少可靠的文件归属快照。</strong> 历史 Agent 文件清单不会再被当作 Stage 权限；请在控制台外手动按文件处理，或重新执行任务建立归属。", "warning") : ""}
       ${stagedOutsideTask.length ? callout(`<strong>暂存区已有 ${stagedOutsideTask.length} 项非当前任务内容。</strong> 为保证一键 Stage 后只有当前任务修改，按钮已锁定；请先在控制台外处理现有暂存区。`, "warning") : ""}
       <section class="section" id="commitFileSelection"><div class="section-heading"><div><p class="section-kicker">逐项选择</p><h3>当前任务实际修改 · ${escapeHTML(task.git.refreshedAt || "尚未刷新")}</h3></div><strong class="gate-progress">已选 ${commitPaths.selected.length} / ${commitPaths.available.length}</strong></div><p class="section-copy">勾选的文件会被提交，取消勾选的留在 Worktree。只有归属本任务、且内容与检查通过时一致的文件可以提交。</p>${businessRecheck.workingTree && businessRecheck.passed && !businessRecheck.blocked ? `<p class="section-copy"><button id="selectAllCommitRepairs" ${reviewedSelection.available ? "" : "disabled"}>全选本轮受审文件（${reviewedSelection.paths.length} 个）</button> 仅选择下方已复核且归属本任务的文件；不会自动提交，选择后需重新勾选确认框。</p>` : ""}<div class="diff-wrap commit-file-list"><table class="diff-table"><thead><tr><th>提交</th><th>状态</th><th>文件</th></tr></thead><tbody>${taskEntries.length ? taskEntries.map((item) => `<tr><td><input type="checkbox" data-commit-path="${escapeHTML(item.path)}" ${commitPaths.selected.includes(item.path) ? "checked" : ""} aria-label="选择提交 ${escapeHTML(item.path)}"></td><td class="diff-status">${escapeHTML(item.code)}</td><td class="mono">${escapeHTML(item.path)}</td></tr>`).join("") : '<tr><td colspan="3">当前任务没有可操作的实际修改</td></tr>'}</tbody></table></div>${lockedFileGroup(mixedEntries, "混合改动", "任务执行后又被改动，无法按文件安全拆分，已禁止 Stage/Commit。")}${lockedFileGroup(foreignEntries, "Worktree 其他改动", "非当前任务修改，已禁止 Stage/Commit。")}</section>
@@ -5441,6 +6030,8 @@
   function captureVisibleFields() {
     const values = {
       title: document.querySelector("#taskTitle")?.value,
+      autoDraftAtIntake: document.querySelector("#autoDraftAtIntake")?.checked,
+      planReviewLocal: document.querySelector("#planReviewLocal")?.value,
       deliveryKind: document.querySelector("#deliveryKind")?.value,
       acceptanceMode: document.querySelector("#acceptanceMode")?.value,
       sourceUrl: document.querySelector("#sourceUrl")?.value,
@@ -5487,13 +6078,38 @@
     dropZone.addEventListener("drop", (event) => { event.preventDefault(); dropZone.classList.remove("is-dragging"); choose(event.dataTransfer?.files); });
   }
 
+  function renderDecisionImpact() {
+    const impact = task?.directorDecisionImpact;
+    if (!impact?.id || !task?.directorDecisionPending || task.archivedAt) return "";
+    const running = task.activeJob === "directorDecisionImpact";
+    if (!running && !impact.userPaused && !["error", "interrupted", "partial"].includes(impact.status)) return "";
+    const action = running ? "stop" : "retry";
+    const label = running ? "停止复核" : "重新核对业务决定";
+    const status = running ? impact.logs?.at(-1)?.message || "正在核对最新决定对原方案、实现和验收的影响。" : impact.error || "复核已停止。";
+    return `<section class="section"><h3>业务决定复核</h3><p>${escapeHTML(status)}</p><button id="decisionImpactAction" data-action="${action}" ${busy || (running && impact.userPaused) ? "disabled" : ""}>${label}</button></section>`;
+  }
+
   function attachHandlers(stageId) {
+    on("decisionImpactAction", "click", event => {
+      const action = event.currentTarget.dataset.action;
+      const taskId = task.id, project = currentProjectId, runId = task.directorDecisionImpact.id;
+      withAction(async () => {
+        const result = await post(`/api/tasks/${taskId}/decision-impact/${action}`, {runId});
+        if (task?.id === taskId && currentProjectId === project) setTask(result.task, false);
+      }, true);
+    });
     on("acceptanceMode", "change", () => { captureVisibleFields(); render(); });
     on("acceptancePlatforms", "change", captureVisibleFields);
+    on("handoffTitle", "input", event => {
+      commitHandoffTitleDraft = {scope: task.commitAuthorizationScope, title: event.currentTarget.value};
+    });
+    if (health?.features?.manualContinuation) on("manualContinuationGrant", "click", changeManualContinuation);
+    on("changeCommitAuthorization", "click", changeCommitAuthorization);
     on("taskAcceptanceMode", "change", event => changeTaskAcceptanceMode(event.target.value));
     on("taskAcceptancePlatforms", "change", event => changeTaskAcceptanceMode(task.acceptanceMode || "manual_before_commit", event.target.value === "both" ? ["android", "ios"] : [event.target.value]));
     on("startDeviceAcceptance", "click", startDeviceAcceptance);
     on("recheckDeviceCommit", "click", recheckDeviceCommit);
+    on("recheckDeviceResult", "click", recheckDeviceResult);
     on("refreshConnectedDevices", "click", refreshConnectedDevices);
     on("prepareConnectedDevice", "click", prepareConnectedDevice);
     on("device-connectedDevice", "change", event => selectConnectedDevice(event.target.value));
@@ -5523,7 +6139,7 @@
       }
       saveUi();
     }));
-    ["device-caseScope", "device-logSource"].forEach(id => on(id, "change", () => {
+    ["device-caseScope", "device-logSource", "device-platform"].forEach(id => on(id, "change", () => {
       captureDeviceAcceptanceFields();
       ui.deviceAcceptanceDraft.installedBuildConfirmed = false;
       saveUi();
@@ -5536,7 +6152,7 @@
       render();
     }));
     on("device-installedBuildConfirmed", "change", () => { captureDeviceAcceptanceFields(); render(); });
-    if (task?.detailState?.status !== "pending" && stageId === "verify" && task?.acceptanceMode === "device_after_commit" && task.git?.committed && !task.activeJob && !task.archivedAt && !busy && health?.capabilities?.deviceAcceptance === true && health?.capabilities?.deviceAcceptanceDiscovery === true) {
+    if (task?.detailState?.status !== "pending" && stageId === "verify" && task?.acceptanceMode === "device_after_commit" && !["waiting_implementation", "waiting_decision"].includes(task.deviceAcceptance?.status) && task.git?.committed && !task.activeJob && !task.archivedAt && !busy && health?.capabilities?.deviceAcceptance === true && health?.capabilities?.deviceAcceptanceDiscovery === true) {
       const state = deviceDiscoveryState();
       if (!state.loaded && !state.loading && !state.error) Promise.resolve().then(() => {
         if (deviceDiscoveryState() === state && currentStageId() === "verify" && !state.loaded && !state.loading) refreshConnectedDevices();
@@ -5603,7 +6219,8 @@
       const cases = effectiveCases.length ? effectiveCases : [{ title: "主流程", steps: "按 Plan 执行一次完整主流程。", expected: "结果与验收口径一致。" }];
       const requiredIndexes = requiredManualIndexes(cases);
       const completedRequired = requiredIndexes.filter((index) => ui.checks[index]).length;
-      const completedAll = cases.filter((_, index) => ui.checks[index]).length;
+      const archived = new Set(materialCaseHistory(cases).map(row => row.index));
+      const completedAll = cases.filter((_, index) => !archived.has(index) && ui.checks[index]).length;
       const approve = document.querySelector("#approveVerification");
       if (approve) approve.disabled = !requiredIndexes.length || completedRequired !== requiredIndexes.length;
       const progress = document.querySelector(".gate-progress");
@@ -5728,8 +6345,19 @@
     on("retryExecutionTransport", "click", retryExecutionTransport);
     on("cancelExecution", "click", cancelExecution);
     on("acceptPartialExecution", "click", acceptPartialExecution);
+    on("checkReviewedExternalCommit", "click", checkReviewedExternalCommit);
+    on("registerReviewedExternalCommit", "click", registerReviewedExternalCommit);
+    on("previewWorktreeAdoption", "click", previewWorktreeAdoption);
+    on("worktreeAdoptionFields", "input", editWorktreeAdoption);
+    on("confirmWorktreeAdoption", "click", confirmWorktreeAdoption);
+    on("reviewedExternalReason", "input", event => {
+      if (reviewedExternalCheck?.scope !== reviewedExternalScope() || !reviewedExternalCheck?.candidate) return;
+      reviewedExternalCheck.reason = event.target.value;
+      document.getElementById("registerReviewedExternalCommit").disabled = busy || !reviewedExternalCheck.reason.trim();
+    });
     on("resetExecutionSession", "click", () => executePlan("", true));
     on("agentMemoryPanel", "toggle", (event) => { ui.agentMemoryOpen = event.currentTarget.open; saveUi(); });
+    on("handoffTimingPanel", "toggle", (event) => { ui.handoffTimingOpen = event.currentTarget.open; saveUi(); });
     attachKnowledgeUsageHandlers(stageContentEl);
     on("returnToExecution", "click", () => {
       captureVisibleFields();
@@ -5740,6 +6368,9 @@
     on("refreshGit", "click", refreshGit);
     on("recheckCommitChecks", "click", recheckCommitChecks);
     on("recheckCommitBusiness", "click", recheckCommitBusiness);
+    on("inspectExternalChain", "click", () => externalChainAction("inspect"));
+    on("reviewExternalChain", "click", () => externalChainAction("review"));
+    on("registerExternalChain", "click", () => externalChainAction("register"));
     on("recheckCommitWorkingTree", "click", recheckCommitWorkingTree);
     on("recheckCommitBusinessAtCommit", "click", recheckCommitBusiness);
     on("repairCommitBusiness", "click", repairCommitBusiness);
@@ -5811,6 +6442,7 @@
       }
     });
     on("baseBranch", "change", captureVisibleFields);
+    on("planReviewLocal", "input", captureVisibleFields);
     on("refreshBranches", "click", () => {
       captureVisibleFields();
       withAction(async () => {
@@ -6018,6 +6650,8 @@
         const body = {
           title: ui.title.trim(),
           intakeMode: ui.intakeMode,
+          ...(ui.autoDraftAtIntake && ui.intakeMode === "existing_requirement" ? {autoDraft: true} : {}),
+          planReviewAt: ui.intakeMode === "existing_requirement" && ui.planReviewLocal ? new Date(ui.planReviewLocal).toISOString() : "",
           deliveryKind: ui.deliveryKind || "implementation",
           acceptanceMode: ui.acceptanceMode || "manual_before_commit",
           acceptancePlatforms: ui.acceptancePlatforms || ["android", "ios"],
@@ -6058,6 +6692,8 @@
     if (ui.sourceType === "file" && !selectedFile) return showToast("请重新选择要上传的策划文档。", true);
     await withAction(async () => {
       const body = { title: ui.title.trim(), workflowMode: ui.workflowMode, deliveryKind: ui.deliveryKind || "implementation", acceptanceMode: ui.acceptanceMode || "manual_before_commit", acceptancePlatforms: ui.acceptancePlatforms || ["android", "ios"], sourceType: ui.sourceType, sourceUrl: ui.sourceUrl.trim(), sourceText: ui.sourceText, baseBranch: ui.baseBranch.trim() || health?.project?.defaultBaseBranch || "main" };
+      if (ui.autoDraftAtIntake && ui.workflowMode !== "quick") body.autoDraft = true;
+      if (ui.planReviewLocal) body.planReviewAt = new Date(ui.planReviewLocal).toISOString();
       if (ui.sourceType === "link") {
         const options = newSourceReadingOptions();
         body.sourceReader = options.reader;
@@ -6170,7 +6806,10 @@
     if (generatePlan && !window.confirm("确认生成方案草案？\n\n如果写方案时发现还缺信息，需要先查清才能批准。")) return;
     await withAction(async () => {
       const answers = collectAnswers();
-      const result = await post(`/api/tasks/${task.id}/${generatePlan ? "plan" : "discussion"}`, { answers, note: ui.discussionNote.trim() });
+      const result = await post(`/api/tasks/${task.id}/${generatePlan ? "plan" : "discussion"}`, {
+        answers, note: ui.discussionNote.trim(), questionPublication: task.discussion?.questionPublication,
+        questionChoices: Object.fromEntries(Object.keys(answers).map(id => [id, ui.answers[id]]))
+      });
       ui.discussionNote = "";
       if (!generatePlan) { ui.answers = {}; ui.customAnswers = {}; }
       if (generatePlan && result.task?.activeJob === "plan") {
@@ -6211,9 +6850,12 @@
 
   async function approvePlan() {
     await withAction(async () => {
-      const result = await post(`/api/tasks/${task.id}/plan/approve`, { approved: true });
+      const approval = {approved: true};
+      if (task.manualContinuationBasis?.execute) approval.approvalScope = task.manualContinuationBasis.execute;
+      const result = await post(`/api/tasks/${task.id}/plan/approve`, approval);
       setTask(result.task, true);
-      showToast(task.worktree?.imported ? "Plan 已批准，已有 Worktree 校验完成；尚未写入 Plan。" : "Plan 已批准，Worktree dry-run 完成。这里只预检，尚未创建。" );
+      showToast(["preparing", "started"].includes(task.manualContinuation?.execute?.status)
+        ? "方案已批准，正在按授权准备工作树和实施。" : "方案已批准，Worktree 预检完成。");
     });
   }
 
@@ -6240,14 +6882,17 @@
     const userNote = submitted.discussionNote;
     const note = `请对当前实施阻塞继续只读核实：${JSON.stringify(issues)}。先完成现有项目、已授权文档和工具能提供的只读证据核实，逐项记录结论、证据与下一步。区分真正实施前必须解决的缺口与实现后才能完成的编译、SDK 或真机验收，后者应列为待验证项。仍缺外部证据时明确缺少什么、为什么阻塞、需要谁提供什么，不要反复生成带有相同未核实问题的 Plan。不要改产品范围、修改项目文件、自动批准 Plan 或开始执行。`;
     await withAction(async () => {
-      const answers = collectAnswers();
+      const answers = collectAnswers({ partial: true });
+      const questionPublication = task.discussion?.questionPublication;
+      const questionChoices = Object.fromEntries(Object.keys(answers).map(id => [id, ui.answers[id]]));
       if (fromPlan) {
         const returned = await post(`/api/tasks/${taskId}/plan/return-discussion`);
         if (task?.id !== taskId || currentProjectId !== projectId) return;
         setTask(returned.task, true);
       }
       if (task?.id !== taskId || task.stage !== "discuss" || task.activeJob) throw new Error("任务状态已变化，请刷新后再继续查证。");
-      const result = await post(`/api/tasks/${taskId}/discussion`, { answers, note: userNote.trim() ? `${note}\n\n本次补充说明：\n${userNote}` : note, userNote, recheckBlockers: true });
+      const result = await post(`/api/tasks/${taskId}/discussion`, { answers, note: userNote.trim() ? `${note}\n\n本次补充说明：\n${userNote}` : note,
+        userNote, recheckBlockers: true, questionPublication, questionChoices });
       clearSubmittedTaskDraft(taskId, projectId, submitted);
       if (task?.id !== taskId || currentProjectId !== projectId) return;
       setTask(result.task, true);
@@ -6433,6 +7078,94 @@
       if (task?.id !== taskId || currentProjectId !== projectId) return;
       setTask(result.task, false);
       showToast("已提交重试，恢复后继续原流程；已有问题和验收记录保留。");
+    });
+  }
+
+  async function checkReviewedExternalCommit() {
+    const scope = reviewedExternalScope();
+    if (!scope || busy) return;
+    captureVisibleFields();
+    const taskId = task.id;
+    reviewedExternalCheck = null;
+    await withAction(async () => {
+      const {candidate} = await api(`/api/tasks/${taskId}/reviewed-external-candidate`, {cache: "no-store"});
+      if (reviewedExternalScope() !== scope) return;
+      if (candidate !== null && (!candidate?.head || !candidate.digest || !candidate.reviewId
+          || !Array.isArray(candidate.blockerIds) || !candidate.blockerIds.length || !Array.isArray(candidate.blockers)
+          || candidate.blockerIds.length !== candidate.blockers.length
+          || new Set(candidate.blockerIds).size !== candidate.blockerIds.length
+          || !candidate.blockerIds.every(id => candidate.blockers.some(item => item?.id === id && item.label)))) {
+        throw new Error("服务返回的审查或阻塞资料不完整，请重新核对已有提交。");
+      }
+      reviewedExternalCheck = {scope, candidate, reason: ""};
+    });
+  }
+
+  async function previewWorktreeAdoption() {
+    const scope = worktreeAdoptionScope();
+    if (!scope || busy) return;
+    const taskId = task.id;
+    captureVisibleFields();
+    worktreeAdoption = null;
+    await withAction(async () => {
+      const {candidate} = await api(`/api/tasks/${taskId}/execution/worktree-candidate`, {cache: "no-store"});
+      if (worktreeAdoptionScope() !== scope) return;
+      const sha = /^[0-9a-f]{64}$/;
+      if (candidate !== null && (candidate?.taskId !== taskId || candidate.branch !== task.worktree.branch
+          || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(candidate.head) || !sha.test(candidate.digest)
+          || !Array.isArray(candidate.files) || !candidate.files.length
+          || !candidate.files.every(file => typeof file?.path === "string" && file.path.length
+              && ["owned_revision", "new_evidence"].includes(file.kind) && sha.test(file.sha256)
+              && (file.references == null || (Array.isArray(file.references) && file.references.every(ref => typeof ref?.path === "string"))))
+          || new Set(candidate.files.map(file => file.path)).size !== candidate.files.length)) {
+        throw new Error("返回的任务、分支或候选文件摘要不完整，请重新核对。");
+      }
+      worktreeAdoption = {scope, candidate, selected: new Set(), reason: "", evidence: ""};
+    });
+  }
+
+  async function confirmWorktreeAdoption() {
+    const scope = worktreeAdoptionScope();
+    const draft = worktreeAdoption;
+    if (!scope || busy || draft?.scope !== scope || !draft.candidate || !worktreeFilesReady(draft)) return;
+    const taskId = task.id, selection = taskSelectionVersion, project = projectSelectionVersion;
+    const files = draft.candidate.files.filter(file => draft.selected.has(file.path))
+      .map(({path, sha256}) => ({path, sha256}));
+    if (!files.length || files.length !== draft.selected.size) return;
+    captureVisibleFields();
+    await withAction(async () => {
+      if (worktreeAdoptionScope() !== scope || worktreeAdoption !== draft) return;
+      worktreeAdoption = null;
+      const result = await post(`/api/tasks/${taskId}/execution/adopt-worktree-candidate`,
+        {digest: draft.candidate.digest, files, confirmCandidateScope: true,
+          reason: draft.reason.trim(), evidence: draft.evidence.trim()}, {retryToken: false});
+      if (task?.id !== taskId || projectSelectionVersion !== project || taskSelectionVersion !== selection) return;
+      if (result.task?.id !== taskId) throw new Error("返回的任务与所选任务不同，请刷新查看登记结果。");
+      setTask(result.task, false);
+      showToast(result.reviewQueued === true ? "所选文件已登记，独立审查已排队。" : "所选文件已登记，请按当前执行阶段继续。");
+    });
+  }
+
+  async function registerReviewedExternalCommit() {
+    const scope = reviewedExternalScope();
+    const check = reviewedExternalCheck;
+    if (!scope || busy || check?.scope !== scope || !check.candidate || !check.reason.trim()) return;
+    const {head, digest, reviewId, blockerIds} = check.candidate;
+    const reason = check.reason.trim();
+    const taskId = task.id;
+    const selection = taskSelectionVersion;
+    const project = projectSelectionVersion;
+    if (!window.confirm(`确认登记提交 ${head} 并转至真机验收？\n\n上述 ${blockerIds.length} 项阻塞继续保留。\n授权说明：${reason}`)) return;
+    captureVisibleFields();
+    await withAction(async () => {
+      if (reviewedExternalScope() !== scope || reviewedExternalCheck !== check) return;
+      reviewedExternalCheck = null;
+      const result = await post(`/api/tasks/${taskId}/commit/register-reviewed-external`,
+        {head, digest, reviewId, blockerIds, reason}, {retryToken: false});
+      if (projectSelectionVersion !== project || taskSelectionVersion !== selection || task?.id !== taskId) return;
+      if (result.task?.id !== taskId) throw new Error("返回的任务与所选任务不一致，请刷新查看登记结果。");
+      setTask(result.task, true);
+      showToast("已登记外部提交，等待构建及真机验收。");
     });
   }
 

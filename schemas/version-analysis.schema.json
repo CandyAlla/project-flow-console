@@ -226,6 +226,14 @@
             "minLength": 1,
             "maxLength": 200
           },
+          "handoffKind": {
+            "type": "string",
+            "enum": ["implementation", "decision", "material"]
+          },
+          "handoffReference": {
+            "type": "string",
+            "maxLength": 4000
+          },
           "strength": {
             "type": "string",
             "enum": [
@@ -294,6 +302,8 @@
         "required": [
           "prerequisiteId",
           "dependentId",
+          "handoffKind",
+          "handoffReference",
           "strength",
           "certainty",
           "reason",

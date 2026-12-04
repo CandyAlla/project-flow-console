@@ -84,6 +84,72 @@ class CheckDependenciesTests(unittest.TestCase):
         selected = results.context_for_check(self.context(task), self.item())
         self.assertEqual(results.evidence_freshness(items[0]["verification_context"], selected)["status"], "stale")
 
+    def test_new_discussion_binds_reviewed_local_inputs_only_after_plan_approval(self):
+        contract = self.task()["ruleContract"]
+        check = {**contract["checks"][0], "executor": "local_check"}
+        inputs = {"checker_paths": ["Tools/check.py", "Tools/helper.py"], "config_paths": ["Config/table.json"],
+                  "business_paths": ["src/logic.cs"], "consumer_paths": ["src/Caller.cs"]}
+        paths = sorted(path for group in inputs.values() for path in group)
+        for name in paths:
+            path = self.root / name
+            path.parent.mkdir(exist_ok=True)
+            path.write_text("original " + name)
+        doc_check = {**check, "check_id": "documented-data", "scope": "task data contract"}
+        payload = {"rule_contract": {"rules": contract["rules"], "checks": [check, doc_check]},
+                   "local_check_input_reviews": [
+                       {"check_id": check["check_id"], "scope": check["scope"], "inputs": inputs},
+                       {"check_id": doc_check["check_id"], "scope": doc_check["scope"],
+                        "inputs": {**inputs, "config_paths": ["Doc/task.md"]}}]}
+        task = {}
+        approved = task_rules.normalize_discussion_check_updates(task, payload)
+        task_rules.update_from_discussion(task, approved, "discussion")
+        task["plan"] = {"ruleContractDigest": task_rules.plan_binding(task)}
+        self.assertEqual(dependencies.observe(task, self.root), {})
+        task_rules.confirm(task, "approved")
+        self.assertEqual(paths, task_rules.check_binding(task, "business", "src behavior")["input_dependencies"]["paths"])
+        doc_item = self.item(check_id=doc_check["check_id"], scope=doc_check["scope"])
+        rows, _ = results.merge_verification([], [self.item(), doc_item], context=self.context(task))
+        by_id = {row["check_id"]: row for row in rows}
+        (self.root / "Doc/task.md").write_text("report edited")
+        def freshness(row):
+            return results.evidence_freshness(row["verification_context"],
+                results.context_for_check(self.context(task), row), require_run=True)["status"]
+        self.assertEqual({key: freshness(row) for key, row in by_id.items()},
+                         {"business": "current", "documented-data": "stale"})
+        for name in paths:
+            with self.subTest(name=name):
+                path = self.root / name
+                original = path.read_text()
+                path.write_text("changed input")
+                self.assertEqual(freshness(by_id["business"]), "stale")
+                path.write_text(original)
+
+    def test_new_declarations_fail_closed_without_reclassifying_in_flight_or_older_reports(self):
+        contract = self.task()["ruleContract"]
+        checks = [{**contract["checks"][0], "executor": "local_check",
+                   "input_dependencies": {"complete": True, "paths": ["src"]}}]
+        old = {"rule_contract": {"rules": contract["rules"], "checks": checks}}
+        self.assertEqual(old, task_rules.normalize_discussion_check_updates({}, old))
+        inputs = {"checker_paths": ["Tools/check.py"], "config_paths": [],
+                  "business_paths": ["src/logic.cs"], "consumer_paths": []}
+        row = {"check_id": "business", "scope": "src behavior", "inputs": inputs}
+        def normalized(check, rows):
+            result = task_rules.normalize_discussion_check_updates({}, {"local_check_input_reviews": rows,
+                "rule_contract": {"rules": contract["rules"], "checks": [check]}})
+            return result["rule_contract"]["checks"][0]["input_dependencies"]
+        for rows in ([], [row], [{**row, "inputs": {"whole_candidate_reason": "依赖 SDK 返回的配置"}}]):
+            self.assertIsNone(normalized(checks[0], rows))
+        uncited_caller = {**checks[0], "input_dependencies": None,
+                          "pass_criteria": "核验 Tools/check.py:14 和 src/runtime/Caller.cs 的调用关系"}
+        self.assertIsNone(normalized(uncited_caller, [row]))
+        traced = {**row, "inputs": {**inputs, "consumer_paths": ["src/runtime"]}}
+        self.assertIsNotNone(normalized(uncited_caller, [traced]))
+        for executor, phase in (("independent_review", "implementation"), ("manual_acceptance", "acceptance"),
+                                (None, "implementation")):
+            self.assertIsNone(normalized({**checks[0], "phase": phase, "executor": executor}, [row]))
+        self.assertIsNone(normalized({**checks[0], "input_dependencies": None}, [row, row]))
+        self.assertIsNone(normalized(checks[0], [{**row, "scope": "different"}]))
+
     def test_ignored_new_and_deleted_files_and_empty_directory_change_fingerprint(self):
         original = dependencies.fingerprint(self.root, ["src"])
         for path in ("src/new.cs", "src/cache.ignored"):

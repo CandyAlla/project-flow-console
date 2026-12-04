@@ -29,6 +29,20 @@ class ScopedManualCaseFlowTests(unittest.TestCase):
     code_path = fixtures.BaselineLogFlowTests.code_path
     scanner_path = fixtures.BaselineLogFlowTests.scanner_path
 
+    def test_detail_exposes_cited_approved_steps_only_in_read_projection(self):
+        task_id = self.seed_execution_task()
+        task = server.TASKS[task_id]
+        body = "| 用例 | 操作 | 预期 |\n| --- | --- | --- |\n| PK03 | 从旧包覆盖安装 | 进度保留 |"
+        task["plan"].update(approved=True, markdown=body, result={"markdown": body})
+        case = {"title": "升级", "required": True, "steps": ["按 Plan PK03 测试"]}
+        task["execution"]["result"] = {"manual_cases": [case]}
+        detail = server.get_task_copy(task_id)
+        reference = detail["execution"]["manualCaseRouting"]["approvedPlanReferences"][0]["rows"][0]
+        self.assertEqual((reference["id"], reference["operation"], reference["expected"]), ("PK03", "从旧包覆盖安装", "进度保留"))
+        self.assertEqual(task["execution"]["result"]["manual_cases"], [case])
+        self.assertNotIn("manualCaseRouting", task["execution"])
+        self.assertFalse(task["verification"]["approved"])
+
     def ready(self):
         task_id = self.seed_log_baseline()
         payload = self.failed_log_result()

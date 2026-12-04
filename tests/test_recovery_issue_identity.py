@@ -244,6 +244,23 @@ class RecoveryIssueIdentityTests(unittest.TestCase):
         waiting = {**self.row, "route": "verification", "binding": {"phase": "acceptance"}}
         self.assertEqual(identities.reconcile([self.issue()], [waiting], close_current=True)[0]["status"], "actionable")
 
+    def test_observed_failed_diagnostic_defers_only_the_exact_check_to_acceptance(self):
+        row = self.passed(status="failed", route="verification", source="observed",
+                          reason_category="pending_acceptance", next_action="真包覆盖升级并验证原进度。")
+        message = identities.blocker_message(row)
+        issue = self.issue(finding=message)
+        original = copy.deepcopy((row, issue))
+        routed = identities.reconcile([issue], [row], close_current=True)[0]
+        self.assertEqual((routed["status"], routed["next_action"]), ("pending_verification", row["next_action"]))
+        self.assertIn(row["evidence"][0], routed["evidence"])
+        self.assertEqual((row, issue), original)
+        for rows, finding in (([row], message + "；原存档已实测丢失"), ([dict(row, source="reported")], message),
+                              ([dict(row, freshness={"status": "stale"})], message),
+                              ([row, dict(row, route="blocking", record_id="other")], message)):
+            with self.subTest(rows=rows, finding=finding):
+                result = identities.reconcile([self.issue(finding=finding)], rows, close_current=True)
+                self.assertEqual(result[0]["status"], "actionable")
+
     def test_server_observed_scope_notice_closes_only_recovery_issue_not_failed_record(self):
         notice = self.passed(status="failed", source="observed", route="notice")
         original = copy.deepcopy(notice)

@@ -369,6 +369,13 @@
 
     .task-filter.active { border-color: var(--line-strong); background: var(--surface); color: var(--ink); font-weight: 750; }
 
+    .decision-inbox { padding: 8px; border-bottom: 1px solid var(--line); }
+    .decision-inbox h3 { margin: 0 0 5px; font-size: .86rem; }
+    .decision-inbox button { display: block; width: 100%; text-align: left; margin: 3px 0; padding: 6px 8px; }
+    .decision-inbox button span { margin-left: .5em; color: var(--accent-strong); }
+    .decision-inbox small { display: block; color: var(--muted); overflow-wrap: anywhere; }
+    #decisionInbox { max-height: 23vh; overflow-y: auto; }
+
     .task-list { min-height: 120px; overflow-y: auto; padding: 7px; scrollbar-width: thin; }
     .task-empty { margin: 0; padding: 22px 12px; color: var(--muted); font-size: .84rem; text-align: center; }
 
@@ -1320,6 +1327,17 @@
     .event-log { display: grid; gap: 7px; margin-top: 12px; color: var(--muted); font-size: .84rem; }
     .event-row { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 9px; }
 
+    .handoff-timing { overflow-wrap: anywhere; }
+    .handoff-round { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+    .handoff-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+    .handoff-title span, .handoff-round dt { color: var(--muted); font-size: .79rem; }
+    .handoff-round p { margin-top: 5px; font-size: .84rem; }
+    .handoff-round dl { display: grid; gap: 8px 12px; margin: 12px 0 0; }
+    .handoff-times { grid-template-columns: repeat(auto-fit, minmax(min(142px, 100%), 1fr)); }
+    .handoff-durations { grid-template-columns: repeat(auto-fit, minmax(min(104px, 100%), 1fr)); padding: 9px 12px; background: var(--soft); }
+    .handoff-round dd { margin: 3px 0 0; font-size: .85rem; font-variant-numeric: tabular-nums; }
+    .handoff-durations dd:first-of-type { font-weight: 700; }
+
     details.agent-memory {
       max-width: none;
       margin: 0 0 28px;
@@ -1853,6 +1871,7 @@
         </div>
         <div class="task-sidebar-actions">
           <button class="small ghost" id="taskNotificationsButton" type="button" aria-pressed="false">开启任务通知</button>
+          <button class="small ghost" id="deliveryHandoffsButton" type="button" hidden>审批与出包</button>
           <button class="small ghost" id="knowledgeCenterButton" type="button">经验库</button>
           <button class="small ghost" id="selectVersionButton" type="button" hidden>选择版本</button>
           <button class="small ghost" id="worktreeManagerButton" type="button">清理 Worktree</button>
@@ -1860,12 +1879,15 @@
           <button class="small primary" id="createTaskButton" type="button">＋ 新建</button>
         </div>
       </div>
+      <div>
+      <div id="decisionInbox" hidden></div>
       <div class="task-filters" role="group" aria-label="筛选需求任务">
         <button class="task-filter active" type="button" data-task-filter="all">全部</button>
         <button class="task-filter" type="button" data-task-filter="running">运行</button>
         <button class="task-filter" type="button" data-task-filter="attention">待处理</button>
         <button class="task-filter" type="button" data-task-filter="pendingTesting" title="已进入测试验收阶段，尚未完成验收">待测试</button>
         <button class="task-filter" type="button" data-task-filter="done">完成</button>
+      </div>
       </div>
       <div class="task-list" id="taskList" aria-label="需求任务列表"></div>
       <p class="task-sidebar-note" id="schedulerNote">不同需求可并行；切换页面不会停止后台任务。</p>
@@ -1943,6 +1965,14 @@
     </form>
   </dialog>
 
+  <dialog class="project-dialog" id="deliveryHandoffsDialog" aria-labelledby="deliveryHandoffsTitle">
+    <div class="project-dialog-head"><h2 id="deliveryHandoffsTitle">审批与出包</h2></div>
+    <div class="project-dialog-body" id="deliveryHandoffsBody" aria-live="polite"></div>
+    <div class="project-dialog-actions">
+      <button type="button" id="refreshDeliveryHandoffs">刷新清单</button>
+      <button type="button" id="closeDeliveryHandoffs">关闭</button>
+    </div>
+  </dialog>
   <dialog class="project-dialog" id="versionDialog" aria-labelledby="versionDialogTitle">
     <form id="versionSelectionForm">
       <div class="project-dialog-head">

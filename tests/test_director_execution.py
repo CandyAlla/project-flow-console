@@ -341,6 +341,165 @@ class DirectorExecutionTests(unittest.TestCase):
                 self.assertEqual(self.advance()["status"], "blocked")
         self.assertEqual(len(self.jobs), 1)
 
+    def local_change_discussion(self, *, scope="local", linked_check="locality", checks=True,
+                                device_platforms=(), device_check=False, device_scope="目标设备的首次提示"):
+        self.advance()
+        task = self.idle("discuss")
+        criterion = "新建计时器停留一秒 [自动测试: python3 -B -m unittest discover -s tests -p test_timer.py]"
+        proposal = {"rules": [{"id": "timer", "statement": "计时器停留一秒", "source": "本次需求",
+                               "expected_behavior": "停留一秒", "applies_to": [], "excludes": []}],
+                    "checks": [{"check_id": "duration", "scope": "新建计时器", "rule_ids": ["timer"],
+                                "phase": "implementation", "required": True, "pass_criteria": criterion,
+                                "input_dependencies": {"paths": ["timer.py", "tests/test_timer.py"],
+                                                       "complete": True}}] if checks else []}
+        if device_check:
+            proposal["checks"].append({"check_id": "display", "scope": device_scope, "rule_ids": ["timer"],
+                                       "phase": "acceptance", "required": True,
+                                       "pass_criteria": "新建计时器后录制首次提示，显示一秒后消失。"})
+        payload = {"worktree_slug": "adjust-timer-duration", "summary": "只调整停留时间。",
+                   "confirmed_facts": ["目标是一秒。"], "assumptions": [], "questions": [], "ready_for_plan": True,
+                   "blocking_issues": [], "rule_contract": proposal,
+                   "technical_checks": [{"id": "locality", "status": "verified", "finding": "只改变一个默认值",
+                                         "evidence": ["timer.py:4 提示计时器只有此处设置初始时长。"], "next_action": ""}],
+                   "plan_routing": {"scope": scope, "scope_check_id": linked_check,
+                                    "device_cases": [{"check_id": "display", "scope": device_scope,
+                                                      "platforms": list(device_platforms), "action": "点首次提示后等待",
+                                                      "evidence": "保留含计时器的屏幕录像"}] if device_platforms else []}}
+        with mock.patch.object(server, "skill_chain_text", return_value="fixture"), \
+                mock.patch.object(server, "shared_memory_context", return_value=""), \
+                mock.patch.object(server, "run_planning_read", return_value=(payload, "read-only")):
+            server.initial_discussion_job(self.task_id)
+        return task, criterion
+
+    def test_local_change_publishes_exact_acceptance_then_dispatches_standard_reviewed_execution(self):
+        import director_acceptance
+        task, criterion = self.local_change_discussion()
+        self.assertIn("轻量执行单", self.advance()["reason"])
+        self.assertEqual(task["plan"]["selectedBy"], "director")
+        self.assertEqual(task["plan"]["result"]["acceptance"], [criterion])
+        self.assertTrue(director_acceptance.allows_empty_cases(task, {"directorUnitTests": True}))
+        sheet = Path(task["plan"]["finalPath"]).read_text()
+        self.assertIn(criterion, sheet)
+        self.assertNotIn("用户已完成需求澄清", sheet)
+        self.assertNotIn("用户选择澄清后直接执行", server.build_agent_memory(task)["completedSteps"])
+        self.assertFalse(task["verification"]["approved"])
+        self.assertEqual(self.advance()["status"], "preparing")
+        self.assertEqual(self.jobs[-1][0], "worktree")
+        self.jobs[-1][1]()
+        self.idle("execute")
+        self.assertEqual(self.advance()["status"], "running")
+        self.assertEqual(self.jobs[-1][0], "execution")
+        self.assertEqual(task["execution"]["flowMode"], "standard")
+        self.assertEqual(task["execution"]["automaticRecovery"]["policy"], "until_review_v1")
+        self.assertNotIn("plan", [job for job, _ in self.jobs])
+
+    def test_full_plan_for_unverified_scope_uncovered_acceptance_or_changed_dispatch_inputs(self):
+        for scope, check, covered, change in [
+                ("full", "", True, ""), ("uncertain", "", True, ""), ("local", "unrelated", True, ""),
+                ("local", "locality", False, ""), ("local", "locality", True, "guidance"),
+                ("local", "locality", True, "source"), ("local", "locality", True, "acceptance"),
+                ("local", "locality", True, "policy"), ("local", "locality", True, "adopt")]:
+            with self.subTest(scope=scope, check=check, covered=covered, change=change):
+                self.task_id = str(uuid.uuid4())
+                task, _ = self.local_change_discussion(scope=scope, linked_check=check, checks=covered)
+                if change == "guidance":
+                    self.req["directorGuidance"] = {"decisions": ["本次需兼容存档升级"]}
+                elif change == "source":
+                    task["source"]["text"] += "本次需核实跨端差异。"
+                elif change == "acceptance":
+                    server.set_acceptance_mode(self.task_id, server.device_acceptance.DEVICE, ["ios"])
+                policy = {}
+                if change == "policy":
+                    policy = {"directorUnitTests": False}
+                elif change == "adopt":
+                    policy = {"directorAcceptanceMode": server.device_acceptance.DEVICE}
+                    self.req["description"] += "\n目标平台：iOS"
+                with mock.patch.dict(server.PROJECT_PROFILE["verification"], policy):
+                    self.assertEqual(self.advance()["status"], "preparing")
+                if change == "adopt":
+                    self.assertEqual(task["acceptancePlatforms"], ["ios"])
+                    self.assertTrue(server.device_acceptance.enabled(task))
+                self.assertEqual(self.jobs[-1][0], "discussion" if change == "guidance" else "plan")
+                self.assertFalse(task["plan"]["approved"])
+                self.req.pop("directorGuidance", None)
+
+    def test_device_sheet_requires_cases_and_coverage_of_current_target_platforms(self):
+        with mock.patch.dict(server.PROJECT_PROFILE["verification"], {"directorAcceptanceMode": server.device_acceptance.DEVICE}):
+            for platforms, has_check, scope, direct in [
+                    (["android", "ios"], False, "目标设备", False), (["android"], True, "目标设备", False),
+                    (["android", "ios"], True, "Android 手势导航设备", False),
+                    (["android", "ios"], True, "目标设备", True)]:
+                with self.subTest(platforms=platforms, has_check=has_check, scope=scope):
+                    self.task_id = str(uuid.uuid4())
+                    task, _ = self.local_change_discussion(device_platforms=platforms, device_check=has_check,
+                                                           device_scope=scope)
+                    self.assertEqual(self.advance()["status"], "preparing")
+                    self.assertEqual(task["plan"]["approved"], direct)
+                    if direct:
+                        self.assertIn("Android、iOS 真机", task["plan"]["markdown"])
+                        for label in ("Android", "iOS"):
+                            self.assertIn(f"{label} · display · 目标设备：点首次提示后等待", task["plan"]["markdown"])
+                        self.assertIn("取证：保留含计时器的屏幕录像", task["plan"]["markdown"])
+                        self.assertIn("新建计时器后录制首次提示，显示一秒后消失。", task["plan"]["result"]["acceptance"])
+                        self.assertFalse(task["verification"]["approved"])
+                    else:
+                        self.assertEqual(self.jobs[-1][0], "plan")
+
+    def test_local_plan_rechecks_lease_and_does_not_publish_after_pause(self):
+        task, _ = self.local_change_discussion()
+        permitted = True
+        def pause(_candidate):
+            nonlocal permitted
+            permitted = False
+            return "preview"
+        with mock.patch.object(server, "worktree_preview", side_effect=pause):
+            result = director_execution.advance(server, self.req, self.task_id, version="2.1.0",
+                                                authorized=lambda: permitted)
+        self.assertEqual(result["status"], "waiting")
+        self.assertEqual(task["stage"], "discuss")
+        self.assertFalse(task["plan"]["approved"])
+        self.assertFalse((server.task_dir(self.task_id) / "direct-execution.md").exists())
+
+    def test_scheduled_local_change_waits_for_human_plan_approval(self):
+        import delivery_handoff
+        task, _ = self.local_change_discussion()
+        task["handoffSchedule"] = {"planReviewAt": "2020-01-01T00:00:00Z"}
+        self.assertEqual(self.advance()["status"], "preparing")
+        self.assertEqual(self.jobs[-1][0], "plan")
+        task = self.idle("plan")
+        draft = self.root / "plan.md"
+        draft.write_text("# 待人工签核\n")
+        task["plan"].update(status="ready", result={"blocking_issues": []}, markdown=draft.read_text(),
+                            draftPath=str(draft), ruleContractDigest=server.task_rules.current_digest(task))
+        self.assertEqual(self.advance()["status"], "waiting")
+        self.assertEqual(delivery_handoff.approval_status(server.DEVICE_CONTROLLER, task), "ready")
+        self.assertFalse(task["plan"]["approved"])
+        self.save.stop()
+        task["runtimeObservability"] = {"waitHistory": []}
+        server.save_task_locked(task)
+        self.assertEqual(task["runtimeObservability"]["wait"]["reason"], "plan_approval")
+        schedule = task.pop("handoffSchedule")
+        server.save_task_locked(task)
+        self.assertIsNone(task["runtimeObservability"]["wait"])
+        task["handoffSchedule"] = schedule
+        server.approve_plan(self.task_id)
+        self.assertEqual(task["plan"]["approvedBy"], "user")
+        self.assertEqual(task["stage"], "worktree")
+
+    def test_signoff_requested_during_automatic_plan_preview_wins(self):
+        self.advance()
+        task = self.idle("plan")
+        draft = self.root / "plan.md"
+        draft.write_text("# 待核对\n")
+        task["plan"].update(status="ready", result={"blocking_issues": []}, markdown=draft.read_text(), draftPath=str(draft))
+        def request_review(_task):
+            task["handoffSchedule"] = {"requirePlanApproval": True}
+            return "preview"
+        with mock.patch.object(server, "worktree_preview", side_effect=request_review):
+            self.advance()
+        self.assertFalse(task["plan"]["approved"])
+        self.assertEqual(self.advance()["status"], "waiting")
+
     def test_creates_once_and_reuses_real_plan_worktree_and_standard_execution_entry(self):
         self.assertEqual(self.advance()["status"], "preparing")
         task = server.TASKS[self.task_id]
@@ -365,6 +524,7 @@ class DirectorExecutionTests(unittest.TestCase):
         task["plan"].update(status="ready", result={"blocking_issues": []}, markdown=draft.read_text(), draftPath=str(draft))
         self.assertEqual(self.advance()["status"], "preparing")
         self.assertTrue(task["plan"]["approved"])
+        self.assertEqual(task["plan"]["approvedBy"], "director")
         self.assertEqual(task["stage"], "worktree")
         self.assertEqual(self.advance()["status"], "preparing")
         self.assertEqual(self.jobs[-1][0], "worktree")
@@ -413,6 +573,88 @@ class DirectorExecutionTests(unittest.TestCase):
                     if first_job == "sourceRead":
                         self.advance(create=False)
                         self.assertEqual(len(self.jobs), 1)
+
+    def test_bound_version_references_reach_first_discussion_and_late_output_loses_its_basis(self):
+        import hashlib
+        self.save.stop()
+        (self.repo / "source.txt").write_text("verified line\n")
+        self.git("add", "source.txt")
+        self.git("commit", "-qm", "tracked reference")
+        commit = self.git("rev-parse", "HEAD")
+        self.git("branch", "-f", "feature/2.1.0", commit)
+        digest = lambda text: hashlib.sha256(text.encode()).hexdigest()
+        self.req["directorAnalysisEvidence"] = {
+            "projectId": server.PROJECT_ID, "runId": "version-run", "requirementId": self.req["id"],
+            "commit": commit, "title": self.req["title"], "url": "", "sourceDigest": digest(self.req["description"]),
+            "references": [{"kind": "code", "sourceId": "source.txt", "lineStart": 1, "lineEnd": 1,
+                            "fileDigest": digest("verified line\n"), "quote": "verified line"}]}
+        self.assertEqual(self.advance(dispatch_commit=commit)["status"], "preparing")
+        self.assertEqual(json.loads(server.task_file(self.task_id).read_text())["directorAnalysisEvidence"],
+                         self.req["directorAnalysisEvidence"])
+        def changed(task, context, operation, schema, output, prompt, **options):
+            self.assertEqual(operation, "discussion")
+            self.assertIn("<version-evidence>", prompt)
+            self.assertIn("verified line", prompt)
+            server.TASKS[self.task_id]["directorAnalysisEvidence"]["runId"] = "replacement"
+            return {}, None
+        with mock.patch.object(server, "skill_chain_text", return_value="fixture"), \
+                mock.patch.object(server, "shared_memory_context", return_value=""), \
+                mock.patch.object(server, "run_planning_read", side_effect=changed), \
+                self.assertRaisesRegex(server.WorkflowError, "讨论依据已更新"):
+            self.jobs[-1][1]()
+        self.assertFalse(server.TASKS[self.task_id]["discussion"].get("report"))
+
+    def test_guidance_is_saved_before_first_job_for_pasted_and_linked_requirements(self):
+        self.save.stop()
+        guidance = {"requirementId": self.req["id"], "version": "2.1.0",
+                    "decisions": [{"question": "两者命中时听谁的？", "answer": "采用兜底规则"}]}
+        self.req["directorGuidance"] = guidance
+
+        def start(task_id, job, callback):
+            saved = json.loads(server.task_file(task_id).read_text())
+            self.assertEqual(saved["directorGuidance"], guidance)
+            self.launch(task_id, job, callback)
+
+        with mock.patch.object(server, "launch_job", side_effect=start):
+            for url, job in [("", "discussion"), ("https://team.feishu.cn/docx/example", "sourceRead")]:
+                with self.subTest(url=url):
+                    self.task_id = str(uuid.uuid4())
+                    self.req["prdUrl"] = url
+                    self.assertEqual(self.advance()["status"], "preparing")
+                    self.assertEqual(self.jobs[-1][0], job)
+                    self.assertNotIn("directorGuidance", server.TASKS[self.task_id]["source"])
+
+    def test_manual_binding_receives_changed_guidance_at_next_idle_dispatch(self):
+        self.advance()
+        task = server.TASKS[self.task_id]
+        task.pop("directorRequirementId")  # Existing task linked in the manager.
+        self.req["directorGuidance"] = {"requirementId": self.req["id"], "decisions": [{"answer": "只处理返回用户"}]}
+        self.advance(create=False)
+        self.assertNotIn("directorGuidance", task)
+        self.idle("discuss")
+
+        def inspect(_c, dispatched, _authorized, *, version):
+            self.assertEqual(dispatched["directorGuidance"], self.req["directorGuidance"])
+            return "waiting", "fixture"
+
+        with mock.patch.object(director_execution, "_step", side_effect=inspect), \
+                mock.patch.object(server, "save_task_locked") as persist:
+            revoked = director_execution.advance(server.DEVICE_CONTROLLER, self.req, self.task_id, version="2.1.0",
+                                                  authorized=mock.Mock(side_effect=[True, False]))
+            self.assertEqual(revoked["status"], "waiting")
+            persist.assert_not_called()
+            self.advance(create=False)
+            self.advance(create=False)
+            persist.assert_called_once()
+            self.req["directorGuidance"] = {"requirementId": self.req["id"], "decisions": [{"answer": "含新用户"}]}
+            self.advance(create=False)
+            self.advance(create=False)
+            self.assertEqual(persist.call_count, 2)
+            self.req["directorGuidance"] = {}
+            self.advance(create=False)
+            self.assertEqual(task["directorGuidance"], {})
+            self.assertNotIn("含新用户", server.director_guidance_prompt(task, "review"))
+            self.assertIn("替换本会话先前", server.director_guidance_prompt(task, "review"))
 
     def test_creation_requires_material_and_never_overwrites_another_task(self):
         self.req["description"] = ""
@@ -481,18 +723,96 @@ class DirectorExecutionTests(unittest.TestCase):
         self.assertIn("已有用户回答", reason)
         self.assertNotIn("等待产品决定", reason)
 
+    def test_evidenced_product_choices_wait_and_a_mixed_lookup_checks_only_its_question(self):
+        self.advance()
+        task = self.idle("discuss")
+        discussion = task["discussion"]
+        check = {"id": "TC-ASSET", "status": "blocked", "followup_owner": "external_input",
+                 "evidence": ["素材目录和原始附件均无定稿"], "next_action": "补定稿或授权使用占位素材验证流程"}
+        decision = {"id": "Q01", "question": "等待定稿还是先验证流程？",
+                    "evidence_review": {"requirement": "欢迎动画需求的素材条目仍待定稿", "prior_answers": "未决定本轮交付边界",
+                                        "technical_check_ids": ["TC-ASSET"], "remaining_lookup": ""}}
+        report = {"questions": [decision], "technical_checks": [check], "blocking_issues": ["TC-ASSET：缺正式素材"]}
+        discussion.update(status="ready", threadId="retained", result=report)
+        context = server.planning_code_context(task)
+        discussion["evidenceReviewBasis"] = server.discussion_input_basis(task, context)
+        for _ in range(2):
+            self.assertIn("等待定稿还是先验证流程", self.advance()["reason"])
+        self.assertEqual(len(self.jobs), 1)
+        report["questions"].append({"id": "format", "question": "菜单清单如何传递？",
+                                    "evidence_review": {**decision["evidence_review"],
+                                                        "remaining_lookup": "核对接收端是否保留集合类型"}})
+        self.assertEqual(self.advance()["status"], "preparing")
+        with mock.patch.object(server, "continue_discussion_job") as check_job:
+            self.jobs[-1][1]()
+        _, answers, note = check_job.call_args.args
+        self.assertEqual(answers, {})
+        self.assertIn("接收端是否保留集合类型", note)
+        self.assertNotIn("等待定稿还是先验证流程", note)
+        self.assertEqual(check_job.call_args.kwargs["user_note"], "")
+
+    def test_new_input_and_unsubstantiated_evidence_never_suppress_a_lookup(self):
+        self.advance()
+        task = self.idle("discuss")
+        question = {"id": "Q01", "question": "如何记录点击？",
+                    "evidence_review": {"requirement": "统计表列出事件", "prior_answers": "还未答复",
+                                        "technical_check_ids": ["not-checked"], "remaining_lookup": ""}}
+        discussion = task["discussion"]
+        discussion.update(status="ready", threadId="retained", result={"questions": [question]})
+        context = server.planning_code_context(task)
+        discussion["evidenceReviewBasis"] = server.discussion_input_basis(task, context)
+        self.assertEqual(server.discussion_lookup_scope(task, context, []), ["如何记录点击？"])
+        server.blocker_recovery.record_user_input(task, source="discussion", answers={"Q01": "只记录最终结果"})
+        self.assertIsNone(server.discussion_lookup_scope(task, context, []))
+        self.assertEqual(self.advance()["status"], "preparing")
+        self.idle("discuss")
+        self.assertEqual(self.advance()["status"], "blocked")
+        task["source"]["text"] += " 收数规范增加了格式说明。"
+        self.assertEqual(self.advance()["status"], "preparing")
+
+    def test_submission_from_a_replaced_question_form_cannot_launch_or_record_answers(self):
+        self.advance()
+        task = self.idle("discuss")
+        task["discussion"].update(status="ready", questionPublication="revised")
+        with self.assertRaisesRegex(server.WorkflowError, "待答问题已经更新"):
+            self.real_launch(self.task_id, "discussion", lambda: self.fail("不应派发旧选择"),
+                             discussion_answers={"Q01": "原条件开工选项"}, question_publication="original")
+        self.assertIsNone(task.get("activeJob"))
+        self.assertFalse(task.get("userInputHistory"))
+
     def test_completion_depends_on_approved_acceptance_and_current_review(self):
         self.advance()
         task = self.idle("verify")
         task["git"].update(committed=True, commitId=self.git("rev-parse", "HEAD"))
         task["execution"].update(status="complete", review={"verdict": "pass"})
         self.assertEqual(self.advance()["status"], "waiting")
+        task["archivedAt"] = "2026-12-02"
+        self.assertEqual(self.advance()["status"], "archived_unverified")
+        self.assertFalse(task["verification"]["approved"])
         task["verification"]["approved"] = True
         self.assertEqual(self.advance()["status"], "completed")
+        task.pop("archivedAt")
         task["execution"]["review"] = {"verdict": "needs_fix"}
         self.assertNotEqual(self.advance()["status"], "completed")
         task["manualCompletion"] = {"at": "2025-01-01"}
         self.assertEqual(self.advance()["status"], "blocked")
+
+    def test_archived_delivery_is_read_only_and_checked_against_the_current_decision(self):
+        self.advance()
+        task = self.idle("verify")
+        task["archivedAt"] = "2026-12-02"
+        task["git"].update(committed=True, commitId=self.git("rev-parse", "HEAD"))
+        task["execution"].update(status="complete", review={"verdict": "pass"})
+        task["verification"]["approved"] = True
+        original = {"decisions": [{"question": "平台", "answer": "iOS"}]}
+        task["directorGuidance"] = original
+        before = copy.deepcopy(task)
+        self.req["directorGuidance"] = {"decisions": [{"question": "平台", "answer": "双端"}]}
+        self.assertEqual(self.advance()["status"], "archived_unverified")
+        self.assertEqual(task, before)
+        self.req["directorGuidance"] = original
+        self.assertEqual(self.advance()["status"], "completed")
+        self.assertEqual(task, before)
 
     def test_pinned_base_survives_branch_movement_through_planning_preview_and_real_checkout(self):
         self.git("checkout", "-q", "feature/2.1.0")
@@ -582,6 +902,19 @@ class DirectorExecutionTests(unittest.TestCase):
             context = server.planning_code_context(task)
             server.ensure_dispatch_planning_view(context)
             self.assertEqual(self.git("-C", context["cwd"], "rev-parse", "HEAD"), pinned)
+
+    def test_external_handoff_uses_real_commit_and_rejects_missing_or_divergent_implementation(self):
+        pinned = self.git("rev-parse", "HEAD")
+        divergent = self.git("commit-tree", "-m", "unrelated delivery", "HEAD^{tree}")
+        def handoff(sha):
+            return self.advance(dispatch_commit=pinned, prerequisites=[{"requirementId": "A", "externalCommit": sha}])
+        for sha in ("a" * 40, divergent):
+            refused = handoff(sha)
+            self.assertFalse(refused["exists"], refused)
+        self.git("commit", "--allow-empty", "-qm", "delivered implementation")
+        delivered = self.git("rev-parse", "HEAD")
+        self.assertTrue(handoff(delivered)["exists"])
+        self.assertEqual(server.TASKS[self.task_id]["worktree"]["base"], delivered)
 
     def test_prerequisite_revision_is_consumed_and_unavailable_or_diverged_code_blocks(self):
         self.advance()

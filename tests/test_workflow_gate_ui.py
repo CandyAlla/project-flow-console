@@ -468,6 +468,26 @@ return {recommendedAnswers, selected, hiddenAfterShortcut, changedAnswers, custo
         self.assertEqual([request["url"] for request in result], ["/api/tasks/workflow-task/discussion"])
         self.assertIn("接口待确认", result[0]["payload"]["note"])
 
+    def test_conditional_scope_and_final_configuration_require_a_submitted_choice(self):
+        condition = {"scope": "只开发队列，缺少的档位不发请求。", "final_check": "补齐36个真实ID后逐档核验57档。"}
+        option = {"label": "先做队列", "value": "partial", "recommended": True, "conditional_delivery": condition}
+        task = self.task(False, [{"id": "delivery", "question": "等待配置还是先开发队列？", "options": [option]}])
+        task["discussion"]["result"]["technical_checks"] = [{"id": "sdk", "status": "blocked", "finding": "核实队列上限"}]
+        html = self.evaluate("renderDiscussionContent()", task)
+        self.assertIn(condition["scope"], html)
+        self.assertIn(condition["final_check"], html)
+        self.assertNotRegex(html, r'<input[^>]*type="radio"[^>]*checked')
+        pending = self.evaluate("verifyBlockers().then(() => requests[0].payload.answers)", task)
+        self.assertEqual(pending, {})
+        submitted = self.evaluate("collectAnswers()", task, "ui.answers.delivery='partial';")
+        self.assertIn(condition["scope"], submitted["delivery"])
+        self.assertIn(condition["final_check"], submitted["delivery"])
+        task["discussion"]["questionPublication"] = "updated-terms"
+        previous = self.evaluate("({visible: renderDiscussionContent(), answers: collectAnswers({partial: true})})",
+                                 task, "ui.answers.delivery='partial'; ui.answerPublication='original-terms';")
+        self.assertNotRegex(previous["visible"], r'<input[^>]*type="radio"[^>]*checked')
+        self.assertEqual(previous["answers"], {})
+
     def test_verification_stops_if_returned_task_is_busy(self):
         task = self.task()
         task["stage"] = "plan"

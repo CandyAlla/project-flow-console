@@ -147,7 +147,12 @@ def _host_sleep_rows(log):
         match = _POWER_EVENT.match(line)
         if not match:
             continue
-        at = _parse_time(match[1])
+        # pmset prints a space before an unseparated UTC offset; Python 3.9's
+        # ISO parser rejects this macOS format.
+        try:
+            at = datetime.strptime(match[1], "%Y-%m-%d %H:%M:%S %z")
+        except ValueError:
+            continue
         if match[2] == "Sleep":
             entered = at
         elif entered:

@@ -6,18 +6,27 @@ import hashlib
 import json
 import re
 import subprocess
+import uuid
 from pathlib import Path
 
+import commit_handoff
 import device_acceptance
 import director_acceptance
+import director_decision_revision
 import director_device_acceptance
 import director_discussion_recovery
 import director_handoff
+import director_plan
 import director_check_recovery
 import director_receipt_recovery
+import director_scope_correction
+import review_evidence_dispatch
 import lark_source
 import source_reading
 import task_rules
+
+
+ARCHIVED_DECISION_CHANGE = "业务决定已更新，原归档验收未覆盖新决定。需要继续时先恢复任务。"
 
 
 class _Paused(Exception):
@@ -61,7 +70,7 @@ def _reviewed_implementation(task):
 
 def overlap_commit(task):
     """A reviewed implementation can be used while its own device verification is pending."""
-    if (task.get("stage") != "verify" or not device_acceptance.pending(task)
+    if ("directorDecisionPending" in task or task.get("stage") != "verify" or not device_acceptance.pending(task)
             or task.get("archivedAt") or (task.get("manualCompletion") or {}).get("at")):
         return ""
     job = task.get("activeJob")
@@ -74,10 +83,7 @@ def overlap_commit(task):
     if (not repair_finished or not isinstance(commit, str) or not re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", commit)
             or not _reviewed_implementation(task) or task_rules.review_binding(task)):
         return ""
-    device = task.get("deviceAcceptance") or {}
-    if device.get("status") == "failed" or (device.get("runs") and any(
-            run.get("status") == "failed" or any(case.get("status") == "failed" for case in run.get("cases") or [])
-            for run in device_acceptance.latest_runs(task).values())):
+    if device_acceptance.unresolved_device_failures(task):
         return ""
     return commit
 
@@ -89,33 +95,58 @@ def _committed_review_current(c, task):
     return not recheck or recheck.get("status") in {"idle", "complete"}
 
 
-def _acceptance(c, task):
-    if (task.get("activeJob") or not _reviewed_implementation(task)
-            or (task.get("bugfix") or {}).get("status") in {"running", "review", "verify", "error"}
-            or (task.get("deviceAcceptance") or {}).get("status") in {"queued", "running", "failed"}):
+def _acceptance(c, task, *, authorized=None):
+    device = task.get("deviceAcceptance") or {}
+    bugfix = (task.get("bugfix") or {}).get("status", "idle")
+    if ("directorDecisionPending" in task or task.get("activeJob") or task.get("jobState") in {"queued", "running"}
+            or bugfix in {"running", "review", "error"} or device.get("status") in {"queued", "running", "failed"}):
         return ""
-    if not (task.get("verification") or {}).get("approved"):
-        return director_acceptance.assess(c, copy.deepcopy(task)) if task.get("stage") == "verify" else ""
-    if device_acceptance.enabled(task) and director_device_acceptance.configured(c):
+    verification = task.get("verification") or {}
+    if device_acceptance.enabled(task):
         git = task.get("git") or {}
         if not git.get("committed") or not git.get("commitId"):
             return ""
-        latest = device_acceptance.latest_runs(task)
-        required = c.required_manual_case_indexes(task)
-        platforms = device_acceptance.required_platforms(task)
-        if (task["verification"].get("source") != "device_acceptance"
-                or not all(platform in latest and latest[platform].get("id") and device_acceptance.run_passes(latest[platform], required)
-                           for platform in platforms)
-                or task["verification"].get("runIds") != [latest[platform]["id"] for platform in platforms]):
+        binding = device_acceptance.result_binding(task)
+        if verification.get("approved"):
+            if verification.get("source") != "device_acceptance" or verification.get("runIds") != binding["runIds"]:
+                return ""
+        elif authorized is None or device.get("status") not in {"waiting_implementation", "waiting_decision"}:
             return ""
+        if not all(binding["runIds"]) or not device_acceptance.platform_runs_pass(
+                task, device_acceptance.latest_runs(task), c.required_manual_case_indexes(task)):
+            return ""
+        # Archive and prerequisite evaluation can inspect evidence, but may not rewrite another task.
+        if (authorized is not None and not task.get("archivedAt") and not c.manual_completion_active(task)
+                and task.get("stage") in {"verify", "bugfix", "knowledge"}):
+            task = device_acceptance.recheck_result(c, task["id"], binding, authorized=authorized)
+        elif verification.get("approved"):
+            task = copy.deepcopy(task)
+            device_acceptance.recompute(c, task)
+        if not (task.get("verification") or {}).get("approved"):
+            raise c.WorkflowError(task["deviceAcceptance"].get("error") or "设备证据待复核。")
+    if not _reviewed_implementation(task) or (task.get("bugfix") or {}).get("status") == "verify":
+        return ""
+    if not (task.get("verification") or {}).get("approved"):
+        return director_acceptance.assess(c, copy.deepcopy(task)) if task.get("stage") == "verify" else ""
     if (task.get("git") or {}).get("committed"):
-        # After commit, an earlier approval is bound to the delivered revision.
-        # A newer failed business recheck invalidates this hand-off.
-        if not _committed_review_current(c, task):
+        if not device_acceptance.enabled(task) and not _committed_review_current(c, task):
             return ""
     else:
         c.require_commit_readiness(copy.deepcopy(task))
     return "独立审查和任务验收均已通过。"
+
+
+def archived_status(c, task, guidance=None):
+    if ("directorDecisionPending" in task or guidance is not None
+            and director_decision_revision.changed(task.get("directorGuidance") or {}, guidance)):
+        return "archived_unverified", ARCHIVED_DECISION_CHANGE
+    try:
+        accepted = _acceptance(c, task)
+    except (c.WorkflowError, OSError, ValueError, subprocess.SubprocessError) as exc:
+        return "archived_unverified", f"已归档，结项依据待核对。{exc}"
+    if accepted:
+        return "completed", accepted
+    return "archived_unverified", "已归档，独立审查或验收依据未齐。"
 
 
 def _ancestor(c, before, after):
@@ -130,7 +161,16 @@ def _overlap_revision(c, receipt, *, first_dispatch):
     delivery = previous.get("git") or {}
     if not delivery.get("committed"):
         raise c.WorkflowError(f"代码交叉的需求「{previous['title']}」尚无可交接的实现提交。")
-    ready = _committed_review_current(c, previous) if overlap_commit(previous) else _acceptance(c, previous)
+    if device_acceptance.pending(previous):
+        ready = overlap_commit(previous)
+        if ready:
+            device_acceptance.require_implementation(c, previous, for_device=True)
+        else:
+            reason = device_acceptance.failure_handoff(device_acceptance.unresolved_device_failures(previous))
+            if reason:
+                raise c.WorkflowError(f"等待代码交叉的需求「{previous['title']}」完成复测。{reason}")
+    else:
+        ready = _acceptance(c, previous)
     if not ready:
         raise c.WorkflowError(f"等待代码交叉的需求「{previous['title']}」提供已通过独立审查的实现提交。")
     current = delivery.get("commitId")
@@ -147,6 +187,7 @@ def _overlap_revision(c, receipt, *, first_dispatch):
 
 def _dispatch_base(c, version, prerequisites, successor_id, authorized, existing=None, dispatch_commit=""):
     """A successor must see the required deliveries in its own checkout."""
+    prerequisites = [row for row in prerequisites if not (isinstance(row, dict) and row.get("material"))]
     worktree = (existing or {}).get("worktree") or {}
     if dispatch_commit:
         c.validate_director_commit(dispatch_commit)
@@ -183,6 +224,11 @@ def _dispatch_base(c, version, prerequisites, successor_id, authorized, existing
     receipts = []
     first_dispatch = not existing or bool(dispatch_commit and not worktree.get("dispatchCommit"))
     for prerequisite in prerequisites:
+        if isinstance(prerequisite, dict) and "externalCommit" in prerequisite:
+            commit = prerequisite["externalCommit"]
+            c.validate_director_commit(commit)
+            receipts.append(commit)
+            continue
         if isinstance(prerequisite, dict):
             receipts.append(_overlap_revision(c, prerequisite, first_dispatch=first_dispatch))
             continue
@@ -225,6 +271,8 @@ def active_job_status(task):
         return "repair", "执行 Agent 正在按审查或检查结果返工。"
     if phase == "review" and task.get("activeJob") == "execution":
         return "review", "独立审查 Agent 正在核对交付结果。"
+    if task.get("activeJob") == director_decision_revision.JOB:
+        return "review", "正在核对业务决定变更对原实现及验收用例的影响。"
     if task.get("activeJob") in {"sourceRead", "discussion", "plan", "worktree"}:
         labels = {"sourceRead": "读取需求正文", "discussion": "澄清需求", "plan": "编写执行方案", "worktree": "准备隔离工作树"}
         return "preparing", labels[task["activeJob"]]
@@ -253,11 +301,13 @@ def _launch(c, task, authorized, job, callback, prepare=None, **job_options):
             raise
 
 
-def _discussion_basis(c, task):
-    context = c.planning_code_context(task)
-    return hashlib.sha256(json.dumps(
-        [context.get("head"), context.get("changesDigest"), (task.get("sourceRead") or {}).get("revision"),
-         task.get("userInputHistory")], sort_keys=True, default=str).encode()).hexdigest()
+def _discussion_basis(c, task, context=None):
+    context = context or c.planning_code_context(task)
+    inputs = [context.get("head"), context.get("changesDigest"), (task.get("sourceRead") or {}).get("revision"),
+              task.get("userInputHistory")]
+    if "directorGuidance" in task:
+        inputs.append(task["directorGuidance"])
+    return hashlib.sha256(json.dumps(inputs, sort_keys=True, default=str).encode()).hexdigest()
 
 
 def _plan_retry_inputs(section):
@@ -334,11 +384,14 @@ def _retry_planning_format(c, task, stage, section, authorized):
         return "blocked", "上次方案请求未保存完整的回答和补充说明，请在方案页核对后重新生成。" + error
     # Run IDs, generation counters, logs and the error wording change on a
     # second failure. None of them constitutes new planning input.
-    basis = hashlib.sha256(json.dumps([
+    material = [
         task.get("title"), task.get("source"), (task.get("sourceRead") or {}).get("revision"),
         discussion.get("result"), c.task_rules.current_digest(task),
         c.blocker_recovery.latest_user_inputs(task), inputs, c.planning_code_context(task),
-    ], sort_keys=True).encode()).hexdigest()
+    ]
+    if "directorGuidance" in task:
+        material.append(task["directorGuidance"])
+    basis = hashlib.sha256(json.dumps(material, sort_keys=True).encode()).hexdigest()
     if (section.get("directorFormatRetry") or {}).get("basis") == basis:
         return "blocked", "已按同一份材料重试一次，返回的格式仍无法校验。" + error
     task_id = task["id"]
@@ -376,17 +429,28 @@ def _clarify(c, task, authorized):
         if question:
             questions.append(str(question))
     if issues or questions:
-        basis = _discussion_basis(c, task)
-        if discussion.get("threadId") and task.get("directorClarificationBasis") != basis:
+        context = c.planning_code_context(task)
+        basis = _discussion_basis(c, task, context)
+        scope = (c.discussion_lookup_scope(task, context, issues)
+                 if discussion.get("evidenceReviewBasis") else None)
+        lookups = list(dict.fromkeys([*questions, *issues])) if scope is None else scope
+        # A read can publish a revised contract and generation. Only changes to its
+        # actual inputs (including an edited attachment) should reopen that read.
+        inputs = c.discussion_input_basis({**task, "ruleContract": None,
+                                           "discussion": {**discussion, "generation": None}}, context) if lookups else None
+        previous = task.get("directorClarificationInputs")
+        checked = task.get("directorClarificationBasis") == basis and (not previous or previous == inputs)
+        if lookups and discussion.get("threadId") and not checked:
             task_id = task["id"]
-            note = ("请逐项核对下面的问题与实施前阻塞。先查任务中已有用户答复、PRD 正文和评论、表格适用对象及版本代码。"
+            note = ("本轮只查下列疑点，保留其余已经核实的证据和待答产品选择。先查任务中已有用户答复、PRD 正文和评论、表格适用对象及版本代码。"
                     "按各条原文的适用范围区分开发要求、背景统计和运营配置；已有明确依据的记录出处并收口。"
                     "保留现有规则的准确措辞，单独记录新查实的事实。只有真实用户回答才能作为用户决定，"
                     "不要代选推荐项；证据仍不能决定的产品取舍继续保留为可回答的问题。\n"
-                    + "\n".join(dict.fromkeys([*questions, *issues])))
+                    + "\n".join(lookups))
             def record():
                 with c.mutate_task(task_id) as live:
                     live["directorClarificationBasis"] = basis
+                    live["directorClarificationInputs"] = inputs
             _launch(c, task, authorized, "discussion", lambda: c.continue_discussion_job(task_id, {}, note, user_note=""), record)
             return "preparing", "正在用已有需求材料和用户答复核对待澄清事项。"
         if questions:
@@ -399,6 +463,17 @@ def _clarify(c, task, authorized):
         return "blocked", issues[0]
     c.ensure_flow_action_allowed(task, "plan")
     task_id = task["id"]
+    basis = discussion.get("localPlanBasis")
+    if (basis and director_plan.sheet(task)
+            and basis == c.director_local_plan_basis(task, c.planning_code_context(task))):
+        def authorize_sheet(live):
+            if live != task:
+                raise c.WorkflowError("执行任务已变化，等待重新核对轻量执行依据。")
+            c.require_current_discussion(live, basis["discussion"])
+            _permit(authorized)
+
+        c.prepare_direct_execution(task_id, director_guard=authorize_sheet)
+        return "preparing", "已按本轮澄清生成轻量执行单，后续实施仍须独立审查。"
     _launch(c, task, authorized, "plan", lambda: c.plan_job(task_id, {}, ""), plan_inputs={"answers": {}, "note": ""})
     return "preparing", "已派给方案 Agent。"
 
@@ -450,17 +525,28 @@ def _recover_acceptance(c, task, authorized):
     return "waiting", f"自动验收依据不足，已在任务验收页列出 {len(cases)} 项待核验用例。"
 
 
-def _step(c, task, authorized):
+def _step(c, task, authorized, *, version=""):
     task_id = task["id"]
     stage = task.get("stage")
     execution = task.get("execution") or {}
     recovery = execution.get("automaticRecovery") or {}
     if task.get("activeJob") or task.get("jobState") in {"queued", "running"}:
         return active_job_status(task)
-    accepted = _acceptance(c, task)
+    if task.get("archivedAt"):
+        return archived_status(c, task)
+    if stage == "commit" and not (task.get("git") or {}).get("committed"):
+        if (task.get("commitAuthorization") or {}).get("enabled"):
+            _permit(authorized)
+            continuation = commit_handoff.advance(c, task, authorized=authorized)
+            if continuation:
+                return continuation
+        if execution.get("taskChangedFiles") and _reviewed_implementation(task) and not (
+                task.get("archivedAt") or c.manual_completion_active(task)):
+            return "waiting", "提交负责人在任务页授权本次本地提交，或核对并登记已有提交。"
+    accepted = _acceptance(c, task, authorized=authorized)
     if accepted:
         return "completed", accepted
-    if task.get("archivedAt") or c.manual_completion_active(task):
+    if c.manual_completion_active(task):
         return "blocked", "任务已关闭，缺少可用于结项的独立审查或验收结果。"
     _permit(authorized)
     if stage == "execute" and recovery.get("enabled") and recovery.get("status") in {
@@ -532,8 +618,10 @@ def _step(c, task, authorized):
             with c.mutate_task(task_id) as live:
                 live["directorBlockedPlanBasis"] = basis
             return "preparing", "方案发现实施前阻塞，已退回澄清。"
+        if director_plan.manual_approval_requested(task):
+            return "waiting", "等待人工批准本轮方案，请在任务的方案页签核。"
         _permit(authorized)
-        c.approve_plan(task_id)
+        c.approve_plan(task_id, director_authorized=authorized)
         return "preparing", "方案已通过门禁，等待准备工作树。"
     if stage == "worktree":
         c.ensure_flow_action_allowed(task, "worktree")
@@ -550,12 +638,14 @@ def _step(c, task, authorized):
         _launch(c, task, authorized, "execution", lambda: c.execution_job(task_id, ""),
                 lambda: c.prepare_execution_request(task_id, False, flow_mode="standard"))
         return "running", "已派给执行 Agent，实施后自动独立审查和返工。"
-    if stage == "verify" or (device_acceptance.enabled(task) and stage == "commit"):
+    device_stage = stage == "commit" or (stage == "bugfix" and (task.get("bugfix") or {}).get("status") == "verify")
+    if stage == "verify" or (device_acceptance.enabled(task) and device_stage):
         if device_acceptance.enabled(task):
             if not (task.get("git") or {}).get("committed") and director_device_acceptance.configured(c):
                 device_acceptance.require_cases(c, task)
-                return "waiting", "等待核对并提交当前实现，提交后按目标平台运行真机验收。"
-            return "waiting", "等待提交后绑定的目标平台真机验收结果。"
+                return "waiting", "提交负责人核对提交清单，授权或手动提交当前实现，再交给出包负责人。"
+            from delivery_handoff import director_device_wait
+            return "waiting", director_device_wait(c, task, version)
         if (task.get("directorRequirementId") and execution.get("status") == "complete"
                 and not (task.get("verification") or {}).get("approved")
                 and (execution.get("result") or {}).get("manual_cases") == []):
@@ -565,6 +655,14 @@ def _step(c, task, authorized):
         if recovery.get("status") == "paused":
             return "blocked", recovery.get("reason") or "执行已暂停。"
         if recovery.get("status") == "waiting_for_change":
+            correction = director_scope_correction.handle(c, task, authorized, _launch)
+            if correction is not None:
+                return correction
+            if review_evidence_dispatch.pending(c, task):
+                generation = recovery.get("generation")
+                _launch(c, task, authorized, "execution",
+                        lambda: review_evidence_dispatch.run(c, task_id, generation))
+                return "review", "已将当前候选代码和缺证的检查项派给独立审查。"
             retry = director_receipt_recovery.handle(c, task, authorized, _launch)
             if retry is not None:
                 return retry
@@ -598,6 +696,10 @@ def advance(c, requirement, task_id, *, create=False, version, prerequisites=(),
             payload = {"title": requirement["title"], "baseBranch": base, "workflowMode": "standard",
                        "sourceType": "link" if url else "paste", "sourceUrl": url, "sourceText": description,
                        "directorDescription": description, **director_device_acceptance.creation_fields(c, requirement)}
+            if requirement.get("directorGuidance"):
+                payload["directorGuidance"] = requirement["directorGuidance"]
+            if requirement.get("directorAnalysisEvidence"):
+                payload["directorAnalysisEvidence"] = requirement["directorAnalysisEvidence"]
             if url and all(lark_source.supports_document_url(link) for link in source_reading.parse_source_urls(url)):
                 payload["sourceReader"] = "lark_cli"
             if checkout:
@@ -614,9 +716,16 @@ def advance(c, requirement, task_id, *, create=False, version, prerequisites=(),
                 # must wait until its worktree and predecessor receipts can be checked.
                 activity["admitted"] = False
             return activity
+        if task.get("archivedAt"):
+            activity = _view(task_id, *archived_status(c, task, requirement.get("directorGuidance")))
+            if dispatch_commit:
+                activity["admitted"] = False
+            return activity
         worktree = task.get("worktree") or {}
         bound_commit = dispatch_commit or worktree.get("dispatchCommit", "")
-        if bound_commit and (dispatch_commit or task.get("stage") in {"discuss", "plan", "worktree", "execute"}):
+        needs_base = (task.get("stage") in {"discuss", "plan", "worktree", "execute"}
+                      or task.get("stage") == "commit" and prerequisites and not (task.get("git") or {}).get("committed"))
+        if bound_commit and (dispatch_commit or needs_base):
             base, _ = _dispatch_base(c, version, prerequisites, task_id, authorized, existing=task, dispatch_commit=bound_commit)
             if not worktree.get("dispatchCommit"):
                 with c.mutate_task(task_id) as live:
@@ -632,9 +741,70 @@ def advance(c, requirement, task_id, *, create=False, version, prerequisites=(),
             task = c.get_task_state_copy(task_id)
             if task.get("activeJob") or task.get("jobState") in {"queued", "running"}:
                 return _view(task_id, *active_job_status(task))
-        if prerequisites and not bound_commit and task.get("stage") in {"discuss", "plan", "worktree", "execute"}:
+        if prerequisites and not bound_commit and needs_base:
             _dispatch_base(c, version, prerequisites, task_id, authorized, existing=task)
-        status, reason = _step(c, task, authorized)
+        evidence = requirement.get("directorAnalysisEvidence")
+        if (evidence and task.get("directorRequirementId") == requirement_id and task.get("stage") == "discuss"
+                and not (task.get("discussion") or {}).get("report") and task.get("directorAnalysisEvidence") != evidence):
+            with c.mutate_task(task_id) as live:
+                if live != task:
+                    raise c.WorkflowError("关联讨论已变化，请重新核对版本证据。")
+                _permit(authorized)
+                live["directorAnalysisEvidence"] = copy.deepcopy(evidence)
+            task = c.get_task_state_copy(task_id)
+        if "directorGuidance" in requirement and requirement["directorGuidance"] != task.get("directorGuidance", {}):
+            updated = copy.deepcopy(task)
+            previous = updated.get("directorGuidance") or {}
+            updated["directorGuidance"] = copy.deepcopy(requirement["directorGuidance"])
+            invalidated = (director_decision_revision.changed(previous, updated["directorGuidance"])
+                           and director_decision_revision.has_work(updated))
+            if invalidated:
+                updated.setdefault("directorDecisionPending", previous)
+                if not (updated.get(director_decision_revision.JOB) or {}).get("userPaused"):
+                    updated.pop(director_decision_revision.JOB, None)
+            with c.mutate_task(task_id) as live:
+                if live != task:
+                    raise c.WorkflowError("关联任务已变化，等待重新同步总监派发说明。")
+                _permit(authorized)
+                if invalidated:
+                    director_decision_revision.archive(c, updated)
+                    updated.pop("commitAuthorization", None)
+                    c.manual_continuation.revoke_pending(c, updated)
+                    old = updated.get("verification") or {}
+                    if old.get("approved"):
+                        updated["verification"] = {"approved": False, "checks": old.get("checks") or [], "note": "",
+                            "revision": int(old.get("revision") or 0) + 1}
+                live.clear()
+                live.update(updated)
+            task = c.get_task_state_copy(task_id)
+        if "directorDecisionPending" in task:
+            if task.get("archivedAt"):
+                return _view(task_id, "archived_unverified", ARCHIVED_DECISION_CHANGE)
+            if c.manual_completion_active(task):
+                return _view(task_id, "blocked", "业务决定已更新，原验收未覆盖新决定。请在任务页重新打开后继续澄清。")
+            if c.task_has_active_work(task):
+                return _view(task_id, "waiting", "等待当前任务作业结束后按新的业务决定重新澄清。")
+            impact = task.get(director_decision_revision.JOB) or {}
+            if impact.get("userPaused") or impact.get("status") in {"error", "interrupted", "partial", "queued", "running"}:
+                return _view(task_id, "blocked", "业务决定复核已中断，原证据保留。请在任务页点击「重新核对业务决定」。")
+            if (not task.get(director_decision_revision.JOB) and _reviewed_implementation(task)
+                    and director_decision_revision.eligible(c, task)):
+                def prepare_impact():
+                    with c.mutate_task(task_id) as live:
+                        live[director_decision_revision.JOB] = {"status": "queued", "id": str(uuid.uuid4())}
+                _launch(c, task, authorized, director_decision_revision.JOB,
+                        lambda: director_decision_revision.review(c, task_id), prepare_impact)
+                return _view(task_id, "review", "正在独立核对变更的业务决定，确认原实现及验收用例可否沿用。")
+            candidate = copy.deepcopy(task)
+            director_decision_revision.reopen(c, candidate)
+            with c.mutate_task(task_id) as live:
+                if live != task or c.task_has_active_work(live):
+                    raise c.WorkflowError("任务已变化，等待重新核对业务决定。")
+                _permit(authorized)
+                live.clear()
+                live.update(candidate)
+            task = c.get_task_state_copy(task_id)
+        status, reason = _step(c, task, authorized, version=version)
         return _view(task_id, status, reason)
     except _Paused:
         result = _view(task_id if exists else "", "waiting", "托管已暂停或本轮派单已更新。")
