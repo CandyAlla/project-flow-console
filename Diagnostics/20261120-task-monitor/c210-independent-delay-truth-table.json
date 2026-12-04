@@ -1,0 +1,200 @@
+{
+  "method": "manual-reviewed exact current source expression, independent approved-plan table for 24 reachable trigger states",
+  "expression": "periodic || trigger == \"resume\" ? (noFloorMissing ? 5f : 0f)\n                    : _first ? (_immediateFirst ? 0f : 5f) : 0f",
+  "rows": [
+    {
+      "first": false,
+      "immediate_first": false,
+      "no_floor_missing": false,
+      "trigger": "close",
+      "actual": 0,
+      "expected": 0
+    },
+    {
+      "first": false,
+      "immediate_first": false,
+      "no_floor_missing": false,
+      "trigger": "periodic",
+      "actual": 0,
+      "expected": 0
+    },
+    {
+      "first": false,
+      "immediate_first": false,
+      "no_floor_missing": false,
+      "trigger": "resume",
+      "actual": 0,
+      "expected": 0
+    },
+    {
+      "first": false,
+      "immediate_first": false,
+      "no_floor_missing": true,
+      "trigger": "close",
+      "actual": 0,
+      "expected": 0
+    },
+    {
+      "first": false,
+      "immediate_first": false,
+      "no_floor_missing": true,
+      "trigger": "periodic",
+      "actual": 5,
+      "expected": 5
+    },
+    {
+      "first": false,
+      "immediate_first": false,
+      "no_floor_missing": true,
+      "trigger": "resume",
+      "actual": 5,
+      "expected": 5
+    },
+    {
+      "first": false,
+      "immediate_first": true,
+      "no_floor_missing": false,
+      "trigger": "close",
+      "actual": 0,
+      "expected": 0
+    },
+    {
+      "first": false,
+      "immediate_first": true,
+      "no_floor_missing": false,
+      "trigger": "periodic",
+      "actual": 0,
+      "expected": 0
+    },
+    {
+      "first": false,
+      "immediate_first": true,
+      "no_floor_missing": false,
+      "trigger": "resume",
+      "actual": 0,
+      "expected": 0
+    },
+    {
+      "first": false,
+      "immediate_first": true,
+      "no_floor_missing": true,
+      "trigger": "close",
+      "actual": 0,
+      "expected": 0
+    },
+    {
+      "first": false,
+      "immediate_first": true,
+      "no_floor_missing": true,
+      "trigger": "periodic",
+      "actual": 5,
+      "expected": 5
+    },
+    {
+      "first": false,
+      "immediate_first": true,
+      "no_floor_missing": true,
+      "trigger": "resume",
+      "actual": 5,
+      "expected": 5
+    },
+    {
+      "first": true,
+      "immediate_first": false,
+      "no_floor_missing": false,
+      "trigger": "close",
+      "actual": 5,
+      "expected": 5
+    },
+    {
+      "first": true,
+      "immediate_first": false,
+      "no_floor_missing": false,
+      "trigger": "periodic",
+      "actual": 0,
+      "expected": 0
+    },
+    {
+      "first": true,
+      "immediate_first": false,
+      "no_floor_missing": false,
+      "trigger": "resume",
+      "actual": 0,
+      "expected": 0
+    },
+    {
+      "first": true,
+      "immediate_first": false,
+      "no_floor_missing": true,
+      "trigger": "close",
+      "actual": 5,
+      "expected": 5
+    },
+    {
+      "first": true,
+      "immediate_first": false,
+      "no_floor_missing": true,
+      "trigger": "periodic",
+      "actual": 5,
+      "expected": 5
+    },
+    {
+      "first": true,
+      "immediate_first": false,
+      "no_floor_missing": true,
+      "trigger": "resume",
+      "actual": 5,
+      "expected": 5
+    },
+    {
+      "first": true,
+      "immediate_first": true,
+      "no_floor_missing": false,
+      "trigger": "close",
+      "actual": 0,
+      "expected": 0
+    },
+    {
+      "first": true,
+      "immediate_first": true,
+      "no_floor_missing": false,
+      "trigger": "periodic",
+      "actual": 0,
+      "expected": 0
+    },
+    {
+      "first": true,
+      "immediate_first": true,
+      "no_floor_missing": false,
+      "trigger": "resume",
+      "actual": 0,
+      "expected": 0
+    },
+    {
+      "first": true,
+      "immediate_first": true,
+      "no_floor_missing": true,
+      "trigger": "close",
+      "actual": 0,
+      "expected": 0
+    },
+    {
+      "first": true,
+      "immediate_first": true,
+      "no_floor_missing": true,
+      "trigger": "periodic",
+      "actual": 5,
+      "expected": 5
+    },
+    {
+      "first": true,
+      "immediate_first": true,
+      "no_floor_missing": true,
+      "trigger": "resume",
+      "actual": 5,
+      "expected": 5
+    }
+  ],
+  "retained_cache_guard_precedes_first_consumption": true,
+  "native_sdk_execution": false
+}

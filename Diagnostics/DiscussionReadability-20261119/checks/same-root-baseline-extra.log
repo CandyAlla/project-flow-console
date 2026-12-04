@@ -1,0 +1,344 @@
+test_knowledge_review_only_updates_runtime_and_aggregates_source_task (test_controller.ControllerTests.test_knowledge_review_only_updates_runtime_and_aggregates_source_task) ... ERROR
+test_missing_codex_is_reported_as_workflow_error (test_controller.ControllerTests.test_missing_codex_is_reported_as_workflow_error) ... ERROR
+test_shared_memory_unpublish_keeps_local_state_when_remote_update_fails (test_controller.ControllerTests.test_shared_memory_unpublish_keeps_local_state_when_remote_update_fails) ... FAIL
+test_structured_codex_error_keeps_the_actionable_stderr_lines (test_controller.ControllerTests.test_structured_codex_error_keeps_the_actionable_stderr_lines) ... ERROR
+test_structured_codex_error_prioritizes_json_and_deduplicates_stderr (test_controller.ControllerTests.test_structured_codex_error_prioritizes_json_and_deduplicates_stderr) ... ERROR
+test_structured_codex_reports_empty_result_clearly (test_controller.ControllerTests.test_structured_codex_reports_empty_result_clearly) ... ERROR
+test_structured_codex_reports_stdout_error_without_stderr (test_controller.ControllerTests.test_structured_codex_reports_stdout_error_without_stderr) ... 
+  test_structured_codex_reports_stdout_error_without_stderr (test_controller.ControllerTests.test_structured_codex_reports_stdout_error_without_stderr) (error={'message': 'Provider is unavailable.'}) ... ERROR
+  test_structured_codex_reports_stdout_error_without_stderr (test_controller.ControllerTests.test_structured_codex_reports_stdout_error_without_stderr) (error={'error': {'message': 'Provider is unavailable.'}}) ... ERROR
+test_structured_codex_turn_failed_rejects_output_even_with_zero_exit (test_controller.ControllerTests.test_structured_codex_turn_failed_rejects_output_even_with_zero_exit) ... 
+  test_structured_codex_turn_failed_rejects_output_even_with_zero_exit (test_controller.ControllerTests.test_structured_codex_turn_failed_rejects_output_even_with_zero_exit) (error={'message': 'Request failed.'}) ... ERROR
+  test_structured_codex_turn_failed_rejects_output_even_with_zero_exit (test_controller.ControllerTests.test_structured_codex_turn_failed_rejects_output_even_with_zero_exit) (error={}) ... ERROR
+test_structured_codex_uses_agent_message_when_output_file_is_empty (test_controller.ControllerTests.test_structured_codex_uses_agent_message_when_output_file_is_empty) ... ERROR
+
+======================================================================
+ERROR: test_knowledge_review_only_updates_runtime_and_aggregates_source_task (test_controller.ControllerTests.test_knowledge_review_only_updates_runtime_and_aggregates_source_task)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/tests/test_controller.py", line 4582, in test_knowledge_review_only_updates_runtime_and_aggregates_source_task
+    aggregate = server.list_knowledge_candidates()
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 2147, in list_knowledge_candidates
+    root = knowledge_repository_root()
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 887, in knowledge_repository_root
+    raise WorkflowError("项目经验所在 Worktree 已不存在或不属于当前 Git 仓库，请先选择有效 Worktree；不会改读其他分支。")
+baseline_controller_same_root.WorkflowError: 项目经验所在 Worktree 已不存在或不属于当前 Git 仓库，请先选择有效 Worktree；不会改读其他分支。
+
+======================================================================
+ERROR: test_missing_codex_is_reported_as_workflow_error (test_controller.ControllerTests.test_missing_codex_is_reported_as_workflow_error)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/tests/test_controller.py", line 2565, in test_missing_codex_is_reported_as_workflow_error
+    server.run_codex_structured(task_id, "execution", [""], self.repo, output)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 4647, in run_codex_structured
+    def run_codex_structured(
+                     ^^^^^^^^
+    ...<3 lines>...
+        hard_timeout_seconds: int | None = None,
+        ^^^^^
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 4679, in _run_codex_structured
+    timeout_seconds: int | None = None,
+                  ^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 1032, in knowledge_request_prompt
+    context = shared_memory_context(task, operation, f"{task.get('title', '')} {safe_log(prompt, 1500)}")
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 961, in shared_memory_context
+    root = knowledge_repository_root(task)
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 886, in knowledge_repository_root
+    if not same_knowledge_repository(root):
+           ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 662, in same_knowledge_repository
+    if Path(_profile_git(["rev-parse", "--show-toplevel"], root)).resolve() != root:
+            ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 649, in _profile_git
+    result = subprocess.run(["git", "-C", str(repo), *command], text=True, capture_output=True, check=False)
+  File "/opt/homebrew/Cellar/python@3.14/3.14.5/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 557, in run
+    stdout, stderr = process.communicate(input, timeout=timeout)
+    ^^^^^^^^^^^^^^
+ValueError: not enough values to unpack (expected 2, got 0)
+
+======================================================================
+ERROR: test_structured_codex_error_keeps_the_actionable_stderr_lines (test_controller.ControllerTests.test_structured_codex_error_keeps_the_actionable_stderr_lines)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/tests/test_controller.py", line 2640, in test_structured_codex_error_keeps_the_actionable_stderr_lines
+    server.run_codex_structured(task_id, "execution", ["codex"], self.repo, output)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 4647, in run_codex_structured
+    def run_codex_structured(
+                     ^^^^^^^^
+    ...<3 lines>...
+        hard_timeout_seconds: int | None = None,
+        ^^^^^
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 4679, in _run_codex_structured
+    timeout_seconds: int | None = None,
+                  ^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 1032, in knowledge_request_prompt
+    context = shared_memory_context(task, operation, f"{task.get('title', '')} {safe_log(prompt, 1500)}")
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 961, in shared_memory_context
+    root = knowledge_repository_root(task)
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 886, in knowledge_repository_root
+    if not same_knowledge_repository(root):
+           ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 662, in same_knowledge_repository
+    if Path(_profile_git(["rev-parse", "--show-toplevel"], root)).resolve() != root:
+            ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 649, in _profile_git
+    result = subprocess.run(["git", "-C", str(repo), *command], text=True, capture_output=True, check=False)
+  File "/opt/homebrew/Cellar/python@3.14/3.14.5/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 555, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ~~~~~^^^^^^^^^^^^^^^^^^^^^^
+TypeError: 'unittest.mock.Mock' object does not support the context manager protocol (missed __exit__ method)
+
+======================================================================
+ERROR: test_structured_codex_error_prioritizes_json_and_deduplicates_stderr (test_controller.ControllerTests.test_structured_codex_error_prioritizes_json_and_deduplicates_stderr)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/tests/test_controller.py", line 2661, in test_structured_codex_error_prioritizes_json_and_deduplicates_stderr
+    server.run_codex_structured(task_id, "execution", ["codex"], self.repo, output)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 4647, in run_codex_structured
+    def run_codex_structured(
+                     ^^^^^^^^
+    ...<3 lines>...
+        hard_timeout_seconds: int | None = None,
+        ^^^^^
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 4679, in _run_codex_structured
+    timeout_seconds: int | None = None,
+                  ^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 1032, in knowledge_request_prompt
+    context = shared_memory_context(task, operation, f"{task.get('title', '')} {safe_log(prompt, 1500)}")
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 961, in shared_memory_context
+    root = knowledge_repository_root(task)
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 886, in knowledge_repository_root
+    if not same_knowledge_repository(root):
+           ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 662, in same_knowledge_repository
+    if Path(_profile_git(["rev-parse", "--show-toplevel"], root)).resolve() != root:
+            ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 649, in _profile_git
+    result = subprocess.run(["git", "-C", str(repo), *command], text=True, capture_output=True, check=False)
+  File "/opt/homebrew/Cellar/python@3.14/3.14.5/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 555, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ~~~~~^^^^^^^^^^^^^^^^^^^^^^
+TypeError: 'unittest.mock.Mock' object does not support the context manager protocol (missed __exit__ method)
+
+======================================================================
+ERROR: test_structured_codex_reports_empty_result_clearly (test_controller.ControllerTests.test_structured_codex_reports_empty_result_clearly)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/tests/test_controller.py", line 2624, in test_structured_codex_reports_empty_result_clearly
+    server.run_codex_structured(task_id, "execution", ["codex"], self.repo, output)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 4647, in run_codex_structured
+    def run_codex_structured(
+                     ^^^^^^^^
+    ...<3 lines>...
+        hard_timeout_seconds: int | None = None,
+        ^^^^^
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 4679, in _run_codex_structured
+    timeout_seconds: int | None = None,
+                  ^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 1032, in knowledge_request_prompt
+    context = shared_memory_context(task, operation, f"{task.get('title', '')} {safe_log(prompt, 1500)}")
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 961, in shared_memory_context
+    root = knowledge_repository_root(task)
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 886, in knowledge_repository_root
+    if not same_knowledge_repository(root):
+           ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 662, in same_knowledge_repository
+    if Path(_profile_git(["rev-parse", "--show-toplevel"], root)).resolve() != root:
+            ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 649, in _profile_git
+    result = subprocess.run(["git", "-C", str(repo), *command], text=True, capture_output=True, check=False)
+  File "/opt/homebrew/Cellar/python@3.14/3.14.5/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 555, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ~~~~~^^^^^^^^^^^^^^^^^^^^^^
+TypeError: 'unittest.mock.Mock' object does not support the context manager protocol (missed __exit__ method)
+
+======================================================================
+ERROR: test_structured_codex_reports_stdout_error_without_stderr (test_controller.ControllerTests.test_structured_codex_reports_stdout_error_without_stderr) (error={'message': 'Provider is unavailable.'})
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/tests/test_controller.py", line 2680, in test_structured_codex_reports_stdout_error_without_stderr
+    server.run_codex_structured(task_id, "execution", ["codex"], self.repo, self.root / "output.json")
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 4647, in run_codex_structured
+    def run_codex_structured(
+                     ^^^^^^^^
+    ...<3 lines>...
+        hard_timeout_seconds: int | None = None,
+        ^^^^^
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 4679, in _run_codex_structured
+    timeout_seconds: int | None = None,
+                  ^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 1032, in knowledge_request_prompt
+    context = shared_memory_context(task, operation, f"{task.get('title', '')} {safe_log(prompt, 1500)}")
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 961, in shared_memory_context
+    root = knowledge_repository_root(task)
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 886, in knowledge_repository_root
+    if not same_knowledge_repository(root):
+           ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 662, in same_knowledge_repository
+    if Path(_profile_git(["rev-parse", "--show-toplevel"], root)).resolve() != root:
+            ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 649, in _profile_git
+    result = subprocess.run(["git", "-C", str(repo), *command], text=True, capture_output=True, check=False)
+  File "/opt/homebrew/Cellar/python@3.14/3.14.5/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 555, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ~~~~~^^^^^^^^^^^^^^^^^^^^^^
+TypeError: 'unittest.mock.Mock' object does not support the context manager protocol (missed __exit__ method)
+
+======================================================================
+ERROR: test_structured_codex_reports_stdout_error_without_stderr (test_controller.ControllerTests.test_structured_codex_reports_stdout_error_without_stderr) (error={'error': {'message': 'Provider is unavailable.'}})
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/tests/test_controller.py", line 2680, in test_structured_codex_reports_stdout_error_without_stderr
+    server.run_codex_structured(task_id, "execution", ["codex"], self.repo, self.root / "output.json")
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 4647, in run_codex_structured
+    def run_codex_structured(
+                     ^^^^^^^^
+    ...<3 lines>...
+        hard_timeout_seconds: int | None = None,
+        ^^^^^
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 4679, in _run_codex_structured
+    timeout_seconds: int | None = None,
+                  ^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 1032, in knowledge_request_prompt
+    context = shared_memory_context(task, operation, f"{task.get('title', '')} {safe_log(prompt, 1500)}")
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 961, in shared_memory_context
+    root = knowledge_repository_root(task)
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 886, in knowledge_repository_root
+    if not same_knowledge_repository(root):
+           ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 662, in same_knowledge_repository
+    if Path(_profile_git(["rev-parse", "--show-toplevel"], root)).resolve() != root:
+            ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 649, in _profile_git
+    result = subprocess.run(["git", "-C", str(repo), *command], text=True, capture_output=True, check=False)
+  File "/opt/homebrew/Cellar/python@3.14/3.14.5/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 555, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ~~~~~^^^^^^^^^^^^^^^^^^^^^^
+TypeError: 'unittest.mock.Mock' object does not support the context manager protocol (missed __exit__ method)
+
+======================================================================
+ERROR: test_structured_codex_turn_failed_rejects_output_even_with_zero_exit (test_controller.ControllerTests.test_structured_codex_turn_failed_rejects_output_even_with_zero_exit) (error={'message': 'Request failed.'})
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/tests/test_controller.py", line 2696, in test_structured_codex_turn_failed_rejects_output_even_with_zero_exit
+    server.run_codex_structured(task_id, "execution", ["codex"], self.repo, self.root / "output.json")
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 4647, in run_codex_structured
+    def run_codex_structured(
+                     ^^^^^^^^
+    ...<3 lines>...
+        hard_timeout_seconds: int | None = None,
+        ^^^^^
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 4679, in _run_codex_structured
+    timeout_seconds: int | None = None,
+                  ^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 1032, in knowledge_request_prompt
+    context = shared_memory_context(task, operation, f"{task.get('title', '')} {safe_log(prompt, 1500)}")
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 961, in shared_memory_context
+    root = knowledge_repository_root(task)
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 886, in knowledge_repository_root
+    if not same_knowledge_repository(root):
+           ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 662, in same_knowledge_repository
+    if Path(_profile_git(["rev-parse", "--show-toplevel"], root)).resolve() != root:
+            ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 649, in _profile_git
+    result = subprocess.run(["git", "-C", str(repo), *command], text=True, capture_output=True, check=False)
+  File "/opt/homebrew/Cellar/python@3.14/3.14.5/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 555, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ~~~~~^^^^^^^^^^^^^^^^^^^^^^
+TypeError: 'unittest.mock.Mock' object does not support the context manager protocol (missed __exit__ method)
+
+======================================================================
+ERROR: test_structured_codex_turn_failed_rejects_output_even_with_zero_exit (test_controller.ControllerTests.test_structured_codex_turn_failed_rejects_output_even_with_zero_exit) (error={})
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/tests/test_controller.py", line 2696, in test_structured_codex_turn_failed_rejects_output_even_with_zero_exit
+    server.run_codex_structured(task_id, "execution", ["codex"], self.repo, self.root / "output.json")
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 4647, in run_codex_structured
+    def run_codex_structured(
+                     ^^^^^^^^
+    ...<3 lines>...
+        hard_timeout_seconds: int | None = None,
+        ^^^^^
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 4679, in _run_codex_structured
+    timeout_seconds: int | None = None,
+                  ^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 1032, in knowledge_request_prompt
+    context = shared_memory_context(task, operation, f"{task.get('title', '')} {safe_log(prompt, 1500)}")
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 961, in shared_memory_context
+    root = knowledge_repository_root(task)
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 886, in knowledge_repository_root
+    if not same_knowledge_repository(root):
+           ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 662, in same_knowledge_repository
+    if Path(_profile_git(["rev-parse", "--show-toplevel"], root)).resolve() != root:
+            ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 649, in _profile_git
+    result = subprocess.run(["git", "-C", str(repo), *command], text=True, capture_output=True, check=False)
+  File "/opt/homebrew/Cellar/python@3.14/3.14.5/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 555, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ~~~~~^^^^^^^^^^^^^^^^^^^^^^
+TypeError: 'unittest.mock.Mock' object does not support the context manager protocol (missed __exit__ method)
+
+======================================================================
+ERROR: test_structured_codex_uses_agent_message_when_output_file_is_empty (test_controller.ControllerTests.test_structured_codex_uses_agent_message_when_output_file_is_empty)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/tests/test_controller.py", line 2606, in test_structured_codex_uses_agent_message_when_output_file_is_empty
+    result, thread_id = server.run_codex_structured(
+                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        task_id, "execution", ["codex"], self.repo, output, "review"
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 4647, in run_codex_structured
+    def run_codex_structured(
+                     ^^^^^^^^
+    ...<3 lines>...
+        hard_timeout_seconds: int | None = None,
+        ^^^^^
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 4679, in _run_codex_structured
+    timeout_seconds: int | None = None,
+                  ^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 1032, in knowledge_request_prompt
+    context = shared_memory_context(task, operation, f"{task.get('title', '')} {safe_log(prompt, 1500)}")
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 961, in shared_memory_context
+    root = knowledge_repository_root(task)
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 886, in knowledge_repository_root
+    if not same_knowledge_repository(root):
+           ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 662, in same_knowledge_repository
+    if Path(_profile_git(["rev-parse", "--show-toplevel"], root)).resolve() != root:
+            ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 649, in _profile_git
+    result = subprocess.run(["git", "-C", str(repo), *command], text=True, capture_output=True, check=False)
+  File "/opt/homebrew/Cellar/python@3.14/3.14.5/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 555, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ~~~~~^^^^^^^^^^^^^^^^^^^^^^
+TypeError: 'unittest.mock.Mock' object does not support the context manager protocol (missed __exit__ method)
+
+======================================================================
+FAIL: test_shared_memory_unpublish_keeps_local_state_when_remote_update_fails (test_controller.ControllerTests.test_shared_memory_unpublish_keeps_local_state_when_remote_update_fails)
+----------------------------------------------------------------------
+baseline_controller_same_root.WorkflowError: 请先保留项目经验到仓库，再从仓库条目发布；不会发布到远端 Memory Hub。
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/tests/test_controller.py", line 4669, in test_shared_memory_unpublish_keeps_local_state_when_remote_update_fails
+    with self.assertRaisesRegex(server.WorkflowError, "取消共享失败"):
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: "取消共享失败" does not match "请先保留项目经验到仓库，再从仓库条目发布；不会发布到远端 Memory Hub。"
+
+----------------------------------------------------------------------
+Ran 9 tests in 2.485s
+
+FAILED (failures=1, errors=10)

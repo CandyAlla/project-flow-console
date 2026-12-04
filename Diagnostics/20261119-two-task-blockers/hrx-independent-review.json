@@ -1,0 +1,302 @@
+{
+  "artifact_kind": "independent_static_review_evidence",
+  "recorded_at": "2026-11-20T02:19:13.553469+00:00",
+  "reviewer": "/root/board_log_blocker",
+  "task_id": "345691c6-413c-41f5-9ec0-3bb7c82b3004",
+  "task_title": "困难关回流白叉梳理",
+  "worktree": "/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_hard-level-return-cross-cleanup_345691c6",
+  "verdict": "REQUEST_CHANGES: two actionable lifecycle defects in the complete unchanged candidate. Existing static checks passing does not close either defect.",
+  "findings": [
+    {
+      "id": "HRX-IR-F01",
+      "priority": "P1",
+      "title": "Failure disposes the same-attempt coordinator permanently; revive followed by foreground return locks gameplay",
+      "location": {
+        "path": "Assets/Scripts/MainGame/Runtime/HardReturnX/HardReturnXCoordinator.cs",
+        "start": 41,
+        "end": 42
+      },
+      "preconditions": "Eligible Old/dayage>2/Exp Mainline or Daily R3+ board containing Cat or Cross; normal lethal failure, rewarded revive in same panel/model, then background for strictly more than 30 minutes and foreground.",
+      "actual": "During the failure presentation, IsPlaying=false makes Tick permanently Dispose. Revive restores IsPlaying and the same model but only RefreshBoard is called. Later Return sets awaitingCheck=true; BlocksInput stays true because disposed Tick never calls Take. Gameplay cannot resume through normal same-session input.",
+      "expected": "Suspend/cancel transient HRX work while not playing; same-attempt revive must retain or recreate a usable coordinator, and every pending-input lock must have a release path.",
+      "evidence": [
+        "GameController.cs:2790-2791 sets IsPlaying=false and Phase=BeforeFail.",
+        "Runtime/ResultPresentation/GameResultPresentationCoordinator.cs PlayFailSequence keeps the host alive through fail animation and a 1.1 second delay.",
+        "Runtime/Composition/GameHostLifecycle.cs:67 ticks m_HardReturnX.",
+        "HardReturnXCoordinator.cs:41-42 disposes for !IsPlaying; :156 makes disposed permanent; :152-153 only clears Locked.",
+        "GameController.cs:2672-2673 revives same controller/model.",
+        "UI/GameUIFlow.cs:2428 calls ReviveFromFail; :2452 invokes continued callback.",
+        "Runtime/Composition/GameLevelFlow.cs:214-223 only refreshes/revives the board; no ShowGame or coordinator recreation.",
+        "HardReturnXReturnTracker.cs:75-78 sets awaitingCheck; :16 BlocksInput includes it; :87 Take is the normal release.",
+        "GameController.cs:646-650 turns this into a persistent gameplay input lock."
+      ],
+      "validation": "Deterministic source call-chain proof. C# and Unity runtime were not executed. Add Mainline and Daily fail→revive→background→foreground regression and actual device acceptance."
+    },
+    {
+      "id": "HRX-IR-F02",
+      "priority": "P1",
+      "title": "Foreground HRX clears a consumed Hint without closing its UI, leaving Apply unusable",
+      "location": {
+        "path": "Assets/Scripts/MainGame/Runtime/GameController.cs",
+        "start": 4120,
+        "end": 4123
+      },
+      "preconditions": "Eligible Old/dayage>2/Exp R3+ Mainline/Daily board with Cat or Cross; ordinary Hint has been consumed and its preview/Apply UI is showing, then background for strictly more than 30 minutes and foreground.",
+      "actual": "HRX can run while PendingHint exists. Successful publication calls NotifyHardReturnXChanged→ClearPendingHint(false), dropping the paid/granted preview but suppressing OnHintClosed. Hint overlay/Apply remains visible, yet ApplyPendingHint returns false because PendingHint is null; unsuccessful Apply does not hide the overlay. This loses the consumed Hint and can strand the player behind its stale UI.",
+      "expected": "Coordinate pending paid/granted Hint with automatic return publication, preserving a valid completion path and consistent UI. A simple PendingHint wait must also address awaitingCheck blocking ordinary Apply, otherwise it introduces a deadlock.",
+      "evidence": [
+        "Runtime/Tools/HintUseCoordinator.cs:291-340 creates PendingHint and then consumes the selected access resource; :344-356 sets board Hint and shows overlay.",
+        "HardReturnXCoordinator.cs Tick checks ready/HasOtherInputLock/IsEffectiveOperationDeferred but not PendingHint.",
+        "HardReturnXBindings.cs uses LinearLevelActiveTimeGatePolicy.IsGameplayOverlayBlocked; overlay struct and policy exclude ordinary Hint.",
+        "GameController.cs:644-645 HasOtherInputLock excludes ordinary Hint.",
+        "HardReturnXCoordinator.Start calls NotifyHardReturnXChanged after Commit.",
+        "GameController.cs:4122 calls ClearPendingHint(false); :4446-4457 skips OnHintClosed when notify=false.",
+        "HintUseCoordinator.cs:360-374 normally clears board Hint and hides overlay via OnControllerHintClosed; skipped here.",
+        "UI/HintOverlay/HintOverlayView.cs:173-177 Apply button only calls TryApplyPendingHintFromUi; :204 activates dim and :232-234 activates Apply root; :295-322 Hide is the cleanup path.",
+        "HintUseCoordinator.cs:119-159 applies existing PendingHint and returns false without closing UI on ordinary failed Apply.",
+        "GameController.cs:3351-3353 returns false for null PendingHint.",
+        "Runtime/Composition/GameHostLifecycle.cs:184-200 and Runtime/GameFeedback/GameFeedbackSuspension.cs:163-229 do not dismiss ordinary Hint on pause/resume.",
+        "Runtime/Composition/GameBoardRefresh.cs RefreshBoard has no HideHintOverlay call; theme-rebuild cleanup is a different entry."
+      ],
+      "validation": "Deterministic source call-chain proof for lost Hint and stale Apply. C# and Unity not executed; exact prefab raycast blocking severity requires runtime acceptance. Include resource count, apply success, overlay close and return behavior in device checks."
+    }
+  ],
+  "source_requirements": {
+    "task_record": "/Users/mac/Leanna/Tools/ProjectFlowConsole/.runtime/pawdoku/tasks/345691c6-413c-41f5-9ec0-3bb7c82b3004/task.json",
+    "raw_source_field": "source.text",
+    "raw_source_sha256": "054e3c644f58c64d3a7587c4d08ca78a94e7c531dfcc2468a7a644a79a9ee54e",
+    "approved_plan_field": "plan.markdown",
+    "approved_plan_sha256": "c87abbed38341714c503889f1387b958b5bac3793145011107ca41c38fdbc10d",
+    "approved_plan_context_status": "approved_saved_body",
+    "worktree_plan": "/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_hard-level-return-cross-cleanup_345691c6/Doc/plans/active/2026-11-19-hard-level-return-cross-cleanup.md",
+    "user_decisions": [
+      {
+        "role": "user",
+        "answers": {
+          "HRX-Q1": "Android 和 iOS",
+          "HRX-Q2": "离开该关卡，重新进关或回前台检查",
+          "HRX-Q3": "从旧版本升级而来的玩家"
+        },
+        "note": "",
+        "time": "2026-11-19T12:23:44+08:00"
+      },
+      {
+        "role": "user",
+        "answers": {
+          "HRX-Q4": "这个需求只做dayage>2的老用户， 回流清残局只做新用户，目前不会有冲突"
+        },
+        "note": "",
+        "time": "2026-11-19T14:22:58+08:00"
+      },
+      {
+        "role": "user",
+        "answers": {},
+        "note": "这个任务怎么也阻塞了",
+        "time": "2026-11-19T15:22:28+08:00"
+      }
+    ],
+    "source_coverage": "Entire pasted PRD, approved saved plan, and latest explicit platform/return/Old/dayage decisions."
+  },
+  "snapshot": {
+    "head": "5325ccf7be1a55d35e3553e864d58a0496565434",
+    "file_count": 63,
+    "csharp_file_count": 26,
+    "aggregate_sha256": "4044b4ab1f6433f24126201d9ccf0a18a01a859bdf0ce5eab8e6a4e355118fc9",
+    "file_sha256": {
+      "Assets/Editor/MainGame/HardReturnXSelfCheck.cs": "7d8ac556f511d12fb365e7b1091622513c143ba7a22a3d752b55f0cef68cef1f",
+      "Assets/Editor/MainGame/HardReturnXSelfCheck.cs.meta": "a159888b01c2b9b84a4edfe2c4d19498c1e05bf0a3ca3a0e386b88ca7c03c2aa",
+      "Assets/Scripts/GameFoundation/ABTest/ABTestEvent.cs": "17279e87fb4fc94b614032a4bb8285aac3d44ecc7fe3fdd356db7e00363d3f5b",
+      "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.Shared.cs": "15ad2bee6ce3f1e1eb431837954403892a39cb1b32a5692a6f76481fd552cc8c",
+      "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.cs": "1b99b0bb30d11b6224845d2299c75d988c8de1f866be7ea9dc48c7a4e7dac9ea",
+      "Assets/Scripts/MainGame/Analytics/HardReturnXAnalytics.cs": "3c55192a230c54241cba83197e3b5a86c69a1f7c4fb5fe83fdd528fb063c0fcc",
+      "Assets/Scripts/MainGame/Analytics/HardReturnXAnalytics.cs.meta": "4e540535780528a213d579e40b9d49770e3a1f2b6cc441277d2488a28eaa9c47",
+      "Assets/Scripts/MainGame/App/ApplicationMgr.cs": "64fcbdb6441589f8e287fe1009fbb96391403ad509921e72d4b8165be6dc6f4f",
+      "Assets/Scripts/MainGame/Core/HardReturnXPolicy.cs": "c636d9b821c05cef571c7f8222e1169e6bb93c9ce9dabe4caae41f07ad346010",
+      "Assets/Scripts/MainGame/Core/HardReturnXPolicy.cs.meta": "70487f18951aea939bd90648dcadb8f6cae72644ead0db7f413d203dccc58c85",
+      "Assets/Scripts/MainGame/Core/HardReturnXTechniquePolicy.cs": "7ee30964eda2a4f7b5e07355c46bf464cd4c22314b311eb4c0c51448b4caac16",
+      "Assets/Scripts/MainGame/Core/HardReturnXTechniquePolicy.cs.meta": "d41f956a53e781569b2bc3bea9e34b9d84ab174a91a4a6e10bd9b873ab7c56fd",
+      "Assets/Scripts/MainGame/DailyChallenge/DailyChallengeSaveService.cs": "2ccb9386b254fee5573c6df95e395ea0b016dbb7af4683e82c7f7de3ed866539",
+      "Assets/Scripts/MainGame/Runtime/Composition/GameBoardRefresh.cs": "888039a085ded3e2bc7898efefdb53c1b0991808ada288767b3a30fb4d6b3549",
+      "Assets/Scripts/MainGame/Runtime/Composition/GameHostLifecycle.cs": "30300f397cc8acd27ff56a2c9c7f90caccc477088390535025c2ea65c7dcff39",
+      "Assets/Scripts/MainGame/Runtime/Composition/GameViewModules.cs": "b9de87bcef613023ba518201443d1b797afffbfb5c68c92d5c4ace8a0a09381e",
+      "Assets/Scripts/MainGame/Runtime/GameController.cs": "bacffb1b9f3b12120758549fed7da5b38c1e8a061d81d156ef816656f54016ad",
+      "Assets/Scripts/MainGame/Runtime/HardReturnX.meta": "8611b8561e499b47dfc776232b4a3e8a64390e2b24a3efa2818bbcb9838dac3d",
+      "Assets/Scripts/MainGame/Runtime/HardReturnX/HardReturnXBindings.cs": "26987c1a1a7d654672002e5582d4d166ba605ab06344a516fee2d1849021fe04",
+      "Assets/Scripts/MainGame/Runtime/HardReturnX/HardReturnXBindings.cs.meta": "d4aa218082c2cc0f5a9fffffa26a09dc9768e80ba849f01b361026c4082670be",
+      "Assets/Scripts/MainGame/Runtime/HardReturnX/HardReturnXCoordinator.cs": "501ed8de15c13d6aff626e2ec62e6b330125e91fda9c9a0df40091998a4a56be",
+      "Assets/Scripts/MainGame/Runtime/HardReturnX/HardReturnXCoordinator.cs.meta": "fda1d23548db919a82149ea518389e9a27432d720de734749c6e5c87fad68485",
+      "Assets/Scripts/MainGame/Runtime/HardReturnX/HardReturnXReturnTracker.cs": "e4e5ba267b355dc9b0b60f73e0def3e25dd3fd5bca03c5e2f8b204e11c5986e2",
+      "Assets/Scripts/MainGame/Runtime/HardReturnX/HardReturnXReturnTracker.cs.meta": "b8a32a39b73acba92fe26afad24e1d857afa3fb21e51ec160be05a98845472c6",
+      "Assets/Scripts/MainGame/Runtime/HighActivityDifficultyFloorCoordinator.cs": "f9b3e30cdaed758c952bc6af8d5ca4da8150028584031ec88ef9b126214e404c",
+      "Assets/Scripts/MainGame/Runtime/NormalRankV6Coordinator.cs": "3e81e8717d674576284aa60c381b7f2dafadbf61029392d6096ade3e0f041de0",
+      "Assets/Scripts/MainGame/Runtime/ReturningUserSavedLevelCoordinator.cs": "aaab173103d0d96877d5fb7c6ab93685f0d951b0640d9238eadc19e7f6626398",
+      "Assets/Scripts/MainGame/Runtime/SkillScore/SkillScoreCoordinator.cs": "5650e72f15d1e11a69400b9a971e5cd8ea360b7efe00aa9600d481c85ca75b22",
+      "Assets/Scripts/MainGame/Save/GameSnapshot.cs": "39e53d5b924d7ad0f91a3c8abb1b160c05837bb1c06e5e6b03f429e77f6e4e28",
+      "Assets/Scripts/MainGame/Save/HardReturnXState.cs": "65fc6f471e147c6510dbe089875f08fa8775a52ab68359ae900453e9cddab765",
+      "Assets/Scripts/MainGame/Save/HardReturnXState.cs.meta": "c2c054054614583a6b2830cdf3ea5f994784d9f75c71ba788ab6a61287933ef9",
+      "Assets/Scripts/MainGame/Save/HardReturnXStore.cs": "ea483fdd9925f3d1cba59ece375fe938eb6bd8a2b070efa2af8e184c77fb072b",
+      "Assets/Scripts/MainGame/Save/HardReturnXStore.cs.meta": "6349c649474db0493b629e78cb72f8b6c91415d1f8b6995a2becab6f4c46606f",
+      "Assets/Scripts/MainGame/Save/LinearV6RecoveryStore.cs": "355c06571e946f203eff7c280e38c41999218fd92952b3098d2a9613ee4d1fe9",
+      "Assets/Scripts/MainGame/UI/DevTools/DebugPanel.cs": "61d9fe3bf241ce06e08e32da40e4c2ac9ae151dc206e13e00c07c1caae453156",
+      "Assets/Scripts/MainGame/UI/HardReturnXSweepView.cs": "d958a0cb39bbf75f48e2351666247e264e0e9cf302103f36875dd18cb781148c",
+      "Assets/Scripts/MainGame/UI/HardReturnXSweepView.cs.meta": "b868ba14411253e4d2c923487df958e41b878e930fc7ae6ce6d2b206634bbe9d",
+      "Doc/logs/2026-11/20261119-170756-hard-level-return-cross-cleanup-d2e5e023.md": "d59a7e181329ba4f137dddc8fdf3414b1a6181ae3dbb945686d21505b6977df9",
+      "Doc/maps/code-map.md": "0064ae0a149d91f9ce670ca2530abcc157547ce19877adb1a4b12b27fa71c826",
+      "Doc/plans/active/2026-11-19-hard-level-return-cross-cleanup.md": "60a2ed07003bc22e4cd7f2c91fd023d46f54b37510b0828aa7ad79eb21a0e946",
+      "Doc/wiki/features/ab-test.md": "6123786d93382c2d9fefa2a3bb4edff0d52d074b24e6ef1abf662db3ae391784",
+      "Doc/wiki/features/analytics-events.md": "f802a998daa00788fb9c0da6a42c094daf3c6e9c5fc535cb0553b9c25706c451",
+      "Doc/wiki/gameplay-pawdoku/daily-challenge.md": "912ed95eacf5b6a0ea756fbbf5801f08f522871c085c325144c9d45c6c6a491e",
+      "Doc/wiki/gameplay-pawdoku/hard-level-return-cross-cleanup.md": "b45cde728896c5141a2aed4c418dfcaddac095981e9156e14a796eaa06c21c7e",
+      "Doc/wiki/gameplay-pawdoku/hint-and-tools.md": "a7ee3d0c57616ee791661d403e17fa6bcaf6d350ac85472f0bc04508726ce76b",
+      "Doc/wiki/gameplay-pawdoku/skill-score.md": "c82f6f1d9773a7df71a6c1b0bb102a857bfe27e42877fb9f766143b2964233c9",
+      "Tools/HardReturnX/fixtures/board_cases.json": "892456a6658d3860d90d4c5e986e450e9d01c70b7c5a493d4bf53534817b071b",
+      "Tools/HardReturnX/fixtures/technique_cases.json": "990bf2b479fd1530cdeda308b8159dc1e2d067e47e8ac39a83ef9fbd2bd1b3cd",
+      "Tools/HardReturnX/fixtures/technique_reachable.json": "af666f07a4366172a3b1a43b1b50aff5f432f5f315151131cdd50cd6231c5124",
+      "Tools/HardReturnX/source_logic.py": "e88c68efdbfd99fdb86e045dc6787e6ba0991d1037f8954df90dde621f98d8b5",
+      "Tools/HardReturnX/technique_oracle.mjs": "4b87cc9b1c4318a65f74ef945c2c78412a867eb716cacdb35e8a14f7a75991ac",
+      "Tools/HardReturnX/technique_source.mjs": "7cd358aa0627c7807dba5b5540cb9656c49d2dd482e2ed3a1df9423b36312a3c",
+      "Tools/HardReturnX/verify_board_rules.py": "3ead5bca26116673f3549f8a71d577191d12459b27adafcfd5df0401e3831427",
+      "Tools/HardReturnX/verify_integration.py": "bc2da4d627f3ae301609a42c3b3b70e7ae64c0d1e1b3995487ee08441e68861f",
+      "Tools/HardReturnX/verify_legacy_adaptations.py": "abc596c72a64b34dd178c1f4a9cb9e9c85ead356e314d8d68f4f5a06c4b2b6c8",
+      "Tools/HardReturnX/verify_reachable_techniques.mjs": "600eb1dd004d9a1df8919e5bdf0a9baaeb9f19eb771d9ef421230a63f78bee6e",
+      "Tools/HardReturnX/verify_return_compat.py": "8bd2a3aa1f1d8f9060e8cc63fdd194053c726ac6641d546d08064bef2d4ba79e",
+      "Tools/HardReturnX/verify_task_seams.py": "1e696b9a4c5c6ae544def6d40123d033fbd1ac1b74fb505d895f13143cb097a8",
+      "Tools/HardReturnX/verify_technique.py": "f3b0fa531ee77a5646324c9ce2871f9682e5c5ffbd36f3ef54036c1c1b3f0388",
+      "Tools/LevelSelection/dda_source_overlay.py": "caee75c17e1df4db4e05f8e9319d1558612ecc0cedacecedcb48a77dd8cd5193",
+      "Tools/LevelSelection/pipeline_source.py": "9fc667351eda86939f2bb5b619a76bc97e4a4fb4670b8f095e67ad7f683c2fbf",
+      "Tools/LevelSelection/verify_difficulty_coordinator.py": "c6947079811ca0aad67d4af9c114e36d41b530553e6cecd987496e1a94149737",
+      "Tools/verify_hint_priority_contract.py": "beecbb48405c422dc8b8eaac35cc217f930a5dd3fb8701f4068326eebdf698d0"
+    },
+    "unchanged_since_review_started": true,
+    "algorithm": "files = sorted(set(git diff --name-only HEAD + git ls-files --others --exclude-standard)); hashes = {path: sha256(file bytes).hexdigest()}; aggregate = sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest()"
+  },
+  "independent_scope": [
+    "All modified/new production and Editor C# files, 11 .meta, changed Python/Node validators and documentation in the complete 63-file candidate.",
+    "Expected eligibility independently derived from original PRD and user decisions: Android+iOS, explicit Old, dayage>2, Exp 50/50, R3+, Mainline Legacy/Linear and Daily, same-board actual leave strictly >30m; excludes PVP/Survival/tutorial/debug.",
+    "Cat/Empty/Cross/Error geometry and transformed solution branch; >12h single marking-only technique in required priority and same-tier order; no score award or ledger loss.",
+    "Departure/return identity across pause/quit/Home/Calendar/Stop, begin/save restore, old clear-save transaction arbitration, atomic snapshot readback and tolerant optional field decoding.",
+    "GameView host lifecycle, broom presentation, normal fail and revive, ordinary Hint ownership and overlays; independent call chains reveal two uncovered defects.",
+    "Analytics trigger/basic-settle/actual technique fields, AB key/labels and Debug title; original Start/Hint/revive timing and per-mode save owners.",
+    "Existing shared score/return/DDA/hint contracts and legacy relocation/task-overlap attribution; no claim that relocated checks make the historical full suite green."
+  ],
+  "checks": [
+    {
+      "command": "Tools/HardReturnX/verify_board_rules.py",
+      "cwd": "/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_hard-level-return-cross-cleanup_345691c6",
+      "exit_code": 0,
+      "observed_result": "345 geometry cases; 4 bad source mutations rejected; harmless comment accepted.",
+      "CSharpExecuted": false
+    },
+    {
+      "command": "Tools/HardReturnX/verify_technique.py",
+      "cwd": "/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_hard-level-return-cross-cleanup_345691c6",
+      "exit_code": 0,
+      "observed_result": "726 priority/zero/action/tie checks, 5 negatives. Node reachable verifier: 12 samples, 584 candidates, 10 multi-tier boards, 11 zero-addition replays, 9 semantic mutations; R1 only unit-level since basic cleanup fills its range.",
+      "CSharpExecuted": false
+    },
+    {
+      "command": "Tools/HardReturnX/verify_integration.py",
+      "cwd": "/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_hard-level-return-cross-cleanup_345691c6",
+      "exit_code": 0,
+      "observed_result": "76 source contracts, 3584 threshold cases, 144 publication/audience combinations, 11 negatives; unrelated Debug addition accepted. These checks missed both lifecycle findings below.",
+      "CSharpExecuted": false
+    },
+    {
+      "command": "Tools/HardReturnX/verify_return_compat.py",
+      "cwd": "/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_hard-level-return-cross-cleanup_345691c6",
+      "exit_code": 0,
+      "observed_result": "13824 old/new overlap combinations and 2 threshold negatives.",
+      "CSharpExecuted": false
+    },
+    {
+      "command": "Tools/verify_hint_priority_contract.py",
+      "cwd": "/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_hard-level-return-cross-cleanup_345691c6",
+      "exit_code": 0,
+      "observed_result": "Source integration and 27 negatives. Does not cover an already granted ordinary Hint during HRX foreground return.",
+      "CSharpExecuted": false
+    },
+    {
+      "command": "Tools/verify_skill_score_contract.py",
+      "cwd": "/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_hard-level-return-cross-cleanup_345691c6",
+      "exit_code": 0,
+      "observed_result": "122 integration contracts, 28 score-table, 108 timeout, 1152 suppression, 245 R1 coverage, 89 negatives; geometry 24 R1 order, 128 R2A, 288 V4, 5760 V5.",
+      "CSharpExecuted": false
+    },
+    {
+      "command": "Tools/verify_returning_snapshot_compatibility.py",
+      "cwd": "/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_hard-level-return-cross-cleanup_345691c6",
+      "exit_code": 0,
+      "observed_result": "236 raw-context predicates, frozen identity contracts, 9 negatives.",
+      "CSharpExecuted": false
+    },
+    {
+      "command": "Tools/verify_returning_size_arbitration.py",
+      "cwd": "/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_hard-level-return-cross-cleanup_345691c6",
+      "exit_code": 0,
+      "observed_result": "14 expressions, 10 invalid decisions, 4 counts, 7 regressions rejected.",
+      "CSharpExecuted": false
+    },
+    {
+      "command": "Tools/HardReturnX/verify_legacy_adaptations.py",
+      "cwd": "/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_hard-level-return-cross-cleanup_345691c6",
+      "exit_code": 0,
+      "observed_result": "5 relocated policies/core and 6 negatives; 23 policies/methods and 3 stages with 10 DDA negatives; 10 exact task-overlap owners and 20 negatives. Attribution: 281 inherited, 282 current, 272 unchanged, 10 task overlap. Source and R4 first failures reproduced on both pre-task and current candidates. Full p12 remains failed; original negative suite blocked, not waived.",
+      "CSharpExecuted": false
+    },
+    {
+      "command": "Doc/Skills/organize-gameplay-code/scripts/check_hotspot_growth.py --project-root . --base 5325ccf7be1a55d35e3553e864d58a0496565434",
+      "cwd": "/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_hard-level-return-cross-cleanup_345691c6",
+      "exit_code": 0,
+      "observed_result": "No growth warnings: BoardView 955, GameView 999, GamePanel 751.",
+      "CSharpExecuted": false
+    },
+    {
+      "command": "Doc/Skills/pawdoku-abtest-audit/scripts/validate_inventory.py --source working-tree --print-source-inventory",
+      "cwd": "/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_hard-level-return-cross-cleanup_345691c6",
+      "exit_code": 0,
+      "observed_result": "Exit 0; 534 keys, 131 random, 351 fixed, 52 history. Output truncated; exact HRX row was not visible in retained output.",
+      "CSharpExecuted": false
+    },
+    {
+      "command": "independent meta GUID scan",
+      "cwd": "/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_hard-level-return-cross-cleanup_345691c6",
+      "exit_code": 0,
+      "observed_result": "All 11 new .meta GUIDs unique across Assets.",
+      "CSharpExecuted": false
+    },
+    {
+      "command": "git diff --check",
+      "cwd": "/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_hard-level-return-cross-cleanup_345691c6",
+      "exit_code": 0,
+      "observed_result": "No whitespace errors.",
+      "CSharpExecuted": false
+    },
+    {
+      "command": "independent final candidate snapshot",
+      "cwd": "/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_hard-level-return-cross-cleanup_345691c6",
+      "exit_code": 0,
+      "observed_result": "No drift across all 63 files, 26 C# files; aggregate matches review-start snapshot.",
+      "CSharpExecuted": false
+    }
+  ],
+  "preserved_failed_history": [
+    "Historical HRX structure and maintenance-log failures remain in task history.",
+    "Full p12 suite remains failed and original negative suite blocked; source/R4 first failures reproduce in inherited baseline."
+  ],
+  "exclusions_and_open_acceptance": [
+    "No C# compilation/execution, Unity Editor/test runner, Editor logs or device actions.",
+    "No real serializer round trips, SDK callbacks, Firebase delivery, kill recovery or upgrade acceptance.",
+    "Manual A01 (Unity/device), A02 (upgrade), A03 (Firebase), A04 (old/new return intersection) remain open.",
+    "Upgrade risk remains RED pending real acceptance. This review is not release approval.",
+    "Implementation combines basic and optional technique publication; source review did not establish a separate concrete failure from that choice.",
+    "Changed code after the bound snapshot needs affected-scope review and regression verification."
+  ],
+  "observed_task_activity": {
+    "stage": "execute",
+    "activeJob": null,
+    "jobState": "idle",
+    "updatedAt": "2026-11-19T20:39:48+08:00"
+  },
+  "production_state_changes_by_this_review": [],
+  "evidence_use": "May be consumed through the normal backend path as a failed independent static review with two findings. Does not alter checks, stage, ownership, commits or task status; do not mark HRX-C07 passed until both findings are fixed and independently rechecked."
+}

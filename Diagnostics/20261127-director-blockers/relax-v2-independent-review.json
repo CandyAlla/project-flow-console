@@ -1,0 +1,660 @@
+{
+  "schema": "director-independent-review/v1",
+  "review": {
+    "reviewer": "/root/review_relax_v2",
+    "role": "独立静态审查代理；未参与本任务实现、未修改源码、未修改任务状态",
+    "created_at": "2026-11-27T10:28:14+08:00",
+    "verdict": "pass_for_independent_static_review",
+    "findings": [],
+    "summary": "按批准 Plan、原始需求正文和当前候选代码独立复核；未发现已由当前静态证据确认的代码级缺陷。此结论只覆盖静态/逻辑审查与实际运行的 Python 检查，不覆盖编译、Unity、设备、Firebase、真实安装包升级或发布。"
+  },
+  "task": {
+    "id": "2bfd79b2-2604-4aea-99a7-cd54e36a4529",
+    "title": "放松关v2",
+    "stage": "execute",
+    "worktree": "/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_relax-level-transition-v2_2bfd79b2",
+    "branch": "worktree/Pawdoku_relax-level-transition-v2_2bfd79b2",
+    "base_commit": "b5153b48b5381fd67cc538f5c519e181ae741934",
+    "current_head": "b5153b48b5381fd67cc538f5c519e181ae741934",
+    "task_state_sha256": "20707a39b85a7faad76570f8f63ee77a8d375a1e5030294750c0307a8d95074f",
+    "current_git_status_count": 69,
+    "task_change_count": 69,
+    "files": [
+      {
+        "path": "Assets/Scripts/GameFoundation/ABTest/ABTestEvent.cs",
+        "status": " M",
+        "sha256": "9a0ce48c015b0528034b17d9d0d21d4f718565a5592a18befd80d6ac057d1be4",
+        "bytes": 119734
+      },
+      {
+        "path": "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.Shared.cs",
+        "status": " M",
+        "sha256": "3d0a93490ed364d2d9b36b1f0de87895345cc0b2339b87f76fe52d9340ddc5fd",
+        "bytes": 642983
+      },
+      {
+        "path": "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.cs",
+        "status": " M",
+        "sha256": "41056e91d9854c715f9f5b2cad24b15f825ea911e489b70d939779cc6993ac2b",
+        "bytes": 99876
+      },
+      {
+        "path": "Assets/Scripts/MainGame/App/ApplicationMgr.cs",
+        "status": " M",
+        "sha256": "3d04a228ea419c8207a6f81d3e30bb2966116a5fd0d6a44e2e9dc1d77d6c33a4",
+        "bytes": 11014
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Constants.cs",
+        "status": " M",
+        "sha256": "c8c7000cb5cb64794e7e23f700382b5eaed607309ab03c34f03b1d3e9b62919a",
+        "bytes": 29337
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Data/LevelSelection/ChooseLevelBankSelection.cs",
+        "status": " M",
+        "sha256": "0ba37519dbb814429130a349e8eb6bff906bec35659ed0a3f0e14287de0ac810",
+        "bytes": 13134
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Data/LevelSelection/LegacyLevelSelectionScheme.cs",
+        "status": " M",
+        "sha256": "2845439f3f7e8e8e9e1e1fa9ee5f359fa9219286cfdf9d3c65cd7d9308e4a02d",
+        "bytes": 7961
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Data/LevelSelection/LegacySelectionPreparation.cs",
+        "status": " M",
+        "sha256": "1a50fd1f5d1020b73d3df194e80929a59e20ce23c6a9faf1860888255e000927",
+        "bytes": 25863
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Data/LevelSelection/LevelRangeExclusionSelection.cs",
+        "status": " M",
+        "sha256": "4a9b262c45b3672b80036c1fa529d25d64dd839bb020c190f8ac4c07f51b1a50",
+        "bytes": 3632
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Data/LevelSelection/SelectionContracts.cs",
+        "status": " M",
+        "sha256": "3be6379b43a35cd0b7f9d23d658a7543569afcc26251729bd9a7873cd542a824",
+        "bytes": 10974
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Data/LevelSelection/TiredLevelSelection.cs",
+        "status": " M",
+        "sha256": "f13e3ff1b294b69c1219d4123340da251427b38f456178c3ed28a5f8a30c1b60",
+        "bytes": 8295
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Data/LevelSelector.cs",
+        "status": " M",
+        "sha256": "aef8477956899300f242b8e212c02bc2bccfaf6e032e047ce63150ee98308e2c",
+        "bytes": 83228
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Model/RelaxLevelState.cs",
+        "status": " M",
+        "sha256": "fc31a48f9c57681b894a82c4bd8980b6856bdd3e00a539acd3380b21f300ab63",
+        "bytes": 2844
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Runtime/Composition/GameHostLifecycle.cs",
+        "status": " M",
+        "sha256": "bdb01ac3874a56818d36186f4b9701fdf81c23e2444f3abf7940fc91ab13f8c9",
+        "bytes": 21628
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Runtime/Composition/GameSessionBinding.cs",
+        "status": " M",
+        "sha256": "96468276702baf8be4e322c039b1ddeb5ec73580cd3d73fc461f1cf5a554e496",
+        "bytes": 11171
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Runtime/LevelDifficulty/LevelDifficultyCoordinator.cs",
+        "status": " M",
+        "sha256": "70561aedb6f60e7c7ffa59a0c7503dbd4c6b4f5cd2d82a523fa306afba1e4e25",
+        "bytes": 25354
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Runtime/LevelSelection/LevelProgressionCoordinator.cs",
+        "status": " M",
+        "sha256": "28b2f3a073ecc182bee06ca382f1b99277f936df35a74343798c767e8b5470bc",
+        "bytes": 18440
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Runtime/LevelSimilarityCoordinator.cs",
+        "status": " M",
+        "sha256": "a517a8b1f5818a3bc7560111404d9a03543ef02dcf2a7739050eeab8d7c14cf3",
+        "bytes": 40038
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Runtime/LevelSimilarityFeaturePreparation.cs",
+        "status": " M",
+        "sha256": "638288466af0434fdc5bc487010f2898841119d9330e56d27d9c74a3e16f19d7",
+        "bytes": 6760
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Runtime/LevelSize/LevelSizeCoordinator.cs",
+        "status": " M",
+        "sha256": "e870efd9674a77c257a256ed34dd2bbe554f39ef19de7594259a82dfe99ddd91",
+        "bytes": 13800
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Runtime/RelaxLevelCoordinator.cs",
+        "status": " M",
+        "sha256": "738393f4fb1a2331988b317257536c8a1727a6c14648000eaf5656cabd7ef0d4",
+        "bytes": 10943
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Save/GameSnapshot.cs",
+        "status": " M",
+        "sha256": "2b1d72841e22f7f6b6cdf6b5799a5b49ecf8bb3a7527a08ac9f9ad208b122dc2",
+        "bytes": 39143
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Save/LegacySimilaritySelectionStore.cs",
+        "status": " M",
+        "sha256": "b13f6b1b69a0ac15297e628249d9e41a82fedbcdc6c4f617887baf8c86bf0bf1",
+        "bytes": 49252
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Save/NormalRankV4ProgressStore.cs",
+        "status": " M",
+        "sha256": "e5ffd25a541e8aebc5cf6d103c475df1f7e3e82983de3e321112636b0ff55185",
+        "bytes": 15821
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Save/RelaxLevelStore.cs",
+        "status": " M",
+        "sha256": "598f7db69db16037e34c2f1a73b00686913c8aa2e4a11d31bb7a6e991835a08b",
+        "bytes": 12380
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Save/RelaxWinProjectionConverter.cs",
+        "status": " M",
+        "sha256": "bfda976cbda721e5e521c52195d35793ed10861eed02389cfac98304a94311a9",
+        "bytes": 2513
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Save/SaveData.cs",
+        "status": " M",
+        "sha256": "3970c328de0cb8317d26dac4384367d2420fc514c4dfa50aa95e24481f7a688d",
+        "bytes": 79558
+      },
+      {
+        "path": "Assets/Scripts/MainGame/UI/DevTools/DebugPanel.cs",
+        "status": " M",
+        "sha256": "24ddf0b100a7298ce7855f923aa371f9604489f41618e3ae8bf182fb8fea4eaf",
+        "bytes": 559576
+      },
+      {
+        "path": "Doc/Skills/pawdoku-abtest-audit/scripts/test_validate_inventory.py",
+        "status": " M",
+        "sha256": "232f12b079f10cb7dbaa61787f76ecf610cd7f1c03dedc782541a29f26ed9a59",
+        "bytes": 57809
+      },
+      {
+        "path": "Doc/Skills/pawdoku-abtest-audit/scripts/validate_inventory.py",
+        "status": " M",
+        "sha256": "643d118aead128a19645cde3defd8e20ef498c7082918c5fabdf1d7a628d01b7",
+        "bytes": 110290
+      },
+      {
+        "path": "Doc/maps/code-map.md",
+        "status": " M",
+        "sha256": "d06f505c9acda7b491ba303c294c25054436747a8e7f0a565557ed12e20bf8c1",
+        "bytes": 49521
+      },
+      {
+        "path": "Doc/wiki/features/ab-test.md",
+        "status": " M",
+        "sha256": "bde27178a9917340588c4c4e3ca48b0d76a1835383c029057a64cbdffc4a0f4a",
+        "bytes": 928334
+      },
+      {
+        "path": "Doc/wiki/features/analytics-events.md",
+        "status": " M",
+        "sha256": "0ab37292d4d5fb28770cfbf3c0c95863261178c345073efc3f4b7618b149190a",
+        "bytes": 123274
+      },
+      {
+        "path": "Tools/LevelSelection/verify_tired_level2.py",
+        "status": " M",
+        "sha256": "95e3798ecbc29940f45db914fcba7b48e4c5fc31a8c559115e42f7c7d9a56611",
+        "bytes": 10822
+      },
+      {
+        "path": "Tools/merged_experiment_contracts.py",
+        "status": " M",
+        "sha256": "df49988711920d7a9b5be890e803cb17bb95a78ba13fab6887687a5cce7de692",
+        "bytes": 4347
+      },
+      {
+        "path": "Tools/verify_level_bank_hard_node.py",
+        "status": " M",
+        "sha256": "f469ff3c0d0f9135639d68fbc481e4671085e5f6dad0655235d183a7803050ee",
+        "bytes": 33609
+      },
+      {
+        "path": "Tools/verify_relax_level.py",
+        "status": " M",
+        "sha256": "83dcd852f1babc7b055739329689e28e44f4c49186215a6da1225c4dadc2f180",
+        "bytes": 27358
+      },
+      {
+        "path": "Assets/Editor/MainGame/RelaxLevelV2SelfCheck.cs",
+        "status": "??",
+        "sha256": "5b9265c0a89f9548b86894c4fb39e3181493692d94ea1fd0901396368d2ac214",
+        "bytes": 8182
+      },
+      {
+        "path": "Assets/Editor/MainGame/RelaxLevelV2SelfCheck.cs.meta",
+        "status": "??",
+        "sha256": "844441bcfce8e9fdfb5f621a3cadc6d265f66af4d5bf04258a4edd68de2fe703",
+        "bytes": 60
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Analytics/RelaxLevelV2Analytics.cs",
+        "status": "??",
+        "sha256": "00800bdebe67f661cf97ae18af22acbd7192b1737bad3284772c1fef11116a0a",
+        "bytes": 2289
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Analytics/RelaxLevelV2Analytics.cs.meta",
+        "status": "??",
+        "sha256": "4b41cbd1d0afd0bd72b6e0c6a605cc30ca63cdb5e627220386c15b401ce183bc",
+        "bytes": 60
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Core/RelaxV2.meta",
+        "status": "??",
+        "sha256": "71399b4c0ca5ace7e70dcddaeb90c9240529973fb94d72b442e25621c33e198f",
+        "bytes": 172
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Core/RelaxV2/RelaxLevelV2Policy.cs",
+        "status": "??",
+        "sha256": "d257164f27dd22b266d95252254ea2d4ebddf8ea64e257ee180aa26e031b8c6f",
+        "bytes": 6319
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Core/RelaxV2/RelaxLevelV2Policy.cs.meta",
+        "status": "??",
+        "sha256": "4aea66316010409c6c47c390f6b95991f38f414e2e265340a27471330bdc17fb",
+        "bytes": 60
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Core/RelaxV2/RelaxLevelV2ReferenceTimes.cs",
+        "status": "??",
+        "sha256": "dc0266dae5a3f04d53e68c9a68513f3b8f7e3c2eb7b7ae0c10fe31dd1cbef1c4",
+        "bytes": 953
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Core/RelaxV2/RelaxLevelV2ReferenceTimes.cs.meta",
+        "status": "??",
+        "sha256": "1effcd141031dad12af6144c90859ac6c14b6dae2075a1bbba763359c2a94883",
+        "bytes": 60
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Core/RelaxV2/RelaxLevelV2StagePolicy.cs",
+        "status": "??",
+        "sha256": "4f7fe90984da2ad79156d9cbc4568a9a32a949ac6e9924cb5f04f04023d867ec",
+        "bytes": 490
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Core/RelaxV2/RelaxLevelV2StagePolicy.cs.meta",
+        "status": "??",
+        "sha256": "57705028324baaee2267fecfcceb9540975a75c488b4d04b18a1452c6aa1343f",
+        "bytes": 60
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Data/LevelSelection/RelaxLevelV2Selection.cs",
+        "status": "??",
+        "sha256": "4da873b418a4693956c4b7647824b73c3d9d8aabff3749e72dace04e80324cca",
+        "bytes": 7484
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Data/LevelSelection/RelaxLevelV2Selection.cs.meta",
+        "status": "??",
+        "sha256": "c1f3ae66366d6f1367c40c8f1a18409db4e01c1998aa4a43e1ff200c9141960d",
+        "bytes": 60
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Model/RelaxV2.meta",
+        "status": "??",
+        "sha256": "2a7c334bb9cd333b4e2d330a580327cc346890a75bb8e06329caeef5864549e9",
+        "bytes": 172
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Model/RelaxV2/RelaxLevelV2State.cs",
+        "status": "??",
+        "sha256": "5d4e913a954fe1d4d8ea8aaac541b47701a46c74034769fdff11bbb55efb5370",
+        "bytes": 1757
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Model/RelaxV2/RelaxLevelV2State.cs.meta",
+        "status": "??",
+        "sha256": "072338734850346aa68eb82bbde3b6e8a3e638e2e319c99169d45b3df4d0e951",
+        "bytes": 60
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Runtime/RelaxV2.meta",
+        "status": "??",
+        "sha256": "f090e53fd82b9f8e0fc50b7b1bc0b5909b48a100f8e03b2cd37158f851b95fa4",
+        "bytes": 172
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Runtime/RelaxV2/RelaxLevelSessionTimeTracker.cs",
+        "status": "??",
+        "sha256": "37181b3e3c5c7caed4f5fe33a9a591c9e96cd868adcc99671346c0e318a7b7b8",
+        "bytes": 4070
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Runtime/RelaxV2/RelaxLevelSessionTimeTracker.cs.meta",
+        "status": "??",
+        "sha256": "86ef1f75dd3d948e0b13e618b454ab71ccaa4e4f6d1eb705743fb357fd0e52ab",
+        "bytes": 60
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Runtime/RelaxV2/RelaxLevelV2Coordinator.cs",
+        "status": "??",
+        "sha256": "99ea8567217dd25d782669e33893bacbc52520a1f363de9733d8bd3cd3cd6938",
+        "bytes": 6258
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Runtime/RelaxV2/RelaxLevelV2Coordinator.cs.meta",
+        "status": "??",
+        "sha256": "aa674d597fc3bb5dcf21028e1ab28ea11d91551f7139a8c031d55c577578ee61",
+        "bytes": 60
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Save/RelaxV2.meta",
+        "status": "??",
+        "sha256": "a1f07d1d41f337526866de0e9e249e5ce79328083cab6b2d39a21e9507cc7d4d",
+        "bytes": 172
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Save/RelaxV2/RelaxLevelV2ProjectionConverter.cs",
+        "status": "??",
+        "sha256": "5b71347329e41772b58d15454a9b61ef3c3b475530603e5ce005968a2e61005b",
+        "bytes": 1903
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Save/RelaxV2/RelaxLevelV2ProjectionConverter.cs.meta",
+        "status": "??",
+        "sha256": "dc5b93a3928797d5d8674cf4b316ec11964f9bbf5e29caabd83ec94c017155ea",
+        "bytes": 60
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Save/RelaxV2/RelaxLevelV2Store.cs",
+        "status": "??",
+        "sha256": "86aef7dfa3e3728ffca9630c808f4fa1ae97dbc1b4597188ea4f8ead012508b2",
+        "bytes": 3656
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Save/RelaxV2/RelaxLevelV2Store.cs.meta",
+        "status": "??",
+        "sha256": "456e511eaacf9cc6cd05e493d9acf98a56e51d1c6523dbf8f3bdfb5a522af4b2",
+        "bytes": 60
+      },
+      {
+        "path": "Doc/logs/2026-11/20261126-183611-relax-level-transition-v2-47e1e8ea.md",
+        "status": "??",
+        "sha256": "fbdcef3ce3cfb2db8fe8ad098d95493e82dc6f316266b5a616d75921f544d570",
+        "bytes": 3415
+      },
+      {
+        "path": "Doc/plans/active/2026-11-26-relax-level-transition-v2.md",
+        "status": "??",
+        "sha256": "444ee4a27cf58c32946c1afd4a85c00a41d2653e9ad6d2d89b4ce971e210db26",
+        "bytes": 81918
+      },
+      {
+        "path": "Doc/wiki/features/relax-level-v2.md",
+        "status": "??",
+        "sha256": "9da8d20697b28085809f26c91cec067fadb0f6dee84731eb40ce6d8543635fe4",
+        "bytes": 1631
+      },
+      {
+        "path": "Tools/RelaxV2/contracts.py",
+        "status": "??",
+        "sha256": "3b6e9874e429d7baba25a927a74036399e1156895523de9f5e66f5b40bbf1558",
+        "bytes": 23704
+      },
+      {
+        "path": "Tools/RelaxV2/legacy_contracts.py",
+        "status": "??",
+        "sha256": "37abbdc98f3276c15f8ee9dc9c792ccee8b4b98b3e8ee8b12101c51ae9f37cae",
+        "bytes": 2053
+      },
+      {
+        "path": "Tools/verify_relax_level_v2.py",
+        "status": "??",
+        "sha256": "34329b06b85f2b22768293e391b0be29b8a710c5b1fee950a1e938ab18e3e762",
+        "bytes": 580
+      }
+    ]
+  },
+  "authority": {
+    "source_url": "https://pf6xrzskv9.feishu.cn/wiki/Y1YRwzfdki5OFakXsc7cnZmgn7b",
+    "source_snapshot_revision": 1,
+    "source_body_sha256": "8e24e9d2318cb48cb18ae584eed717d43c9d63e383ccfb3f0527881b84a2b593",
+    "approved_plan_path": "/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_relax-level-transition-v2_2bfd79b2/Doc/plans/active/2026-11-26-relax-level-transition-v2.md",
+    "approved_plan_sha256": "444ee4a27cf58c32946c1afd4a85c00a41d2653e9ad6d2d89b4ce971e210db26",
+    "rule_contract_revision": 3,
+    "rule_contract_digest": "a2beaf5d254f361b268051b2620d68e0d4d8626aa1f8cf005486bea13405e9db",
+    "check": {
+      "check_id": "RV2-CK-REVIEW",
+      "scope": "批准Plan、最终diff、需求逐项覆盖、范围内返修和独立Review；不包含本轮尚未授权的实施。",
+      "pass_criteria": "从原文和代码独立复核，覆盖三维组合、失败出口及第二次操作；范围内缺陷修复后重测。无关历史问题单列；已确认决定、允许返修、检查分工和提交后验收去向均写入Plan。不得以作者自查冒充独立Review，不得将待运行项标成通过。"
+    },
+    "approved_plan_markdown_sha256": "444ee4a27cf58c32946c1afd4a85c00a41d2653e9ad6d2d89b4ce971e210db26"
+  },
+  "commands": [
+    {
+      "command": "git diff --check",
+      "exit": 0,
+      "evidence": "无空白错误"
+    },
+    {
+      "command": "python3 -B Tools/verify_relax_level_v2.py --check all --mutations",
+      "exit": 0,
+      "evidence": "AB 8 projections；POLICY 288 threshold/gate cases、56 reference values；TIME four-mode and 480001ms timeline；SELECTION resource/fallback/cancellation gates；SAVE 3 journal orders and 15 crash/replay scenarios；ANALYTICS exact 10 fields；10 negative source mutations rejected; script explicitly reports C#/Unity/device/Firebase/upgrades not run."
+    },
+    {
+      "command": "python3 -B Tools/verify_relax_level.py --check all --mutations",
+      "exit": 0,
+      "evidence": "legacy 3 journal source orders、independent rule oracle、243 interruption schedules、resource projections、14 negative controls、fold and Debug contracts; C#/Unity/devices/Firebase remain unexecuted."
+    },
+    {
+      "command": "python3 -B Tools/LevelSelection/verify_tired_level2.py --check all",
+      "exit": 0,
+      "evidence": "150 enrollment guards、4 split boundaries、64 eligibility/24 adjacency-window cases、integration routing; source assertions only."
+    },
+    {
+      "command": "python3 -B Tools/verify_level_bank_hard_node.py --check all",
+      "exit": 0,
+      "evidence": "active-day repair、hard-node contracts、13440 qualification rows、2048 stale-lock rows、16 negative controls; C#/Unity/devices/Firebase remain unexecuted."
+    }
+  ],
+  "coverage": [
+    {
+      "id": "RV2-R01/AB",
+      "status": "static_reviewed",
+      "areas": [
+        "Android+iOS new-user enrollment and 50/50 labels",
+        "v2/v1 isolation",
+        "Editor/debug behavior",
+        "title and group placement"
+      ],
+      "evidence": [
+        "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.Shared.cs",
+        "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.cs",
+        "Assets/Scripts/MainGame/UI/DevTools/DebugPanel.cs",
+        "verify_relax_level_v2.py AB"
+      ]
+    },
+    {
+      "id": "RV2-R02/R03/R05/POLICY",
+      "status": "static_reviewed",
+      "areas": [
+        "31+ and 480000ms gates",
+        "recent-three and same-rank/tier rolling history",
+        "median and strict low-sample reference threshold",
+        "2 then 1 minimum-seven and SP defer",
+        "duplicate/gap/invalid-time exits"
+      ],
+      "evidence": [
+        "RelaxLevelV2Policy.cs:12-60",
+        "RelaxLevelV2StagePolicy.cs:7-11",
+        "verify_relax_level_v2.py POLICY and mutations"
+      ]
+    },
+    {
+      "id": "RV2-R04/TIME",
+      "status": "static_reviewed",
+      "areas": [
+        "Mainline/Daily/PVP/Survival page leases",
+        "foreground/background",
+        "fullscreen ad show/close/fail/retired callbacks",
+        "destroy/disable/rebind cleanup",
+        "no double-counting and cold-start reset"
+      ],
+      "evidence": [
+        "RelaxLevelSessionTimeTracker.cs:19-108",
+        "ApplicationMgr.cs",
+        "GameSessionBinding.cs",
+        "GameHostLifecycle.cs",
+        "verify_relax_level_v2.py TIME"
+      ]
+    },
+    {
+      "id": "RV2-R05/R06/SELECTION",
+      "status": "static_reviewed",
+      "areas": [
+        "frozen original size/rank/tier",
+        "daily-first/SP/fixed/hard/tired/shape/V5/return/Linear gates",
+        "resource fallback and cancellation",
+        "selection lock/delivery and actual size logging"
+      ],
+      "evidence": [
+        "RelaxLevelV2Selection.cs",
+        "LevelDifficultyCoordinator.cs",
+        "LevelSimilarityCoordinator.cs",
+        "verify_relax_level_v2.py SELECTION"
+      ]
+    },
+    {
+      "id": "RV2-R07/ANALYTICS",
+      "status": "static_reviewed",
+      "areas": [
+        "success-only dispatch",
+        "10 exact fields, units, floor-second conversion",
+        "median/average/time windows",
+        "actual next two planned slots including SP",
+        "SDK failure preserves progress"
+      ],
+      "evidence": [
+        "RelaxLevelV2Analytics.cs:9-42",
+        "RelaxLevelV2Coordinator.cs:73-82",
+        "verify_relax_level_v2.py ANALYTICS"
+      ]
+    },
+    {
+      "id": "RV2-R08/SAVE",
+      "status": "static_reviewed",
+      "areas": [
+        "v1/v2 optional absence and malformed evidence",
+        "legacy similarity/V4/direct journal owners",
+        "projection validation/readback/receipt checks",
+        "stale/replay/duplicate protection",
+        "snapshot metadata context"
+      ],
+      "evidence": [
+        "RelaxLevelV2Store.cs",
+        "RelaxLevelV2ProjectionConverter.cs",
+        "RelaxLevelV2SelfCheck.cs",
+        "LegacySimilaritySelectionStore.cs",
+        "NormalRankV4ProgressStore.cs",
+        "RelaxLevelStore.cs",
+        "GameSnapshot.cs",
+        "verify_relax_level_v2.py SAVE"
+      ]
+    },
+    {
+      "id": "RV2-R09/VALIDATORS",
+      "status": "static_reviewed",
+      "areas": [
+        "old validators compatibility and v2 contracts",
+        "representative source mutations rejected",
+        "unrelated historical failures retained"
+      ],
+      "evidence": [
+        "Tools/RelaxV2/contracts.py",
+        "Tools/verify_relax_level_v2.py",
+        "verify_relax_level.py",
+        "verify_tired_level2.py",
+        "verify_level_bank_hard_node.py"
+      ]
+    },
+    {
+      "id": "RV2-CK-REVIEW",
+      "status": "independently_reviewed",
+      "areas": [
+        "requirement-to-code mapping",
+        "three-dimensional combinations",
+        "failure exits and second operation",
+        "scope and non-scope",
+        "review/acceptance split"
+      ],
+      "evidence": [
+        "source snapshot 8e24e9d2318cb48cb18ae584eed717d43c9d63e383ccfb3f0527881b84a2b593",
+        "approved Plan 444ee4a27cf58c32946c1afd4a85c00a41d2653e9ad6d2d89b4ce971e210db26",
+        "current diff/status and all commands above"
+      ]
+    }
+  ],
+  "findings": [],
+  "pending_verification": [
+    {
+      "id": "RV2-AC-UNITY",
+      "status": "pending_verification",
+      "reason": "未运行 C# 编译、Unity Editor Self Check、真实序列化/生命周期。"
+    },
+    {
+      "id": "RV2-AC-ANDROID",
+      "status": "pending_verification",
+      "reason": "未运行 Android 候选包、四模式计时、Firebase DebugView 和设备日志。"
+    },
+    {
+      "id": "RV2-AC-IOS",
+      "status": "pending_verification",
+      "reason": "未运行 iOS 候选包、广告/前后台交错、Firebase 和设备日志。"
+    },
+    {
+      "id": "RV2-AC-UPGRADE-ANDROID",
+      "status": "pending_verification",
+      "reason": "未做 Android 真实旧包覆盖升级。"
+    },
+    {
+      "id": "RV2-AC-UPGRADE-IOS",
+      "status": "pending_verification",
+      "reason": "未做 iOS 真实旧包覆盖升级。"
+    },
+    {
+      "id": "release",
+      "status": "blocked_until_acceptance",
+      "reason": "静态 Review 通过不等于编译、Unity、设备、后台收件或升级验收通过。"
+    }
+  ],
+  "scope_exclusions": [
+    "C# compilation",
+    "Unity Editor/Play Mode",
+    "device runtime",
+    "Firebase backend delivery",
+    "real save serialization round-trip",
+    "real old-package upgrade",
+    "commit/push/merge"
+  ]
+}

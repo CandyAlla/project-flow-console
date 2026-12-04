@@ -1,0 +1,10 @@
+{
+  "stored_schema": "passed",
+  "native_schema": "passed",
+  "normalize": "passed",
+  "question_count": 1,
+  "readability_markers": [],
+  "ready": false,
+  "result_attempt": 1,
+  "current_stored_schema": "passed"
+}

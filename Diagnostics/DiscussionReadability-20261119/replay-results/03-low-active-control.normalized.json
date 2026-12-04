@@ -1,0 +1,301 @@
+{
+  "summary": "我理解是在线性关卡新用户中开展各占一半的对照与保护实验，为符合低活跃条件的玩家降低当天前五个新关的难度，升降级仍按原难度线评价。统计和保护边界已明确，尚缺对照组内容、上线平台和版本的决定。需要你分别确认这三项。",
+  "worktree_slug": "historical-discussion-replay",
+  "confirmed_facts": [
+    "更新后的实验面向进入线性关卡分组的新用户，对照组与保护组各占50%，并与其他线性内容实验交叉；旧的80%/20%分组及统一更换指定题库的要求已被替代。",
+    "使用前两个完整活跃日，满两日后才启用判断；两日累计开局少于20次，且任一天开局不超过13次，才满足保护条件。",
+    "此前回答所确认的统计口径是：按本地自然日，打开游戏即算活跃，跳过未活跃日期，允许活跃日开局为0次；统计主线首次开局和成功重新开局，不统计续玩、复活及每日挑战。",
+    "保护仅适用于固定顺序的线性关卡阶段，不适用于固定内容用尽后的循环阶段。",
+    "当天前五个首次开启的新主线关包含特殊关；最低难度线及与其他机制冲突的关卡也占名额，不向后补足。",
+    "符合保护条件时，使用低一级难度线同位置的关卡内容；最低难度线不再降低。动态难度调整、峰值跳过、永久降线和观察期回退优先，本保护不叠加。",
+    "升降级评价仍采用原难度线同位置关卡的线路归属、普通或特殊分类及耗时基准。",
+    "以上依据用户贴出的需求、此前回答和历史已保存报告整理；本轮未调用工具或独立复验。历史报告记载更新后的飞书正文未读取成功，也未提供本实验完成实施及运行验收的证据。"
+  ],
+  "questions": [
+    {
+      "id": "Q5_off_baseline",
+      "question": "对照组玩家应继续玩自己分到的线性关卡内容，还是改回原有按难度选题的内容？",
+      "reason": "这决定实验是在比较新增保护的效果，还是同时比较两种选题方式，影响结果能说明什么。",
+      "options": [
+        {
+          "value": "keep_linear_disable_protection",
+          "label": "保留线性内容，仅关闭新保护",
+          "recommended": true,
+          "outcome": "玩家保留所在内容组的关卡和现有难度规则，只不享受本次新增的低活跃保护。"
+        },
+        {
+          "value": "switch_off_to_legacy",
+          "label": "改回原有按难度选题",
+          "recommended": false,
+          "outcome": "对照组改玩原有按难度选题的内容，实验结果会同时包含选题方式变化和新增保护的影响。"
+        }
+      ],
+      "context": "新版表格既要求与线性内容实验交叉，又把对照组描述为原有选题方式，两种描述对应不同的玩家体验。",
+      "recommended_reason": "保留线性内容更符合交叉实验的描述，也便于单独判断新增保护是否有效。",
+      "default_if_unsure": "建议默认保留线性内容，上线前仍可调整；这项建议不代表你已确认。"
+    },
+    {
+      "id": "Q4_release_scope",
+      "question": "本次实验覆盖哪些手机平台？",
+      "reason": "需要明确哪些平台的新用户参与实验，不能用历史上其他实验的覆盖范围代替本次决定。",
+      "options": [
+        {
+          "value": "android_ios",
+          "label": "安卓和苹果",
+          "recommended": false,
+          "outcome": "两个平台符合条件的新用户都参与本次实验。"
+        },
+        {
+          "value": "ios_only",
+          "label": "仅苹果",
+          "recommended": false,
+          "outcome": "只有苹果平台符合条件的新用户参与，安卓用户不加入本次实验。"
+        },
+        {
+          "value": "android_only",
+          "label": "仅安卓",
+          "recommended": false,
+          "outcome": "只有安卓平台符合条件的新用户参与，苹果用户不加入本次实验。"
+        }
+      ],
+      "context": "给定材料没有明确本次实验的发布平台。",
+      "recommended_reason": "",
+      "default_if_unsure": ""
+    },
+    {
+      "id": "Q6_release_version",
+      "question": "本次实验计划随哪个版本上线？",
+      "reason": "需要确定在哪次发布中让符合条件的新用户参与，避免将实验安排到错误版本。",
+      "options": [
+        {
+          "value": "release_1_15_0",
+          "label": "随1.15.0上线",
+          "recommended": false,
+          "outcome": "在1.15.0版本中安排本次实验。"
+        },
+        {
+          "value": "release_1_16_0",
+          "label": "随1.16.0上线",
+          "recommended": false,
+          "outcome": "在1.16.0版本中安排本次实验。"
+        }
+      ],
+      "context": "原材料同时出现1.15.0和1.16.0，此前回答没有明确本次实验所属版本。",
+      "recommended_reason": "",
+      "default_if_unsure": ""
+    }
+  ],
+  "assumptions": [],
+  "blocking_issues": [],
+  "technical_checks": [
+    {
+      "id": "TC2_AB_ROUTING",
+      "status": "verified",
+      "finding": "历史报告提供了独立交叉分组的接入依据，并记载能够区分首次安装与升级用户；当时未发现本次保护机制的实现。此结论仅描述历史材料中的依据，不代表当前工程状态。",
+      "evidence": [
+        "历史已保存报告，未独立复验：Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.cs:33；Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.Shared.cs:3500、6568，记录了父级分组、内容分组及实际Linear归属判断。",
+        "历史已保存报告，未独立复验：Assets/Scripts/GameFoundation/App/AppVersionMgr.cs:28，记录IsFirstOpen来自首次建档；报告记载当时检索未发现LowActiveAdjust实现。"
+      ],
+      "next_action": "产品决定明确后，后续方案应限定参与平台和版本，并保证升级用户不被补入新用户实验。",
+      "title": "独立分组已有历史接入依据",
+      "plain_finding": "历史材料支持在线性新用户中独立分组，但不能证明本次实验已实现。"
+    },
+    {
+      "id": "TC3_CONTENT_IDENTITY",
+      "status": "verified",
+      "finding": "旧指定题库要求已被更新后的实验范围替代，不再构成前置缺口。历史报告记载三套内容组各有四条完整难度线，可以提供低一级同位置内容及原线评价资料；检查仅覆盖记录和字段完整性，未验证盘面可解性或运行表现。",
+      "evidence": [
+        "此前用户回答Q1更新了实验表格，未再要求统一使用level_bank_V5_soft；这不证明该名称与本地SoftScore相同。",
+        "历史已保存报告，未独立复验：Assets/Scripts/MainGame/Data/LevelSelection/LevelSelectionService.cs:150、166，记录活动锁优先及V7内容组映射。",
+        "历史已保存报告，未独立复验：对Assets/Res/FileMode/Config下LinearLevelsSoftScore、LinearLevelsV7First50、LinearLevelsV7Shape的解析记录为12个主库、12000条槽位记录，各线连续覆盖1–1000，所查尺寸、难度和类型字段齐备。"
+      ],
+      "next_action": "",
+      "title": "无需再确认旧指定题库",
+      "plain_finding": "更新后的范围已消除旧题库名称缺口；历史完整性检查不等于关卡运行验收。"
+    },
+    {
+      "id": "TC4_ACTIVITY_AND_DELIVERY",
+      "status": "verified",
+      "finding": "历史报告提供了活跃日和成功开局的记录入口，但原有统计只保留当前日及上一日，并排除线性关卡，不能直接满足本需求。后续需要分别记录今日、两个完整历史活跃日、成功开局次数及首次新关名额；当天资格由历史两日决定。",
+      "evidence": [
+        "历史已保存报告，未独立复验：Assets/Scripts/MainGame/Runtime/NormalRankV5Coordinator.cs:21、53；Assets/Scripts/MainGame/Model/NormalRankV5State.cs:11，记录现有统计范围及日段限制。",
+        "历史已保存报告，未独立复验：Assets/Scripts/MainGame/Runtime/GameController.cs:643；Assets/Scripts/MainGame/Analytics/PawdokuEvents.cs:73，指出成功交付存在不同入口，需要防止重复计数。",
+        "此前用户回答Q2：前两完整活跃日，满两日启用。完整统计口径由历史已保存报告记录，本轮未独立复验。"
+      ],
+      "next_action": "后续方案应分开计算开局次数和新关名额，并保证跨日、重新打开游戏及重复记录不会多算。",
+      "title": "两日统计需要补充保存能力",
+      "plain_finding": "历史材料已说明统计接入方向，但现有记录不能直接覆盖本次完整口径。"
+    },
+    {
+      "id": "TC5_SELECTION_AND_PROGRESSION",
+      "status": "verified",
+      "finding": "历史报告指出，玩家实际玩的低难度题目与用于升降级评价的原线题目需要分别保存，并贯穿关卡准备、题目锁定、存档恢复和结算。报告认为现有结构可以扩展，但没有提供扩展后的运行证据。",
+      "evidence": [
+        "历史已保存报告，未独立复验：Assets/Scripts/MainGame/Runtime/Game.cs:718；Assets/Scripts/MainGame/Data/LinearLevels/LinearLevelSelectionScheme.cs:514、595，记录资源准备、选题及锁题保存位置。",
+        "历史已保存报告，未独立复验：Assets/Scripts/MainGame/Data/LinearLevels/LinearLevelProgression.cs:117、129；Assets/Scripts/MainGame/Data/LinearLevels/LinearActiveLevelConfig.cs:24，记录评价来源和恢复资料。",
+        "此前用户回答Q3采用完整保护边界；历史已保存报告记录其包含原线同位置关卡的线路归属、普通或特殊分类及耗时基准。"
+      ],
+      "next_action": "后续方案应保证重试、跨日续玩、重新打开游戏及题库变化后，已开启关卡的题目和评价依据保持一致。",
+      "title": "降难后仍需保留原线评价",
+      "plain_finding": "玩家可以玩更容易的题目，但升降级必须继续使用原难度线的评价依据。"
+    },
+    {
+      "id": "TC6_EXCLUSIONS",
+      "status": "verified",
+      "finding": "用户已确认机制优先级、最低难度线及冲突关卡占用名额、仅固定顺序阶段生效。历史报告还指出，其他降难机制可能组合出现，判断是否冲突时必须覆盖组合情况。",
+      "evidence": [
+        "此前用户回答Q3：采用上述完整口径；其具体范围由历史已保存报告记录。",
+        "历史已保存报告，未独立复验：Assets/Scripts/MainGame/Data/LinearLevels/LevelLineDirector.cs:433，记录DiffDown包含永久降线、DDA、峰值及组合；Assets/Scripts/MainGame/Data/LinearLevels/LinearLevelSelectionScheme.cs:525，记录固定内容用尽后的独立选题阶段。"
+      ],
+      "next_action": "",
+      "title": "保护名额和冲突规则已明确",
+      "plain_finding": "前五个新关中即使没有实际降难也会占名额，遇到其他指定机制时不叠加保护。"
+    },
+    {
+      "id": "TC7_ANALYTICS_PATH",
+      "status": "verified",
+      "finding": "历史报告提供了正式实验分组的既有上报路径，但原有低活跃保护记录属于另一种玩法，不能直接证明本实验生效。实验记录还需区分玩家实际玩的题目与升降级评价依据。",
+      "evidence": [
+        "历史已保存报告，未独立复验：Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.Shared.cs:3513，记录正式分组曝光路径。",
+        "历史已保存报告，未独立复验：Assets/Scripts/MainGame/Analytics/PawdokuEvents.cs:139、154，指出low_active_save限定Legacy；Assets/Scripts/MainGame/Analytics/PawdokuLevelAnalyticsContext.cs:628，记录slotKey和line对应实际题目。"
+      ],
+      "next_action": "后续方案应分别记录实际题目、保护是否生效及未生效原因，避免把其他玩法的保护记录算入本实验。",
+      "title": "实验效果需要独立识别",
+      "plain_finding": "历史上已有分组上报途径，但不能沿用另一玩法的保护记录来判断本实验效果。"
+    },
+    {
+      "id": "PV1_RUNTIME_ACCEPTANCE",
+      "status": "pending_verification",
+      "finding": "给定材料没有本实验实施后的编译、游戏运行或真机验收结果。这些属于实际实施后的验证事项，不构成本轮额外的实施前技术阻塞。",
+      "evidence": [
+        "历史已保存报告，未独立复验：当时只检查源码和题库字段，没有本实验的实现及运行结果；报告记载项目约定默认由用户执行编译和Unity运行。",
+        "本轮为隔离讨论重放，没有执行任何工具、编译或运行检查。"
+      ],
+      "next_action": "实际实施后，验证两日合计19与20次、单日13与14次、历史不足、零开局及间隔活跃日、第五与第六个新关、特殊关、全部内容组和冲突组合；重试与恢复后不得换题、多占名额或改变原线评价。",
+      "title": "玩家实际体验尚未验收",
+      "plain_finding": "尚无运行证据证明保护触发、名额计算、存档恢复和升降级评价符合要求。"
+    },
+    {
+      "id": "PV2_FIREBASE_ACCEPTANCE",
+      "status": "pending_verification",
+      "finding": "给定材料没有新版分组上报及数据接收的验收结果。各占50%的分母是进入线性关卡分组的新用户，不是全部新用户，也不沿用旧比例。",
+      "evidence": [
+        "此前用户回答Q1明确标签为TEST_LevelLine_LowActiveAdjust_Off和TEST_LevelLine_LowActiveAdjust_On，各占进入线性关卡分组新用户的50%。",
+        "历史已保存报告，未独立复验：当时未发现上述标签实现，未运行设备或Firebase DebugView。"
+      ],
+      "next_action": "实际实施后，在确认的平台覆盖全新安装与各内容组，核对分组稳定、上报标签准确且不重复、升级用户不补分；设备记录与数据后台应一致，比例按正确人群用足量样本核对。",
+      "title": "实验分组和后台收数尚未验收",
+      "plain_finding": "实验对象与比例已明确，但尚未证明玩家分组及后台收到的数据符合要求。"
+    }
+  ],
+  "ready_for_plan": false,
+  "rule_contract": {
+    "rules": [
+      {
+        "id": "R1_EXPERIMENT",
+        "statement": "在线性关卡新用户中开展独立对照与保护实验，两组各占50%，与其他线性内容实验交叉。",
+        "applies_to": [
+          "进入线性关卡分组的新用户"
+        ],
+        "excludes": [
+          "未进入线性关卡分组的用户",
+          "升级老用户"
+        ],
+        "expected_behavior": "采用更新后的实验对象、比例及交叉方式；上线平台、版本和对照组内容仍待本轮回答，不预设结果。",
+        "source": "此前用户回答Q1的新实验表格替代原需求中的旧分组、80%/20%比例及统一指定题库要求。",
+        "supersedes": []
+      },
+      {
+        "id": "R2_ACTIVITY",
+        "statement": "满两个完整活跃日后，按前两个完整活跃日判断资格：累计开局少于20次，且任一天不超过13次。",
+        "applies_to": [
+          "低活跃保护资格统计"
+        ],
+        "excludes": [
+          "续玩次数",
+          "复活次数",
+          "每日挑战开局次数"
+        ],
+        "expected_behavior": "按本地自然日计算，打开游戏即活跃，跳过未活跃日期，允许零开局活跃日；主线首次开局及成功重新开局计数，当天新增次数不改变当天资格。",
+        "source": "此前用户回答Q2及历史已保存报告记录的完整确认口径；本轮未独立复验。",
+        "supersedes": []
+      },
+      {
+        "id": "R3_PROTECTION",
+        "statement": "符合资格的保护组玩家，仅在固定顺序阶段当天前五个首次开启的新主线关获得低一级同位置内容。",
+        "applies_to": [
+          "普通新主线关",
+          "特殊新主线关"
+        ],
+        "excludes": [
+          "固定内容用尽后的循环阶段",
+          "与已确认优先机制同时触发时的保护降难"
+        ],
+        "expected_behavior": "最低难度线不变；最低难度线和机制冲突仍占名额、不顺延；动态难度调整、峰值跳过、永久降线和观察期回退优先。",
+        "source": "原始保护需求、此前用户回答Q3及历史已保存报告记录的完整保护边界；本轮未独立复验。",
+        "supersedes": []
+      },
+      {
+        "id": "R4_PROGRESSION",
+        "statement": "保护改变玩家实际玩的关卡内容，不改变升降级评价所依据的原难度线。",
+        "applies_to": [
+          "受保护关卡的升降级评价"
+        ],
+        "excludes": [],
+        "expected_behavior": "评价使用原难度线同位置关卡的线路归属、普通或特殊分类及耗时基准，实际题目记录仍对应玩家真正玩的内容。",
+        "source": "原始需求明确升降级仍按原线计算；此前用户回答Q3采用历史已保存报告所记载的完整评价口径。",
+        "supersedes": []
+      }
+    ],
+    "checks": [
+      {
+        "check_id": "C1_EXPERIMENT",
+        "rule_ids": [
+          "R1_EXPERIMENT"
+        ],
+        "scope": "最终选定平台和版本内的新用户分组、内容交叉及后台记录",
+        "phase": "acceptance",
+        "required": true,
+        "pass_criteria": "仅符合条件的新用户参与，各组比例以线性新用户为分母；分组和曝光准确、稳定、不重复，升级用户不补分，对照组体验符合最终回答。",
+        "input_dependencies": null,
+        "baseline_policy": "block"
+      },
+      {
+        "check_id": "C2_ACTIVITY",
+        "rule_ids": [
+          "R2_ACTIVITY"
+        ],
+        "scope": "活跃日资格及开局计数",
+        "phase": "acceptance",
+        "required": true,
+        "pass_criteria": "覆盖两日合计19与20次、单日13与14次、历史不足、零开局、间隔活跃日及不同开局类型；跨日和重新打开游戏后计数准确、不重复，当天资格保持一致。",
+        "input_dependencies": null,
+        "baseline_policy": "block"
+      },
+      {
+        "check_id": "C3_PROTECTION",
+        "rule_ids": [
+          "R3_PROTECTION"
+        ],
+        "scope": "各内容组的前五新关、特殊关、最低难度线及机制冲突",
+        "phase": "acceptance",
+        "required": true,
+        "pass_criteria": "符合条件时取低一级同位置内容；第六个新关不受保护，最低难度线和冲突不补名额，所有已确认优先机制及其组合不叠加保护，循环阶段不启用。",
+        "input_dependencies": null,
+        "baseline_policy": "block"
+      },
+      {
+        "check_id": "C4_PROGRESSION",
+        "rule_ids": [
+          "R4_PROGRESSION"
+        ],
+        "scope": "受保护关卡的评价、实际题目记录及恢复一致性",
+        "phase": "acceptance",
+        "required": true,
+        "pass_criteria": "升降级完整采用原线同位置关卡的评价依据，实际题目记录准确；重试、跨日续玩及重新打开游戏后，题目与评价依据一致。",
+        "input_dependencies": null,
+        "baseline_policy": "block"
+      }
+    ]
+  }
+}

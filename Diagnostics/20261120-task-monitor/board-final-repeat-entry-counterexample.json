@@ -1,0 +1,43 @@
+{
+  "status": "failed",
+  "finding_id": "BC-FINAL-F01",
+  "layer": "independent source-derived callback-lifetime counterexample; no C# execution",
+  "expected_counts": [
+    1,
+    2,
+    3
+  ],
+  "actual_counts": [
+    1,
+    1,
+    1
+  ],
+  "steps": [
+    {
+      "new_board": 1,
+      "generated_sequence": 1,
+      "published_receipt_sequence": 1,
+      "ledger_count": 1
+    },
+    {
+      "new_board": 2,
+      "generated_sequence": 2,
+      "published_receipt_sequence": null,
+      "ledger_count": 1
+    },
+    {
+      "new_board": 3,
+      "generated_sequence": 2,
+      "published_receipt_sequence": null,
+      "ledger_count": 1
+    }
+  ],
+  "cause": "Warm publication is installed in one-shot completion callback, which is cleared after first entry. In-place next-board entry resets color session but never rearms it; repeating callback lacks publication.",
+  "required_regression": [
+    "mainline 3 new boards in one reused GamePanel -> counts 1,2,3 and saved receipts",
+    "same-board restart and Daily restart -> unchanged count with saved receipt",
+    "protected first entry -> ordinary second entry consumes first eligible slot",
+    "later publication failure invokes live recovery owner, not completed PanelOpenRequest.Fail",
+    "duplicate/late completion remains idempotent and cannot publish a replaced attempt"
+  ]
+}

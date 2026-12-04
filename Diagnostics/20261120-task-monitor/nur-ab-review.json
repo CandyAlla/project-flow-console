@@ -1,0 +1,73 @@
+{
+  "task_id": "977cb893-3594-4f24-ad30-3204139de59d",
+  "mode": "read-only investigation; only this diagnostic artifact written",
+  "current_head": "97f70a6988418c02ec8dc5ef3787671c93510969",
+  "worktree_clean": true,
+  "verdict": "Actual upstream introduction of shared Unity RNG consumption affects later preexisting experiment draws; NUR itself uses independent RNG. Do not claim NUR created the defect or that persisted cohorts change.",
+  "origin_commit": "46be29c21b2f429a038e605e99e685d809c14e78",
+  "inherited_parent": "2db742cdabfd087eed4988209f4d2ff74bf35365",
+  "evidence": [
+    {
+      "path": "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.RankUnlock.cs",
+      "line": 50,
+      "fact": "New RankUnlock enrollment consumes UnityEngine.Random.value, then persists A/B and exact Ctrl/Exp label."
+    },
+    {
+      "path": "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.cs",
+      "line": 1488,
+      "fact": "RankUnlock occurs before existing TEST_LocateOpen2_Event in GroupAllUserABTest. Diff against inherited merge parent leaves only NUR call addition in GroupNewUserABTest."
+    },
+    {
+      "path": "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.Shared.cs",
+      "line": 601,
+      "fact": "NUR enrollment uses new System.Random(Guid.NewGuid().GetHashCode()).Next(100); no Unity RNG consumption."
+    },
+    {
+      "path": "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.Shared.cs",
+      "line": 5849,
+      "fact": "LocateOpen2 can qualify on the same first boot and consumes Unity RNG. Source-derived counterexample with stream 0.1/0.9 changes its would-be A into B when RankUnlock consumes first value."
+    },
+    {
+      "path": "Doc/plans/active/2026-11-19-rank-unlock-early.md",
+      "line": 6,
+      "fact": "RankUnlock task records dual-platform, first-start enrollment/exposure, and Exp child experiments at L10. No requirement to perturb unrelated experiment RNG; retaining those behaviors with independent source does not change approved product scope."
+    },
+    {
+      "path": ".runtime/pawdoku/tasks/977cb893-3594-4f24-ad30-3204139de59d/approved-plan-context/43ff9deaad2e0cf7f2aed1722f66f072b7d5606831353921f12c136d7bb7d800.md",
+      "line": 205,
+      "fact": "Approved NUR scope preserves all old random inputs; complete candidate still needs this failed check repaired and refreshed, although origin is inherited."
+    }
+  ],
+  "recommended_minimal_fix": {
+    "path": "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.RankUnlock.cs",
+    "function": "TEST_PawV2100_RankUnlock_Event",
+    "before": "if (Random.value < AbSplitWeight.BinaryControlThreshold)",
+    "after": "if (new System.Random(System.Guid.NewGuid().GetHashCode()).NextDouble() < AbSplitWeight.BinaryControlThreshold)",
+    "rationale": "Preserves 50/50 threshold, dual platform, exact eligibility persistence/recovery, boot freeze, labels and event ordering. Does not change already persisted groups; isolates this new draw from global Unity sequence. Avoid moving call/freeze because other rank owners rely on boot order.",
+    "scope_warning": "This removes the identified RankUnlock draw impact only; current candidate also contains separately approved appended new draws and rank-child enrollment changes. Do not infer every baseline random input globally identical without scoped current checks."
+  },
+  "debug_validator_failure": {
+    "path": "Tools/verify_new_user_return_save_ab.py",
+    "line": 55,
+    "actual": "Requires NUR label to be globally first in 2.1.0 group; current first block is four iOS commerce labels, then RankUnlock, chest, then NUR.",
+    "interpretation": "Known concurrent additions: commerce approved snapshot explicitly requires four labels together at top; rank/chest also have later addition records. Unique global-first assertion conflicts across merged tasks. Original failing run remains failed until checker updated to justified merged cohort ordering and rerun.",
+    "recommended_change": "Derive bounded newcomer cohort from approved merge context and verify exact titles/keys, contiguous top cohort, NUR before every baseline-old item, four commerce items in specified order, platform branches and no unrelated old item preceding cohort. Add displacement/old-item/reorder/title mutations; do not delete order test or mark original command passed."
+  },
+  "verification_performed": [
+    "Read immutable approved NUR snapshot, current rule, related approved commercial snapshot, upstream RankUnlock plan and original commit.",
+    "Read actual GroupNew/GroupAll and RankUnlock/LocateOpen2/NUR sources; compare 46be29c parent and inherited merge parent.",
+    "Source-driven deterministic two-draw counterexample executed; no C# or Unity execution."
+  ],
+  "not_performed": [
+    "No source/controller/task mutations",
+    "No compiler, Unity, device, external messages or Git writes"
+  ],
+  "file_sha256": {
+    "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.RankUnlock.cs": "4d6d535b15953482fe508b4c45eb91445040dadc33c3efb92be4c06d29c40e54",
+    "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.cs": "d37d48f96907acb44266dbb9d67f703e1661cedb98ad5aff491e95196ac7f545",
+    "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.Shared.cs": "18be4685b4bda236f41fff592226853239cddd9322e42b500e3ade46beca1044",
+    "Assets/Scripts/MainGame/UI/DevTools/DebugPanel.cs": "291dbc96c717055dd286364e3273c99647e077833741e0143bbf73fc2464a5ab",
+    "Tools/verify_new_user_return_save_ab.py": "df8269d6708161a9e2821d9ee56065888699ed9c1b9115146612c10774a419cf",
+    "Doc/plans/active/2026-11-19-rank-unlock-early.md": "613b778cd356396379cdc7cf6dbbc9ae908db3f6eac632499033fce14fb930b1"
+  }
+}

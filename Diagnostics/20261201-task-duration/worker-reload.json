@@ -1,0 +1,63 @@
+{
+  "before": {
+    "at": "2026-12-01T20:29:05+08:00",
+    "worker": {
+      "pid": "56548",
+      "profile": "/Users/mac/Leanna/Tools/ProjectFlowConsole/profiles/pawdoku.json",
+      "startedAt": "2026-11-30T17:24:36+08:00"
+    },
+    "hubPid": "56532",
+    "counts": {
+      "total": 110,
+      "active": 13,
+      "running": 0,
+      "queued": 0,
+      "attention": 1,
+      "pendingTesting": 12,
+      "done": 0,
+      "archived": 97,
+      "knowledgePending": 11
+    },
+    "project": "pawdoku",
+    "scheduler": {
+      "maxConcurrentJobs": 8,
+      "projectMaxConcurrentJobs": 8,
+      "globalMaxConcurrentJobs": 16,
+      "runningJobs": 0,
+      "queuedJobs": 0
+    },
+    "features": {
+      "directorCheckScopeCorrection": null,
+      "firstReviewEvidenceDispatch": null
+    }
+  },
+  "sources": {
+    "server.py": "fb0627b4c372b8038b149affa4a6e0d083605d3f0bb50c3e96cf7cb9caca414f",
+    "director_execution.py": "c8608132b6b66827a0229f75eee65958f8e06524685a349f13b33dd3e773f80f",
+    "director_scope_correction.py": "6fc0e95e3e9dc9822a9bb743e52686d35cedd0998ccb5a95def39a16cfad0945",
+    "review_evidence_dispatch.py": "6cdd5df84a2dd17840f6fe69daa9ac3ec736a0794f6e01f61cb9e9ea9daa193d",
+    "historical_check_sources.py": "8291044db23d925fd7c62f4bcea5d2ba4c6dc8bc3c6c3c5494f0e7226d0369e9",
+    "director_check_recovery.py": "796a65569c7bca95b36d353c8c63b11ce79250fcf78d477d1930c02079ddd1ef"
+  },
+  "after": {
+    "at": "2026-12-01T20:29:09+08:00",
+    "worker": {
+      "pid": "51712",
+      "profile": "/Users/mac/Leanna/Tools/ProjectFlowConsole/profiles/pawdoku.json",
+      "startedAt": "2026-12-01T20:29:07+08:00"
+    },
+    "hubPid": "56532",
+    "project": "pawdoku",
+    "scheduler": {
+      "maxConcurrentJobs": 8,
+      "projectMaxConcurrentJobs": 8,
+      "globalMaxConcurrentJobs": 16,
+      "runningJobs": 0,
+      "queuedJobs": 0
+    },
+    "features": {
+      "directorCheckScopeCorrection": true,
+      "firstReviewEvidenceDispatch": true
+    }
+  }
+}

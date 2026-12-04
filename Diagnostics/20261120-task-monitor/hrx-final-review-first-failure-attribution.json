@@ -1,0 +1,29 @@
+{
+  "task_input": "5325ccf7be1a55d35e3553e864d58a0496565434",
+  "results": [
+    {
+      "check": "source-contracts",
+      "input": "pre-task",
+      "status": "failed",
+      "error": "Source contract drift: integrated selector non-stage remainder"
+    },
+    {
+      "check": "source-contracts",
+      "input": "current",
+      "status": "failed",
+      "error": "Source contract drift: integrated selector non-stage remainder"
+    },
+    {
+      "check": "tool-locations/R4",
+      "input": "pre-task",
+      "status": "failed",
+      "error": "Source contract drift: R4 actual owner: CompleteSelection"
+    },
+    {
+      "check": "tool-locations/R4",
+      "input": "current",
+      "status": "failed",
+      "error": "Source contract drift: R4 actual owner: CompleteSelection"
+    }
+  ]
+}

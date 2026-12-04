@@ -1,0 +1,798 @@
+[
+  {
+    "tag": "1.14.0-ios",
+    "commit": "6bdb095230dc0cf30dc5266df6e1f406d2dfc2a5",
+    "commands": [
+      [
+        "git",
+        "show",
+        "1.14.0-ios:Assets/Scripts/MainGame/Save/GameSnapshot.cs"
+      ],
+      [
+        "git",
+        "show",
+        "1.14.0-ios:Assets/Scripts/MainGame/Save/LegacySimilaritySelectionStore.cs"
+      ],
+      [
+        "git",
+        "show",
+        "1.14.0-ios:Assets/Scripts/MainGame/Save/SaveService.cs"
+      ]
+    ],
+    "sourceGitBlobIds": {
+      "Assets/Scripts/MainGame/Save/GameSnapshot.cs": "a5e944e45001c05bc56dc8a4af1676f5d6c317d2",
+      "Assets/Scripts/MainGame/Save/LegacySimilaritySelectionStore.cs": "bb60d6d7ff5cb522fc1aa614fb17e739ea7e8823",
+      "Assets/Scripts/MainGame/Save/SaveService.cs": "32862f2895a0f5308dd62f5e846d50d9664d9058"
+    },
+    "sourceSha256": {
+      "Assets/Scripts/MainGame/Save/GameSnapshot.cs": "2ee31b33f658af6ecb3bc4007a826ac3a2595d1eb29fcf68830e94a8e140587b",
+      "Assets/Scripts/MainGame/Save/LegacySimilaritySelectionStore.cs": "88d73492d0d9c4950a1f00bba415b819b588d36204cdddd33984bd4cdfef83fa",
+      "Assets/Scripts/MainGame/Save/SaveService.cs": "3eb14edb739ecdfdf3c4600261e62fffcbdc7d40183b02c1ff646a5ab0806970"
+    },
+    "sourceExcerpts": {
+      "Assets/Scripts/MainGame/Save/GameSnapshot.cs": [
+        {
+          "line": 255,
+          "text": "    public sealed class GameSnapshot\n    {\n        public const int CurrentVersion = 10;\n        // Daily versioning is independent of the Legacy/Linear snapshot version.\n        public const int DailyCurrentVersion = 4;\n\n        public int Version = CurrentVersion;"
+        },
+        {
+          "line": 257,
+          "text": "        public const int CurrentVersion = 10;\n        // Daily versioning is independent of the Legacy/Linear snapshot version.\n        public const int DailyCurrentVersion = 4;\n\n        public int Version = CurrentVersion;\n        public int Level;\n        public int Strategy;"
+        },
+        {
+          "line": 390,
+          "text": "        }\n\n        public bool TryCreateEmbeddedLegacySelection(out LevelSelection selection)\n        {\n            selection = null;\n            if (!HasEmbeddedLegacyLevelConfig())\n            {"
+        },
+        {
+          "line": 427,
+          "text": "\n            // v1-v3 Legacy 快照没有自包含关卡配置，保留旧读取兼容；v4 起不允许降级为按关号套盘面。\n            return Version < 4 || HasEmbeddedLegacyLevelConfig();\n        }\n    }\n}"
+        }
+      ],
+      "Assets/Scripts/MainGame/Save/LegacySimilaritySelectionStore.cs": [
+        {
+          "line": 72,
+          "text": "            SimilarityLevelChange similarityChange = null, bool recordHistory = true)\n        {\n            selection.ProgressReceipt.UsesLegacySimilarity = true;\n            var state = new LegacySimilaritySelectionState\n            {\n                DisplayLevel = selection.Metadata.DisplayLevel, Selection = selection,\n                Cursor = selection.SimilarityCursor ?? CaptureOriginalCursor(selection), History = history,"
+        },
+        {
+          "line": 125,
+          "text": "\n        /// <summary>Restore even after the experiment is switched off. A mismatched active board always wins over this stale lock.</summary>\n        internal static bool TryRestore(int level, GameSnapshot snapshot, out LevelSelection selection)\n        {\n            selection = null;\n            LegacySimilaritySelectionState state = Load();\n            if (state == null || state.Win != null) return false;"
+        },
+        {
+          "line": 152,
+          "text": "\n        /// <summary>New snapshots cannot silently resume without their cursor journal. Old snapshots retain their compatibility path.</summary>\n        internal static bool IsSnapshotCompatible(GameSnapshot snapshot)\n        {\n            if (snapshot?.LevelConfig?.ProgressReceipt?.UsesLegacySimilarity != true) return true;\n            if (!snapshot.HasEmbeddedLegacyLevelConfig()) return false;\n            LegacySimilaritySelectionState state = Load();"
+        },
+        {
+          "line": 154,
+          "text": "        internal static bool IsSnapshotCompatible(GameSnapshot snapshot)\n        {\n            if (snapshot?.LevelConfig?.ProgressReceipt?.UsesLegacySimilarity != true) return true;\n            if (!snapshot.HasEmbeddedLegacyLevelConfig()) return false;\n            LegacySimilaritySelectionState state = Load();\n            bool valid = IsSnapshotCompatible(snapshot, state);\n            if (!valid) LevelSimilarityCoordinator.Log(\"restore\", \"snapshot_lock_mismatch\", state?.Selection);"
+        },
+        {
+          "line": 157,
+          "text": "            if (!snapshot.HasEmbeddedLegacyLevelConfig()) return false;\n            LegacySimilaritySelectionState state = Load();\n            bool valid = IsSnapshotCompatible(snapshot, state);\n            if (!valid) LevelSimilarityCoordinator.Log(\"restore\", \"snapshot_lock_mismatch\", state?.Selection);\n            return valid;\n        }\n"
+        },
+        {
+          "line": 163,
+          "text": "\n        /// <summary>Read-only identity check for callers that must not repair or consume the journal.</summary>\n        internal static bool IsSnapshotCompatible(GameSnapshot snapshot, LegacySimilaritySelectionState state)\n        {\n            if (snapshot?.HasEmbeddedLegacyLevelConfig() != true) return false;\n            LevelSelection selection = state?.Selection;\n            return selection != null && state.DisplayLevel == snapshot.Level &&"
+        }
+      ],
+      "Assets/Scripts/MainGame/Save/SaveService.cs": [
+        {
+          "line": 94,
+          "text": "            try\n            {\n                snapshot = JsonUtility.FromJson<GameSnapshot>(json);\n                if (snapshot != null && snapshot.IsValid())\n                {\n                    if (!LevelSelectionService.IsLegacySnapshotAlreadyCommitted(snapshot) &&\n                        !LegacySimilaritySelectionStore.IsSnapshotCompatible(snapshot))"
+        },
+        {
+          "line": 98,
+          "text": "                {\n                    if (!LevelSelectionService.IsLegacySnapshotAlreadyCommitted(snapshot) &&\n                        !LegacySimilaritySelectionStore.IsSnapshotCompatible(snapshot))\n                    {\n                        // Preserve the active level before discarding either identity. Otherwise a\n                        // stale journal can become the loading authority after the snapshot is gone.\n                        SaveData.CurrentLevel = Mathf.Max(1, snapshot.Level);"
+        },
+        {
+          "line": 127,
+          "text": "        }\n\n        public static void SaveActiveSnapshot(GameController controller)\n        {\n            if (!TryCaptureActiveSnapshotProjection(\n                    controller,\n                    out string snapshotJson,"
+        },
+        {
+          "line": 148,
+          "text": "        }\n\n        internal static bool SaveActiveSnapshotWithExtraHeartLossChallenge(\n            GameController controller,\n            ExtraHeartLossChallengeState state)\n        {\n            if (!TryCaptureActiveSnapshotProjection("
+        },
+        {
+          "line": 230,
+          "text": "            }\n\n            snapshotJson = JsonUtility.ToJson(snapshot);\n            if (snapshot.SchemeId != LevelSelectionSchemeIds.Linear)\n            {\n                return true;\n            }"
+        },
+        {
+          "line": 262,
+          "text": "            }\n\n            GameSnapshot snapshot = JsonUtility.FromJson<GameSnapshot>(\n                projection.ActiveSnapshotJson);\n            if (snapshot == null || !snapshot.IsValid())\n            {\n                return false;"
+        },
+        {
+          "line": 336,
+          "text": "\n            snapshot.IncompleteLevelNotificationScheduled = true;\n            SaveData.ActiveSnapshotJson = JsonUtility.ToJson(snapshot);\n            return true;\n        }\n\n        public static void ClearActiveSnapshot()"
+        }
+      ]
+    },
+    "snapshotVersion": 10,
+    "attemptStageTimeField": false,
+    "v1To3EmbeddedConfigException": true
+  },
+  {
+    "tag": "1.15.1-android",
+    "commit": "3863a4175b21068d6f7d093e550a67e72560b1b7",
+    "commands": [
+      [
+        "git",
+        "show",
+        "1.15.1-android:Assets/Scripts/MainGame/Save/GameSnapshot.cs"
+      ],
+      [
+        "git",
+        "show",
+        "1.15.1-android:Assets/Scripts/MainGame/Save/LegacySimilaritySelectionStore.cs"
+      ],
+      [
+        "git",
+        "show",
+        "1.15.1-android:Assets/Scripts/MainGame/Save/SaveService.cs"
+      ]
+    ],
+    "sourceGitBlobIds": {
+      "Assets/Scripts/MainGame/Save/GameSnapshot.cs": "d0327580bc4ac8cd04fe749e85badea75d0b1f15",
+      "Assets/Scripts/MainGame/Save/LegacySimilaritySelectionStore.cs": "24861b2090d991397c2f91e3da9a338711e3a7e9",
+      "Assets/Scripts/MainGame/Save/SaveService.cs": "32862f2895a0f5308dd62f5e846d50d9664d9058"
+    },
+    "sourceSha256": {
+      "Assets/Scripts/MainGame/Save/GameSnapshot.cs": "c938437bb34775f5ce0891e2cc009a2e07dbb758777e1d7f419e90a1844ef3a8",
+      "Assets/Scripts/MainGame/Save/LegacySimilaritySelectionStore.cs": "fc5595ab3568d66024c5d94fc9e46e65f8af71291aaffda01cb6446b260f18aa",
+      "Assets/Scripts/MainGame/Save/SaveService.cs": "3eb14edb739ecdfdf3c4600261e62fffcbdc7d40183b02c1ff646a5ab0806970"
+    },
+    "sourceExcerpts": {
+      "Assets/Scripts/MainGame/Save/GameSnapshot.cs": [
+        {
+          "line": 255,
+          "text": "    public sealed class GameSnapshot\n    {\n        public const int CurrentVersion = 10;\n        // Daily versioning is independent of the Legacy/Linear snapshot version.\n        public const int DailyCurrentVersion = 4;\n\n        public int Version = CurrentVersion;"
+        },
+        {
+          "line": 257,
+          "text": "        public const int CurrentVersion = 10;\n        // Daily versioning is independent of the Legacy/Linear snapshot version.\n        public const int DailyCurrentVersion = 4;\n\n        public int Version = CurrentVersion;\n        public int Level;\n        public int Strategy;"
+        },
+        {
+          "line": 396,
+          "text": "        }\n\n        public bool TryCreateEmbeddedLegacySelection(out LevelSelection selection)\n        {\n            selection = null;\n            if (!HasEmbeddedLegacyLevelConfig())\n            {"
+        },
+        {
+          "line": 433,
+          "text": "\n            // v1-v3 Legacy 快照没有自包含关卡配置，保留旧读取兼容；v4 起不允许降级为按关号套盘面。\n            return Version < 4 || HasEmbeddedLegacyLevelConfig();\n        }\n    }\n}"
+        }
+      ],
+      "Assets/Scripts/MainGame/Save/LegacySimilaritySelectionStore.cs": [
+        {
+          "line": 96,
+          "text": "            SimilarityLevelChange similarityChange = null, bool recordHistory = true)\n        {\n            selection.ProgressReceipt.UsesLegacySimilarity = true;\n            var state = new LegacySimilaritySelectionState\n            {\n                DisplayLevel = selection.Metadata.DisplayLevel, Selection = selection,\n                Cursor = selection.SimilarityCursor ?? CaptureOriginalCursor(selection), History = history,"
+        },
+        {
+          "line": 149,
+          "text": "\n        /// <summary>Restore even after the experiment is switched off. A mismatched active board always wins over this stale lock.</summary>\n        internal static bool TryRestore(int level, GameSnapshot snapshot, out LevelSelection selection)\n        {\n            selection = null;\n            LegacySimilaritySelectionState state = Load();\n            if (state == null || state.Win != null) return false;"
+        },
+        {
+          "line": 177,
+          "text": "\n        /// <summary>New snapshots cannot silently resume without their cursor journal. Old snapshots retain their compatibility path.</summary>\n        internal static bool IsSnapshotCompatible(GameSnapshot snapshot)\n        {\n            if (snapshot?.LevelConfig?.ProgressReceipt?.UsesLegacySimilarity != true) return true;\n            if (!snapshot.HasEmbeddedLegacyLevelConfig()) return false;\n            LegacySimilaritySelectionState state = Load();"
+        },
+        {
+          "line": 179,
+          "text": "        internal static bool IsSnapshotCompatible(GameSnapshot snapshot)\n        {\n            if (snapshot?.LevelConfig?.ProgressReceipt?.UsesLegacySimilarity != true) return true;\n            if (!snapshot.HasEmbeddedLegacyLevelConfig()) return false;\n            LegacySimilaritySelectionState state = Load();\n            bool valid = IsSnapshotCompatible(snapshot, state);\n            if (!valid) LevelSimilarityCoordinator.Log(\"restore\", \"snapshot_lock_mismatch\", state?.Selection);"
+        },
+        {
+          "line": 182,
+          "text": "            if (!snapshot.HasEmbeddedLegacyLevelConfig()) return false;\n            LegacySimilaritySelectionState state = Load();\n            bool valid = IsSnapshotCompatible(snapshot, state);\n            if (!valid) LevelSimilarityCoordinator.Log(\"restore\", \"snapshot_lock_mismatch\", state?.Selection);\n            return valid;\n        }\n"
+        },
+        {
+          "line": 188,
+          "text": "\n        /// <summary>Read-only identity check for callers that must not repair or consume the journal.</summary>\n        internal static bool IsSnapshotCompatible(GameSnapshot snapshot, LegacySimilaritySelectionState state)\n        {\n            if (snapshot?.HasEmbeddedLegacyLevelConfig() != true) return false;\n            LevelSelection selection = state?.Selection;\n            return selection != null && state.DisplayLevel == snapshot.Level &&"
+        }
+      ],
+      "Assets/Scripts/MainGame/Save/SaveService.cs": [
+        {
+          "line": 94,
+          "text": "            try\n            {\n                snapshot = JsonUtility.FromJson<GameSnapshot>(json);\n                if (snapshot != null && snapshot.IsValid())\n                {\n                    if (!LevelSelectionService.IsLegacySnapshotAlreadyCommitted(snapshot) &&\n                        !LegacySimilaritySelectionStore.IsSnapshotCompatible(snapshot))"
+        },
+        {
+          "line": 98,
+          "text": "                {\n                    if (!LevelSelectionService.IsLegacySnapshotAlreadyCommitted(snapshot) &&\n                        !LegacySimilaritySelectionStore.IsSnapshotCompatible(snapshot))\n                    {\n                        // Preserve the active level before discarding either identity. Otherwise a\n                        // stale journal can become the loading authority after the snapshot is gone.\n                        SaveData.CurrentLevel = Mathf.Max(1, snapshot.Level);"
+        },
+        {
+          "line": 127,
+          "text": "        }\n\n        public static void SaveActiveSnapshot(GameController controller)\n        {\n            if (!TryCaptureActiveSnapshotProjection(\n                    controller,\n                    out string snapshotJson,"
+        },
+        {
+          "line": 148,
+          "text": "        }\n\n        internal static bool SaveActiveSnapshotWithExtraHeartLossChallenge(\n            GameController controller,\n            ExtraHeartLossChallengeState state)\n        {\n            if (!TryCaptureActiveSnapshotProjection("
+        },
+        {
+          "line": 230,
+          "text": "            }\n\n            snapshotJson = JsonUtility.ToJson(snapshot);\n            if (snapshot.SchemeId != LevelSelectionSchemeIds.Linear)\n            {\n                return true;\n            }"
+        },
+        {
+          "line": 262,
+          "text": "            }\n\n            GameSnapshot snapshot = JsonUtility.FromJson<GameSnapshot>(\n                projection.ActiveSnapshotJson);\n            if (snapshot == null || !snapshot.IsValid())\n            {\n                return false;"
+        },
+        {
+          "line": 336,
+          "text": "\n            snapshot.IncompleteLevelNotificationScheduled = true;\n            SaveData.ActiveSnapshotJson = JsonUtility.ToJson(snapshot);\n            return true;\n        }\n\n        public static void ClearActiveSnapshot()"
+        }
+      ]
+    },
+    "snapshotVersion": 10,
+    "attemptStageTimeField": false,
+    "v1To3EmbeddedConfigException": true
+  },
+  {
+    "tag": "1.19.0-ios",
+    "commit": "586a4f938f2ea7e0b0c513988babcf1e417d16a9",
+    "commands": [
+      [
+        "git",
+        "show",
+        "1.19.0-ios:Assets/Scripts/MainGame/Save/GameSnapshot.cs"
+      ],
+      [
+        "git",
+        "show",
+        "1.19.0-ios:Assets/Scripts/MainGame/Save/LegacySimilaritySelectionStore.cs"
+      ],
+      [
+        "git",
+        "show",
+        "1.19.0-ios:Assets/Scripts/MainGame/Save/SaveService.cs"
+      ]
+    ],
+    "sourceGitBlobIds": {
+      "Assets/Scripts/MainGame/Save/GameSnapshot.cs": "bd3dff82b39b37e266a12dd378bfd21d31e008c0",
+      "Assets/Scripts/MainGame/Save/LegacySimilaritySelectionStore.cs": "226445c0d65447e944c5a4e5ae317ad68255edc6",
+      "Assets/Scripts/MainGame/Save/SaveService.cs": "1088c76c94eb43e0d2d289e9c42d148bf135c663"
+    },
+    "sourceSha256": {
+      "Assets/Scripts/MainGame/Save/GameSnapshot.cs": "96964d4cda755775f4783f35184ddaac32cf7226954941df36c687efbe609120",
+      "Assets/Scripts/MainGame/Save/LegacySimilaritySelectionStore.cs": "c6789ae09f7e176bbfbf05a0fb27c393e51717cca8c1960e5ec385d4d704ed2c",
+      "Assets/Scripts/MainGame/Save/SaveService.cs": "8c1dc5db820e79c3eec254f3d1556f298bc5a9ea789b88acfdda38417f55306a"
+    },
+    "sourceExcerpts": {
+      "Assets/Scripts/MainGame/Save/GameSnapshot.cs": [
+        {
+          "line": 165,
+          "text": "\n            if ((SelectionSource == ReorderedHardR4Selection.Source || Trace?.SpecialKey == ReorderedHardR4Selection.TraceKey) &&\n                (!ReorderedHardR4Selection.IsResourceKey(SourceResourceKey) || !ProgressReceipt.UsesLegacySimilarity)) return false;\n            if (SelectionSource == TiredLevelBank.Source &&\n                (!TiredLevelBank.IsResourceKey(SourceResourceKey) || !ProgressReceipt.UsesLegacySimilarity ||\n                 ProgressReceipt.Operations == null || ProgressReceipt.Operations.Count != 1 ||\n                 ProgressReceipt.Operations[0].Amount != 0)) return false;"
+        },
+        {
+          "line": 167,
+          "text": "                (!ReorderedHardR4Selection.IsResourceKey(SourceResourceKey) || !ProgressReceipt.UsesLegacySimilarity)) return false;\n            if (SelectionSource == TiredLevelBank.Source &&\n                (!TiredLevelBank.IsResourceKey(SourceResourceKey) || !ProgressReceipt.UsesLegacySimilarity ||\n                 ProgressReceipt.Operations == null || ProgressReceipt.Operations.Count != 1 ||\n                 ProgressReceipt.Operations[0].Amount != 0)) return false;\n            if (HasAreaContext != (Metadata.Area != null)) return false;\n            if (HasAreaContext && (!LevelBankAreaStore.Valid(Metadata.Area) ||"
+        },
+        {
+          "line": 172,
+          "text": "            if (HasAreaContext != (Metadata.Area != null)) return false;\n            if (HasAreaContext && (!LevelBankAreaStore.Valid(Metadata.Area) ||\n                !ProgressReceipt.UsesLegacySimilarity || Metadata.Area.TotalCells != Size * Size ||\n                Metadata.Area.MaxCells != LevelBankAreaPolicy.MaxCells(CreateEntry().RegionMap, Size))) return false;\n            return GameCore.ValidateSolutionEntry(CreateEntry(), Size);\n        }\n"
+        },
+        {
+          "line": 297,
+          "text": "        public string AchievementAttemptKey = string.Empty;\n        public bool AchievementAttemptHasProof;\n        public const int CurrentVersion = 11;\n        // Daily versioning is independent of the Legacy/Linear snapshot version.\n        public const int DailyCurrentVersion = 4;\n\n        public int Version = CurrentVersion;"
+        },
+        {
+          "line": 299,
+          "text": "        public const int CurrentVersion = 11;\n        // Daily versioning is independent of the Legacy/Linear snapshot version.\n        public const int DailyCurrentVersion = 4;\n\n        public int Version = CurrentVersion;\n        public int Level;\n        public int Strategy;"
+        },
+        {
+          "line": 360,
+          "text": "        /// 旧快照缺字段时按空数组兼容，成功投影为单阶段。\n        /// </summary>\n        public long[] LevelAttemptTimeStageMilliseconds;\n        /// <summary>Optional Restart handoff receipt; absent in old snapshots, never a validity requirement.</summary>\n        public string LevelAttemptTimeStageRestartId;\n        /// <summary>Optional behavior intervals and unfinished counters; absent in older saves, cleared with this board.</summary>\n        public LevelBehaviorSnapshot LevelBehavior;"
+        },
+        {
+          "line": 532,
+          "text": "            // A broken optional review must not make an otherwise valid board impossible to resume.\n            if (reviewPayload != null) document.Remove(nameof(LevelEndingReview));\n            GameSnapshot snapshot = UnityEngine.JsonUtility.FromJson<GameSnapshot>(\n                reviewPayload == null && !hasPrefillPayload && !hasVictoryPayload\n                    ? json : document.ToString(Newtonsoft.Json.Formatting.None));\n            if (snapshot != null)\n            {"
+        },
+        {
+          "line": 548,
+          "text": "                    ((document[nameof(LevelConfig)] as JObject)?[nameof(GameSnapshotLevelConfig.Trace)] as JObject)?\n                        [nameof(LevelSelectionTrace.HighActivityFloor)],\n                    snapshot.LevelConfig.ProgressReceipt?.UsesLegacySimilarity == true))\n            {\n                // Restore optional absence before CreateSelection / delivery checks; keep the original puzzle and moves.\n                snapshot.LevelConfig.Trace.HighActivityFloor = null;\n            }"
+        },
+        {
+          "line": 582,
+          "text": "        }\n\n        public bool TryCreateEmbeddedLegacySelection(out LevelSelection selection)\n        {\n            selection = null;\n            if (!HasEmbeddedLegacyLevelConfig())\n            {"
+        },
+        {
+          "line": 619,
+          "text": "\n            // v1-v3 Legacy 快照没有自包含关卡配置，保留旧读取兼容；v4 起不允许降级为按关号套盘面。\n            return Version < 4 || HasEmbeddedLegacyLevelConfig();\n        }\n    }\n}"
+        }
+      ],
+      "Assets/Scripts/MainGame/Save/LegacySimilaritySelectionStore.cs": [
+        {
+          "line": 202,
+          "text": "            SimilarityLevelChange similarityChange = null, bool recordHistory = true)\n        {\n            selection.ProgressReceipt.UsesLegacySimilarity = true;\n            var state = new LegacySimilaritySelectionState\n            {\n                DisplayLevel = selection.Metadata.DisplayLevel, Selection = selection,\n                Cursor = selection.SimilarityCursor ?? CaptureOriginalCursor(selection), History = history,"
+        },
+        {
+          "line": 274,
+          "text": "\n        /// <summary>Restore even after the experiment is switched off. A mismatched active board always wins over this stale lock.</summary>\n        internal static bool TryRestore(int level, GameSnapshot snapshot, out LevelSelection selection)\n        {\n            selection = null;\n            LegacySimilaritySelectionState state = Load();\n            if (state == null || state.Win != null) return false;"
+        },
+        {
+          "line": 349,
+          "text": "\n        /// <summary>New snapshots cannot silently resume without their cursor journal. Old snapshots retain their compatibility path.</summary>\n        internal static bool IsSnapshotCompatible(GameSnapshot snapshot)\n        {\n            if (snapshot?.LevelConfig?.ProgressReceipt?.UsesLegacySimilarity != true) return true;\n            if (!snapshot.HasEmbeddedLegacyLevelConfig()) return false;\n            LegacySimilaritySelectionState state = Load();"
+        },
+        {
+          "line": 351,
+          "text": "        internal static bool IsSnapshotCompatible(GameSnapshot snapshot)\n        {\n            if (snapshot?.LevelConfig?.ProgressReceipt?.UsesLegacySimilarity != true) return true;\n            if (!snapshot.HasEmbeddedLegacyLevelConfig()) return false;\n            LegacySimilaritySelectionState state = Load();\n            bool valid = IsSnapshotCompatible(snapshot, state);\n            if (!valid) LevelSimilarityCoordinator.Log(\"restore\", \"snapshot_lock_mismatch\", state?.Selection);"
+        },
+        {
+          "line": 354,
+          "text": "            if (!snapshot.HasEmbeddedLegacyLevelConfig()) return false;\n            LegacySimilaritySelectionState state = Load();\n            bool valid = IsSnapshotCompatible(snapshot, state);\n            if (!valid) LevelSimilarityCoordinator.Log(\"restore\", \"snapshot_lock_mismatch\", state?.Selection);\n            return valid;\n        }\n"
+        },
+        {
+          "line": 360,
+          "text": "\n        /// <summary>Read-only identity check for callers that must not repair or consume the journal.</summary>\n        internal static bool IsSnapshotCompatible(GameSnapshot snapshot, LegacySimilaritySelectionState state)\n        {\n            if (snapshot?.HasEmbeddedLegacyLevelConfig() != true) return false;\n            LevelSelection selection = state?.Selection;\n            return selection != null && state.DisplayLevel == snapshot.Level &&"
+        }
+      ],
+      "Assets/Scripts/MainGame/Save/SaveService.cs": [
+        {
+          "line": 119,
+          "text": "                    }\n                    if (!LevelSelectionService.IsLegacySnapshotAlreadyCommitted(snapshot) &&\n                        !LegacySimilaritySelectionStore.IsSnapshotCompatible(snapshot))\n                    {\n                        if (BoardSizeV5Coordinator.MustPreserveRestoreEvidence(snapshot))\n                        {\n                            BlockActiveSnapshotRestore($\"V5 snapshot/lock mismatch level={snapshot.Level} selection={snapshot.SelectionId}; preserved\");"
+        },
+        {
+          "line": 183,
+          "text": "        }\n\n        public static void SaveActiveSnapshot(GameController controller)\n        {\n            if (!TryCaptureActiveSnapshotProjection(\n                    controller,\n                    out string snapshotJson,"
+        },
+        {
+          "line": 213,
+          "text": "                SaveData.ActiveSnapshotJson == snapshotJson)\n                LevelAttemptTimeStageRestartStore.AcknowledgeSnapshot(\n                    GameSessionContext.Mainline, JsonUtility.FromJson<GameSnapshot>(snapshotJson));\n        }\n\n        /// <summary>Publish the exact prevalidated return projection, without recapturing a different timestamp.</summary>\n        internal static bool PublishReturningSnapshot(GameController controller, GameSnapshot snapshot)"
+        },
+        {
+          "line": 224,
+          "text": "            if (snapshot.SchemeId == LevelSelectionSchemeIds.Linear && linear?.IsValidFor(snapshot) != true) return false;\n            SaveData.LinearActiveLevelConfigJson = linear == null ? string.Empty : JsonConvert.SerializeObject(linear);\n            SaveData.ActiveSnapshotJson = JsonUtility.ToJson(snapshot);\n            return true;\n        }\n\n        internal static bool SaveActiveSnapshotWithExtraHeartLossChallenge("
+        },
+        {
+          "line": 228,
+          "text": "        }\n\n        internal static bool SaveActiveSnapshotWithExtraHeartLossChallenge(\n            GameController controller,\n            ExtraHeartLossChallengeState state)\n        {\n            if (!TryCaptureActiveSnapshotProjection("
+        },
+        {
+          "line": 313,
+          "text": "\n            if (!ReturningUserSavedLevelCoordinator.CanSave(controller, snapshot)) return false;\n            snapshotJson = JsonUtility.ToJson(snapshot);\n            if (snapshot.SchemeId != LevelSelectionSchemeIds.Linear)\n            {\n                return true;\n            }"
+        },
+        {
+          "line": 419,
+          "text": "\n            snapshot.IncompleteLevelNotificationScheduled = true;\n            SaveData.ActiveSnapshotJson = JsonUtility.ToJson(snapshot);\n            return true;\n        }\n\n        public static void ClearActiveSnapshot()"
+        }
+      ]
+    },
+    "snapshotVersion": 11,
+    "attemptStageTimeField": true,
+    "v1To3EmbeddedConfigException": true
+  },
+  {
+    "tag": "Android_1.19.0",
+    "commit": "cfa68da672d168350fbb2e1211f606adf11ad0f8",
+    "commands": [
+      [
+        "git",
+        "show",
+        "Android_1.19.0:Assets/Scripts/MainGame/Save/GameSnapshot.cs"
+      ],
+      [
+        "git",
+        "show",
+        "Android_1.19.0:Assets/Scripts/MainGame/Save/LegacySimilaritySelectionStore.cs"
+      ],
+      [
+        "git",
+        "show",
+        "Android_1.19.0:Assets/Scripts/MainGame/Save/SaveService.cs"
+      ]
+    ],
+    "sourceGitBlobIds": {
+      "Assets/Scripts/MainGame/Save/GameSnapshot.cs": "bd3dff82b39b37e266a12dd378bfd21d31e008c0",
+      "Assets/Scripts/MainGame/Save/LegacySimilaritySelectionStore.cs": "226445c0d65447e944c5a4e5ae317ad68255edc6",
+      "Assets/Scripts/MainGame/Save/SaveService.cs": "1088c76c94eb43e0d2d289e9c42d148bf135c663"
+    },
+    "sourceSha256": {
+      "Assets/Scripts/MainGame/Save/GameSnapshot.cs": "96964d4cda755775f4783f35184ddaac32cf7226954941df36c687efbe609120",
+      "Assets/Scripts/MainGame/Save/LegacySimilaritySelectionStore.cs": "c6789ae09f7e176bbfbf05a0fb27c393e51717cca8c1960e5ec385d4d704ed2c",
+      "Assets/Scripts/MainGame/Save/SaveService.cs": "8c1dc5db820e79c3eec254f3d1556f298bc5a9ea789b88acfdda38417f55306a"
+    },
+    "sourceExcerpts": {
+      "Assets/Scripts/MainGame/Save/GameSnapshot.cs": [
+        {
+          "line": 165,
+          "text": "\n            if ((SelectionSource == ReorderedHardR4Selection.Source || Trace?.SpecialKey == ReorderedHardR4Selection.TraceKey) &&\n                (!ReorderedHardR4Selection.IsResourceKey(SourceResourceKey) || !ProgressReceipt.UsesLegacySimilarity)) return false;\n            if (SelectionSource == TiredLevelBank.Source &&\n                (!TiredLevelBank.IsResourceKey(SourceResourceKey) || !ProgressReceipt.UsesLegacySimilarity ||\n                 ProgressReceipt.Operations == null || ProgressReceipt.Operations.Count != 1 ||\n                 ProgressReceipt.Operations[0].Amount != 0)) return false;"
+        },
+        {
+          "line": 167,
+          "text": "                (!ReorderedHardR4Selection.IsResourceKey(SourceResourceKey) || !ProgressReceipt.UsesLegacySimilarity)) return false;\n            if (SelectionSource == TiredLevelBank.Source &&\n                (!TiredLevelBank.IsResourceKey(SourceResourceKey) || !ProgressReceipt.UsesLegacySimilarity ||\n                 ProgressReceipt.Operations == null || ProgressReceipt.Operations.Count != 1 ||\n                 ProgressReceipt.Operations[0].Amount != 0)) return false;\n            if (HasAreaContext != (Metadata.Area != null)) return false;\n            if (HasAreaContext && (!LevelBankAreaStore.Valid(Metadata.Area) ||"
+        },
+        {
+          "line": 172,
+          "text": "            if (HasAreaContext != (Metadata.Area != null)) return false;\n            if (HasAreaContext && (!LevelBankAreaStore.Valid(Metadata.Area) ||\n                !ProgressReceipt.UsesLegacySimilarity || Metadata.Area.TotalCells != Size * Size ||\n                Metadata.Area.MaxCells != LevelBankAreaPolicy.MaxCells(CreateEntry().RegionMap, Size))) return false;\n            return GameCore.ValidateSolutionEntry(CreateEntry(), Size);\n        }\n"
+        },
+        {
+          "line": 297,
+          "text": "        public string AchievementAttemptKey = string.Empty;\n        public bool AchievementAttemptHasProof;\n        public const int CurrentVersion = 11;\n        // Daily versioning is independent of the Legacy/Linear snapshot version.\n        public const int DailyCurrentVersion = 4;\n\n        public int Version = CurrentVersion;"
+        },
+        {
+          "line": 299,
+          "text": "        public const int CurrentVersion = 11;\n        // Daily versioning is independent of the Legacy/Linear snapshot version.\n        public const int DailyCurrentVersion = 4;\n\n        public int Version = CurrentVersion;\n        public int Level;\n        public int Strategy;"
+        },
+        {
+          "line": 360,
+          "text": "        /// 旧快照缺字段时按空数组兼容，成功投影为单阶段。\n        /// </summary>\n        public long[] LevelAttemptTimeStageMilliseconds;\n        /// <summary>Optional Restart handoff receipt; absent in old snapshots, never a validity requirement.</summary>\n        public string LevelAttemptTimeStageRestartId;\n        /// <summary>Optional behavior intervals and unfinished counters; absent in older saves, cleared with this board.</summary>\n        public LevelBehaviorSnapshot LevelBehavior;"
+        },
+        {
+          "line": 532,
+          "text": "            // A broken optional review must not make an otherwise valid board impossible to resume.\n            if (reviewPayload != null) document.Remove(nameof(LevelEndingReview));\n            GameSnapshot snapshot = UnityEngine.JsonUtility.FromJson<GameSnapshot>(\n                reviewPayload == null && !hasPrefillPayload && !hasVictoryPayload\n                    ? json : document.ToString(Newtonsoft.Json.Formatting.None));\n            if (snapshot != null)\n            {"
+        },
+        {
+          "line": 548,
+          "text": "                    ((document[nameof(LevelConfig)] as JObject)?[nameof(GameSnapshotLevelConfig.Trace)] as JObject)?\n                        [nameof(LevelSelectionTrace.HighActivityFloor)],\n                    snapshot.LevelConfig.ProgressReceipt?.UsesLegacySimilarity == true))\n            {\n                // Restore optional absence before CreateSelection / delivery checks; keep the original puzzle and moves.\n                snapshot.LevelConfig.Trace.HighActivityFloor = null;\n            }"
+        },
+        {
+          "line": 582,
+          "text": "        }\n\n        public bool TryCreateEmbeddedLegacySelection(out LevelSelection selection)\n        {\n            selection = null;\n            if (!HasEmbeddedLegacyLevelConfig())\n            {"
+        },
+        {
+          "line": 619,
+          "text": "\n            // v1-v3 Legacy 快照没有自包含关卡配置，保留旧读取兼容；v4 起不允许降级为按关号套盘面。\n            return Version < 4 || HasEmbeddedLegacyLevelConfig();\n        }\n    }\n}"
+        }
+      ],
+      "Assets/Scripts/MainGame/Save/LegacySimilaritySelectionStore.cs": [
+        {
+          "line": 202,
+          "text": "            SimilarityLevelChange similarityChange = null, bool recordHistory = true)\n        {\n            selection.ProgressReceipt.UsesLegacySimilarity = true;\n            var state = new LegacySimilaritySelectionState\n            {\n                DisplayLevel = selection.Metadata.DisplayLevel, Selection = selection,\n                Cursor = selection.SimilarityCursor ?? CaptureOriginalCursor(selection), History = history,"
+        },
+        {
+          "line": 274,
+          "text": "\n        /// <summary>Restore even after the experiment is switched off. A mismatched active board always wins over this stale lock.</summary>\n        internal static bool TryRestore(int level, GameSnapshot snapshot, out LevelSelection selection)\n        {\n            selection = null;\n            LegacySimilaritySelectionState state = Load();\n            if (state == null || state.Win != null) return false;"
+        },
+        {
+          "line": 349,
+          "text": "\n        /// <summary>New snapshots cannot silently resume without their cursor journal. Old snapshots retain their compatibility path.</summary>\n        internal static bool IsSnapshotCompatible(GameSnapshot snapshot)\n        {\n            if (snapshot?.LevelConfig?.ProgressReceipt?.UsesLegacySimilarity != true) return true;\n            if (!snapshot.HasEmbeddedLegacyLevelConfig()) return false;\n            LegacySimilaritySelectionState state = Load();"
+        },
+        {
+          "line": 351,
+          "text": "        internal static bool IsSnapshotCompatible(GameSnapshot snapshot)\n        {\n            if (snapshot?.LevelConfig?.ProgressReceipt?.UsesLegacySimilarity != true) return true;\n            if (!snapshot.HasEmbeddedLegacyLevelConfig()) return false;\n            LegacySimilaritySelectionState state = Load();\n            bool valid = IsSnapshotCompatible(snapshot, state);\n            if (!valid) LevelSimilarityCoordinator.Log(\"restore\", \"snapshot_lock_mismatch\", state?.Selection);"
+        },
+        {
+          "line": 354,
+          "text": "            if (!snapshot.HasEmbeddedLegacyLevelConfig()) return false;\n            LegacySimilaritySelectionState state = Load();\n            bool valid = IsSnapshotCompatible(snapshot, state);\n            if (!valid) LevelSimilarityCoordinator.Log(\"restore\", \"snapshot_lock_mismatch\", state?.Selection);\n            return valid;\n        }\n"
+        },
+        {
+          "line": 360,
+          "text": "\n        /// <summary>Read-only identity check for callers that must not repair or consume the journal.</summary>\n        internal static bool IsSnapshotCompatible(GameSnapshot snapshot, LegacySimilaritySelectionState state)\n        {\n            if (snapshot?.HasEmbeddedLegacyLevelConfig() != true) return false;\n            LevelSelection selection = state?.Selection;\n            return selection != null && state.DisplayLevel == snapshot.Level &&"
+        }
+      ],
+      "Assets/Scripts/MainGame/Save/SaveService.cs": [
+        {
+          "line": 119,
+          "text": "                    }\n                    if (!LevelSelectionService.IsLegacySnapshotAlreadyCommitted(snapshot) &&\n                        !LegacySimilaritySelectionStore.IsSnapshotCompatible(snapshot))\n                    {\n                        if (BoardSizeV5Coordinator.MustPreserveRestoreEvidence(snapshot))\n                        {\n                            BlockActiveSnapshotRestore($\"V5 snapshot/lock mismatch level={snapshot.Level} selection={snapshot.SelectionId}; preserved\");"
+        },
+        {
+          "line": 183,
+          "text": "        }\n\n        public static void SaveActiveSnapshot(GameController controller)\n        {\n            if (!TryCaptureActiveSnapshotProjection(\n                    controller,\n                    out string snapshotJson,"
+        },
+        {
+          "line": 213,
+          "text": "                SaveData.ActiveSnapshotJson == snapshotJson)\n                LevelAttemptTimeStageRestartStore.AcknowledgeSnapshot(\n                    GameSessionContext.Mainline, JsonUtility.FromJson<GameSnapshot>(snapshotJson));\n        }\n\n        /// <summary>Publish the exact prevalidated return projection, without recapturing a different timestamp.</summary>\n        internal static bool PublishReturningSnapshot(GameController controller, GameSnapshot snapshot)"
+        },
+        {
+          "line": 224,
+          "text": "            if (snapshot.SchemeId == LevelSelectionSchemeIds.Linear && linear?.IsValidFor(snapshot) != true) return false;\n            SaveData.LinearActiveLevelConfigJson = linear == null ? string.Empty : JsonConvert.SerializeObject(linear);\n            SaveData.ActiveSnapshotJson = JsonUtility.ToJson(snapshot);\n            return true;\n        }\n\n        internal static bool SaveActiveSnapshotWithExtraHeartLossChallenge("
+        },
+        {
+          "line": 228,
+          "text": "        }\n\n        internal static bool SaveActiveSnapshotWithExtraHeartLossChallenge(\n            GameController controller,\n            ExtraHeartLossChallengeState state)\n        {\n            if (!TryCaptureActiveSnapshotProjection("
+        },
+        {
+          "line": 313,
+          "text": "\n            if (!ReturningUserSavedLevelCoordinator.CanSave(controller, snapshot)) return false;\n            snapshotJson = JsonUtility.ToJson(snapshot);\n            if (snapshot.SchemeId != LevelSelectionSchemeIds.Linear)\n            {\n                return true;\n            }"
+        },
+        {
+          "line": 419,
+          "text": "\n            snapshot.IncompleteLevelNotificationScheduled = true;\n            SaveData.ActiveSnapshotJson = JsonUtility.ToJson(snapshot);\n            return true;\n        }\n\n        public static void ClearActiveSnapshot()"
+        }
+      ]
+    },
+    "snapshotVersion": 11,
+    "attemptStageTimeField": true,
+    "v1To3EmbeddedConfigException": true
+  },
+  {
+    "tag": "1.20.0-ios",
+    "commit": "1ad6af3686564978ce4d3b08bebd0ba0d3f587dd",
+    "commands": [
+      [
+        "git",
+        "show",
+        "1.20.0-ios:Assets/Scripts/MainGame/Save/GameSnapshot.cs"
+      ],
+      [
+        "git",
+        "show",
+        "1.20.0-ios:Assets/Scripts/MainGame/Save/LegacySimilaritySelectionStore.cs"
+      ],
+      [
+        "git",
+        "show",
+        "1.20.0-ios:Assets/Scripts/MainGame/Save/SaveService.cs"
+      ]
+    ],
+    "sourceGitBlobIds": {
+      "Assets/Scripts/MainGame/Save/GameSnapshot.cs": "de1a85f658061b1c808e79f60298a3f7f9416b92",
+      "Assets/Scripts/MainGame/Save/LegacySimilaritySelectionStore.cs": "34f5f59e3b61741dd457fe653de849ce6f8ec6c1",
+      "Assets/Scripts/MainGame/Save/SaveService.cs": "0044256be35de094008a6fa90dcfc3f9fd5fcc01"
+    },
+    "sourceSha256": {
+      "Assets/Scripts/MainGame/Save/GameSnapshot.cs": "9354cbec9129c51e20d9850f6e4bb61b74e38c7f84484aa219e6a8f4c45cef6b",
+      "Assets/Scripts/MainGame/Save/LegacySimilaritySelectionStore.cs": "1dd2f3d368c81440363d46270f1678bf606538bb6f1d636a9e2e611c6112fdce",
+      "Assets/Scripts/MainGame/Save/SaveService.cs": "ada34130be065dc22ac3f0044b20f3da289b73d3e7f4fc701b1ab4f4a52889cf"
+    },
+    "sourceExcerpts": {
+      "Assets/Scripts/MainGame/Save/GameSnapshot.cs": [
+        {
+          "line": 167,
+          "text": "\n            if ((SelectionSource == ReorderedHardR4Selection.Source || Trace?.SpecialKey == ReorderedHardR4Selection.TraceKey) &&\n                (!ReorderedHardR4Selection.IsResourceKey(SourceResourceKey) || !ProgressReceipt.UsesLegacySimilarity)) return false;\n            if (SelectionSource == TiredLevelBank.Source &&\n                (!TiredLevelBank.IsResourceKey(SourceResourceKey) || !ProgressReceipt.UsesLegacySimilarity ||\n                 ProgressReceipt.Operations == null || ProgressReceipt.Operations.Count != 1 ||\n                 ProgressReceipt.Operations[0].Amount != 0)) return false;"
+        },
+        {
+          "line": 169,
+          "text": "                (!ReorderedHardR4Selection.IsResourceKey(SourceResourceKey) || !ProgressReceipt.UsesLegacySimilarity)) return false;\n            if (SelectionSource == TiredLevelBank.Source &&\n                (!TiredLevelBank.IsResourceKey(SourceResourceKey) || !ProgressReceipt.UsesLegacySimilarity ||\n                 ProgressReceipt.Operations == null || ProgressReceipt.Operations.Count != 1 ||\n                 ProgressReceipt.Operations[0].Amount != 0)) return false;\n            if (HasChooseLevelBankContext && (!ChooseLevelBankStore.Valid(Metadata.ChooseLevelBank) ||\n                !ProgressReceipt.UsesLegacySimilarity)) return false;"
+        },
+        {
+          "line": 173,
+          "text": "                 ProgressReceipt.Operations[0].Amount != 0)) return false;\n            if (HasChooseLevelBankContext && (!ChooseLevelBankStore.Valid(Metadata.ChooseLevelBank) ||\n                !ProgressReceipt.UsesLegacySimilarity)) return false;\n            if (HasAreaContext != (Metadata.Area != null)) return false;\n            if (HasAreaContext && (!LevelBankAreaStore.Valid(Metadata.Area) ||\n                !ProgressReceipt.UsesLegacySimilarity || Metadata.Area.TotalCells != Size * Size ||\n                Metadata.Area.MaxCells != LevelBankAreaPolicy.MaxCells(CreateEntry().RegionMap, Size))) return false;"
+        },
+        {
+          "line": 176,
+          "text": "            if (HasAreaContext != (Metadata.Area != null)) return false;\n            if (HasAreaContext && (!LevelBankAreaStore.Valid(Metadata.Area) ||\n                !ProgressReceipt.UsesLegacySimilarity || Metadata.Area.TotalCells != Size * Size ||\n                Metadata.Area.MaxCells != LevelBankAreaPolicy.MaxCells(CreateEntry().RegionMap, Size))) return false;\n            return GameCore.ValidateSolutionEntry(CreateEntry(), Size);\n        }\n"
+        },
+        {
+          "line": 303,
+          "text": "        public string AchievementAttemptKey = string.Empty;\n        public bool AchievementAttemptHasProof;\n        public const int CurrentVersion = 11;\n        // Daily versioning is independent of the Legacy/Linear snapshot version.\n        public const int DailyCurrentVersion = 4;\n\n        public int Version = CurrentVersion;"
+        },
+        {
+          "line": 305,
+          "text": "        public const int CurrentVersion = 11;\n        // Daily versioning is independent of the Legacy/Linear snapshot version.\n        public const int DailyCurrentVersion = 4;\n\n        public int Version = CurrentVersion;\n        public int Level;\n        public int Strategy;"
+        },
+        {
+          "line": 368,
+          "text": "        /// 旧快照缺字段时按空数组兼容，成功投影为单阶段。\n        /// </summary>\n        public long[] LevelAttemptTimeStageMilliseconds;\n        /// <summary>Optional Restart handoff receipt; absent in old snapshots, never a validity requirement.</summary>\n        public string LevelAttemptTimeStageRestartId;\n        /// <summary>Optional behavior intervals and unfinished counters; absent in older saves, cleared with this board.</summary>\n        public LevelBehaviorSnapshot LevelBehavior;"
+        },
+        {
+          "line": 559,
+          "text": "                snapshotJson = document.ToString(Newtonsoft.Json.Formatting.None);\n            }\n            GameSnapshot snapshot = UnityEngine.JsonUtility.FromJson<GameSnapshot>(snapshotJson);\n            if (snapshot != null)\n            {\n                snapshot.LastHeartHintShownMask = lastHeartHintShownMask;\n                snapshot.LevelEndingReview = review;"
+        },
+        {
+          "line": 574,
+          "text": "                    ((document[nameof(LevelConfig)] as JObject)?[nameof(GameSnapshotLevelConfig.Trace)] as JObject)?\n                        [nameof(LevelSelectionTrace.HighActivityFloor)],\n                    snapshot.LevelConfig.ProgressReceipt?.UsesLegacySimilarity == true))\n            {\n                // Restore optional absence before CreateSelection / delivery checks; keep the original puzzle and moves.\n                snapshot.LevelConfig.Trace.HighActivityFloor = null;\n            }"
+        },
+        {
+          "line": 620,
+          "text": "        }\n\n        public bool TryCreateEmbeddedLegacySelection(out LevelSelection selection)\n        {\n            selection = null;\n            if (!HasEmbeddedLegacyLevelConfig())\n            {"
+        },
+        {
+          "line": 657,
+          "text": "\n            // v1-v3 Legacy 快照没有自包含关卡配置，保留旧读取兼容；v4 起不允许降级为按关号套盘面。\n            return Version < 4 || HasEmbeddedLegacyLevelConfig();\n        }\n    }\n}"
+        }
+      ],
+      "Assets/Scripts/MainGame/Save/LegacySimilaritySelectionStore.cs": [
+        {
+          "line": 80,
+          "text": "            catch (Exception) { return false; } // Invalid snapshots retain their existing owner-specific handling.\n            if (snapshot?.IsValid() != true ||\n                snapshot.LevelConfig?.ProgressReceipt?.UsesLegacySimilarity != true ||\n                LevelSelectionService.IsLegacySnapshotAlreadyCommitted(snapshot) ||\n                IsSnapshotCompatible(snapshot, state)) return false;\n            SaveService.BlockActiveSnapshotRestore($\"[LegacyRestore] required snapshot/journal mismatch level={snapshot.Level}; preserved\");\n            return true;"
+        },
+        {
+          "line": 82,
+          "text": "                snapshot.LevelConfig?.ProgressReceipt?.UsesLegacySimilarity != true ||\n                LevelSelectionService.IsLegacySnapshotAlreadyCommitted(snapshot) ||\n                IsSnapshotCompatible(snapshot, state)) return false;\n            SaveService.BlockActiveSnapshotRestore($\"[LegacyRestore] required snapshot/journal mismatch level={snapshot.Level}; preserved\");\n            return true;\n        }\n"
+        },
+        {
+          "line": 248,
+          "text": "            SimilarityLevelChange similarityChange = null, bool recordHistory = true)\n        {\n            selection.ProgressReceipt.UsesLegacySimilarity = true;\n            var state = new LegacySimilaritySelectionState\n            {\n                DisplayLevel = selection.Metadata.DisplayLevel, Selection = selection,\n                Cursor = selection.SimilarityCursor ?? CaptureOriginalCursor(selection), History = history,"
+        },
+        {
+          "line": 323,
+          "text": "\n        /// <summary>Restore even after the experiment is switched off. A mismatched active board always wins over this stale lock.</summary>\n        internal static bool TryRestore(int level, GameSnapshot snapshot, out LevelSelection selection)\n        {\n            selection = null;\n            LegacySimilaritySelectionState state = Load();\n            if (state == null || state.Win != null) return false;"
+        },
+        {
+          "line": 400,
+          "text": "\n        /// <summary>New snapshots cannot silently resume without their cursor journal. Old snapshots retain their compatibility path.</summary>\n        internal static bool IsSnapshotCompatible(GameSnapshot snapshot)\n        {\n            if (snapshot?.LevelConfig?.ProgressReceipt?.UsesLegacySimilarity != true) return true;\n            if (!snapshot.HasEmbeddedLegacyLevelConfig()) return false;\n            LegacySimilaritySelectionState state = Load();"
+        },
+        {
+          "line": 402,
+          "text": "        internal static bool IsSnapshotCompatible(GameSnapshot snapshot)\n        {\n            if (snapshot?.LevelConfig?.ProgressReceipt?.UsesLegacySimilarity != true) return true;\n            if (!snapshot.HasEmbeddedLegacyLevelConfig()) return false;\n            LegacySimilaritySelectionState state = Load();\n            bool valid = IsSnapshotCompatible(snapshot, state);\n            if (!valid) LevelSimilarityCoordinator.Log(\"restore\", \"snapshot_lock_mismatch\", state?.Selection);"
+        },
+        {
+          "line": 405,
+          "text": "            if (!snapshot.HasEmbeddedLegacyLevelConfig()) return false;\n            LegacySimilaritySelectionState state = Load();\n            bool valid = IsSnapshotCompatible(snapshot, state);\n            if (!valid) LevelSimilarityCoordinator.Log(\"restore\", \"snapshot_lock_mismatch\", state?.Selection);\n            return valid;\n        }\n"
+        },
+        {
+          "line": 411,
+          "text": "\n        /// <summary>Read-only identity check for callers that must not repair or consume the journal.</summary>\n        internal static bool IsSnapshotCompatible(GameSnapshot snapshot, LegacySimilaritySelectionState state)\n        {\n            if (snapshot?.HasEmbeddedLegacyLevelConfig() != true) return false;\n            LevelSelection selection = state?.Selection;\n            return selection != null && state.DisplayLevel == snapshot.Level &&"
+        }
+      ],
+      "Assets/Scripts/MainGame/Save/SaveService.cs": [
+        {
+          "line": 125,
+          "text": "                    }\n                    if (!LevelSelectionService.IsLegacySnapshotAlreadyCommitted(snapshot) &&\n                        !LegacySimilaritySelectionStore.IsSnapshotCompatible(snapshot))\n                    {\n                        // Older cleanup could retire both journals before restoring this board.\n                        // With no lock left, specialized attempts use the approved same-level restart too.\n                        if (string.IsNullOrEmpty(SaveData.LegacySimilaritySelectionJson))"
+        },
+        {
+          "line": 239,
+          "text": "                GameSnapshot snapshot = string.IsNullOrEmpty(json) ? null : GameSnapshot.FromJson(json, out _);\n                bool discard = snapshot?.SchemeId == LevelSelectionSchemeIds.Legacy &&\n                    snapshot.LevelConfig?.ProgressReceipt?.UsesLegacySimilarity == true;\n                if (discard)\n                {\n                    if (!snapshot.IsValid()) return false;\n                    int level = Mathf.Max(SaveData.CurrentLevel, snapshot.Level);"
+        },
+        {
+          "line": 312,
+          "text": "        }\n\n        public static void SaveActiveSnapshot(GameController controller)\n        {\n            if (!TryCaptureActiveSnapshotProjection(\n                    controller,\n                    out string snapshotJson,"
+        },
+        {
+          "line": 342,
+          "text": "                SaveData.ActiveSnapshotJson == snapshotJson)\n                LevelAttemptTimeStageRestartStore.AcknowledgeSnapshot(\n                    GameSessionContext.Mainline, JsonUtility.FromJson<GameSnapshot>(snapshotJson));\n        }\n\n        /// <summary>Publish the exact prevalidated return projection, without recapturing a different timestamp.</summary>\n        internal static bool PublishReturningSnapshot(GameController controller, GameSnapshot snapshot)"
+        },
+        {
+          "line": 353,
+          "text": "            if (snapshot.SchemeId == LevelSelectionSchemeIds.Linear && linear?.IsValidFor(snapshot) != true) return false;\n            SaveData.LinearActiveLevelConfigJson = linear == null ? string.Empty : JsonConvert.SerializeObject(linear);\n            SaveData.ActiveSnapshotJson = JsonUtility.ToJson(snapshot);\n            return true;\n        }\n\n        internal static bool SaveActiveSnapshotWithExtraHeartLossChallenge("
+        },
+        {
+          "line": 357,
+          "text": "        }\n\n        internal static bool SaveActiveSnapshotWithExtraHeartLossChallenge(\n            GameController controller,\n            ExtraHeartLossChallengeState state)\n        {\n            if (!TryCaptureActiveSnapshotProjection("
+        },
+        {
+          "line": 463,
+          "text": "\n            if (!ReturningUserSavedLevelCoordinator.CanSave(controller, snapshot)) return false;\n            snapshotJson = JsonUtility.ToJson(snapshot);\n            if (snapshot.SchemeId != LevelSelectionSchemeIds.Linear)\n            {\n                return true;\n            }"
+        },
+        {
+          "line": 574,
+          "text": "\n            snapshot.IncompleteLevelNotificationScheduled = true;\n            SaveData.ActiveSnapshotJson = JsonUtility.ToJson(snapshot);\n            return true;\n        }\n\n        public static void ClearActiveSnapshot()"
+        }
+      ]
+    },
+    "snapshotVersion": 11,
+    "attemptStageTimeField": true,
+    "v1To3EmbeddedConfigException": true
+  },
+  {
+    "tag": "2.1.0-ios",
+    "commit": "75d796f4edcdd528fc29cd64e2b303bb859a6ea6",
+    "commands": [
+      [
+        "git",
+        "show",
+        "2.1.0-ios:Assets/Scripts/MainGame/Save/GameSnapshot.cs"
+      ],
+      [
+        "git",
+        "show",
+        "2.1.0-ios:Assets/Scripts/MainGame/Save/LegacySimilaritySelectionStore.cs"
+      ],
+      [
+        "git",
+        "show",
+        "2.1.0-ios:Assets/Scripts/MainGame/Save/SaveService.cs"
+      ]
+    ],
+    "sourceGitBlobIds": {
+      "Assets/Scripts/MainGame/Save/GameSnapshot.cs": "1a97377452a95b5703111fe42bfd47962ce7ae6d",
+      "Assets/Scripts/MainGame/Save/LegacySimilaritySelectionStore.cs": "a73604b180734e40db1695085463271359be0427",
+      "Assets/Scripts/MainGame/Save/SaveService.cs": "8f29fe1b7fb8eaa76f8b705c43fc610d5736e16a"
+    },
+    "sourceSha256": {
+      "Assets/Scripts/MainGame/Save/GameSnapshot.cs": "72b715166097d29d5d53b606ca073f3249f1585ae73d3c385f34b1a25babf297",
+      "Assets/Scripts/MainGame/Save/LegacySimilaritySelectionStore.cs": "9d4f245e8d092fcf5304f4a23cfb47e098843e55d8c3abe70be3f625dac8260e",
+      "Assets/Scripts/MainGame/Save/SaveService.cs": "80bc717060988f56a33feca40625247d697d58e7e1a00d5c1baefbf83a289136"
+    },
+    "sourceExcerpts": {
+      "Assets/Scripts/MainGame/Save/GameSnapshot.cs": [
+        {
+          "line": 167,
+          "text": "\n            if ((SelectionSource == ReorderedHardR4Selection.Source || Trace?.SpecialKey == ReorderedHardR4Selection.TraceKey) &&\n                (!ReorderedHardR4Selection.IsResourceKey(SourceResourceKey) || !ProgressReceipt.UsesLegacySimilarity)) return false;\n            if (SelectionSource == TiredLevelBank.Source &&\n                (!TiredLevelBank.IsResourceKey(SourceResourceKey) || !ProgressReceipt.UsesLegacySimilarity ||\n                 ProgressReceipt.Operations == null || ProgressReceipt.Operations.Count != 1 ||\n                 ProgressReceipt.Operations[0].Amount != 0)) return false;"
+        },
+        {
+          "line": 169,
+          "text": "                (!ReorderedHardR4Selection.IsResourceKey(SourceResourceKey) || !ProgressReceipt.UsesLegacySimilarity)) return false;\n            if (SelectionSource == TiredLevelBank.Source &&\n                (!TiredLevelBank.IsResourceKey(SourceResourceKey) || !ProgressReceipt.UsesLegacySimilarity ||\n                 ProgressReceipt.Operations == null || ProgressReceipt.Operations.Count != 1 ||\n                 ProgressReceipt.Operations[0].Amount != 0)) return false;\n            if (HasChooseLevelBankContext && (!ChooseLevelBankStore.Valid(Metadata.ChooseLevelBank) ||\n                !ProgressReceipt.UsesLegacySimilarity)) return false;"
+        },
+        {
+          "line": 173,
+          "text": "                 ProgressReceipt.Operations[0].Amount != 0)) return false;\n            if (HasChooseLevelBankContext && (!ChooseLevelBankStore.Valid(Metadata.ChooseLevelBank) ||\n                !ProgressReceipt.UsesLegacySimilarity)) return false;\n            if (HasAreaContext != (Metadata.Area != null)) return false;\n            if (HasAreaContext && (!LevelBankAreaStore.Valid(Metadata.Area) ||\n                !ProgressReceipt.UsesLegacySimilarity || Metadata.Area.TotalCells != Size * Size ||\n                Metadata.Area.MaxCells != LevelBankAreaPolicy.MaxCells(CreateEntry().RegionMap, Size))) return false;"
+        },
+        {
+          "line": 176,
+          "text": "            if (HasAreaContext != (Metadata.Area != null)) return false;\n            if (HasAreaContext && (!LevelBankAreaStore.Valid(Metadata.Area) ||\n                !ProgressReceipt.UsesLegacySimilarity || Metadata.Area.TotalCells != Size * Size ||\n                Metadata.Area.MaxCells != LevelBankAreaPolicy.MaxCells(CreateEntry().RegionMap, Size))) return false;\n            return GameCore.ValidateSolutionEntry(CreateEntry(), Size);\n        }\n"
+        },
+        {
+          "line": 305,
+          "text": "        public string AchievementAttemptKey = string.Empty;\n        public bool AchievementAttemptHasProof;\n        public const int CurrentVersion = 11;\n        // Daily versioning is independent of the Legacy/Linear snapshot version.\n        public const int DailyCurrentVersion = 4;\n\n        public int Version = CurrentVersion;"
+        },
+        {
+          "line": 307,
+          "text": "        public const int CurrentVersion = 11;\n        // Daily versioning is independent of the Legacy/Linear snapshot version.\n        public const int DailyCurrentVersion = 4;\n\n        public int Version = CurrentVersion;\n        public int Level;\n        public int Strategy;"
+        },
+        {
+          "line": 373,
+          "text": "        /// 旧快照缺字段时按空数组兼容，成功投影为单阶段。\n        /// </summary>\n        public long[] LevelAttemptTimeStageMilliseconds;\n        /// <summary>Optional Restart handoff receipt; absent in old snapshots, never a validity requirement.</summary>\n        public string LevelAttemptTimeStageRestartId;\n        /// <summary>Optional behavior intervals and unfinished counters; absent in older saves, cleared with this board.</summary>\n        public LevelBehaviorSnapshot LevelBehavior;"
+        },
+        {
+          "line": 578,
+          "text": "                snapshotJson = document.ToString(Newtonsoft.Json.Formatting.None);\n            }\n            GameSnapshot snapshot = UnityEngine.JsonUtility.FromJson<GameSnapshot>(snapshotJson);\n            if (snapshot != null)\n            {\n                snapshot.HardReturnX = hardReturnX;\n                if (snapshot.LevelConfig?.Metadata != null) snapshot.LevelConfig.Metadata.ModelPolicy = modelDecision;"
+        },
+        {
+          "line": 597,
+          "text": "                    ((document[nameof(LevelConfig)] as JObject)?[nameof(GameSnapshotLevelConfig.Trace)] as JObject)?\n                        [nameof(LevelSelectionTrace.HighActivityFloor)],\n                    snapshot.LevelConfig.ProgressReceipt?.UsesLegacySimilarity == true))\n            {\n                // Restore optional absence before CreateSelection / delivery checks; keep the original puzzle and moves.\n                snapshot.LevelConfig.Trace.HighActivityFloor = null;\n            }"
+        },
+        {
+          "line": 643,
+          "text": "        }\n\n        public bool TryCreateEmbeddedLegacySelection(out LevelSelection selection)\n        {\n            selection = null;\n            if (!HasEmbeddedLegacyLevelConfig())\n            {"
+        },
+        {
+          "line": 682,
+          "text": "\n            // v1-v3 Legacy 快照没有自包含关卡配置，保留旧读取兼容；v4 起不允许降级为按关号套盘面。\n            return Version < 4 || HasEmbeddedLegacyLevelConfig();\n        }\n    }\n}"
+        }
+      ],
+      "Assets/Scripts/MainGame/Save/LegacySimilaritySelectionStore.cs": [
+        {
+          "line": 100,
+          "text": "            if (snapshot?.IsValid() != true) return false;\n#endif\n            if (snapshot.LevelConfig?.ProgressReceipt?.UsesLegacySimilarity != true ||\n                LevelSelectionService.IsLegacySnapshotAlreadyCommitted(snapshot) ||\n                IsSnapshotCompatible(snapshot, state)) return false;\n            SaveService.BlockActiveSnapshotRestore($\"[LegacyRestore] required snapshot/journal mismatch level={snapshot.Level}; preserved\");\n            return true;"
+        },
+        {
+          "line": 102,
+          "text": "            if (snapshot.LevelConfig?.ProgressReceipt?.UsesLegacySimilarity != true ||\n                LevelSelectionService.IsLegacySnapshotAlreadyCommitted(snapshot) ||\n                IsSnapshotCompatible(snapshot, state)) return false;\n            SaveService.BlockActiveSnapshotRestore($\"[LegacyRestore] required snapshot/journal mismatch level={snapshot.Level}; preserved\");\n            return true;\n        }\n"
+        },
+        {
+          "line": 278,
+          "text": "            SimilarityLevelChange similarityChange = null, bool recordHistory = true)\n        {\n            selection.ProgressReceipt.UsesLegacySimilarity = true;\n            var state = new LegacySimilaritySelectionState\n            {\n                DisplayLevel = selection.Metadata.DisplayLevel, Selection = selection,\n                Cursor = selection.SimilarityCursor ?? CaptureOriginalCursor(selection), History = history,"
+        },
+        {
+          "line": 353,
+          "text": "\n        /// <summary>Restore even after the experiment is switched off. A mismatched active board always wins over this stale lock.</summary>\n        internal static bool TryRestore(int level, GameSnapshot snapshot, out LevelSelection selection)\n        {\n            selection = null;\n            LegacySimilaritySelectionState state = Load();\n            if (state == null || state.Win != null) return false;"
+        },
+        {
+          "line": 430,
+          "text": "\n        /// <summary>New snapshots cannot silently resume without their cursor journal. Old snapshots retain their compatibility path.</summary>\n        internal static bool IsSnapshotCompatible(GameSnapshot snapshot)\n        {\n            if (snapshot?.LevelConfig?.ProgressReceipt?.UsesLegacySimilarity != true) return true;\n            if (!snapshot.HasEmbeddedLegacyLevelConfig()) return false;\n            LegacySimilaritySelectionState state = Load();"
+        },
+        {
+          "line": 432,
+          "text": "        internal static bool IsSnapshotCompatible(GameSnapshot snapshot)\n        {\n            if (snapshot?.LevelConfig?.ProgressReceipt?.UsesLegacySimilarity != true) return true;\n            if (!snapshot.HasEmbeddedLegacyLevelConfig()) return false;\n            LegacySimilaritySelectionState state = Load();\n            bool valid = IsSnapshotCompatible(snapshot, state);\n            if (!valid) LevelSimilarityCoordinator.Log(\"restore\", \"snapshot_lock_mismatch\", state?.Selection);"
+        },
+        {
+          "line": 435,
+          "text": "            if (!snapshot.HasEmbeddedLegacyLevelConfig()) return false;\n            LegacySimilaritySelectionState state = Load();\n            bool valid = IsSnapshotCompatible(snapshot, state);\n            if (!valid) LevelSimilarityCoordinator.Log(\"restore\", \"snapshot_lock_mismatch\", state?.Selection);\n            return valid;\n        }\n"
+        },
+        {
+          "line": 441,
+          "text": "\n        /// <summary>Read-only identity check for callers that must not repair or consume the journal.</summary>\n        internal static bool IsSnapshotCompatible(GameSnapshot snapshot, LegacySimilaritySelectionState state)\n        {\n            if (snapshot?.HasEmbeddedLegacyLevelConfig() != true) return false;\n            LevelSelection selection = state?.Selection;\n            return selection != null && state.DisplayLevel == snapshot.Level &&"
+        }
+      ],
+      "Assets/Scripts/MainGame/Save/SaveService.cs": [
+        {
+          "line": 184,
+          "text": "                    }\n                    if (!LevelSelectionService.IsLegacySnapshotAlreadyCommitted(snapshot) &&\n                        !LegacySimilaritySelectionStore.IsSnapshotCompatible(snapshot))\n                    {\n                        if (returnPayload)\n                        {\n                            BlockActiveSnapshotRestore(\"[NewUserReturnSave] required journal mismatch; preserved\");"
+        },
+        {
+          "line": 333,
+          "text": "                if (!ReturnSavedLevelTreatmentContext.IsEmpty(snapshot?.ReturnTreatment)) return false;\n                bool discard = snapshot?.SchemeId == LevelSelectionSchemeIds.Legacy &&\n                    snapshot.LevelConfig?.ProgressReceipt?.UsesLegacySimilarity == true;\n                if (discard)\n                {\n                    if (!snapshot.IsValid()) return false;\n                    int level = Mathf.Max(SaveData.CurrentLevel, snapshot.Level);"
+        },
+        {
+          "line": 423,
+          "text": "        }\n\n        public static void SaveActiveSnapshot(GameController controller) => SaveActiveSnapshot(controller, out _);\n\n        internal static void SaveActiveSnapshot(GameController controller, out string snapshotJson)\n        {\n            if (!TryCaptureActiveSnapshotProjection("
+        },
+        {
+          "line": 425,
+          "text": "        public static void SaveActiveSnapshot(GameController controller) => SaveActiveSnapshot(controller, out _);\n\n        internal static void SaveActiveSnapshot(GameController controller, out string snapshotJson)\n        {\n            if (!TryCaptureActiveSnapshotProjection(\n                    controller,\n                    out snapshotJson,"
+        },
+        {
+          "line": 455,
+          "text": "        private static bool ConfirmWarmColorSnapshot(string json)\n        {\n            var receipt = JsonUtility.FromJson<GameSnapshot>(json)?.WarmBoardColor;\n            if (WarmBoardColorStore.IsAbsent(receipt)) return true;\n            if (SaveData.ActiveSnapshotJson != json) return false;\n            // The board write succeeded. A pending color confirmation can be replayed separately.\n            WarmBoardColorStore.Confirm(receipt);"
+        },
+        {
+          "line": 468,
+          "text": "                SaveData.ActiveSnapshotJson == snapshotJson)\n                LevelAttemptTimeStageRestartStore.AcknowledgeSnapshot(\n                    GameSessionContext.Mainline, JsonUtility.FromJson<GameSnapshot>(snapshotJson));\n        }\n\n        /// <summary>Publish the exact prevalidated return projection, without recapturing a different timestamp.</summary>\n        internal static bool PublishReturningSnapshot(GameController controller, GameSnapshot snapshot)"
+        },
+        {
+          "line": 479,
+          "text": "            if (snapshot.SchemeId == LevelSelectionSchemeIds.Linear && linear?.IsValidFor(snapshot) != true) return false;\n            SaveData.LinearActiveLevelConfigJson = linear == null ? string.Empty : JsonConvert.SerializeObject(linear);\n            string snapshotJson = JsonUtility.ToJson(snapshot);\n            SaveData.ActiveSnapshotJson = snapshotJson;\n            return ConfirmWarmColorSnapshot(snapshotJson);\n        }\n"
+        },
+        {
+          "line": 484,
+          "text": "        }\n\n        internal static bool SaveActiveSnapshotWithExtraHeartLossChallenge(\n            GameController controller,\n            ExtraHeartLossChallengeState state)\n        {\n            if (!TryCaptureActiveSnapshotProjection("
+        },
+        {
+          "line": 616,
+          "text": "\n            if (!ReturningUserSavedLevelCoordinator.CanSave(controller, snapshot)) return false;\n            snapshotJson = JsonUtility.ToJson(snapshot);\n            if (snapshot.SchemeId != LevelSelectionSchemeIds.Linear)\n            {\n                return true;\n            }"
+        },
+        {
+          "line": 729,
+          "text": "\n            snapshot.IncompleteLevelNotificationScheduled = true;\n            SaveData.ActiveSnapshotJson = JsonUtility.ToJson(snapshot);\n            return true;\n        }\n\n        public static void ClearActiveSnapshot()"
+        }
+      ]
+    },
+    "snapshotVersion": 11,
+    "attemptStageTimeField": true,
+    "v1To3EmbeddedConfigException": true
+  }
+]

@@ -1,0 +1,6 @@
+{
+  "reason": "Reader rules now retain and explain exact business labels and mappings; first output had generalized the L0 mapping.",
+  "prior_answers_or_feedback_added": false,
+  "prompt_sha256": "ebc43f92bdfa7f435b0a8d799ecab8803b8555f89f099cfc28b67fcc61926113",
+  "rules_sha256": "69e77814c6021a0b2962ac4ebf2b788e88745adf49bb43800b8c300597a823f0"
+}

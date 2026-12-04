@@ -1,0 +1,158 @@
+{
+  "kind": "read-only independent source order verification after concurrent backend repair",
+  "approved_baseline": "407398b82d7212027a0076135e055d4900fb538d",
+  "current_sha256": "1abb8e27ff60cc25be76890726a4adf7cb115145af68cfcb40707a4bd5eecfbc",
+  "macro_configurations": [
+    [
+      "UNITY_IOS"
+    ],
+    [
+      "AD_ADMOB",
+      "UNITY_IOS"
+    ],
+    [
+      "AD_MAX",
+      "UNITY_IOS"
+    ],
+    [
+      "AD_ADMOB",
+      "AD_MAX",
+      "UNITY_IOS"
+    ],
+    [
+      "UNITY_ANDROID"
+    ],
+    [
+      "AD_ADMOB",
+      "UNITY_ANDROID"
+    ],
+    [
+      "AD_MAX",
+      "UNITY_ANDROID"
+    ],
+    [
+      "AD_ADMOB",
+      "AD_MAX",
+      "UNITY_ANDROID"
+    ],
+    [
+      "OTHER"
+    ],
+    [
+      "AD_ADMOB",
+      "OTHER"
+    ],
+    [
+      "AD_MAX",
+      "OTHER"
+    ],
+    [
+      "AD_ADMOB",
+      "AD_MAX",
+      "OTHER"
+    ]
+  ],
+  "owner_comparisons": 36,
+  "orders": {
+    "approved_407": [
+      "TEST_InLevelProgress_Event",
+      "TEST_V210_COLOR_Event"
+    ],
+    "inherited_merge": [
+      "TEST_V210_COLOR_Event",
+      "TEST_InLevelProgress_Event"
+    ],
+    "current_repaired": [
+      "TEST_InLevelProgress_Event",
+      "TEST_V210_COLOR_Event"
+    ]
+  },
+  "fixed_stream_counterexamples": [
+    {
+      "stream": [
+        0.25,
+        0.75
+      ],
+      "groups": {
+        "approved_407": {
+          "TEST_InLevelProgress_Event": 1,
+          "TEST_V210_COLOR_Event": 2
+        },
+        "inherited_merge": {
+          "TEST_V210_COLOR_Event": 1,
+          "TEST_InLevelProgress_Event": 2
+        },
+        "current_repaired": {
+          "TEST_InLevelProgress_Event": 1,
+          "TEST_V210_COLOR_Event": 2
+        }
+      }
+    },
+    {
+      "stream": [
+        0.75,
+        0.25
+      ],
+      "groups": {
+        "approved_407": {
+          "TEST_InLevelProgress_Event": 2,
+          "TEST_V210_COLOR_Event": 1
+        },
+        "inherited_merge": {
+          "TEST_V210_COLOR_Event": 2,
+          "TEST_InLevelProgress_Event": 1
+        },
+        "current_repaired": {
+          "TEST_InLevelProgress_Event": 2,
+          "TEST_V210_COLOR_Event": 1
+        }
+      }
+    },
+    {
+      "stream": [
+        0.499999,
+        0.5
+      ],
+      "groups": {
+        "approved_407": {
+          "TEST_InLevelProgress_Event": 1,
+          "TEST_V210_COLOR_Event": 2
+        },
+        "inherited_merge": {
+          "TEST_V210_COLOR_Event": 1,
+          "TEST_InLevelProgress_Event": 2
+        },
+        "current_repaired": {
+          "TEST_InLevelProgress_Event": 1,
+          "TEST_V210_COLOR_Event": 2
+        }
+      }
+    },
+    {
+      "stream": [
+        0.5,
+        0.499999
+      ],
+      "groups": {
+        "approved_407": {
+          "TEST_InLevelProgress_Event": 2,
+          "TEST_V210_COLOR_Event": 1
+        },
+        "inherited_merge": {
+          "TEST_V210_COLOR_Event": 2,
+          "TEST_InLevelProgress_Event": 1
+        },
+        "current_repaired": {
+          "TEST_InLevelProgress_Event": 2,
+          "TEST_V210_COLOR_Event": 1
+        }
+      }
+    }
+  ],
+  "limits": [
+    "Eligible-method shared-stream model only; not UnityEngine.Random execution",
+    "No broader color checker pass asserted",
+    "No candidate source file written by reviewer",
+    "Earlier feasibility run stopped when concurrent backend had already restored milestones; exit1 preserved as observation race, not candidate failure"
+  ]
+}

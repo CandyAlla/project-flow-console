@@ -1,0 +1,24 @@
+{
+  "changes": {
+    "committed_business_recheck": "Allow read-only business checks and independent Review of committed verify/device_after_commit tasks; preserve original commit registration and manual acceptance.",
+    "device_gate": "Reject failed or stale new business recheck before device acceptance, even if prior delivery remains pass.",
+    "hrx_legacy": "Pinned service-side observation of historical p12 check; original failures retained, current task seams and untouched baseline differences validated.",
+    "hrx_runtime": "Compatible with Xcode Python 3.9 and minimal desktop PATH; pinned meta checker can find app-bundled rg."
+  },
+  "validation": {
+    "new_and_existing_recheck_cases": "six focused tests pass after fixture corrections: current committed success, failure preservation, same-candidate failed checks/review device refusal, dirty/stale requests, merge context drift, reservation guard",
+    "post_commit_and_lifecycle": "43 tests pass",
+    "hrx_assessor": "16 tests pass under Xcode Python 3.9; full real task classification also passes with launchd-like minimal PATH, preserving original failures."
+  },
+  "sources": {
+    "commit_business_recheck.py": "237fc9050f8325a577da7ec2987bd03c71495964f6761e033ec06e3095fc8ace",
+    "device_acceptance.py": "12e4647c11e4726e187495d6e3a6ce4c6c10339d4902fcfd386eb3dba3d44f21",
+    "baseline_hrx_structure_checks.py": "e4ce2b85121da8cb9bd2006de0b3b56c816c24e2628050530c4444ec76526f95",
+    "server.py": "c99e515f4c41e27c4d05bebfb353b8d4eda54612b39a1ffad5d9fdfe8a04cea8",
+    "check_results.py": "92cf2471c83cba115657600ad169f317797665e78c3bf71f3295f2b87e2c4da6",
+    "blocker_recovery.py": "72837024b0b28f36ae08cbe097f62d237246fd8c60e9615f611ecfbf8d00acbc",
+    "tests/test_commit_business_recheck.py": "4fa766169b20b0b6677dda67aa8f3dbb0e1bc0d9b88b0bd6a4510da95c090e3c",
+    "tests/test_baseline_hrx_structure_checks.py": "c89af58a8aaa6d4011104a1a13c3e1fc35f0696cb197f9902e1e3596f44af716"
+  },
+  "remaining": "Continue live task repair/checks/review; no manual acceptance or Git commit performed."
+}

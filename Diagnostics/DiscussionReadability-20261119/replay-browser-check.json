@@ -1,0 +1,12 @@
+{
+  "questions": 1,
+  "recommendationSynchronized": true,
+  "savedAnswers": {
+    "v4_control_baseline": "本次调整前的线上版本"
+  },
+  "gatesRemainClosed": true,
+  "contextVisible": true,
+  "outcomeVisible": true,
+  "recommendedReasonVisible": true,
+  "scrollHeight": 2263
+}

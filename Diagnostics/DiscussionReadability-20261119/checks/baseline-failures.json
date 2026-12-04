@@ -1,0 +1,83 @@
+{
+  "test_workflow_gates.py": {
+    "run_summary": "Ran 33 tests in 3.412s\n\nFAILED (errors=1)",
+    "failures": [
+      {
+        "test": "ERROR: test_quick_documentation_delivery_is_explicit_and_frozen (test_workflow_gates.WorkflowGateTests.test_quick_documentation_delivery_is_explicit_and_frozen)",
+        "message": "TypeError: 'NoneType' object is not subscriptable"
+      }
+    ]
+  },
+  "test_controller.py": {
+    "run_summary": "Ran 216 tests in 58.382s\n\nFAILED (failures=10, errors=5)",
+    "failures": [
+      {
+        "test": "ERROR: test_app_server_progress_extends_idle_timeout (test_controller.ControllerTests.test_app_server_progress_extends_idle_timeout)",
+        "message": "requirement_flow_server.ExecutionServiceError: 后台执行 Thread 结果校验失败：结构化结果缺少 Schema 要求的必填字段。 已有改动已保留；重试将重建后台 Thread 并核对实际文件。"
+      },
+      {
+        "test": "ERROR: test_app_server_turn_closes_only_its_client_on_every_exit (test_controller.ControllerTests.test_app_server_turn_closes_only_its_client_on_every_exit) (outcome='completed', release_fails=False)",
+        "message": "requirement_flow_server.ExecutionServiceError: 后台执行 Thread 结果校验失败：结构化结果缺少 Schema 要求的必填字段。 已有改动已保留；重试将重建后台 Thread 并核对实际文件。"
+      },
+      {
+        "test": "ERROR: test_app_server_turn_closes_only_its_client_on_every_exit (test_controller.ControllerTests.test_app_server_turn_closes_only_its_client_on_every_exit) (outcome='completed', release_fails=True)",
+        "message": "requirement_flow_server.ExecutionServiceError: 后台执行 Thread 结果校验失败：结构化结果缺少 Schema 要求的必填字段。 已有改动已保留；重试将重建后台 Thread 并核对实际文件。"
+      },
+      {
+        "test": "ERROR: test_app_server_turn_uses_installed_workspace_policy_shape (test_controller.ControllerTests.test_app_server_turn_uses_installed_workspace_policy_shape)",
+        "message": "requirement_flow_server.ExecutionServiceError: 后台执行 Thread 结果校验失败：结构化结果缺少 Schema 要求的必填字段。 已有改动已保留；重试将重建后台 Thread 并核对实际文件。"
+      },
+      {
+        "test": "ERROR: test_reset_execution_session_keeps_memory_but_drops_resume_thread (test_controller.ControllerTests.test_reset_execution_session_keeps_memory_but_drops_resume_thread)",
+        "message": "KeyError: 'path'"
+      },
+      {
+        "test": "FAIL: test_brand_icon_assets_are_referenced_and_served (test_controller.ControllerTests.test_brand_icon_assets_are_referenced_and_served)",
+        "message": "AssertionError: False is not true : favicon.ico"
+      },
+      {
+        "test": "FAIL: test_bugfix_execution_stays_in_bugfix_module_and_does_not_reexecute_plan (test_controller.ControllerTests.test_bugfix_execution_stays_in_bugfix_module_and_does_not_reexecute_plan)",
+        "message": "AssertionError: 'running' != 'verify'"
+      },
+      {
+        "test": "FAIL: test_execution_job_retries_failed_review_without_rerunning_implementation (test_controller.ControllerTests.test_execution_job_retries_failed_review_without_rerunning_implementation)",
+        "message": "AssertionError: {'out[93 chars]ification': [], 'manual_cases': [], 'manual_cases_history': []} != {'out[93 chars]ification': [], 'manual_cases': []}"
+      },
+      {
+        "test": "FAIL: test_execution_prompt_requires_minimum_steps_detailed_cases_and_logs (test_controller.ControllerTests.test_execution_prompt_requires_minimum_steps_detailed_cases_and_logs)",
+        "message": "AssertionError: 'P0/P1/P2' not found in '# DevConductor Task Runtime Contract\\n\\nThis file contains stable execution rules so the controller can reference one versioned contract instead of repeating it in every user turn.\\n\\n## Sources of truth\\n\\n- Treat the approved Plan, current repository files, Git state, AGENTS.md, Project Profile facts, and configured stage Skills as authoritative.\\n- Task memory is a reusable context index, not permission to broaden scope. If it conflicts with current files or Git, current facts win.\\n- Read only the smallest relevant code, Plan sections, direct defini"
+      },
+      {
+        "test": "FAIL: test_frontend_task_notifications_are_opt_in_and_deduplicated (test_controller.ControllerTests.test_frontend_task_notifications_are_opt_in_and_deduplicated)",
+        "message": "AssertionError: 'await refreshTaskSummaries({ notify: true })' not found in '(() => {\\n  \"use strict\";\\n\\n  window.REQUIREMENT_FLOW_REAL_APP = true;\\n\\n  const UI_KEY_BASE = \"project-flow-controller-v2\";\\n  const HUB_PROJECT_KEY = \"dev-conductor-active-project\";\\n  const TASK_NOTIFICATION_KEY = \"dev-conductor-task-notifications-v1\";\\n  const TASK_NOTIFICATION_OWNER_KEY = \"dev-conductor-task-notification-owner-v1\";\\n  const NOTIFICATION_TAB_ID = `${Date.now()}-${Math.random().toString(36).slice(2)}`;\\n  let currentProjectId = localStorage.getItem(HUB_PROJECT_KEY) || \"\";\\n  const stages = [\\n   "
+      },
+      {
+        "test": "FAIL: test_manual_verification_rework_persists_and_rehydrates_checks (test_controller.ControllerTests.test_manual_verification_rework_persists_and_rehydrates_checks)",
+        "message": "AssertionError: 'mode: reviewOnly ? \"standard\" : ui.executionMode, checks: ui.checks' not found in '(feedback, resetSession = false) {\\n    if (transportRecoveryState()) return;\\n    await withAction(async () => {\\n      const verificationFeedback = task?.stage === \"verify\" || (task?.stage === \"bugfix\" && task?.bugfix?.status === \"verify\");\\n      const images = verificationFeedback && !resetSession ? feedbackImagesPayload(\"verification\") : [];\\n      const reviewOnly = !feedback && !resetSession && task?.execution?.phase === \"review\"\\n        && [\"needs_attention\", \"error\", \"interrupted\"].inc"
+      },
+      {
+        "test": "FAIL: test_poll_refreshes_when_runtime_state_changes_within_same_second (test_controller.ControllerTests.test_poll_refreshes_when_runtime_state_changes_within_same_second)",
+        "message": "AssertionError: 'const executionEnteredVerification = previousStage === \"execute\"' not found in '(() => {\\n  \"use strict\";\\n\\n  window.REQUIREMENT_FLOW_REAL_APP = true;\\n\\n  const UI_KEY_BASE = \"project-flow-controller-v2\";\\n  const HUB_PROJECT_KEY = \"dev-conductor-active-project\";\\n  const TASK_NOTIFICATION_KEY = \"dev-conductor-task-notifications-v1\";\\n  const TASK_NOTIFICATION_OWNER_KEY = \"dev-conductor-task-notification-owner-v1\";\\n  const NOTIFICATION_TAB_ID = `${Date.now()}-${Math.random().toString(36).slice(2)}`;\\n  let currentProjectId = localStorage.getItem(HUB_PROJECT_KEY) || \"\";\\n  c"
+      },
+      {
+        "test": "FAIL: test_prompt_references_large_memory_by_path_and_hash (test_controller.ControllerTests.test_prompt_references_large_memory_by_path_and_hash)",
+        "message": "AssertionError: 4374 not less than 3000"
+      },
+      {
+        "test": "FAIL: test_quick_acceptance_fix_keeps_unaffected_manual_checks (test_controller.ControllerTests.test_quick_acceptance_fix_keeps_unaffected_manual_checks)",
+        "message": "AssertionError: Lists differ: ['返修项', '返修项', '主流程'] != ['返修项', '主流程']"
+      },
+      {
+        "test": "FAIL: test_shared_memory_publish_requires_approval_and_redacts_local_roots (test_controller.ControllerTests.test_shared_memory_publish_requires_approval_and_redacts_local_roots)",
+        "message": "AssertionError: \"已发布\" does not match \"请先取消共享，再忽略这条知识。\""
+      }
+    ],
+    "harness_correction": {
+      "test": "test_brand_icon_assets_are_referenced_and_served",
+      "cause": "The isolated source copy omitted assets; not a repository defect.",
+      "rerun": "passed after copying baseline assets",
+      "adjusted_baseline_failures": 9,
+      "baseline_errors": 5
+    }
+  }
+}

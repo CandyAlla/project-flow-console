@@ -1,0 +1,572 @@
+{
+  "status": "passed",
+  "kind": "source_interpreter_with_ad_stubs",
+  "rows": [
+    {
+      "dual": false,
+      "exhausted": false,
+      "state": "empty",
+      "trace": [
+        "reset",
+        "load"
+      ],
+      "events": [
+        1
+      ]
+    },
+    {
+      "dual": false,
+      "exhausted": false,
+      "state": "ready",
+      "trace": [],
+      "events": []
+    },
+    {
+      "dual": false,
+      "exhausted": false,
+      "state": "loading",
+      "trace": [],
+      "events": []
+    },
+    {
+      "dual": false,
+      "exhausted": false,
+      "state": "retry",
+      "trace": [],
+      "events": []
+    },
+    {
+      "dual": false,
+      "exhausted": false,
+      "state": "native",
+      "trace": [],
+      "events": []
+    },
+    {
+      "dual": false,
+      "exhausted": false,
+      "state": "dual_busy",
+      "trace": [
+        "reset",
+        "load"
+      ],
+      "events": [
+        1
+      ]
+    },
+    {
+      "dual": false,
+      "exhausted": false,
+      "state": "unbound",
+      "trace": [
+        "reset",
+        "load"
+      ],
+      "events": [
+        1
+      ]
+    },
+    {
+      "dual": false,
+      "exhausted": false,
+      "state": "expired",
+      "trace": [],
+      "events": []
+    },
+    {
+      "dual": false,
+      "exhausted": false,
+      "state": "owner_stopped",
+      "trace": [],
+      "events": []
+    },
+    {
+      "dual": false,
+      "exhausted": false,
+      "state": "skip",
+      "trace": [],
+      "events": []
+    },
+    {
+      "dual": false,
+      "exhausted": false,
+      "state": "inactive",
+      "trace": [],
+      "events": []
+    },
+    {
+      "dual": false,
+      "exhausted": false,
+      "state": "denied",
+      "trace": [],
+      "events": []
+    },
+    {
+      "dual": false,
+      "exhausted": false,
+      "state": "showing",
+      "trace": [],
+      "events": []
+    },
+    {
+      "dual": false,
+      "exhausted": false,
+      "state": "dispatch_denied",
+      "trace": [
+        "reset"
+      ],
+      "events": []
+    },
+    {
+      "dual": false,
+      "exhausted": false,
+      "state": "invalidated_after_dispatch",
+      "trace": [
+        "reset",
+        "load"
+      ],
+      "events": [
+        1
+      ]
+    },
+    {
+      "dual": false,
+      "exhausted": false,
+      "state": "expired_before_dispatch",
+      "trace": [],
+      "events": []
+    },
+    {
+      "dual": false,
+      "exhausted": false,
+      "state": "missing",
+      "trace": [],
+      "events": []
+    },
+    {
+      "dual": false,
+      "exhausted": true,
+      "state": "empty",
+      "trace": [
+        "reset",
+        "load"
+      ],
+      "events": [
+        1
+      ]
+    },
+    {
+      "dual": false,
+      "exhausted": true,
+      "state": "ready",
+      "trace": [],
+      "events": []
+    },
+    {
+      "dual": false,
+      "exhausted": true,
+      "state": "loading",
+      "trace": [],
+      "events": []
+    },
+    {
+      "dual": false,
+      "exhausted": true,
+      "state": "retry",
+      "trace": [],
+      "events": []
+    },
+    {
+      "dual": false,
+      "exhausted": true,
+      "state": "native",
+      "trace": [],
+      "events": []
+    },
+    {
+      "dual": false,
+      "exhausted": true,
+      "state": "dual_busy",
+      "trace": [
+        "reset",
+        "load"
+      ],
+      "events": [
+        1
+      ]
+    },
+    {
+      "dual": false,
+      "exhausted": true,
+      "state": "unbound",
+      "trace": [
+        "reset",
+        "load"
+      ],
+      "events": [
+        1
+      ]
+    },
+    {
+      "dual": false,
+      "exhausted": true,
+      "state": "expired",
+      "trace": [],
+      "events": []
+    },
+    {
+      "dual": false,
+      "exhausted": true,
+      "state": "owner_stopped",
+      "trace": [],
+      "events": []
+    },
+    {
+      "dual": false,
+      "exhausted": true,
+      "state": "skip",
+      "trace": [],
+      "events": []
+    },
+    {
+      "dual": false,
+      "exhausted": true,
+      "state": "inactive",
+      "trace": [],
+      "events": []
+    },
+    {
+      "dual": false,
+      "exhausted": true,
+      "state": "denied",
+      "trace": [],
+      "events": []
+    },
+    {
+      "dual": false,
+      "exhausted": true,
+      "state": "showing",
+      "trace": [],
+      "events": []
+    },
+    {
+      "dual": false,
+      "exhausted": true,
+      "state": "dispatch_denied",
+      "trace": [
+        "reset"
+      ],
+      "events": []
+    },
+    {
+      "dual": false,
+      "exhausted": true,
+      "state": "invalidated_after_dispatch",
+      "trace": [
+        "reset",
+        "load"
+      ],
+      "events": [
+        1
+      ]
+    },
+    {
+      "dual": false,
+      "exhausted": true,
+      "state": "expired_before_dispatch",
+      "trace": [],
+      "events": []
+    },
+    {
+      "dual": false,
+      "exhausted": true,
+      "state": "missing",
+      "trace": [],
+      "events": []
+    },
+    {
+      "dual": true,
+      "exhausted": false,
+      "state": "empty",
+      "trace": [
+        "reset",
+        "load"
+      ],
+      "events": [
+        1
+      ]
+    },
+    {
+      "dual": true,
+      "exhausted": false,
+      "state": "ready",
+      "trace": [],
+      "events": []
+    },
+    {
+      "dual": true,
+      "exhausted": false,
+      "state": "loading",
+      "trace": [],
+      "events": []
+    },
+    {
+      "dual": true,
+      "exhausted": false,
+      "state": "retry",
+      "trace": [],
+      "events": []
+    },
+    {
+      "dual": true,
+      "exhausted": false,
+      "state": "native",
+      "trace": [],
+      "events": []
+    },
+    {
+      "dual": true,
+      "exhausted": false,
+      "state": "dual_busy",
+      "trace": [],
+      "events": []
+    },
+    {
+      "dual": true,
+      "exhausted": false,
+      "state": "unbound",
+      "trace": [],
+      "events": []
+    },
+    {
+      "dual": true,
+      "exhausted": false,
+      "state": "expired",
+      "trace": [],
+      "events": []
+    },
+    {
+      "dual": true,
+      "exhausted": false,
+      "state": "owner_stopped",
+      "trace": [],
+      "events": []
+    },
+    {
+      "dual": true,
+      "exhausted": false,
+      "state": "skip",
+      "trace": [],
+      "events": []
+    },
+    {
+      "dual": true,
+      "exhausted": false,
+      "state": "inactive",
+      "trace": [],
+      "events": []
+    },
+    {
+      "dual": true,
+      "exhausted": false,
+      "state": "denied",
+      "trace": [],
+      "events": []
+    },
+    {
+      "dual": true,
+      "exhausted": false,
+      "state": "showing",
+      "trace": [],
+      "events": []
+    },
+    {
+      "dual": true,
+      "exhausted": false,
+      "state": "dispatch_denied",
+      "trace": [
+        "reset"
+      ],
+      "events": []
+    },
+    {
+      "dual": true,
+      "exhausted": false,
+      "state": "invalidated_after_dispatch",
+      "trace": [
+        "reset",
+        "load"
+      ],
+      "events": [
+        1
+      ]
+    },
+    {
+      "dual": true,
+      "exhausted": false,
+      "state": "expired_before_dispatch",
+      "trace": [],
+      "events": []
+    },
+    {
+      "dual": true,
+      "exhausted": false,
+      "state": "missing",
+      "trace": [],
+      "events": []
+    },
+    {
+      "dual": true,
+      "exhausted": true,
+      "state": "empty",
+      "trace": [
+        "reset",
+        "load"
+      ],
+      "events": [
+        1
+      ]
+    },
+    {
+      "dual": true,
+      "exhausted": true,
+      "state": "ready",
+      "trace": [],
+      "events": []
+    },
+    {
+      "dual": true,
+      "exhausted": true,
+      "state": "loading",
+      "trace": [],
+      "events": []
+    },
+    {
+      "dual": true,
+      "exhausted": true,
+      "state": "retry",
+      "trace": [],
+      "events": []
+    },
+    {
+      "dual": true,
+      "exhausted": true,
+      "state": "native",
+      "trace": [],
+      "events": []
+    },
+    {
+      "dual": true,
+      "exhausted": true,
+      "state": "dual_busy",
+      "trace": [],
+      "events": []
+    },
+    {
+      "dual": true,
+      "exhausted": true,
+      "state": "unbound",
+      "trace": [],
+      "events": []
+    },
+    {
+      "dual": true,
+      "exhausted": true,
+      "state": "expired",
+      "trace": [],
+      "events": []
+    },
+    {
+      "dual": true,
+      "exhausted": true,
+      "state": "owner_stopped",
+      "trace": [],
+      "events": []
+    },
+    {
+      "dual": true,
+      "exhausted": true,
+      "state": "skip",
+      "trace": [],
+      "events": []
+    },
+    {
+      "dual": true,
+      "exhausted": true,
+      "state": "inactive",
+      "trace": [],
+      "events": []
+    },
+    {
+      "dual": true,
+      "exhausted": true,
+      "state": "denied",
+      "trace": [],
+      "events": []
+    },
+    {
+      "dual": true,
+      "exhausted": true,
+      "state": "showing",
+      "trace": [],
+      "events": []
+    },
+    {
+      "dual": true,
+      "exhausted": true,
+      "state": "dispatch_denied",
+      "trace": [
+        "reset"
+      ],
+      "events": []
+    },
+    {
+      "dual": true,
+      "exhausted": true,
+      "state": "invalidated_after_dispatch",
+      "trace": [
+        "reset",
+        "load"
+      ],
+      "events": [
+        1
+      ]
+    },
+    {
+      "dual": true,
+      "exhausted": true,
+      "state": "expired_before_dispatch",
+      "trace": [],
+      "events": []
+    },
+    {
+      "dual": true,
+      "exhausted": true,
+      "state": "missing",
+      "trace": [],
+      "events": []
+    }
+  ],
+  "rejected_mutations": [
+    "missing_reset",
+    "lost_event",
+    "missing_native_guard",
+    "lost_dispatch_truth",
+    "stale_return",
+    "expired_after_load"
+  ],
+  "sha256": {
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/StrategyMax3Adapter.ResumeRecovery.cs": "1f4a72aabadf9656715574a4ae15d3f395aef246a681251684854472b4695eb9",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/IosMax3InterstitialPreselectCoordinator.cs": "59cdf33b91ef63bad50e1408b8af6f37327b4df2ae31309814792543b1ed1a74",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/BaseMaxStrategyAdapter.ResumeRecovery.cs": "2cdc86922bcd477d02f83e517ae259dd7f8ad33e09a2ca0f19ee7abf0141ff0b",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/StrategyMax3Adapter.cs": "645d51b0401123383c05f40ab46f0971a22cb76a2057a473588622841a57df5a",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/StrategyMax3Adapter.DualQueue.cs": "af3420b0d4714d3714858d90f8dd786922514a1983b05e8297f33241e28e98b8",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/AdResumeRecoveryContext.cs": "6d9165c770d616dfd4408db24d1a968474972ec3af5133f9ee5b105c65717442"
+  },
+  "not_run": [
+    "C# compilation/execution",
+    "Unity",
+    "device/MAX",
+    "Firebase"
+  ]
+}

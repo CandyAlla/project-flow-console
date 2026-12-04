@@ -1,0 +1,259 @@
+{
+  "artifact_kind": "independent_static_review_evidence",
+  "recorded_at": "2026-11-19T20:40:27.953893+08:00",
+  "reviewer": "/root/board_log_blocker",
+  "task_id": "a690c6a8-2d28-4917-9447-1c4172d2d5f5",
+  "task_title": "棋盘颜色实验",
+  "worktree": "/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_warm-board-color-experiment_a690c6a8",
+  "verdict": "No actionable source findings in the complete unchanged candidate. Static review evidence only.",
+  "findings": [],
+  "source_requirements": {
+    "original_url": "https://pf6xrzskv9.feishu.cn/wiki/JQ8hw1TbEiuMCIk7sFccHtcAnoh",
+    "extracted_source": "/Users/mac/Leanna/Tools/ProjectFlowConsole/.runtime/pawdoku/tasks/a690c6a8-2d28-4917-9447-1c4172d2d5f5/source/document-1.md",
+    "source_sha256": "3fccd5f7f56f6c8ef43c62604015b2a587f67630345d9f7955545c5ae08cf124",
+    "source_coverage": "Entire 33-line extracted PRD including its three embedded tables",
+    "approved_plan_task_record": "/Users/mac/Leanna/Tools/ProjectFlowConsole/.runtime/pawdoku/tasks/a690c6a8-2d28-4917-9447-1c4172d2d5f5/task.json",
+    "approved_plan_field": "plan.markdown",
+    "approved_plan_sha256": "2d43f4bab6a6adf89dfcc96151d632e63c3a9efa77c95f5a8bd0ca283c93365a",
+    "approved_plan_status": "approved_saved_body",
+    "worktree_plan": "/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_warm-board-color-experiment_a690c6a8/Doc/plans/active/2026-11-19-warm-board-color-experiment.md",
+    "user_decisions": [
+      {
+        "role": "user",
+        "source": "discussion",
+        "note": "",
+        "answers": {
+          "Q-PLATFORM": "iOS 和 Android",
+          "Q-VISUAL": "旧深色对照；实验组换背景和棋盘",
+          "Q-SURVIVAL": "独立累计，下一轮接着轮换"
+        },
+        "time": "2026-11-19T15:56:47+08:00",
+        "context": {
+          "worktree": "/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_warm-board-color-experiment_a690c6a8",
+          "head": "",
+          "code_digest": ""
+        },
+        "id": "user-2d395a7d9288c0cebd85"
+      },
+      {
+        "role": "user",
+        "source": "discussion",
+        "note": "",
+        "answers": {
+          "Q-BACKGROUND": "背景不变， 本次需求， 只修改棋盘上格子颜色"
+        },
+        "time": "2026-11-19T16:06:03+08:00",
+        "context": {
+          "worktree": "/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_warm-board-color-experiment_a690c6a8",
+          "head": "",
+          "code_digest": ""
+        },
+        "id": "user-2aa6290cf11ecc3024cb"
+      }
+    ]
+  },
+  "applicable_review_instructions": [
+    "AGENTS.md",
+    "Doc/index.md",
+    "Doc/Skills/code-review/SKILL.md",
+    "Doc/Skills/organize-gameplay-code/SKILL.md",
+    "Pawdoku gameplay organization, AB naming, save-upgrade and five resume-review gates"
+  ],
+  "snapshot": {
+    "head": "b2a1d666330a0a7c091d50f9fdba6e7100155f1f",
+    "file_count": 44,
+    "csharp_file_count": 32,
+    "aggregate_sha256": "36f0ffa02de04592c74a2dc1eb31ea208328485791e2f04b515b047ccf838d16",
+    "algorithm": "files = sorted(set(git diff --name-only HEAD + git ls-files --others --exclude-standard)); hashes = {path: sha256(file bytes).hexdigest()}; aggregate = sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest()",
+    "file_sha256": {
+      "Assets/Editor/MainGame/PVP/PvpSelfCheck.cs": "538e7149c8971943e0f05b6bbc154e6ceb20b89579013398ec607e56ab9137d0",
+      "Assets/Editor/MainGame/WarmBoardColorSelfCheck.cs": "649f3ca66ba0c84ca7b192ad02bd4fdf5bc71a4b4ea0c38bb7c2fbb20e75f096",
+      "Assets/Editor/MainGame/WarmBoardColorSelfCheck.cs.meta": "52b78523adfc3b7301720c8d546bcd7d628d95d93242bd0e5bdd69916fb16fde",
+      "Assets/Scripts/GameFoundation/ABTest/ABTestEvent.cs": "594f901c6a1d316ab4cf7c1631ccbf225330224b19dc3b274f915a7c39bd8a07",
+      "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.Shared.cs": "e006e6508cc1498dc428630f16c879b6c0c247d43127872df655d5569dfd6ea2",
+      "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.cs": "9a4ebdf9cd85afd7cf2caf48030ee38a958208328efda7342ee4736700552b13",
+      "Assets/Scripts/MainGame/Constants.cs": "e0d5a49b7c1323288046f1ad05ba05c95b967f137df2416c3af5a4783f6f82ad",
+      "Assets/Scripts/MainGame/Core/LevelBoardPalette.cs": "9b5a59d61223505ae85450840c69d0b7c1a2969496e35bcc08eb751dbb1e3cb4",
+      "Assets/Scripts/MainGame/Core/LevelColorExperimentEligibility.cs": "60c9ad65b170bb1bd5660f5ee7fc4425243bcb36e9a4a2f51ede66206a81b0fe",
+      "Assets/Scripts/MainGame/Core/LevelColorExperimentEligibility.cs.meta": "b58a98713d51431b32ea0030ceaac2b2b4beff6fe6bbb3cc97a0441b476513d5",
+      "Assets/Scripts/MainGame/Core/LevelColorExperimentPolicy.cs": "9a600d85e803d249a76263a17d72bc5d0d2acba47ade7e6e2ee68c1256c094e3",
+      "Assets/Scripts/MainGame/Core/LevelColorMap.cs": "b17d3fd4ddbc83fd525a6dbe4d2cfaa2f58ab6e20da9bd6dca621f5d16b3f7f5",
+      "Assets/Scripts/MainGame/DailyChallenge/DailyChallengeSaveService.cs": "9ff8ac67429a8705e4aa7a528ffdfa975e2ea4e1359ee4cd34abf539ba14806e",
+      "Assets/Scripts/MainGame/Model/PVP/PvpState.cs": "37c0676a4d1696a0ae64ad386af84e31c6971c398e43d7bed7ea923b271839fe",
+      "Assets/Scripts/MainGame/Model/Survival/SurvivalState.cs": "5cbe9ab6322ed7ec7e494be9c43b3d0eb38a4bcec4cb001b563d664bdcf188dd",
+      "Assets/Scripts/MainGame/Model/WarmBoardColorState.cs": "6bf7db1540e62c6c880bca7af516217edead9f6168ffcd30e22ba0e226cf15c5",
+      "Assets/Scripts/MainGame/Model/WarmBoardColorState.cs.meta": "0de3d7bd6b1d78a099dbdaa5ddedb716369def296a860642b71e2dfc5cd527c7",
+      "Assets/Scripts/MainGame/Runtime/GameController.cs": "719d2c505e6396b4ad02f6eac09839061d6ed5fa403d0a877a1b306ff708ddc5",
+      "Assets/Scripts/MainGame/Runtime/GamePanelEntry/GamePanelEntryCoordinator.cs": "91d5b12c399e72dc8c59137db494d8e131b4300a9eccab3e3dd85c4f79d6731d",
+      "Assets/Scripts/MainGame/Runtime/InLevelThemeCoordinator.cs": "928fab6c7945d660ac50dbdd73788dfc498386751d4925f7127b260f63e7bcb6",
+      "Assets/Scripts/MainGame/Runtime/LevelColorBoardIdentity.cs": "7196dfadc0a06115de1e089e1cf940dda51ab487ba8db9b319f2d92b748a0cc1",
+      "Assets/Scripts/MainGame/Runtime/LevelColorBoardIdentity.cs.meta": "2983188b5fd0e8a75c82cb8cd53334f09fbf7bf0bc44d465bfdf2024ace0ce77",
+      "Assets/Scripts/MainGame/Runtime/LevelColorExperimentSession.cs": "70a7f8989647d0757fc2072f574ad0db0ba3cf844e45d2f16a7100d43efe349c",
+      "Assets/Scripts/MainGame/Runtime/PVP/PvpFlowCoordinator.cs": "a45157cf620a67b02c88be07ae05f326f382046cd44a2cd19f8c83e3939f8654",
+      "Assets/Scripts/MainGame/Runtime/Survival/SurvivalFlowCoordinator.cs": "54ae160b8a398230bb80b80f3d396120624540f9112864026ccb963c63ffd324",
+      "Assets/Scripts/MainGame/Runtime/Survival/SurvivalRunCoordinator.cs": "0b0b90dc4215388eebcf02830cdbe93d5832207792b29aabb1334a451faa523f",
+      "Assets/Scripts/MainGame/Save/GameSnapshot.cs": "f5e8a51252ec25bc340e429f68a16c29486bd17c46ca58e7e66f232551ae0f2a",
+      "Assets/Scripts/MainGame/Save/PVP/PvpStore.cs": "a958d71ad579766f8561050ef15b48643f428c7cb79e54d514987e9ff6305e77",
+      "Assets/Scripts/MainGame/Save/SaveData.cs": "c36f1e751fdad6769911b14d6d68a2cb8587010c348db43d2ef150860527c6af",
+      "Assets/Scripts/MainGame/Save/SaveService.cs": "76a189360d8e274fd1d4bed1c31b78a5dc90c23980071c7d438d4ed29985fd29",
+      "Assets/Scripts/MainGame/Save/Survival/SurvivalStore.cs": "716b4bc897b32a6bb70cc460fbe5af84ebf0120f0d5e8a0c90a839b5c1ac1e5b",
+      "Assets/Scripts/MainGame/Save/WarmBoardColorStore.cs": "ba3a6253e80cc7d7c958448eb12eb96e1984a30316b35deb2460837f72706a52",
+      "Assets/Scripts/MainGame/Save/WarmBoardColorStore.cs.meta": "d28d55bf6c33b1209905ddd34bf5c16d3194f098fd6312e29a2fddd1f54e221e",
+      "Assets/Scripts/MainGame/UI/Composition/GamePanelSessionRefresh.cs": "b03ae557dad49a3dc406d8943a8f3c1d82021ecb148233fe868c66c0db55f597",
+      "Assets/Scripts/MainGame/UI/DevTools/DebugInitialColorPreviewView.cs": "7ccd86e820418f9f57cc2b642e7047587e10a9265ca1265397f3259142bde53c",
+      "Assets/Scripts/MainGame/UI/DevTools/DebugPanel.cs": "f9021481fc1fd7cccbc84389a5fc757b90546dc60b55482472da9da3019e33d3",
+      "Assets/Scripts/MainGame/UI/GamePanel.cs": "6eb53ab31ab5819e114e8cfff2fdb0d36e50e0ce6aabd1de1956219139dcaa28",
+      "Doc/logs/2026-11/20261119-171546-warm-board-color-experiment-60c35417.md": "57e4137dd00ddc67223174609177a60cc1fbcd2c1ff5a66fd206daadd7716890",
+      "Doc/maps/code-map.md": "9df3e6f734e80d350e1c482508b1c833ed920f5ece957ec835e2cb834311aae4",
+      "Doc/plans/active/2026-11-19-warm-board-color-experiment.md": "6aebdb51ddba08f053a0ecba18449a94474e482ce63a97cc9e2191a33862cf89",
+      "Doc/wiki/features/ab-test.md": "3ed4c2a3ab89c89372a661df87274c9be220ce460491eacb317b33412e3687dd",
+      "Doc/wiki/gameplay-pawdoku/board-rendering.md": "39fa9984e342fa48ab61ea0047f1c942316e759bc40e02f5a8ed120dbcad7b28",
+      "Tools/verify_color_v1160.py": "09887c656ab485050b5725609b3cbc66c1ec5768e6710e138b80d0d1cad54dbd",
+      "Tools/verify_color_v210.py": "0b0546ace08642b4ea9723ee73d610e02a6992859c127a8fde082527b527130c"
+    },
+    "unchanged_since_review_started": true,
+    "count_correction": "Earlier chat said 31 C# files; exact extension count is 32. Same 44-file list and aggregate snapshot."
+  },
+  "independent_scope": [
+    "Derived expected behavior from original PRD, approved saved Plan, and latest 16:06 background decision; did not infer scope from taskChangedFiles.",
+    "iOS and Android genuine new-install 50/50 assignment; A legacy V1160Dark and LIGHT exposure, B warm and WARM exposure; prior random draw prefix and old-user exclusion.",
+    "Exact twelve colors D97983 DE85B5 F2BECA EFA36F DEBE59 B5D39A 55ADA0 76BCD8 BAC9DC 627CB0 A087CA AD795D; anchors 4,10,5,0,7,3; largest-region/smallest-ID tie; hard neighbor distance .080 and .120/.040 preferences.",
+    "Four independent persistent counters, survival continuity across runs, no double-consumption on same-board restart/resume/revive/cold-start.",
+    "Pending receipt preparation, original mode persistence/readback, single confirmation, interrupted recovery and corrupted participating receipt rejection; old receipt-free saves remain acceptable.",
+    "Mainline, Daily, PVP and Survival entry, snapshot, ready/publication and restore owners; linear self-contained entry identity and snapshot identities.",
+    "Tutorial, preset, night and candy protection; same config/mapping predicate; isolated preview counters; final board RGB consumers and background/UI unchanged.",
+    "All modified/new production and Editor C# files, validators, docs and five new meta files; ownership/staging rights were not adopted by this review."
+  ],
+  "checks": [
+    {
+      "command": [
+        "/opt/homebrew/bin/python3",
+        "-B",
+        "Tools/verify_color_v210.py",
+        "--section",
+        "all"
+      ],
+      "cwd": "/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_warm-board-color-experiment_a690c6a8",
+      "exit_code": 0,
+      "observed_result": {
+        "status": "PASS",
+        "seconds": 203.27,
+        "CSharpExecuted": false,
+        "palette": {
+          "records": 167624,
+          "files": 167,
+          "unique_graphs": 65054,
+          "anchor_combinations": 390324,
+          "max_search_nodes": 45,
+          "shifted_slots": 227,
+          "preset_tutorial_excluded": 74,
+          "boundary_and_negative_fixtures": "passed"
+        },
+        "enrollment": {
+          "platforms": [
+            "iOS",
+            "Android",
+            "iOS Editor",
+            "Android Editor",
+            "other excluded"
+          ],
+          "random_prefix": "unchanged",
+          "first_restart_upgrade_debug": "source and logical boundary fixtures passed"
+        },
+        "state": {
+          "interruption_cases": 16,
+          "replays_per_case": 2,
+          "modes": 4,
+          "serializers": "not run; acceptance only",
+          "source_owner_connections": "inspected",
+          "negative_state_fixtures": "duplicate/reset/cross-mode rejected"
+        },
+        "presentation": {
+          "background_input_geometry": "unchanged",
+          "protection": "same complete theme/mapping predicate",
+          "final_consumer": "shared RGB source; supported variant bypasses color confusion",
+          "device": "not run"
+        }
+      }
+    },
+    {
+      "command": [
+        "/opt/homebrew/bin/python3",
+        "-B",
+        "Tools/verify_color_v1160.py"
+      ],
+      "cwd": "/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_warm-board-color-experiment_a690c6a8",
+      "exit_code": 0,
+      "observed_result": "PASS; 557 Daily records, 6,684 anchor combinations, 0 infeasible, 0 fallback, max search nodes 12, about 20.01 seconds; C# not executed."
+    },
+    {
+      "command": [
+        "python3",
+        "-B",
+        "Doc/Skills/organize-gameplay-code/scripts/check_hotspot_growth.py",
+        "--project-root",
+        ".",
+        "--base",
+        "b2a1d666330a0a7c091d50f9fdba6e7100155f1f"
+      ],
+      "cwd": "/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_warm-board-color-experiment_a690c6a8",
+      "exit_code": 0,
+      "observed_result": "No growth warnings; BoardView 955, GameView 999, GamePanel 752 lines."
+    },
+    {
+      "command": [
+        "/opt/homebrew/bin/python3",
+        "-B",
+        "Doc/Skills/pawdoku-abtest-audit/scripts/validate_inventory.py",
+        "--source",
+        "working-tree",
+        "--print-source-inventory"
+      ],
+      "cwd": "/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_warm-board-color-experiment_a690c6a8",
+      "exit_code": 0,
+      "observed_result": "Source inventory: keys=534 random=131 fixed=351 history=52. RANDOM Android 与 iOS 都有 TEST_V210_COLOR labels=TEST_V210_COLOR_LIGHT,TEST_V210_COLOR_WARM. Tool output was truncated; these displayed rows and exit code were observed."
+    },
+    {
+      "command": [
+        "git",
+        "diff",
+        "--check"
+      ],
+      "cwd": "/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_warm-board-color-experiment_a690c6a8",
+      "exit_code": 0,
+      "observed_result": "No whitespace errors."
+    },
+    {
+      "command": [
+        "/opt/homebrew/bin/python3",
+        "-B",
+        "-c",
+        "import importlib.util, json, re, subprocess\nfrom pathlib import Path\nroot = Path.cwd()\nspec = importlib.util.spec_from_file_location('color_check', root / 'Tools/verify_color_v1160.py')\nmodule = importlib.util.module_from_spec(spec)\nspec.loader.exec_module(module)\ncontroller = (root / 'Assets/Scripts/MainGame/Runtime/GameController.cs').read_text()\nsource = (root / 'Assets/Editor/MainGame/PVP/PvpSelfCheck.cs').read_text()\nmodule.pvp_probe_contract(controller, source)\nneedle = 'new object[] { stopProbe, \"stop-probe\", 3, 1, true }'\nassert source.count(needle) == 1\nnegatives = []\nfor name, replacement in [('missing_fifth_argument', 'new object[] { stopProbe, \"stop-probe\", 3, 1 }'), ('preview_false', 'new object[] { stopProbe, \"stop-probe\", 3, 1, false }')]:\n    try:\n        module.pvp_probe_contract(controller, source.replace(needle, replacement))\n    except AssertionError as error:\n        negatives.append({'case': name, 'rejected': True, 'reason': str(error)})\n    else:\n        raise AssertionError('negative fixture accepted: ' + name)\nchanged = set(subprocess.check_output(['git', 'diff', '--name-only', 'HEAD'], text=True).splitlines() + subprocess.check_output(['git', 'ls-files', '--others', '--exclude-standard'], text=True).splitlines())\nnew_meta = sorted(p for p in changed if p.endswith('.meta'))\nassert len(new_meta) == 5\nall_guids = {}\nfor path in (root / 'Assets').rglob('*.meta'):\n    match = re.search(r'^guid: ([a-f0-9]{32})$', path.read_text(errors='replace'), re.M)\n    if match:\n        all_guids.setdefault(match[1], []).append(str(path.relative_to(root)))\nfor path in new_meta:\n    guid = re.search(r'^guid: ([a-f0-9]{32})$', (root/path).read_text(), re.M)[1]\n    assert all_guids[guid] == [path], (path, all_guids[guid])\nprint(json.dumps({'pvp_reflection_contract': 'five arguments and preview=true', 'negative_fixtures': negatives, 'new_meta_unique': len(new_meta), 'CSharpExecuted': False}, ensure_ascii=False))\n"
+      ],
+      "cwd": "/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_warm-board-color-experiment_a690c6a8",
+      "exit_code": 0,
+      "stdout": "{\"pvp_reflection_contract\": \"five arguments and preview=true\", \"negative_fixtures\": [{\"case\": \"missing_fifth_argument\", \"rejected\": true, \"reason\": \"MethodInfo.Invoke requires all five arguments, including optional preview\"}, {\"case\": \"preview_false\", \"rejected\": true, \"reason\": \"stop probe freezes sequence 1 and explicitly isolates color preview\"}], \"new_meta_unique\": 5, \"CSharpExecuted\": false}\n",
+      "stderr": "",
+      "observed_at": "2026-11-19T20:40:27.956287+08:00"
+    }
+  ],
+  "preserved_failed_attempts": [
+    "Initial relative python3 runs failed with AttributeError: int has no attribute bit_count. Retried with /opt/homebrew/bin/python3 successfully. Interpreter environment issue; no source edits made for it."
+  ],
+  "exclusions_and_open_acceptance": [
+    "No C# execution or compilation.",
+    "No Unity Editor/test runner or Editor log reading.",
+    "No real serializer round trips.",
+    "No Android/iOS device visual, exposure, timing/performance, kill recovery, or upgrade acceptance.",
+    "Upgrade risk remains RED pending real acceptance. Static review is not release approval.",
+    "Background backend execution was active; changes after this snapshot require affected-scope review."
+  ],
+  "observed_task_activity": {
+    "stage": "execute",
+    "activeJob": "execution",
+    "jobState": "running",
+    "updatedAt": "2026-11-19T20:39:21+08:00"
+  },
+  "production_state_changes_by_this_review": [],
+  "evidence_use": "May support closing the missing independent static review evidence gap only for the bound unchanged candidate, through the normal backend path. Does not alter a check, approve review/acceptance, stage, commit, or change production task status."
+}

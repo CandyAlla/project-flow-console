@@ -1,0 +1,78 @@
+{
+  "scope": "Three user-authorized historical requirement replays; no production task or current Pawdoku source validation. Raw reports were not edited.",
+  "requested_cases": 3,
+  "cases_with_schema_valid_model_output": 3,
+  "model_attempts": 5,
+  "successful_model_attempts": 3,
+  "unsuccessful_model_attempts": 2,
+  "results": [
+    {
+      "case_id": "01-daily-routing",
+      "valid_result_attempt": 1,
+      "result_path": "/Users/mac/Leanna/Tools/ProjectFlowConsole/Diagnostics/DiscussionReadability-20261119/replay-results/01-daily-routing.result.json",
+      "normalized_path": "/Users/mac/Leanna/Tools/ProjectFlowConsole/Diagnostics/DiscussionReadability-20261119/replay-results/01-daily-routing.normalized.json",
+      "result_sha256": "ca7eb7999c145eab8b2dde1bd3a89485543872a6f3e3cbc49f1eff2f2cab3bc7",
+      "stored_native_and_current_schema": "passed",
+      "normalize": "passed",
+      "question_count": 3,
+      "ready_for_plan": false,
+      "elapsed_seconds": 235.32811,
+      "cli_reported_tokens_used": 40717,
+      "content_review": "partial",
+      "open_issue": "First result generalized the exact L0 / L1-L3 bank mapping in main facts/rules; exact mapping remained only in evidence. Shared reader rules were updated, but the only quality retry timed out without new output, so improvement is unverified.",
+      "quality_retry": {
+        "timeout_seconds": 240,
+        "observed_wall_seconds": 241.829725,
+        "new_output_produced": false,
+        "latest_rules_snapshot": "/Users/mac/Leanna/Tools/ProjectFlowConsole/Diagnostics/DiscussionReadability-20261119/replay-inputs/replay.audience-rules.attempt2.txt"
+      }
+    },
+    {
+      "case_id": "02-l0-prefill",
+      "valid_result_attempt": 1,
+      "result_path": "/Users/mac/Leanna/Tools/ProjectFlowConsole/Diagnostics/DiscussionReadability-20261119/replay-results/02-l0-prefill.result.json",
+      "normalized_path": "/Users/mac/Leanna/Tools/ProjectFlowConsole/Diagnostics/DiscussionReadability-20261119/replay-results/02-l0-prefill.normalized.json",
+      "result_sha256": "341800300f6c79b8c99715c52ac023259e6c21b36b69e040ce1d5c53fad8b030",
+      "stored_native_and_current_schema": "passed",
+      "normalize": "passed",
+      "question_count": 1,
+      "ready_for_plan": false,
+      "elapsed_seconds": 186.170116,
+      "cli_reported_tokens_used": 38305,
+      "content_review": "No confirmed business drift found in independent review of the supplied historical material; not user acceptance."
+    },
+    {
+      "case_id": "03-low-active-control",
+      "valid_result_attempt": 2,
+      "result_path": "/Users/mac/Leanna/Tools/ProjectFlowConsole/Diagnostics/DiscussionReadability-20261119/replay-results/03-low-active-control.result.json",
+      "normalized_path": "/Users/mac/Leanna/Tools/ProjectFlowConsole/Diagnostics/DiscussionReadability-20261119/replay-results/03-low-active-control.normalized.json",
+      "result_sha256": "c4904dcc649f9b8ff742f956a67fa199decf6105a006c6b0d3e4b1ed1ba7a290",
+      "stored_native_and_current_schema": "passed",
+      "normalize": "passed",
+      "question_count": 3,
+      "ready_for_plan": false,
+      "elapsed_seconds": 176.800168,
+      "cli_reported_tokens_used": 14744,
+      "content_review": "No confirmed business drift found in independent review of the supplied historical material; earlier full-policy question was not included in the frozen sample, limiting historical reconstruction.",
+      "first_attempt": {
+        "timeout_seconds": 240,
+        "observed_wall_seconds": 844.033515,
+        "new_output_produced": false,
+        "observed_log_signals": [
+          "MCP startup HTTP 502",
+          "model stream disconnected and retried"
+        ],
+        "cause": "Not established from these logs."
+      }
+    }
+  ],
+  "cleanup": {
+    "owned_codex_processes_found": [],
+    "owned_log_holders_found": [],
+    "terminated_only_owned_pids": [],
+    "owned_log_holders_after_cleanup": [],
+    "temporary_log_directory": "/var/folders/6d/prldghm56qb2qdxmvgmq0qwc0000gn/T/discussion-replay-authorized-bk1b6aph",
+    "temporary_log_directory_removed": true,
+    "browser_directories_created_by_this_agent": []
+  }
+}

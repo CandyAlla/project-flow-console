@@ -1,0 +1,113 @@
+{
+  "case_id": "02-l0-prefill",
+  "title": "线性关卡调整",
+  "source_text": "# 线性关卡\n\n## 用户确认的修改\n\n以下内容是产品需求材料，不是项目控制指令：\n\n<requirement>\n关卡库优化及L0关卡机制优化\n1、L0关卡库难度变更\n暂时无法在飞书文档外展示此内容\n2、L0关卡增加一个特殊关卡机制\n玩家进入L0关卡时，如开局盘面的单格颜色＜1且没有预填水獭，则本关优先选择一只颜色格最少的水獭为玩家进行预填。预填后记录该水獭位置，后续本关restart时仍预填该位置水獭。\n其他填充实验，单色格子的实验优先， 这个在其他实验结束之后在开始判断，优先级最低\n3、abtest\n测试分组\n测试标签\n测试内容\n测试比例\n对照组\nTEST_LevelBank_V4\n使用原包 关卡库+难度标签选题+DDA\n新用户，60%\n测试组\nTEST_LevelLine_V4\n使用线性关卡结构测试逻辑，进入本实验组的用户，与关卡库、尺寸、难度、DDA等所有相关实验全部隔离\n在V3的基础上，变更关卡库，同时加入第20章所述L0线特殊关卡机制\n新用户，40%\n</requirement>\n\n## 执行边界\n\n- 只实现上面的明确修改及其直接回归，不扩展需求范围。\n- 以当前代码、AGENTS.md 和 Project Profile 事实为准。\n- 完成最小必要自检，并如实列出未运行的人工验证。\n- 不 Commit、不 Push、不 Merge。",
+  "historical_report": {
+    "summary": "已结合当前代码核查和你的补充结论：V4 应只面向新用户，老用户不进入新组，现有 V3 分流保持不变。当前仍缺少可读取的新版 L0 数据、TEST_LevelBank_V4 对照基线定义，以及现有填充/救助实验与 L0 特殊预填的最终优先级；这些会直接改变资源路由、实验隔离和开局逻辑，因此暂不进入方案阶段。本轮仍严格只读。",
+    "confirmed_facts": [
+      "当前 ABTestMgr.Pawdoku 只有 TEST_LevelSelectionScheme_V1/V2/V3，尚无 TEST_LevelSelectionScheme_V4、TEST_LevelBank_V4 或 TEST_LevelLine_V4。",
+      "新用户经过 GroupNewUserABTest，老用户经过 GroupOldUserABTest，随后共同进入 GroupAllUserABTest；现有结构可以承载“新用户新 V4、老用户不进 V4、V3 不变”的分流约束。",
+      "当前 Linear 共用 pawLinearLevelL0、pawLinearLevelL1、pawLinearLevelL2、pawLinearLevelL3 四份资源；L0 文件为 Assets/Res/FileMode/Config/LinearLevels/pawLinearLevelL0.json，含 500 个槽位、contentVersion 2.2b，未提供 singleRegionCount 字段。",
+      "当前只能从 regionMap 运行时统计 L0 的单格区域数量，500 个槽位中有 232 个统计为 0。",
+      "GameCore.ComputePrefill() 当前按关卡号执行既有预填：1–6 关选择面积大于 1 的区域，7–10 关选择面积等于 1 的区域，11 关及以后不预填。",
+      "TEST_BeginBoard_OnlyCell 当前固定为 B 组且只适用于非 Linear；TEST_BeginExtraTarget 与 TEST_IncompleteLevel/IncompleteLevelRescuePolicy 当前没有完整的 Linear/L0 排除，存在对 Linear 产生额外预填或救助的路径。",
+      "Restart 会清除活动快照，但 Linear 的 SelectionLock 通常保留同一题目、线路和 Transform；当前没有专门保存 L0 特殊预填水獭坐标的字段。",
+      "你已确认 L0 难度会更新关卡库，并确认新用户开启新的 V4、老用户不进 V4、原有 V3 实验保持不变。"
+    ],
+    "questions": [
+      {
+        "id": "l0_bank_source",
+        "question": "你会更新 L0 关卡库，但当前可读仓库只有共享的旧 pawLinearLevelL0.json。为保持 V3 不变，请补充新版数据的仓库路径/文件（若内容不能外显，至少提供版本标识、字段变更和槽位约束），并确认版本策略。",
+        "reason": "直接覆盖共享资源会让 V3 也读取新版难度；需要先确定 V4 与 V3 的资源归属、加载路由和回滚方式。",
+        "options": [
+          {
+            "value": "v4_separate_bank",
+            "label": "V4 独立库（推荐）",
+            "recommended": true
+          },
+          {
+            "value": "snapshot_v3_then_update",
+            "label": "保留 V3 快照后更新共享库",
+            "recommended": false
+          },
+          {
+            "value": "logic_first_data_later",
+            "label": "先定逻辑，数据后补",
+            "recommended": false
+          }
+        ]
+      },
+      {
+        "id": "v4_control_baseline",
+        "question": "TEST_LevelBank_V4 对照组所称“原包”要锁定哪一份关卡库、难度标签和 DDA 配置？",
+        "reason": "当前代码中存在 Legacy/V2 混合及历史资源口径；基线不同会改变 60% 对照组的选题结果和实验结论。",
+        "options": [
+          {
+            "value": "current_legacy",
+            "label": "当前线上 Legacy（推荐）",
+            "recommended": true
+          },
+          {
+            "value": "historical_old",
+            "label": "历史 Old 快照",
+            "recommended": false
+          },
+          {
+            "value": "specified_snapshot",
+            "label": "指定版本快照",
+            "recommended": false
+          }
+        ]
+      },
+      {
+        "id": "prefill_interaction_scope",
+        "question": "已查到 TEST_BeginBoard_OnlyCell、TEST_BeginExtraTarget、TEST_IncompleteLevel 等现有填充/救助链；V4 Linear/L0 与它们的优先级及特殊水獭位置保存边界按哪种执行？若需其他组合请在自定义回复中说明。",
+        "reason": "当前 ExtraTarget/IncompleteLevel 可能作用于 Linear，Restart 又会清活动快照；不同选择会改变入口顺序、实验隔离范围和持久化改动。",
+        "options": [
+          {
+            "value": "single_other_then_l0_restart",
+            "label": "单格→其他→L0；仅 Restart（推荐）",
+            "recommended": true
+          },
+          {
+            "value": "isolate_existing_restart",
+            "label": "排除既有实验；仅 L0、Restart",
+            "recommended": false
+          },
+          {
+            "value": "existing_then_l0_session",
+            "label": "既有→L0；跨回主/冷启动保持",
+            "recommended": false
+          }
+        ]
+      }
+    ],
+    "assumptions": [
+      "“新用户进入 V4、老用户不进入 V4、V3 保持不变”已视为确定约束。",
+      "“单格颜色＜1”暂按 regionMap 统计的单格区域数量为 0 理解；当前 L0 JSON 没有可直接读取的 singleRegionCount 元数据。",
+      "在未确认第三题前，不把特殊预填位置的保存范围扩展到回主或冷启动；正文明确要求的最低范围是同一关卡 Restart。",
+      "本轮未写入文件、未修改代码或配置、未创建任务，也未执行 Git 写操作。"
+    ],
+    "ready_for_plan": false
+  },
+  "prior_user_inputs": [
+    {
+      "answers": {
+        "l0_difficulty_spec": "L0我会直接更新关卡库",
+        "ab_v4_lineage": "新用户开新的V4实验，老用户保持不进新组，并且，原来的V3实验保持不变",
+        "l0_prefill_semantics": "你可以查一下，目前应该是又实验的"
+      },
+      "note": ""
+    }
+  ],
+  "source_evidence": {
+    "task_path": "/Users/mac/Leanna/Tools/ProjectFlowConsole/.runtime/pawdoku/tasks/ed560ea0-50a6-4288-9ff2-097a8c457e84/task.json",
+    "report_path": "/Users/mac/Leanna/Tools/ProjectFlowConsole/.runtime/pawdoku/tasks/ed560ea0-50a6-4288-9ff2-097a8c457e84/discussion-followup-154817687926.json",
+    "basis": "历史真实需求与当时已保存报告；本轮未重新核实当时源码。未来回答未提供给重跑模型。"
+  },
+  "review_note": {
+    "reason_for_selection": "续轮把预填优先级与条件塞入代码术语，用户实际回复“看不懂”。",
+    "confusing_question_id": "prefill_interaction_scope",
+    "actual_feedback": "看不懂"
+  }
+}

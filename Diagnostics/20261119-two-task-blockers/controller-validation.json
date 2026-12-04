@@ -1,0 +1,102 @@
+{
+  "schema_version": 1,
+  "task": "2026-11-19 two blocked task recovery",
+  "owner": "USFB projection implementation and independent controller integration reviewer",
+  "target_task_id": "2c378342-a2c0-4f0c-9261-60db58f630bf",
+  "test_runs": [
+    {
+      "command": "python3 -B -m unittest discover -s tests -p test_baseline_host_projection_checks.py",
+      "tests": 11,
+      "seconds": 25.537,
+      "result": "passed",
+      "scope": "Host applicability classifier; before later comma-subject parsing refinement, which was separately tested below."
+    },
+    {
+      "command": "python3 -B -m unittest discover -s tests -p test_recheck_fresh_verification.py -q",
+      "tests": 9,
+      "seconds": 159.782,
+      "result": "passed",
+      "scope": "Original nine tests after invalid optimistic-closure continuation assertions were updated; two new regressions were executed separately below."
+    },
+    {
+      "command": "python3 -B - <<'PY'\nimport sys,unittest\nsys.path.insert(0,'tests')\nfrom test_recheck_fresh_verification import RecheckFreshVerificationTests\nsuite=unittest.TestSuite([RecheckFreshVerificationTests('test_optimistic_closure_stops_standard_and_quick_jobs_before_implementation')])\nresult=unittest.TextTestRunner(verbosity=2).run(suite)\nraise SystemExit(not result.wasSuccessful())\nPY",
+      "tests": 1,
+      "subtests": ["execution_job", "quick_execution_job"],
+      "seconds": 14.348,
+      "result": "passed",
+      "scope": "Actual worker entry points stop before implementation, quick app-server execution and Review; raw optimistic display text is preserved and effective display text reports missing evidence."
+    },
+    {
+      "command": "python3 -B - <<'PY'\nimport sys,unittest\nsys.path.insert(0,'tests')\nfrom test_recheck_fresh_verification import RecheckFreshVerificationTests\nsuite=unittest.TestSuite([RecheckFreshVerificationTests('test_old_optimistic_cache_is_not_reused_after_routing_revision'),unittest.defaultTestLoader.loadTestsFromName('test_recheck_evidence_partition'),unittest.defaultTestLoader.loadTestsFromName('test_recheck_rejections')])\nresult=unittest.TextTestRunner(verbosity=1).run(suite)\nraise SystemExit(not result.wasSuccessful())\nPY",
+      "tests": 16,
+      "seconds": 151.729,
+      "result": "passed",
+      "scope": "Old routing cache invalidation plus mixed evidence partition and rejected-candidate preservation; original failures and manual approval remain intact."
+    },
+    {
+      "command": "python3 -B - <<'PY'\nimport sys,unittest\nsys.path.insert(0,'tests')\nfrom test_baseline_host_projection_checks import BaselineHostProjectionChecksTests\nsuite=unittest.TestSuite([BaselineHostProjectionChecksTests('test_explicit_and_negative_projection_obligations_remain_distinct')])\nresult=unittest.TextTestRunner(verbosity=1).run(suite)\nraise SystemExit(not result.wasSuccessful())\nPY",
+      "tests": 1,
+      "seconds": 0.144,
+      "result": "passed",
+      "scope": "Final scope parser after comma-subject inheritance and sentence-boundary reset. This is a repeated test from the host suite, not an additional unique test."
+    }
+  ],
+  "count_note": "Listed test runs total 38 successful test executions, covering 37 distinct tests; the last scope test repeats one host-suite test. Earlier successful intermediate runs are omitted.",
+  "actual_host_observation": {
+    "source": "Direct read-only invocation of baseline_host_projection_checks.classify using the actual task JSON, execution result and recorded check-results basis; no task state written.",
+    "worktree": "/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_us-fb-model-level-difficulty_2c378342",
+    "check_id": "USFB-X-HOST-PROJECTION",
+    "scope": "现有三宿主固定投影检查及本任务增量归属。",
+    "head": "615898a64051277f2dbd2db479be7b1233d58ef6",
+    "approved_task_start": "70b1199841187012b3f9c24401b4d0f18ae44062",
+    "compared_snapshots": ["current", "head", "task_start"],
+    "protected_inputs": 44,
+    "projection_source_inputs": 40,
+    "pinned_checker_inputs": 4,
+    "inputs_identical_in_all_snapshots": true,
+    "historical_projection_differences": 32,
+    "same_first_failure_in_all_snapshots": "source differs from fixed baseline projection: Assets/Scripts/MainGame/Runtime/GameView.cs",
+    "original_check_status": "failed",
+    "host_physical_lines": {"GameView": 999, "BoardView": 955, "GamePanel": 751},
+    "classifier_returned_assessment": true,
+    "current_inputs_match": true,
+    "scope_requires_host_projection": false,
+    "last_full_classification_seconds": 9.18,
+    "runner": "Hash-pinned original function ASTs in an isolated interpreter, with captured immutable source inputs and constrained in-memory git/runpy adapters; does not execute the reported shell command or import repository modules.",
+    "later_assertions": "Access, Unity metadata and preceding extraction checks after the original first assertion were not executed and are not marked passed.",
+    "scope_followup": "After final scope-parser refinement, the actual task scope guard was rechecked and remained false. No full classifier rerun was necessary for the purely scope-text refinement."
+  },
+  "negative_coverage": [
+    "Every one of the 44 protected source/checker inputs changed individually: classification rejected before runner execution.",
+    "Committed task source change rejected despite current bytes matching HEAD, because approved task-start bytes differ.",
+    "Staged-only delta rejected even when working file is restored.",
+    "Arbitrary shell suffix, untrusted environment, mismatched scope/check ID and nonfailed status rejected.",
+    "Required host suite, explicit host repair, zero-error/pass obligations and inherited comma-subject obligations cannot be downgraded.",
+    "Negative scope statements and unrelated business completion clauses do not become host repair obligations; sentence boundaries reset inherited subjects.",
+    "Missing, conflicting or unapproved task baseline fails closed.",
+    "Unknown first failure, successful audit, later assertion and changed/concurrent inputs cannot reuse known historical attribution.",
+    "Changed Plan basis invalidates assessment matching.",
+    "Invalid verification identity, missing command receipt, nonzero exit and supersedes claims preserve old failures and reject optimistic continuation.",
+    "New supplemental failures remain blocking while independently valid original checks may still be adopted.",
+    "Old optimistic cached routing cannot be reused after routing revision changes."
+  ],
+  "independent_controller_integration_review": {
+    "reviewed_files": ["server.py", "check_results.py", "blocker_recovery.py", "recovery_issue_identity.py", "recheck_evidence.py", "post_adoption_reconciliation.py", "assessment_reuse.py"],
+    "reviewer_scope": "Reviewer implemented the new host classifier; review independence applies to root-authored controller registration and continuation changes, not to the reviewer's own module.",
+    "findings_fixed": [
+      "Previously stored optimistic continuation reports could bypass a fresh-report-only guard; root added routing_revision=unproven-closure-stays-open-v1 to the fingerprint, with an old-cache regression.",
+      "Rejected optimistic closures now become open/can_continue=false, while explicit actionable repairs retain the existing implementation path.",
+      "Raw reported closure text remains preserved; effective display text no longer falsely states completion after the service rejects closure.",
+      "Scope parser gaps found by independent/root review were fixed and covered by representative positive, negative and mixed-language obligations."
+    ],
+    "review_result": "No remaining actionable finding in reviewed integration. Exact check/scope/signature binding, fresh assessment revalidation, raw/effective result separation and failure preservation were verified from code and targeted tests."
+  },
+  "limitations": [
+    "This artifact does not establish that the running production controller has loaded the changes or that either task has resumed; root owns deployment and live recovery.",
+    "Controller tests use isolated repositories and mocked AI responses. They validate routing, evidence adoption and preservation, not model correctness or application gameplay.",
+    "Original host projection check remains failed; historical source differences were not repaired.",
+    "No Unity/compiler/native build, device, Firebase or upgrade acceptance was run by this subtask.",
+    "No Pawdoku worktree file or production task state was modified by this subtask.",
+    "This is targeted validation, not a complete repository-wide test-suite result."
+  ]
+}

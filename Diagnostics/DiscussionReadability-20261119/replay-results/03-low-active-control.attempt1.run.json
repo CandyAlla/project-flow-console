@@ -1,0 +1,8 @@
+{
+  "timeout_seconds": 240,
+  "case_id": "03-low-active-control",
+  "started_at": "2026-11-19T07:33:45.181941+00:00",
+  "elapsed_seconds": 844.033515,
+  "attempt": 1,
+  "output_bytes": 0
+}

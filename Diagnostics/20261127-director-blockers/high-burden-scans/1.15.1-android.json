@@ -1,0 +1,5174 @@
+{
+  "status": "MANUAL_UPGRADE_REQUIRED",
+  "severity": "RED",
+  "required_artifacts": {
+    "detailed_test_cases": "本次变更的详细测试用例：前置样本、逐步操作、精确预期、失败判据",
+    "multi_version_upgrade_review": "多版本升级 Review：历史版本/构建、字段差异、迁移路径、用例与审查结论",
+    "manual_upgrade_evidence": "候选包人工覆盖升级证据：执行人、实际结果、原题与进度前后对比"
+  },
+  "repo": "/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_high-burden-level-deferral_90ce1116",
+  "base": "3863a4175b21068d6f7d093e550a67e72560b1b7",
+  "head": null,
+  "scope": "base_to_worktree_including_untracked",
+  "changed_files": 7573,
+  "findings": [
+    {
+      "path": "Assets/Editor/MainGame/AchievementConfigEditor.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/AchievementConfigSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/AdjacentExclusionFeedbackSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/ChestChoiceInventorySelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/ChooseLevelBankSnapshotSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/ColorCrossSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/DailyChallengePersistenceSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/DailyChallengeRuntimeSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/DailyTaskConfigEditor.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/DailyTaskConfigSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/DraftItemSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/ExtraHeartChallengeV3SelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/FirstPassDifficultySelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/HardReturnXSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/HighActivityDifficultyFloorSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/HintPriorityMoreXSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/HintTypePlusSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/IosMax3DynamicRewardSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/IosRewardInterstitialPriceThresholdSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/LeaderBoardFrameSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/LeaderBoardLikesSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/LeaderBoardPresentationSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/LeaderBoardRobotRatioSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/LeaderBoardRulesSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/LeaderBoardWinStreakSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/LevelBankDdaSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/LevelBankHardNodeSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/LevelEndingReviewSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/LevelRangeExclusionSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/LevelSelectionPhase0SelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/LevelSelectionPhase1CrossCases.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/LevelSelectionPhase1PublicationChecks.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/LevelSelectionPhase1SelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/LevelSelectionPhase1StateChecks.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/LevelSelectionPhase2DailyChecks.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/LevelSelectionPhase2Fixtures.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/LevelSelectionPhase2JournalChecks.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/LevelSelectionPhase2LinearChecks.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/LevelSelectionPhase2SelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/LevelSelectionPhase2SnapshotChecks.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/LevelSelectionPhase4BankChecks.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/LevelSelectionPhase4Catalog.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/LevelSelectionPhase4SelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/LevelSelectionPhase5Cases.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/LevelSelectionPhase5Isolation.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/LevelSelectionPhase5SelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/LevelSelectionRegressionCatalog.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/LevelSelectionRegressionRunner.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/LevelTargetProgressSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/LinearExhaustionSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/LinearLevelSelectionSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/MissCrossFeedbackV2SelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/NewSkillGuideSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/NormalRankV6SelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/PVP/PvpSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/PVP/PvpTransformUsageSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/ProfileConfigSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/RelaxLevelSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/ReturningSavedLevelSnapshotSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/RiverRace/RiverRaceSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/SelfLevelBankExperimentSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/SkillScoreSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/StreakCountRuleSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/StuckFeedbackSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/SurvivalFeedbackSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/SurvivalRewardInventorySelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/VictorySettlementSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/WarmBoardColorSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/WinStreakChestSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/BeginBoardOnlyCellBankLevels/pawbankData10x10_207.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/BeginBoardOnlyCellBankLevels/pawbankData12x12_208.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/BeginBoardOnlyCellBankLevels/pawbankData4x4_201.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/BeginBoardOnlyCellBankLevels/pawbankData5x5_202.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/BeginBoardOnlyCellBankLevels/pawbankData6x6_203.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/BeginBoardOnlyCellBankLevels/pawbankData7x7_204.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/BeginBoardOnlyCellBankLevels/pawbankData8x8_205.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/BeginBoardOnlyCellBankLevels/pawbankData9x9_206.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/BeginBoardOnlyCellBankLevels/pawbankDataLKModified_216.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/BeginBoardOnlyCellBankLevels/pawbankDataLKStyle10x10_212.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/BeginBoardOnlyCellBankLevels/pawbankDataLKStyle11x11_213.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/BeginBoardOnlyCellBankLevels/pawbankDataLKStyle12x12_214.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/BeginBoardOnlyCellBankLevels/pawbankDataLKStyle7x7_209.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/BeginBoardOnlyCellBankLevels/pawbankDataLKStyle8x8_210.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/BeginBoardOnlyCellBankLevels/pawbankDataLKStyle9x9_211.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/BeginBoardOnlyCellBankLevels/pawbankDataLK_215.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/BeginBoardOnlyCellBankLevels/pawbankDataSP_217.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/DailyLevels/DClevelLegacy90.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/DailyLevels/DClevelShape.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/DailyLevels/DClevelShape.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/DailyLevels/DClevelV1.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/DailyLevels/DClevelV1Legacy90.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL0.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL0_BigSize.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL0_BigSize.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL0_FtueV1170New.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL0_FtueV1170New.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL0_FtueV1170OnlySkill.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL0_FtueV1170OnlySkill.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL0_SoftScore.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL0_V119Linear.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL0_V119Linear.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL0_V7First50.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL0_V7First50.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL0_V7Shape.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL0_Wave.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL0_Wave.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL1.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL1_BigSize.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL1_BigSize.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL1_FtueV1170New.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL1_FtueV1170New.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL1_FtueV1170OnlySkill.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL1_FtueV1170OnlySkill.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL1_SoftScore.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL1_V119Linear.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL1_V119Linear.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL1_V7First50.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL1_V7First50.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL1_V7Shape.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL1_Wave.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL1_Wave.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL2.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL2_BigSize.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL2_BigSize.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL2_FtueV1170New.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL2_FtueV1170New.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL2_FtueV1170OnlySkill.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL2_FtueV1170OnlySkill.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL2_SoftScore.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL2_V119Linear.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL2_V119Linear.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL2_V7First50.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL2_V7First50.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL2_V7Shape.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL2_Wave.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL2_Wave.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL3.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL3_BigSize.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL3_BigSize.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL3_FtueV1170New.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL3_FtueV1170New.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL3_FtueV1170OnlySkill.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL3_FtueV1170OnlySkill.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL3_SoftScore.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL3_V119Linear.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL3_V119Linear.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL3_V7First50.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL3_V7First50.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL3_V7Shape.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL3_Wave.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevelL3_Wave.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_10_R4H_BigSize.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_10_R4H_FtueV1170New.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_10_R4H_FtueV1170New.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_10_R4H_FtueV1170OnlySkill.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_10_R4H_FtueV1170OnlySkill.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_10_R4H_SoftScore.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_10_R4H_V1.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_10_R4H_V119Linear.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_10_R4H_V119Linear.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_10_R4H_V7First50.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_10_R4H_V7Shape.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_10_R4H_Wave.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_8_R3_BigSize.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_8_R3_FtueV1170New.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_8_R3_FtueV1170New.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_8_R3_FtueV1170OnlySkill.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_8_R3_FtueV1170OnlySkill.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_8_R3_SoftScore.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_8_R3_V1.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_8_R3_V119Linear.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_8_R3_V119Linear.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_8_R3_V7First50.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_8_R3_V7Shape.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_8_R3_Wave.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_8_R4N_BigSize.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_8_R4N_FtueV1170New.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_8_R4N_FtueV1170New.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_8_R4N_FtueV1170OnlySkill.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_8_R4N_FtueV1170OnlySkill.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_8_R4N_SoftScore.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_8_R4N_V1.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_8_R4N_V119Linear.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_8_R4N_V119Linear.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_8_R4N_V7First50.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_8_R4N_V7Shape.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_8_R4N_Wave.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_9_R3_BigSize.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_9_R3_FtueV1170New.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_9_R3_FtueV1170New.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_9_R3_FtueV1170OnlySkill.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_9_R3_FtueV1170OnlySkill.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_9_R3_SoftScore.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_9_R3_V1.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_9_R3_V119Linear.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_9_R3_V119Linear.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_9_R3_V7First50.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_9_R3_V7Shape.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_9_R3_Wave.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_9_R4H_BigSize.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_9_R4H_FtueV1170New.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_9_R4H_FtueV1170New.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_9_R4H_FtueV1170OnlySkill.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_9_R4H_FtueV1170OnlySkill.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_9_R4H_SoftScore.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_9_R4H_V1.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_9_R4H_V119Linear.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_9_R4H_V119Linear.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_9_R4H_V7First50.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_9_R4H_V7Shape.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_9_R4H_Wave.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_9_R4N_BigSize.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_9_R4N_FtueV1170New.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_9_R4N_FtueV1170New.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_9_R4N_FtueV1170OnlySkill.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_9_R4N_FtueV1170OnlySkill.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_9_R4N_SoftScore.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_9_R4N_V1.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_9_R4N_V119Linear.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_9_R4N_V119Linear.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_9_R4N_V7First50.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_9_R4N_V7Shape.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawLinearLevel_supplement_9_R4N_Wave.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawbankData10x10_207.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawbankData10x10_407.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawbankData10x10_407.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawbankData9x9_206.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawbankData9x9_406.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawbankData9x9_406.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawbankDataLKModified_216.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawbankDataLKModified_416.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawbankDataLKModified_416.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawbankDataLKStyle10x10_212.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawbankDataLKStyle10x10_412.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawbankDataLKStyle10x10_412.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawbankDataLKStyle9x9_211.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawbankDataLKStyle9x9_411.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LevelSimilarity/similarity_v1_pawbankDataLKStyle9x9_411.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevels/pawLinearLevelL0V170.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevels/pawLinearLevelL1V170.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevels/pawLinearLevelL2V170.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsFtueV1170New.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsFtueV1170New/pawLinearLevelL0_FtueV1170New.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsFtueV1170New/pawLinearLevelL0_FtueV1170New.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsFtueV1170New/pawLinearLevelL1_FtueV1170New.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsFtueV1170New/pawLinearLevelL1_FtueV1170New.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsFtueV1170New/pawLinearLevelL2_FtueV1170New.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsFtueV1170New/pawLinearLevelL2_FtueV1170New.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsFtueV1170New/pawLinearLevelL3_FtueV1170New.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsFtueV1170New/pawLinearLevelL3_FtueV1170New.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsFtueV1170OnlySkill.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsFtueV1170OnlySkill/pawLinearLevelL0_FtueV1170OnlySkill.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsFtueV1170OnlySkill/pawLinearLevelL0_FtueV1170OnlySkill.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsFtueV1170OnlySkill/pawLinearLevelL1_FtueV1170OnlySkill.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsFtueV1170OnlySkill/pawLinearLevelL1_FtueV1170OnlySkill.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsFtueV1170OnlySkill/pawLinearLevelL2_FtueV1170OnlySkill.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsFtueV1170OnlySkill/pawLinearLevelL2_FtueV1170OnlySkill.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsFtueV1170OnlySkill/pawLinearLevelL3_FtueV1170OnlySkill.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsFtueV1170OnlySkill/pawLinearLevelL3_FtueV1170OnlySkill.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV119Linear.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV119Linear/pawLinearLevelL0_V119Linear.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV119Linear/pawLinearLevelL0_V119Linear.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV119Linear/pawLinearLevelL1_V119Linear.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV119Linear/pawLinearLevelL1_V119Linear.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV119Linear/pawLinearLevelL2_V119Linear.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV119Linear/pawLinearLevelL2_V119Linear.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV119Linear/pawLinearLevelL3_V119Linear.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV119Linear/pawLinearLevelL3_V119Linear.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV6BigSize/pawLinearLevel_supplement_10_R4H_BigSize.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV6BigSize/pawLinearLevel_supplement_10_R4H_BigSize.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV6BigSize/pawLinearLevel_supplement_8_R3_BigSize.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV6BigSize/pawLinearLevel_supplement_8_R3_BigSize.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV6BigSize/pawLinearLevel_supplement_8_R4N_BigSize.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV6BigSize/pawLinearLevel_supplement_8_R4N_BigSize.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV6BigSize/pawLinearLevel_supplement_9_R3_BigSize.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV6BigSize/pawLinearLevel_supplement_9_R3_BigSize.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV6BigSize/pawLinearLevel_supplement_9_R4H_BigSize.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV6BigSize/pawLinearLevel_supplement_9_R4H_BigSize.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV6BigSize/pawLinearLevel_supplement_9_R4N_BigSize.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV6BigSize/pawLinearLevel_supplement_9_R4N_BigSize.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV6Wave/pawLinearLevel_supplement_10_R4H_Wave.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV6Wave/pawLinearLevel_supplement_10_R4H_Wave.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV6Wave/pawLinearLevel_supplement_8_R3_Wave.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV6Wave/pawLinearLevel_supplement_8_R3_Wave.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV6Wave/pawLinearLevel_supplement_8_R4N_Wave.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV6Wave/pawLinearLevel_supplement_8_R4N_Wave.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV6Wave/pawLinearLevel_supplement_9_R3_Wave.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV6Wave/pawLinearLevel_supplement_9_R3_Wave.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV6Wave/pawLinearLevel_supplement_9_R4H_Wave.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV6Wave/pawLinearLevel_supplement_9_R4H_Wave.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV6Wave/pawLinearLevel_supplement_9_R4N_Wave.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV6Wave/pawLinearLevel_supplement_9_R4N_Wave.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV7First50/pawLinearLevelL0_V7First50.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV7First50/pawLinearLevelL1_V7First50.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV7First50/pawLinearLevelL2_V7First50.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV7First50/pawLinearLevelL3_V7First50.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV7First50/pawLinearLevel_supplement_10_R4H_V7First50.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV7First50/pawLinearLevel_supplement_10_R4H_V7First50.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV7First50/pawLinearLevel_supplement_8_R3_V7First50.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV7First50/pawLinearLevel_supplement_8_R3_V7First50.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV7First50/pawLinearLevel_supplement_8_R4N_V7First50.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV7First50/pawLinearLevel_supplement_8_R4N_V7First50.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV7First50/pawLinearLevel_supplement_9_R3_V7First50.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV7First50/pawLinearLevel_supplement_9_R3_V7First50.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV7First50/pawLinearLevel_supplement_9_R4H_V7First50.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV7First50/pawLinearLevel_supplement_9_R4H_V7First50.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV7First50/pawLinearLevel_supplement_9_R4N_V7First50.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV7First50/pawLinearLevel_supplement_9_R4N_V7First50.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV7Shape/pawLinearLevel_supplement_10_R4H_V7Shape.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV7Shape/pawLinearLevel_supplement_10_R4H_V7Shape.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV7Shape/pawLinearLevel_supplement_8_R3_V7Shape.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV7Shape/pawLinearLevel_supplement_8_R3_V7Shape.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV7Shape/pawLinearLevel_supplement_8_R4N_V7Shape.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV7Shape/pawLinearLevel_supplement_8_R4N_V7Shape.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV7Shape/pawLinearLevel_supplement_9_R3_V7Shape.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV7Shape/pawLinearLevel_supplement_9_R3_V7Shape.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV7Shape/pawLinearLevel_supplement_9_R4H_V7Shape.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV7Shape/pawLinearLevel_supplement_9_R4H_V7Shape.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV7Shape/pawLinearLevel_supplement_9_R4N_V7Shape.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/LinearLevelsV7Shape/pawLinearLevel_supplement_9_R4N_V7Shape.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/Pawdoku_Tutorial_Level1_Selected.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/Pawdoku_Tutorial_Level1_Selected.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankData10x10_407.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankData10x10_407.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankData12x12_408.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankData12x12_408.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankData4x4_401.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankData4x4_401.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankData5x5_402.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankData5x5_402.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankData6x6_403.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankData6x6_403.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankData7x7_404.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankData7x7_404.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankData8x8_405.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankData8x8_405.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankData9x9_406.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankData9x9_406.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataClimaxFilters_420.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataClimaxFilters_420.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataColorChallenge_421.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataColorChallenge_421.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataDC10x10R3_441.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataDC10x10R3_441.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataDC10x10R4_442.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataDC10x10R4_442.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataDC12x12R4_443.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataDC12x12R4_443.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataDense0_55_444.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataDense0_55_444.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataDigitsSP_422.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataDigitsSP_422.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataGC10x10_426.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataGC10x10_426.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataGC11x11_427.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataGC11x11_427.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataGC12x12_428.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataGC12x12_428.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataGC6x6_423.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataGC6x6_423.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataGC8x8_424.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataGC8x8_424.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataGC9x9_425.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataGC9x9_425.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataGCSample6x6_429.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataGCSample6x6_429.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataGCSample7x7_430.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataGCSample7x7_430.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataHardR4_431.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataHardR4_431.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataHiddenSingle_440.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataHiddenSingle_440.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataLKModified_416.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataLKModified_416.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataLKStyle10x10_412.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataLKStyle10x10_412.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataLKStyle11x11_413.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataLKStyle11x11_413.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataLKStyle12x12_414.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataLKStyle12x12_414.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataLKStyle7x7_409.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataLKStyle7x7_409.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataLKStyle8x8_410.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataLKStyle8x8_410.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataLKStyle9x9_411.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataLKStyle9x9_411.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataLK_415.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataLK_415.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataOneFish10x10_435.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataOneFish10x10_435.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataOneFish7x7_432.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataOneFish7x7_432.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataOneFish8x8_433.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataOneFish8x8_433.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataOneFish9x9_434.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataOneFish9x9_434.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataSP_417.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataSP_417.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataSP_TT_437.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataSP_TT_437.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataSingleRegion_436.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataSingleRegion_436.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataSuperHardR4_439.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataSuperHardR4_439.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataSuperHard_438.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawbankDataSuperHard_438.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawlevels-7x7_418.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/ReorderedBankLevels/pawlevels-7x7_418.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/TiredBankLevels.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/TiredBankLevels/pawbankDataSP_TT_237.json",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Res/FileMode/Config/TiredBankLevels/pawbankDataSP_TT_237.json.meta",
+      "rules": [
+        "BANK"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/GameFoundation/ABTest/ABTestEvent.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.Android.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.BotPace.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.Finalized.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.InLevelSocial.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.Ios.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.LinearV6Recovery.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.LoadingToast.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.MatchCountry.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.PvpFeedback.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.RankUnlock.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.RiverRace.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.RobotInvite.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.SaveV2.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.Shared.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.VictorySettlement.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.Wand.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/GameFoundation/ABTest/AdResumeExperimentEnrollment.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/GameFoundation/ABTest/AndroidAdmob1102Enrollment.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/GameFoundation/App/AppVersionMgr.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/GameFoundation/Notification/iOS/IOSNotification.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/GameFoundation/SdkAdapter/Ads/Init/AndroidAdmobInitCoordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/GameFoundation/SdkAdapter/Ads/Init/IosAdmobInitCoordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/AndroidMax118Policy.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/BaseMaxStrategyAdapter.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/IosMax3DynamicRewardConfig.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/IosMax3EffectiveConfig.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/GameFoundation/SdkAdapter/Ads/Utils/AdsCache.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/GameFoundation/SdkAdapter/EventReports/Adapters/AdjustS2SAdapter.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/GameFoundation/SdkAdapter/EventReports/Adapters/AdjustS2SServerUploader.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/GameFoundation/SdkAdapter/Net/IpLocationService.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Achievement/AchievementConfig.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Achievement/AchievementCoordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Achievement/AchievementSaveService.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Achievement/AchievementV2Policy.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Achievement/AchievementV2Progress.cs",
+      "rules": [
+        "RECORD"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Achievement/AchievementV2SelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Analytics/HardReturnXAnalytics.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Analytics/LevelAttemptTimeStageHistory.cs",
+      "rules": [
+        "RECORD"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Analytics/LevelBehaviorAnalyticsState.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Analytics/LevelExperimentAnalytics.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Analytics/LevelExperimentAnalyticsSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Analytics/ModelPolicyEventCapture.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Analytics/NearLoseSaveAnalytics.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Analytics/OtterPlacementTrace.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Analytics/PawdokuEvents.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Analytics/PawdokuLevelAnalyticsContext.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Analytics/PvpAnalytics.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Analytics/RiverRaceAnalytics.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Analytics/RiverRaceAnalyticsSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Analytics/VictoryFlowTrace.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Core/BoardSizeV5Policy.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Core/ChooseLevelBankSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Core/DailyStartToastContent.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Core/DraftMarkState.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Core/EndgameBreakState.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Core/EnterLevelToastContent.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Core/FirstSessionInterstitialSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Core/HintWaterfallSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Core/LastHeartHintState.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Core/LevelDifficulty/NormalRankV4Policy.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Core/LevelSize/ReturningSavedLevelSizePolicy.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Core/LevelStreakPolicy.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Core/NearLoseSaveSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Core/NormalRankV4Policy.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Core/OpeningLevelScore.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Core/PVP/PvpConfig.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Core/PVP/PvpInvitePolicy.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Core/RestartInterstitialSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Core/Survival/SurvivalPolicy.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Core/VictorySettlement/VictorySettlementStreakPolicy.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Core/WinMilestoneState.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Core/WinStreakChestPolicy.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/DailyChallenge/DailyChallengeBankCatalog.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/DailyChallenge/DailyChallengeFlowCoordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/DailyChallenge/DailyChallengeLevelProvider.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/DailyChallenge/DailyChallengeRewardEntryReceipts.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/DailyChallenge/DailyChallengeSaveData.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/DailyChallenge/DailyChallengeSaveService.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/DailyChallenge/DailyChallengeService.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/DailyChallenge/DailyChallengeTtLevelProvider.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/DailyTask/DailyTaskConfig.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelBank.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelBankLoader.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelEntry.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelProgression.cs",
+      "rules": [
+        "RECORD",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/BoardSizeV5Selection.cs",
+      "rules": [
+        "ENTRY",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/ChooseLevelBankCatalog.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/ChooseLevelBankSelection.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/HighBurdenLevelPolicy.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/HighBurdenLevelSelection.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/ILevelSelectionScheme.cs",
+      "rules": [
+        "ENTRY",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/LegacyLevelSelectionScheme.cs",
+      "rules": [
+        "ENTRY",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/LegacySelectionPreparation.cs",
+      "rules": [
+        "ENTRY",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/LegacySimilaritySelectionService.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/LevelAnalyticsIdentity.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/LevelBankAreaSelection.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/LevelBankAreaSelfCheck.cs",
+      "rules": [
+        "ENTRY",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/LevelBankHardNodeSelection.cs",
+      "rules": [
+        "ENTRY",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/LevelRangeExclusionPolicy.cs",
+      "rules": [
+        "ENTRY",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/LevelRangeExclusionSelection.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/LevelSelectionService.cs",
+      "rules": [
+        "ENTRY",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/LinearBankFixedSelection.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/LinearLevelBankConfiguration.cs",
+      "rules": [
+        "ENTRY",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/ModelPolicyDecision.cs",
+      "rules": [
+        "ENTRY",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/ModelPolicyDecisionConverter.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/NewUserReturnSavedLevelSelection.cs",
+      "rules": [
+        "ENTRY",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/OpeningLevelSelection.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/OpeningR1Selection.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/R4ChainDeferralSelection.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/R4ChainDeferralSelfCheck.cs",
+      "rules": [
+        "ENTRY",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/RelaxLevelSelection.cs",
+      "rules": [
+        "ENTRY",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/ReorderedHardR4Selection.cs",
+      "rules": [
+        "ENTRY",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/ReorderedLevelBankPolicy.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/ReturningSavedLevelSelection.cs",
+      "rules": [
+        "ENTRY",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/SelectionContracts.cs",
+      "rules": [
+        "ENTRY",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/SelectionLockStore.cs",
+      "rules": [
+        "RECORD",
+        "ENTRY",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/TiredLevelSelection.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/TiredLevelSelfCheck.cs",
+      "rules": [
+        "ENTRY",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelectionTrace.cs",
+      "rules": [
+        "ENTRY",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelector.cs",
+      "rules": [
+        "ENTRY",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LinearLevels/DailyRoutingShadowLineProgression.cs",
+      "rules": [
+        "RECORD",
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LinearLevels/LinearActiveLevelConfig.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LinearLevels/LinearLevelActiveTimeTracker.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LinearLevels/LinearLevelCatalog.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LinearLevels/LinearLevelProgression.cs",
+      "rules": [
+        "RECORD",
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LinearLevels/LinearLevelSelectionScheme.cs",
+      "rules": [
+        "ENTRY",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LinearLevels/LinearLevelState.cs",
+      "rules": [
+        "SAVE",
+        "ENTRY",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LinearLevels/LinearOnlySkillProvenance.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LinearLevels/LinearSupplementCatalog.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LinearLevels/LinearSupplementResourceAliases.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LinearLevels/ReturningOrdinaryLevelAdapter.cs",
+      "rules": [
+        "ENTRY",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/PVP/PvpLevelProvider.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/SelfBankProgressStore.cs",
+      "rules": [
+        "RECORD",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/Survival/SurvivalBankUsage.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/Survival/SurvivalLevelProvider.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/TiredLevelBank.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/ToolInventory.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Helpers/AdsHelper.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Helpers/AndroidTimeCapService.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Helpers/D0ChurnD1ExpandedInterstitialTracker.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Helpers/D0ChurnD1RejectionDiagnostics.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Helpers/EventHelper.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Helpers/IosInterCapUnitService.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Helpers/IosMaxFirstRevenueService.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Helpers/IosTimeCapService.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Helpers/SilentRecallNotification.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Model/BoardSizeV5State.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Model/ChooseLevelBankState.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Model/Daily3LevelEasyState.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Model/DailyFirstLevelSizeState.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Model/ExtraHeartLossChallengeActivityState.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Model/FirstPassDifficultyContext.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Model/HighActivityDifficultyFloorContext.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Model/InLevelSocialBarrageState.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Model/LeaderBoardLikeState.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Model/LeaderBoardRobotState.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Model/LeaderBoardState.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Model/LevelBankAreaState.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Model/LevelBankDdaState.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Model/LevelBankHardNodeState.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Model/LevelSimilarityState.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Model/LinearLowActiveAdjustContext.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Model/LinearLowActiveAdjustState.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Model/NormalRankV4ProgressState.cs",
+      "rules": [
+        "RECORD",
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Model/NormalRankV5State.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Model/NormalRankV6State.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Model/OpeningR1State.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Model/PVP/PvpState.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Model/RelaxLevelState.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Model/ReturningLinearEvaluation.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Model/RiverRace/RiverRaceState.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Model/RiverRace/RiverRaceTelemetry.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Model/Survival/SurvivalBoardFeedbackSnapshot.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Model/Survival/SurvivalState.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Model/WarmBoardColorState.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Rate/RateService.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/AdjacentExclusionFeedbackAttemptState.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/AndroidAdmob1102GameCoordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/AppAbsenceTracker.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/BoardPlacementFeedback/BoardPlacementFeedbackAttemptState.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/BoardSizeV5Coordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/CacheLevelSessionCoordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/CircleExclusionGuideCoordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/ColorCrossState.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/Composition/GameLevelFlow.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/Daily3LevelEasyCoordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/DailyFirstLevelSizeCoordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/ExtraHeartLossChallenge/ExtraHeartLossChallengeCompletionJournal.cs",
+      "rules": [
+        "RECORD"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/ExtraHeartLossChallenge/ExtraHeartLossChallengeResultState.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/FirstInterstitialHintReward/FirstInterstitialHintRewardCoordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/FirstPassDifficultyCoordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/FirstSessionInterstitialCoordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/FixedFeedbackAttemptState.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/Game.cs",
+      "rules": [
+        "ENTRY",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/GameController.cs",
+      "rules": [
+        "ENTRY",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/GamePanelEntry/GamePanelToastCoordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/GameSessionContext.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/GameView.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/HighActivityDifficultyFloorCoordinator.cs",
+      "rules": [
+        "ENTRY",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/HintLearningAttemptState.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/HintLearningDebugService.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/HomeRewardedRequestStateBinding.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/InGamePurchase/PurchaseGrantLedger.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/InLevelProgressMilestoneState.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/InitialItemsV4Coordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/IosInterCap101Coordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/IosInterstitialFirstLoadCoordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/IosParentBankMigration.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/IosParentBankSaveEvidence.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/Level13To20VictoryInterstitialCoordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/LevelBankAreaCoordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/LevelBankHardNodeCoordinator.cs",
+      "rules": [
+        "ENTRY",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/LevelDifficulty/HardLevelDifficultyResolver.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/LevelDifficulty/LevelBankDdaCoordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/LevelDifficulty/LevelDifficultyCoordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/LevelDifficulty/PlayerExperienceDifficultyResolver.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/LevelEndingReviewAttemptState.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/LevelSelection/ChooseLevelBankCoordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/LevelSelection/LevelBankResolver.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/LevelSelection/LevelProgressionCoordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/LevelSelection/LevelResumeCoordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/LevelSelection/LevelRouteResolver.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/LevelSelection/LevelSelectionDebugService.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/LevelSelection/LevelSelectionRequestFactory.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/LevelSimilarityCoordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/LevelSize/LevelSizeCoordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/LevelSize/ReturningSavedLevelSizeResolver.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/LevelTargetProgressState.cs",
+      "rules": [
+        "RECORD",
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/LevelTransitionCoordinator.cs",
+      "rules": [
+        "ENTRY",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/LinearLevelBankTransitionCoordinator.cs",
+      "rules": [
+        "ENTRY",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/LinearLowActiveAdjustCoordinator.cs",
+      "rules": [
+        "ENTRY",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/MissCrossFeedbackAttemptState.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/ModelLevelPolicy/ModelPolicy448Validation.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/ModelLevelPolicy/ModelPolicyCoordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/ModelLevelPolicy/ModelPolicyDevelopmentProbe.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/ModelLevelPolicy/ModelPolicyEligibility.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/ModelLevelPolicy/ModelPolicyFeatureBuilder.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/ModelLevelPolicy/ModelPolicyFeatureState.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/ModelLevelPolicy/ModelPolicyHistory.cs",
+      "rules": [
+        "RECORD",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/ModelLevelPolicy/ModelPolicyLogicalEvent.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/ModelLevelPolicy/ModelPolicyScheduler.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/ModelLevelPolicy/ModelPolicySchema.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/NearLoseSaveCoordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/NewSkillGuideAttemptState.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/NormalRankV6Coordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/OpeningPrefill/OpeningPrefillCoordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/OpeningPrefillAttemptState.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/OpeningR1Coordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/OtterPlacementEncouragementAttemptState.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/PVP/PvpFlowCoordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/PVP/PvpInviteCoordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/PanicOtterAttemptState.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/ReasoningPositiveFeedbackAttemptState.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/ReasoningPositiveFeedbackContext.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/RelaxLevelCoordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/RepeatedSlideGuideEntryState.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/RestartInterstitialCoordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/ResultFlowCoordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/ResultPresentation/GameResultPresentationCoordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/ReturningUserAcceptanceDebug.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/ReturningUserSavedLevelCoordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/RiverRace/RiverRaceDebugTools.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/RiverRace/RiverRaceService.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/SkillScore/SkillScoreCoordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/SlideMarkGuideAttemptState.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/StartToastV119Progress.cs",
+      "rules": [
+        "RECORD",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/StuckFeedbackAttemptState.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/SuperHintAttemptState.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/Survival/SurvivalBoardFeedback.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/Survival/SurvivalDebugSession.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/Survival/SurvivalFlowCoordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/TiredLevelCoordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/TiredLevelDebugScenario.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/ToolAccessCoordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/TwoChoiceStallCoordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/VictorySettlement/VictorySettlementCoordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/WinChestChoiceService.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/WinMilestoneCoordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/WinStreakChestDebugService.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/AndroidTimeCapStateStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/BeginnerEnterToastStateStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/BoardSizeV5DebugJumpStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/BoardSizeV5Store.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/CacheLevelPeopleStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/ChooseLevelBankStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/CoinWalletStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/ColorCrossSnapshot.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/D0ChurnD1ExpandedInterstitialState.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/D0ChurnD1InstallStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/D0FirstSessionRewardInterstitialStateStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/Daily3LevelEasyStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/DailyFirstLevelSizeStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/DailyStreakGoalTracking.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/DailyStreakService.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/DailyStreakState.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/DraftPermissionStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/ExtraHeartLossChallengeState.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/ExtraHeartLossChallengeStateStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/FirstPlaceErrorProtectionReviveStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/FirstSessionInterstitialStateStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/FtueSkillGuideStateStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/GameSnapshot.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/HardReturnXState.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/HardReturnXStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/HighActivityDifficultyFloorContextConverter.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/HintLearningStateStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/InLevelSocialBarrageSnapshot.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/InLevelSocialBarrageStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/InitialItemsV4StateStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/IosInterCap101StateStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/IosInterCapUnitStateStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/IosMaxFirstRevenueStateStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/IosTimeCapStateStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/LastHeartHintSelfCheck.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/LastHeartHintStateStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/LeaderBoardStore.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/LegacySimilaritySelectionStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/LegacySnapshotRestoreSelfCheck.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/Level13To20VictoryInterstitialStateStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/LevelAttemptTimeStageRestartStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/LevelBankAreaStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/LevelBankDdaAnalyticsStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/LevelBankDdaStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/LevelBankHardNodeContextConverter.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/LevelBankHardNodeStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/LevelBankUsageStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/LevelEndingReviewHistoryStore.cs",
+      "rules": [
+        "SAVE",
+        "RECORD",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/LevelEndingReviewSnapshot.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/LevelExperimentAnalyticsStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/LevelStreakStateStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/LevelTargetProgressSnapshot.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/LevelTransformUsageStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/LinearExhaustionStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/LinearLevelBankSimulationStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/LinearLevelBankTransitionStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/LinearLowActiveAdjustStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/LinearV6RecoveryStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/MissCrossFeedbackSnapshot.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/ModelPolicyStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/MoreSkillsStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/NearLoseSaveObservationStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/NearLoseSaveStateStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/NewSkillGuideStateStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/NormalRankV4ProgressStore.cs",
+      "rules": [
+        "SAVE",
+        "RECORD",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/NormalRankV5Store.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/NormalRankV6Store.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/OpeningLevelBankStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/OpeningR1PersistenceSelfCheck.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/OpeningR1Store.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/PVP/PvpInviteStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/PVP/PvpStateValidation.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/PVP/PvpStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/PVP/PvpUnlockGuideStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/RegionBorderPreferences.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/RelaxLevelStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/RelaxWinProjectionConverter.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/RepeatedSlideGuideStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/RestartInterstitialStateStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/ReturnSavedLevelTreatmentContext.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/ReturningSavedLevelSnapshotCompatibility.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/RiverRace/RiverRaceStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/RiverRace/RiverRaceTelemetryStore.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/SaveData.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/SaveService.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/SignInTargetGuideStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/SkillScoreSnapshot.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/SlideMarkGuideStateStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/StartToastV116StateStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/StartToastV119StateStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/Survival/SurvivalRewardService.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/Survival/SurvivalStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/TiredLevelState.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/TiredLevelStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/ToolInventoryLedger.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/TwoChoiceStallShownStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/VictorySettlementSnapshot.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/VictorySettlementStreakStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/WarmBoardColorStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/WinChestChoiceState.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/WinChestStateStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/WinMilestoneStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/WinStreakChestStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/WinStreakChestToolGrant.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/WinStreakEncouragementStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Tutorial/FirstTutorialConfig.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Tutorial/FtueTutorialPackage.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/UI/AiSupport/SupportFaqContent.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/UI/BoardEnterAnimations/BoardEnterAnimationContext.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/UI/CheckIn/SignInTargetPanel.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/UI/CheckIn/SignInTargetRewardPanel.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/UI/ComboFeedbackView.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/UI/Composition/GamePanelTutorialFlow.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/UI/DailyStreakGoalConfig.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/UI/DevTools/AdsDebugPanel.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/UI/DevTools/DebugPanel.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/UI/DevTools/LinearLowActiveRecoveryDebug.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/UI/Entry/GamePanelAnimationView.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/UI/GamePanel.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/UI/GameUIFlow.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/UI/HomePanel.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/UI/LaunchPanel.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/UI/LeaderBoard/LeaderBoardCountryCatalog.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/UI/LevelStreak/LevelStreakFailureLayout.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/UI/PVP/PvpMatchingSpineView.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/UI/RegionBorder/RegionBorderSettingContext.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/UI/RegionBorder/RegionBorderSettingView.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/UI/RegionBorder/RegionBorderSettings.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/UI/RiverRace/RiverRacePanelOpenArgs.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/UI/RowCheckIcon/RowCheckIconSettings.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/UI/SettingPanel.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/UI/WinStreakChestConfig.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/UI/WinStreakChestFixedLayout.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/UDFramework/Plugins/MMKV/Scripts/Core/AndroidMMKV.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/UDFramework/Plugins/MMKV/Scripts/Core/BaseMMKV.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/UDFramework/Plugins/MMKV/Scripts/Core/iOSMMKV.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/UDFramework/Scripts/Utilities/CPlayerPrefs.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    }
+  ],
+  "limit": "只发现风险；不执行 Unity、不证明兼容、不审批人工结果、不自动接入 CI。"
+}

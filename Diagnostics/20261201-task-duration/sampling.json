@@ -1,0 +1,41 @@
+{
+  "asOf": "2026-12-01T21:55:37+08:00",
+  "afterReload": {
+    "from": "2026-12-01T20:29:07+08:00",
+    "cutoff": "2026-12-01T21:55:37+08:00",
+    "limit": 13,
+    "eligible": 0,
+    "measured": 0,
+    "medianWaitMinutes": null,
+    "medianAwakeMinutes": null,
+    "totalAwakeMinutes": null,
+    "tasks": []
+  },
+  "queue": {
+    "2.2.0": {
+      "states": {
+        "waiting": 13,
+        "unselected": 4
+      },
+      "selectedNotStarted": 0
+    },
+    "2.3.0": {
+      "states": {
+        "unselected": 8
+      },
+      "selectedNotStarted": 0
+    }
+  },
+  "inspectedTaskRecords": 110,
+  "newDirectorScopeCorrections": [],
+  "historicalConflictReference": {
+    "taskId": "0f2222c3-29cf-47fc-9273-506be9ed3d99",
+    "checkId": "R210-ANCHOR",
+    "firstReportedAt": "2026-11-26T00:38:32+08:00",
+    "dispatchAt": null,
+    "correctionRegisteredAt": "2026-11-26T02:21:32+08:00",
+    "resumedAt": "2026-11-26T02:22:29+08:00",
+    "use": "上线前历史对照；无首次发现后自动派发更正的现场回执。"
+  },
+  "cohortRule": "以重载后建单顺序取首批最多 13 个标准实施任务，对所有可交接样本逐项扣除 Mac 休眠；列出未交接项，同时记录托管、需求来源和方案模式。"
+}

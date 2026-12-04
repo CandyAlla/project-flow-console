@@ -1,0 +1,8 @@
+case 58 Dark nominal 6 actual 6 offset 0 minDE 0.112487057
+case 58 Light nominal 9 actual 9 offset 0 minDE 0.083863157
+case 59 Dark nominal 10 actual 10 offset 0 minDE 0.121482614
+case 59 Light nominal 10 actual 10 offset 0 minDE 0.120687567
+case 100 Dark nominal 6 actual 6 offset 0 minDE 0.112487057
+case 100 Light nominal 9 actual 9 offset 0 minDE 0.083863157
+{"status": "PASS", "checks": "source + independent Python logical model; C# NOT executed", "daily_records": 557, "anchor_combinations": 6684, "infeasible_fixed_anchors": 0, "sequence_fallbacks": 0, "max_search_nodes": 12, "seconds": 11.94}
+

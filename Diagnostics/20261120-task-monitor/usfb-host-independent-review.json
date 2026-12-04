@@ -1,0 +1,155 @@
+{
+  "reviewer": "/root/usfb_merged_host_evidence/merge_provenance_review",
+  "at": "2026-11-20T12:20:19.742635",
+  "verdict": "pass",
+  "scope": "Controller USFB host projection inheritance attribution only; not game feature acceptance",
+  "source_hashes": {
+    "baseline_host_projection_checks.py": "e137aba073367f56339952d936392efa66d81924c9f07f681f130c2308067809",
+    "tests/test_baseline_host_projection_checks.py": "f4829582357284dea613eca5ddecc821abe8167dc906119289af7106291f9072"
+  },
+  "original_requirement_review": [
+    "Approved USFB-11: external owners, fewer than1000 physical lines per host, no unrelated restructuring",
+    "USFB-13: preserve historical failure and provenance, do not treat unexecuted as passed, current business Review remains required"
+  ],
+  "actual_ancestry": {
+    "head": "94966a7e2cd5b1251cd90874e5867d7cf35d770e",
+    "start": "70b1199841187012b3f9c24401b4d0f18ae44062",
+    "first_parent": "76ebea8628348fdc963a5a968ea8a855bccd1897",
+    "second_parent": "ded95a62ed8e23bedae0c03e30dc765c90d9a6bf",
+    "unique_merge_base": "615898a64051277f2dbd2db479be7b1233d58ef6",
+    "first_parent_edges_checked": 6,
+    "paths": [
+      "Assets/Scripts/MainGame/UI/Composition/GamePanelSessionRefresh.cs",
+      "Assets/Scripts/MainGame/UI/GamePanel.cs"
+    ],
+    "mode": "100644",
+    "facts": "Both paths identical to approved baseline before merge and to second-parent blobs after merge; source additions are warm-color failure exit guards; no USFB ownership declared"
+  },
+  "checks_executed": [
+    {
+      "command": "Xcode Python3.9 -B -m unittest tests.test_baseline_host_projection_checks",
+      "passed": 19
+    },
+    {
+      "case": "independent ordinary task commit",
+      "rejected": true
+    },
+    {
+      "case": "independent temporary task edit then revert",
+      "rejected": true
+    },
+    {
+      "case": "independent manually edited merge result",
+      "rejected": true
+    },
+    {
+      "case": "independent unlisted incoming protected path",
+      "rejected": true
+    },
+    {
+      "case": "independent first-parent edited path then resolve to incoming",
+      "rejected": true
+    },
+    {
+      "case": "valid exact incoming merge",
+      "classified": true
+    },
+    {
+      "command": "Xcode Python3.9 targeted replacement, valid merge, ownership, mode tests after final fix",
+      "passed": 4
+    },
+    {
+      "case": "independent git replace override after final fix",
+      "rejected": true,
+      "prior_receipt_expired": true
+    },
+    {
+      "case": "actual immutable 44-input ancestry with final code",
+      "first_parent_edges": 6,
+      "pure_merges": 1,
+      "inherited_paths": [
+        "Assets/Scripts/MainGame/UI/Composition/GamePanelSessionRefresh.cs",
+        "Assets/Scripts/MainGame/UI/GamePanel.cs"
+      ]
+    }
+  ],
+  "closed_findings": [
+    {
+      "id": "USFB-HOST-IR-01",
+      "reason": "Explicit execution.taskChangedFiles owner was initially ignored; independently reproduced then verified rejected after fix."
+    },
+    {
+      "id": "USFB-HOST-IR-02",
+      "reason": "core.fileMode=false hid chmod755 and left cached receipt valid; independently reproduced then verified both classify/cache reject after fix."
+    },
+    {
+      "id": "USFB-HOST-IR-03",
+      "severity": "P2",
+      "title": "Immutable Git tree reads use inconsistent replacement semantics",
+      "detail": "_inherited_merges uses --no-replace-objects, while classify snapshot show/diff and projection baseline show do not. A real fixture with a valid merge plus git replace HEAD with a same-parent commit carrying altered GamePanel content was accepted. Ancestry proved original merge while worktree/snapshot used replacement content. Uniform no-replace Git reads or refusal of replacement refs is required, including freshness checks.",
+      "reproduced": true,
+      "resolution": "All Git reads now route through one --no-replace-objects helper; same real replacement fixture is rejected and old receipt expires. Four targeted tests pass under Python3.9."
+    }
+  ],
+  "exclusions": [
+    "No game-worktree writes, staging, commit, merge, task JSON/API mutations",
+    "No Unity/C#/native/device/build execution",
+    "Does not approve original host projection suite or assertions after first failure",
+    "Final functional Review and manual acceptance remain required"
+  ],
+  "findings": [],
+  "source_stability": true,
+  "verified_inheritance": {
+    "first_parent_commits": [
+      "94966a7e2cd5b1251cd90874e5867d7cf35d770e",
+      "76ebea8628348fdc963a5a968ea8a855bccd1897",
+      "b1435cee746cbd1b6b186aa59f9c6c442dcadbe0",
+      "615898a64051277f2dbd2db479be7b1233d58ef6",
+      "2414825a57d45821dc2f2827a910e8f66a1a29e2",
+      "2db4c0540dab4fbd8fa95d65e343e9fac2ce8f20"
+    ],
+    "merges": [
+      {
+        "commit": "94966a7e2cd5b1251cd90874e5867d7cf35d770e",
+        "first_parent": "76ebea8628348fdc963a5a968ea8a855bccd1897",
+        "incoming_parent": "ded95a62ed8e23bedae0c03e30dc765c90d9a6bf",
+        "merge_base": "615898a64051277f2dbd2db479be7b1233d58ef6",
+        "paths": [
+          "Assets/Scripts/MainGame/UI/Composition/GamePanelSessionRefresh.cs",
+          "Assets/Scripts/MainGame/UI/GamePanel.cs"
+        ],
+        "before": {
+          "Assets/Scripts/MainGame/UI/Composition/GamePanelSessionRefresh.cs": [
+            "100644",
+            "6ded70923d006e660dfb65fed2a114442aaebcbe"
+          ],
+          "Assets/Scripts/MainGame/UI/GamePanel.cs": [
+            "100644",
+            "50630bd2520643dabef3a827427374da8ef335c4"
+          ]
+        },
+        "inherited": {
+          "Assets/Scripts/MainGame/UI/Composition/GamePanelSessionRefresh.cs": [
+            "100644",
+            "17df7b0c910f9ed9cbe55e9856059eb951471f26"
+          ],
+          "Assets/Scripts/MainGame/UI/GamePanel.cs": [
+            "100644",
+            "29cf9dfeaf0687dd7a40c50a616a5ca57c713a14"
+          ]
+        }
+      }
+    ],
+    "tree_digests": {
+      "2414825a57d45821dc2f2827a910e8f66a1a29e2": "12e84b560982f1614fa2916302706299181a61e57c8f8b42480d34e5dc50db55",
+      "2db4c0540dab4fbd8fa95d65e343e9fac2ce8f20": "12e84b560982f1614fa2916302706299181a61e57c8f8b42480d34e5dc50db55",
+      "615898a64051277f2dbd2db479be7b1233d58ef6": "12e84b560982f1614fa2916302706299181a61e57c8f8b42480d34e5dc50db55",
+      "70b1199841187012b3f9c24401b4d0f18ae44062": "12e84b560982f1614fa2916302706299181a61e57c8f8b42480d34e5dc50db55",
+      "76ebea8628348fdc963a5a968ea8a855bccd1897": "12e84b560982f1614fa2916302706299181a61e57c8f8b42480d34e5dc50db55",
+      "94966a7e2cd5b1251cd90874e5867d7cf35d770e": "fb14fef080d5c768944752529ac475b1c824da976c5a02228032cf5ff20e16df",
+      "b1435cee746cbd1b6b186aa59f9c6c442dcadbe0": "12e84b560982f1614fa2916302706299181a61e57c8f8b42480d34e5dc50db55",
+      "ded95a62ed8e23bedae0c03e30dc765c90d9a6bf": "fb14fef080d5c768944752529ac475b1c824da976c5a02228032cf5ff20e16df"
+    }
+  },
+  "conclusion": "No unresolved findings in this controller-only attribution extension. Original host scanner stays failed; only exact historical applicability notice is eligible. Full USFB business checks and independent functional Review remain mandatory."
+}

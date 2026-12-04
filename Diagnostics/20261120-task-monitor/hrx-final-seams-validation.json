@@ -1,0 +1,93 @@
+{
+  "task_id": "345691c6-413c-41f5-9ec0-3bb7c82b3004",
+  "python": "3.9.6 (default, May 22 2026, 11:13:45) \n[Clang 21.0.0 (clang-2100.1.1.101)]",
+  "launch_path": "/usr/bin:/bin",
+  "classified": true,
+  "fresh": true,
+  "basis": {
+    "worktree": "/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_hard-level-return-cross-cleanup_345691c6",
+    "head": "5325ccf7be1a55d35e3553e864d58a0496565434",
+    "code_digest": "860a69daa2a24dc03fcb5954bf9dc41ecaa9f654a2542169fcc80d33ddbe39ef",
+    "plan_digest": "a850993ed64e56a3868f5c276c577f216975c141421e8fffba9a1b6b45d76226",
+    "attachment_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  "runner_sha256": "00b52012311e0975adeae49a393c8568c38205b5564c312e6a4bde43a4845379",
+  "trusted_seam_scripts": {
+    "Tools/HardReturnX/verify_legacy_adaptations.py": "cecb2c01cae43fd0b09d672923446e78b13f3429e3968894754de5e5d3606285",
+    "Tools/HardReturnX/verify_task_seams.py": "b52ebc8d256f6ba3d7e451e8fa83841fea26aeb9ba022b63add503f2ba0855bf"
+  },
+  "checks": [
+    {
+      "name": "source-contracts",
+      "status": "FAIL"
+    },
+    {
+      "name": "tool-locations",
+      "status": "FAIL"
+    },
+    {
+      "name": "production-scope",
+      "status": "FAIL"
+    },
+    {
+      "name": "meta",
+      "status": "PASS"
+    },
+    {
+      "name": "frozen-evidence",
+      "status": "PASS"
+    },
+    {
+      "name": "negative-controls",
+      "status": "BLOCKED"
+    }
+  ],
+  "counts": {
+    "protected": 685,
+    "historical_input_drift": 281,
+    "current_drift": 282,
+    "unchanged_inherited": 269,
+    "task_overlap": 13,
+    "additional_drift": 1,
+    "removed_drift": 0
+  },
+  "task_overlap": [
+    "Assets/Scripts/MainGame/App/ApplicationMgr.cs",
+    "Assets/Scripts/MainGame/DailyChallenge/DailyChallengeSaveService.cs",
+    "Assets/Scripts/MainGame/Runtime/BoardInteraction/BoardInteractionCoordinator.cs",
+    "Assets/Scripts/MainGame/Runtime/Composition/GameBoardRefresh.cs",
+    "Assets/Scripts/MainGame/Runtime/Composition/GameHostLifecycle.cs",
+    "Assets/Scripts/MainGame/Runtime/Composition/GameViewModules.cs",
+    "Assets/Scripts/MainGame/Runtime/GameController.cs",
+    "Assets/Scripts/MainGame/Runtime/HighActivityDifficultyFloorCoordinator.cs",
+    "Assets/Scripts/MainGame/Runtime/ReturningUserSavedLevelCoordinator.cs",
+    "Assets/Scripts/MainGame/Runtime/SkillScore/SkillScoreCoordinator.cs",
+    "Assets/Scripts/MainGame/Save/GameSnapshot.cs",
+    "Assets/Scripts/MainGame/UI/Composition/GameInteractionBindingsFactory.cs",
+    "Assets/Scripts/MainGame/UI/Composition/GameToolBindingsFactory.cs"
+  ],
+  "seam_log": [
+    "PASS task preservation: 13 exact owners, 26 seam/remainder mutations rejected; comments accepted",
+    "PASS bounded adaptations: 5 relocated policies + pipeline core; 6 semantic mutations rejected; comments accepted",
+    "PASS applicable migration contracts: 23 policies/methods + 3 pipeline stages; 10 DDA source/priority/freeze mutations rejected; comments accepted"
+  ],
+  "tests": {
+    "command": "/Applications/Xcode.app/Contents/Developer/usr/bin/python3 -B -m unittest tests.test_baseline_hrx_structure_checks",
+    "passed": 19
+  },
+  "evidence": [
+    "服务端固定 p12 扫描器重跑六项：三项失败、两项通过、原负例因前置失败仍未执行；原失败未改写为通过。",
+    "source-contracts 与 R4 首错在 current 和工作树创建起点重现；其非任务接缝输入保持任务起点内容。",
+    "范围归因：任务起点 281 项偏差；当前 282 项，其中 269 项未变，13 项为获批接缝（新增旧映射偏差 1 项）。",
+    "13 个接缝与任务前完整文件余部独立比对通过，26 个接缝/余部反例被拒；局部迁移适配 6 个及 DDA 10 个反例被拒。",
+    "依据批准 Plan 的旧结构历史映射适用范围单独记录；后续旧映射断言、原 36 个负例、独立 Review 和人工验收不宣称通过。"
+  ],
+  "source_review": [
+    "All 13 full-file expectations derive from immutable task creation ref plus individually specified additions; current source never defines expected baseline.",
+    "P2 pointer dispatch only calls existing target PlaceCat double-tap while the general input branch always returns; ordinary painting, pointer-enter, FTUE and arbitrary cells remain denied.",
+    "Binding retains NewSkillGuide, ending review, SuperHint, Draft, feature and controller other-lock gates; first and second taps use unchanged BoardDoubleTapCoordinator and HintUseCoordinator.",
+    "Isolated scanner and parent Git reads explicitly ignore local replace refs; representative fixture confirmed actual fixed task-start content.",
+    "Original p12 remains failed; original 36 negatives remain unexecuted; C07 and manual acceptance are not passed by this assessor."
+  ],
+  "source_manifest_rechecked_after_F03_docs": true
+}

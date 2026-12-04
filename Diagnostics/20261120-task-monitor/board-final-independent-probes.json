@@ -1,0 +1,75 @@
+{
+  "status": "passed",
+  "layer": "read-only source semantics and independent numerical calculations; CSharpExecuted=false",
+  "original_requirement_sha256": "3fccd5f7f56f6c8ef43c62604015b2a587f67630345d9f7955545c5ae08cf124",
+  "palette_from_original_embedded_table": [
+    "D97983",
+    "DE85B5",
+    "F2BECA",
+    "EFA36F",
+    "DEBE59",
+    "B5D39A",
+    "55ADA0",
+    "76BCD8",
+    "BAC9DC",
+    "627CB0",
+    "A087CA",
+    "AD795D"
+  ],
+  "anchors_from_original_requirement": [
+    "DEBE59",
+    "A087CA",
+    "B5D39A",
+    "D97983",
+    "76BCD8",
+    "EFA36F"
+  ],
+  "all_66_pair_distance_checks": true,
+  "forbidden_pairs": [
+    {
+      "a": "D97983",
+      "b": "DE85B5",
+      "distance": 0.069712797143436
+    }
+  ],
+  "approved_baseline_legacy_solver_equivalence": true,
+  "original_early_rng_counterexample": {
+    "stream": [
+      0.25,
+      0.75
+    ],
+    "existing_old_group": 2,
+    "existing_fixed_group": 1
+  },
+  "target_projection": {
+    "warm_first_anchor": "DEBE59",
+    "control_first_anchor": "EBC360",
+    "mainline_Daily_survival_bind_and_refresh": "separate Level-based control projection"
+  },
+  "unique_unity_metadata": [
+    {
+      "path": "Assets/Editor/MainGame/WarmBoardColorSelfCheck.cs",
+      "guid": "4488762faaa04df598f669e17798721f"
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Core/LevelColorExperimentEligibility.cs",
+      "guid": "57c0af5102fd4267a8009cf3a35999c4"
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Model/WarmBoardColorState.cs",
+      "guid": "393b170dd57d4665ada60abc4279c3b5"
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/LevelColorBoardIdentity.cs",
+      "guid": "3d505976eb0442b18b6031bcd43b46ad"
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/WarmBoardColorStore.cs",
+      "guid": "8e1dc374236946649389e5a8029eb997"
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/LevelTargetPalette.cs",
+      "guid": "8ce7f0bed39e4ec0a940cba905bb9d82"
+    }
+  ]
+}

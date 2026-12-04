@@ -1,0 +1,3953 @@
+{
+  "checkedAt": "2026-12-04T15:10:44+08:00",
+  "project": "Pawdoku 本地控制台",
+  "baselineCommitForTestComparisons": "3988fb6f7f7133c6c4d5152affa20753e6944461",
+  "sourceSha256": {
+    "baseline_log_checks.py": "6126404522e510ba1207bfdefce76a43ada03be98fed3a6fa0092a62afb958bd",
+    "delivery_handoff.py": "05adf9d8f7e859b3b2206907f950b70989f86892b91e6cc7d7cebb8f9ac68d45",
+    "commit_handoff.py": "06633d3502876c6b2efc2ca288917465917bce97722132fdd69d2fce89c25370",
+    "approved_case_steps.py": "c680869368960895e859d7379856472eb58a42de46d066e955fa21b2480e418b",
+    "save_upgrade_checks.py": "8776b00a6bade9195f180f17795207391ae0c2343917bf8cf6786f5d0d62e692",
+    "recovery_issue_identity.py": "490f5ff9f8d038138e05b686e1fc114250a47c52df09f00910e4d8b18ce93c3c",
+    "discussion_handoffs.py": "2f242aa0d58a3519febc6535fcb4b1c1d8521792d1848daac8f78abc5609bcf6",
+    "discussion_presentation.py": "fc6dc1472ff5c75c8f731b586a68489e07db23d5c8e590d27d8548a7ba51f412",
+    "schemas/discussion.schema.json": "0bbac9ea2c79958ccb6559590f932f31208a730713a3ac80d208f6b6cca17f90",
+    "server.py": "e02ba7e569685c94126505b079384a47f85672ed4e124705799c41cb647059d4",
+    "task_manager.py": "9fa9f7da72bb04f997ba28c74b3e9a732dd1e3cab44ae26f813baf4766ec71fd",
+    "director_execution.py": "ba18e675b612db9292f5a2771092767596024e46f384614f0f84d2effe17bb19",
+    "commit_operations.py": "f8d02ac2955a288b28a20b7dbae2c862c8d34719f3c5140b0b6502edfb2d0307",
+    "app.js": "32d72008555e979c26d94bbe1085ffcca6f90921399dbc8d23b5dc715136cf47",
+    "index.html": "7082b2dc4950fb6ce35de6d5813a145e2b3a6d9bcfe632f8f958e34f74292e63"
+  },
+  "workerRefresh": {
+    "checkedAt": "2026-12-04T14:35:52+08:00",
+    "oldPid": 27554,
+    "newPid": 32331,
+    "before": {
+      "deliveryHandoffs": false,
+      "reviewedCommitAuthorization": false,
+      "discussionCheckUpdates": true
+    },
+    "after": {
+      "deliveryHandoffs": true,
+      "reviewedCommitAuthorization": true,
+      "discussionCheckUpdates": true
+    },
+    "jobsBefore": {
+      "runningJobs": 0,
+      "queuedJobs": 0
+    },
+    "jobsAfter": {
+      "runningJobs": 0,
+      "queuedJobs": 0
+    },
+    "handoffs": [
+      {
+        "title": "cloudx增加底价",
+        "version": "2.2.0",
+        "planReady": false,
+        "planBlocked": false,
+        "platforms": [
+          "android",
+          "ios"
+        ],
+        "branch": "feature/2.2.0_android",
+        "branchSource": "base",
+        "commit": "8b044da4e6c359605b551eb229b008d9dd2e3447",
+        "head": "3f779933250c51ffb7ab0cfab646b30737412ec3",
+        "included": true
+      },
+      {
+        "title": "Delay  iOS主屏幕快捷操作自定义选项",
+        "version": "2.3.0",
+        "planReady": false,
+        "planBlocked": false,
+        "platforms": [],
+        "branch": null,
+        "branchSource": null,
+        "commit": "",
+        "head": null,
+        "included": null
+      },
+      {
+        "title": "【双端】逢10关插页广告位置提前播",
+        "version": "2.3.0",
+        "planReady": false,
+        "planBlocked": false,
+        "platforms": [
+          "android",
+          "ios"
+        ],
+        "branch": "worktree/feature-2.3.0",
+        "branchSource": "version",
+        "commit": "4dc739def65b52e22d590a8e423b8657d504ec25",
+        "head": "681bf33e3d12a2bf265b020fcd11918a426b4601",
+        "included": false
+      },
+      {
+        "title": "回流之后提供情绪价值的动画 ⭐",
+        "version": "2.3.0",
+        "planReady": false,
+        "planBlocked": false,
+        "platforms": [
+          "android",
+          "ios"
+        ],
+        "branch": "worktree/feature-2.3.0",
+        "branchSource": "version",
+        "commit": "43793e40962c05603ac162874684bd03fdf89896",
+        "head": "681bf33e3d12a2bf265b020fcd11918a426b4601",
+        "included": true
+      }
+    ]
+  },
+  "observedTaskStates": [
+    {
+      "title": "【双端】逢10关插页广告位置提前播",
+      "stage": "verify",
+      "currentStatus": null,
+      "activeJob": null,
+      "manualApproved": false,
+      "gitCommitted": true,
+      "claim": null,
+      "devices": "waiting_build",
+      "mode": "device_after_commit"
+    },
+    {
+      "title": "回流之后提供情绪价值的动画 ⭐",
+      "stage": "verify",
+      "currentStatus": null,
+      "activeJob": null,
+      "manualApproved": false,
+      "gitCommitted": true,
+      "claim": null,
+      "devices": "waiting_build",
+      "mode": "device_after_commit"
+    },
+    {
+      "title": "Delay  iOS主屏幕快捷操作自定义选项",
+      "stage": "commit",
+      "currentStatus": null,
+      "activeJob": null,
+      "manualApproved": false,
+      "gitCommitted": false,
+      "claim": null,
+      "devices": null,
+      "mode": "device_after_commit"
+    },
+    {
+      "title": "android - paul 二期",
+      "stage": "verify",
+      "currentStatus": null,
+      "activeJob": null,
+      "manualApproved": false,
+      "gitCommitted": false,
+      "claim": null,
+      "devices": null,
+      "mode": "manual_before_commit"
+    },
+    {
+      "title": "cloudx增加底价",
+      "stage": "verify",
+      "currentStatus": null,
+      "activeJob": null,
+      "manualApproved": false,
+      "gitCommitted": true,
+      "claim": null,
+      "devices": "waiting_build",
+      "mode": "device_after_commit"
+    }
+  ],
+  "historicalReplays": [
+    "首次实施报告在隔离任务中回放。Daily3 同一组 10 项在基线与候选均复现；原失败记录保留。iOS、Paul、CloudX 的升级诊断保留退出码 2，仅有获批且精确匹配的平台和用例可转待验收。",
+    "以现有收据模拟新分类：回流动画的三个业务决定直接呈现，iOS 快捷操作的技术查证继续进行。新分类并非声称当时模型已经生成了相同字段。",
+    "临时 Git 仓库覆盖授权、撤销、竞争、重启、外部提交、部分暂存、需求或方案变化和已批准验收要求；未触发真实任务的提交或登记。"
+  ],
+  "browserChecks": {
+    "isolated": [
+      "在真实浏览器打开审批与出包，保存并重读方案审阅预约、出包时间。",
+      "读取隔离 Git 分支和 SHA 的祖先关系。",
+      "并发安排的过期更新收到 HTTP 400，已保存的新值保留。"
+    ],
+    "liveReadOnly": [
+      "通过实际本地 Hub 打开 Pawdoku 审批与出包对话框。",
+      "界面包含 CloudX 任务及逢 10 关任务的分支缺少提交提示。"
+    ]
+  },
+  "selectedRegressionResults": {
+    "test_delivery_handoff": {
+      "tests": 5,
+      "outcome": "OK"
+    },
+    "test_commit_handoff": {
+      "tests": 12,
+      "outcome": "OK"
+    },
+    "test_commit_handoff_log_scope": {
+      "tests": 4,
+      "outcome": "OK"
+    },
+    "test_discussion_handoffs": {
+      "tests": 6,
+      "outcome": "OK"
+    },
+    "test_native_check_schema": {
+      "tests": 14,
+      "outcome": "OK"
+    },
+    "test_discussion_rule_repair": {
+      "tests": 28,
+      "outcome": "OK"
+    },
+    "test_save_upgrade_routing_flow": {
+      "tests": 6,
+      "outcome": "OK"
+    },
+    "test_scoped_manual_case_flow": {
+      "tests": 12,
+      "outcome": "OK"
+    },
+    "test_baseline_daily3_checks": {
+      "tests": 6,
+      "outcome": "OK"
+    },
+    "test_task_queue_ui": {
+      "tests": 5,
+      "outcome": "OK"
+    },
+    "test_workflow_gate_ui": {
+      "tests": 31,
+      "outcome": "OK"
+    },
+    "test_commit_operations": {
+      "tests": 18,
+      "outcome": "OK"
+    },
+    "targeted-v12-to-v13-policy": {
+      "tests": 1,
+      "outcome": "OK"
+    },
+    "targeted-v13-authorization": {
+      "tests": 1,
+      "outcome": "OK"
+    },
+    "targeted-v13-recovery-policy": {
+      "tests": 4,
+      "outcome": "OK"
+    },
+    "rules-ui-final": {
+      "tests": 19,
+      "outcome": "OK"
+    },
+    "deep-link-final": {
+      "tests": 11,
+      "outcome": "OK"
+    },
+    "codex-repair-ui-final": {
+      "tests": 15,
+      "outcome": "OK"
+    },
+    "post-adoption-failed-boundaries": {
+      "tests": 3,
+      "outcome": "OK"
+    },
+    "discussionBothConnectionModesAndRelated": {
+      "tests": 52,
+      "outcome": "OK"
+    }
+  },
+  "suite": {
+    "modulesExpected": 295,
+    "modulesFinished": 295,
+    "testMethodsRun": 4009,
+    "firstPassFailedModules": [
+      "test_acceptance_queue_rejection",
+      "test_baseline_skill_flow",
+      "test_blocker_recovery_ui",
+      "test_business_evidence_reuse",
+      "test_check_adapter_recovery_flow",
+      "test_codex_execution_recovery",
+      "test_codex_repair_ui",
+      "test_commit_baseline_continuity",
+      "test_commit_blocker_messages",
+      "test_commit_business_recheck",
+      "test_commit_business_repair",
+      "test_commit_business_repair_review_handoff",
+      "test_commit_check_working",
+      "test_commit_merge_provenance",
+      "test_commit_repair_maintenance_scope",
+      "test_commit_working_recheck",
+      "test_controller",
+      "test_device_commit_gate",
+      "test_entry_check_recovery",
+      "test_execution_continuation",
+      "test_knowledge_flow",
+      "test_knowledge_usage_contract",
+      "test_knowledge_usage_integration",
+      "test_manual_completion",
+      "test_post_adoption_reconciliation",
+      "test_recovery_end_to_end",
+      "test_required_evidence_flow",
+      "test_review_recovery",
+      "test_rule_review_auto",
+      "test_scoped_evidence_flow",
+      "test_task_deep_link",
+      "test_task_rules_flow",
+      "test_task_rules_ui"
+    ],
+    "failuresAfterTargetedRerun": {
+      "test_blocker_recovery_ui": {
+        "test_blocker_recovery_ui.BlockerRecoveryUiTests.test_automatic_recovery_note_enables_one_submit_and_preserves_failure_draft": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_blocker_recovery_ui.BlockerRecoveryUiTests.test_external_evidence_refresh_is_explicit_and_does_not_change_gates_locally": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_blocker_recovery_ui.BlockerRecoveryUiTests.test_ready_recovery_without_legacy_blockers_still_uses_server_recheck": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_blocker_recovery_ui.BlockerRecoveryUiTests.test_recheck_captures_current_field_and_clears_only_after_success": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        }
+      },
+      "test_controller": {
+        "test_controller.ControllerTests.test_app_server_progress_extends_idle_timeout": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "requirement_flow_server.ExecutionServiceError"
+          ]
+        },
+        "test_controller.ControllerTests.test_app_server_turn_closes_only_its_client_on_every_exit": {
+          "failingAssertions": 2,
+          "alsoFailedOnHead": 2,
+          "sameErrorMessageOnHead": 2,
+          "exceptions": [
+            "requirement_flow_server.ExecutionServiceError"
+          ]
+        },
+        "test_controller.ControllerTests.test_app_server_turn_uses_installed_workspace_policy_shape": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "requirement_flow_server.ExecutionServiceError"
+          ]
+        },
+        "test_controller.ControllerTests.test_knowledge_review_only_updates_runtime_and_aggregates_source_task": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "requirement_flow_server.WorkflowError"
+          ]
+        },
+        "test_controller.ControllerTests.test_missing_codex_is_reported_as_workflow_error": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "ValueError"
+          ]
+        },
+        "test_controller.ControllerTests.test_reset_execution_session_keeps_memory_but_drops_resume_thread": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "KeyError"
+          ]
+        },
+        "test_controller.ControllerTests.test_shared_memory_publish_requires_approval_and_redacts_local_roots": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "requirement_flow_server.WorkflowError"
+          ]
+        },
+        "test_controller.ControllerTests.test_structured_codex_error_keeps_the_actionable_stderr_lines": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "TypeError"
+          ]
+        },
+        "test_controller.ControllerTests.test_structured_codex_error_prioritizes_json_and_deduplicates_stderr": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "TypeError"
+          ]
+        },
+        "test_controller.ControllerTests.test_structured_codex_reports_empty_result_clearly": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "TypeError"
+          ]
+        },
+        "test_controller.ControllerTests.test_structured_codex_reports_stdout_error_without_stderr": {
+          "failingAssertions": 2,
+          "alsoFailedOnHead": 2,
+          "sameErrorMessageOnHead": 2,
+          "exceptions": [
+            "TypeError"
+          ]
+        },
+        "test_controller.ControllerTests.test_structured_codex_turn_failed_rejects_output_even_with_zero_exit": {
+          "failingAssertions": 2,
+          "alsoFailedOnHead": 2,
+          "sameErrorMessageOnHead": 2,
+          "exceptions": [
+            "TypeError"
+          ]
+        },
+        "test_controller.ControllerTests.test_structured_codex_uses_agent_message_when_output_file_is_empty": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "TypeError"
+          ]
+        },
+        "test_controller.ControllerTests.test_bugfix_execution_stays_in_bugfix_module_and_does_not_reexecute_plan": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_controller.ControllerTests.test_execution_job_retries_failed_review_without_rerunning_implementation": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_controller.ControllerTests.test_execution_prompt_requires_minimum_steps_detailed_cases_and_logs": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_controller.ControllerTests.test_frontend_task_notifications_are_opt_in_and_deduplicated": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_controller.ControllerTests.test_health_does_not_spawn_empty_codex_command": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_controller.ControllerTests.test_lark_links_default_to_manual_import_without_accepting_spoofed_hosts": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_controller.ControllerTests.test_manual_verification_rework_persists_and_rehydrates_checks": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_controller.ControllerTests.test_poll_refreshes_when_runtime_state_changes_within_same_second": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_controller.ControllerTests.test_prompt_references_large_memory_by_path_and_hash": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 0,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_controller.ControllerTests.test_quick_acceptance_fix_keeps_unaffected_manual_checks": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_controller.ControllerTests.test_shared_memory_unpublish_keeps_local_state_when_remote_update_fails": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        }
+      },
+      "test_recovery_end_to_end": {
+        "test_recovery_end_to_end.RecoveryEndToEndTests.test_existing_fix_with_no_retest_enters_manual_acceptance_without_reimplementing": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_recovery_end_to_end.RecoveryEndToEndTests.test_fast_mode_cannot_skip_an_existing_standard_review_failure": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_recovery_end_to_end.RecoveryEndToEndTests.test_implementation_service_error_is_not_automatically_replayed_as_a_read_only_check": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_recovery_end_to_end.RecoveryEndToEndTests.test_persistent_service_outage_exhausts_three_retries_without_resetting_budget_or_evidence": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_recovery_end_to_end.RecoveryEndToEndTests.test_real_business_failure_survives_optimistic_classification_and_unrelated_passing_repair": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        }
+      },
+      "test_task_rules_flow": {
+        "test_task_rules_flow.TaskRulesFlowTests.test_fast_request_after_bad_review_only_retries_standard_review_and_restores_acceptance": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_task_rules_flow.TaskRulesFlowTests.test_new_result_header_cannot_recertify_old_passed_check_after_rule_change": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_task_rules_flow.TaskRulesFlowTests.test_normal_exclusion_and_existing_fix_automatically_resume_once_under_same_rules": {
+          "failingAssertions": 2,
+          "alsoFailedOnHead": 2,
+          "sameErrorMessageOnHead": 2,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_task_rules_flow.TaskRulesFlowTests.test_standard_worker_retains_wrong_or_missing_review_digest_without_entering_acceptance": {
+          "failingAssertions": 2,
+          "alsoFailedOnHead": 2,
+          "sameErrorMessageOnHead": 2,
+          "exceptions": [
+            "AssertionError"
+          ]
+        }
+      },
+      "test_knowledge_usage_integration": {
+        "test_knowledge_usage_integration.KnowledgeUsageIntegrationTests.test_app_actual_submission_enforces_same_usage_schema": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_knowledge_usage_integration.KnowledgeUsageIntegrationTests.test_cli_actual_prompt_and_schema_drive_supplied_ids": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_knowledge_usage_integration.KnowledgeUsageIntegrationTests.test_commit_gate_stops_before_git_writes_when_evidence_is_missing": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_knowledge_usage_integration.KnowledgeUsageIntegrationTests.test_confirm_and_original_manual_acceptance_complete_separate_requirements": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_knowledge_usage_integration.KnowledgeUsageIntegrationTests.test_confirm_api_rejects_stale_digest_without_granting_confirmation": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_knowledge_usage_integration.KnowledgeUsageIntegrationTests.test_confirmed_local_withdrawal_invalidates_existing_usage_without_touching_legacy": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_knowledge_usage_integration.KnowledgeUsageIntegrationTests.test_fabricated_usage_id_cannot_create_adoption": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_knowledge_usage_integration.KnowledgeUsageIntegrationTests.test_failed_launch_and_cancel_before_launch_never_claim_provision": {
+          "failingAssertions": 3,
+          "alsoFailedOnHead": 3,
+          "sameErrorMessageOnHead": 3,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_knowledge_usage_integration.KnowledgeUsageIntegrationTests.test_file_change_cannot_reuse_previous_manual_confirmation": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_knowledge_usage_integration.KnowledgeUsageIntegrationTests.test_manual_acceptance_does_not_waive_missing_knowledge_evidence": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_knowledge_usage_integration.KnowledgeUsageIntegrationTests.test_omitted_supplied_item_leaves_a_visible_contract_gap": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_knowledge_usage_integration.KnowledgeUsageIntegrationTests.test_original_acceptance_finishes_an_independent_reviews_explicit_pending_case": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_knowledge_usage_integration.KnowledgeUsageIntegrationTests.test_reported_pass_needs_the_actual_matching_command": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_knowledge_usage_integration.KnowledgeUsageIntegrationTests.test_toolless_reports_fail_in_both_transports_and_do_not_adopt": {
+          "failingAssertions": 2,
+          "alsoFailedOnHead": 2,
+          "sameErrorMessageOnHead": 2,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_knowledge_usage_integration.KnowledgeUsageIntegrationTests.test_truncated_context_is_not_counted_as_provided": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_knowledge_usage_integration.KnowledgeUsageIntegrationTests.test_unavailable_recall_is_not_empty_and_preserves_existing_actions": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        }
+      },
+      "test_codex_execution_recovery": {
+        "test_codex_execution_recovery.CodexExecutionRecoveryTests.test_review_retry_uses_fresh_session_even_when_input_digest_matches": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        }
+      },
+      "test_review_recovery": {
+        "test_review_recovery.ReviewRecoveryTests.test_standard_review_findings_trigger_one_scoped_repair_then_independent_review": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        }
+      },
+      "test_execution_continuation": {
+        "test_execution_continuation.ExecutionContinuationTests.test_empty_needs_fix_reports_continue_read_only_across_batches_until_pass": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "KeyError"
+          ]
+        }
+      },
+      "test_device_commit_gate": {
+        "test_device_commit_gate.DeviceCommitGateTests.test_changed_task_signature_cannot_reuse_confirmed_receipt": {
+          "failingAssertions": 3,
+          "alsoFailedOnHead": 3,
+          "sameErrorMessageOnHead": 3,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_device_commit_gate.DeviceCommitGateTests.test_changed_worktree_digest_requires_current_baseline_evidence": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        }
+      },
+      "test_commit_baseline_continuity": {
+        "test_commit_baseline_continuity.CommitBaselineContinuityTests.test_new_plan_requirement_for_global_log_success_stays_blocking": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        }
+      },
+      "test_business_evidence_reuse": {
+        "test_business_evidence_reuse.BusinessEvidenceReuseTests.test_normal_execution_is_not_rebound_and_fresh_six_file_business_receipt_is_reusable": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        }
+      },
+      "test_knowledge_flow": {
+        "test_knowledge_flow.KnowledgeFlowTests.test_archived_scope_management_and_published_lock": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "server.WorkflowError"
+          ]
+        },
+        "test_knowledge_flow.KnowledgeFlowTests.test_duplicate_import_preserves_local_decision_and_changed_version_is_new": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "server.WorkflowError"
+          ]
+        },
+        "test_knowledge_flow.KnowledgeFlowTests.test_encoded_entry_api_and_invalid_package_return_structured_response": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AttributeError"
+          ]
+        },
+        "test_knowledge_flow.KnowledgeFlowTests.test_http_export_import_review_and_reexport_round_trip": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "urllib.error.HTTPError"
+          ]
+        },
+        "test_knowledge_flow.KnowledgeFlowTests.test_hub_pending_count_includes_imported_knowledge": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "server.WorkflowError"
+          ]
+        },
+        "test_knowledge_flow.KnowledgeFlowTests.test_import_into_selected_project_requires_review_and_preserves_provenance": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "server.WorkflowError"
+          ]
+        },
+        "test_knowledge_flow.KnowledgeFlowTests.test_imported_publication_uses_recipient_team_and_scope_and_unpublish_is_atomic": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "server.WorkflowError"
+          ]
+        },
+        "test_knowledge_flow.KnowledgeFlowTests.test_no_origin_or_hub_is_required_to_export_or_import": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "server.WorkflowError"
+          ]
+        }
+      },
+      "test_rule_review_auto": {
+        "test_rule_review_auto.RuleReviewAutomaticRecoveryTests.test_changed_code_user_input_or_real_failure_during_retry_cannot_adopt_old_review": {
+          "failingAssertions": 3,
+          "alsoFailedOnHead": 3,
+          "sameErrorMessageOnHead": 3,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_rule_review_auto.RuleReviewAutomaticRecoveryTests.test_current_review_findings_receive_only_the_existing_scoped_repair_budget": {
+          "failingAssertions": 2,
+          "alsoFailedOnHead": 2,
+          "sameErrorMessageOnHead": 2,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_rule_review_auto.RuleReviewAutomaticRecoveryTests.test_missing_or_wrong_digest_retries_read_only_and_preserves_original_report": {
+          "failingAssertions": 2,
+          "alsoFailedOnHead": 2,
+          "sameErrorMessageOnHead": 2,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_rule_review_auto.RuleReviewAutomaticRecoveryTests.test_second_wrong_digest_waits_without_polling_or_forging_acceptance": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_rule_review_auto.RuleReviewAutomaticRecoveryTests.test_stale_needs_fix_findings_are_re_reviewed_before_any_repair": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_rule_review_auto.RuleReviewAutomaticRecoveryTests.test_transport_exhaustion_does_not_reset_rule_retry_or_replay_implementation": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_rule_review_auto.RuleReviewAutomaticRecoveryTests.test_transport_retry_has_separate_budget_and_resumes_rule_review_without_implementation": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        }
+      },
+      "test_baseline_skill_flow": {
+        "test_baseline_skill_flow.BaselineSkillFlowTests.test_approval_reobserves_skill_checker_and_rejects_a_changed_checker": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_baseline_skill_flow.BaselineSkillFlowTests.test_both_assessments_reach_manual_verification_without_erasing_either_failure": {
+          "failingAssertions": 2,
+          "alsoFailedOnHead": 2,
+          "sameErrorMessageOnHead": 2,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_baseline_skill_flow.BaselineSkillFlowTests.test_get_and_review_drop_only_the_assessment_whose_check_changed": {
+          "failingAssertions": 2,
+          "alsoFailedOnHead": 2,
+          "sameErrorMessageOnHead": 2,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_baseline_skill_flow.BaselineSkillFlowTests.test_ignored_cache_change_invalidates_skill_display_without_running_checker": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_baseline_skill_flow.BaselineSkillFlowTests.test_manual_approval_requires_cases_and_preserves_both_failed_results": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_baseline_skill_flow.BaselineSkillFlowTests.test_same_check_id_with_different_scope_does_not_receive_baseline_display_index": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_baseline_skill_flow.BaselineSkillFlowTests.test_skill_assessment_does_not_require_or_invent_a_log_failure": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_baseline_skill_flow.BaselineSkillFlowTests.test_source_change_invalidates_both_cached_assessments_for_get_and_review": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_baseline_skill_flow.BaselineSkillFlowTests.test_unrelated_baselines_do_not_waive_a_compile_failure": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        }
+      },
+      "test_manual_completion": {
+        "test_manual_completion.ManualCompletionTests.test_http_complete_read_reopen_and_existing_knowledge_review": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        }
+      },
+      "test_commit_blocker_messages": {
+        "test_commit_blocker_messages.CommitBlockerMessageTests.test_a_failed_check_classified_as_notice_does_not_become_a_blocker_again": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AttributeError"
+          ]
+        },
+        "test_commit_blocker_messages.CommitBlockerMessageTests.test_device_gate_does_not_direct_user_to_precommit_button": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AttributeError"
+          ]
+        },
+        "test_commit_blocker_messages.CommitBlockerMessageTests.test_fast_skipped_review_is_allowed_but_standard_skipped_review_is_not": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AttributeError"
+          ]
+        },
+        "test_commit_blocker_messages.CommitBlockerMessageTests.test_fresh_projection_supplies_only_the_matching_blocking_reason_and_action": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AttributeError"
+          ]
+        },
+        "test_commit_blocker_messages.CommitBlockerMessageTests.test_historical_failure_has_short_cause_and_keeps_full_evidence_in_ledger": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AttributeError"
+          ]
+        },
+        "test_commit_blocker_messages.CommitBlockerMessageTests.test_incomplete_execution_keeps_its_specific_cause_visible": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AttributeError"
+          ]
+        },
+        "test_commit_blocker_messages.CommitBlockerMessageTests.test_lists_implementation_blockers_and_open_issues_with_actionable_ids": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AttributeError"
+          ]
+        },
+        "test_commit_blocker_messages.CommitBlockerMessageTests.test_many_large_failures_fit_a_short_toast_and_indicate_omitted_items": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AttributeError"
+          ]
+        },
+        "test_commit_blocker_messages.CommitBlockerMessageTests.test_missing_cases_keeps_existing_gate": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AttributeError"
+          ]
+        },
+        "test_commit_blocker_messages.CommitBlockerMessageTests.test_old_controller_cannot_reuse_a_stale_projection_as_current_advice": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AttributeError"
+          ]
+        },
+        "test_commit_blocker_messages.CommitBlockerMessageTests.test_pass_fail_decision_matches_the_existing_gate_for_all_status_combinations": {
+          "failingAssertions": 512,
+          "alsoFailedOnHead": 512,
+          "sameErrorMessageOnHead": 512,
+          "exceptions": [
+            "AttributeError"
+          ]
+        },
+        "test_commit_blocker_messages.CommitBlockerMessageTests.test_pending_runtime_and_skipped_checks_do_not_block_submission": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AttributeError"
+          ]
+        },
+        "test_commit_blocker_messages.CommitBlockerMessageTests.test_stale_passes_are_grouped_without_hiding_a_real_failed_check": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AttributeError"
+          ]
+        },
+        "test_commit_blocker_messages.CommitBlockerMessageTests.test_unfinished_review_identifies_verdict_and_summary_before_running_checks": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AttributeError"
+          ]
+        }
+      },
+      "test_commit_merge_provenance": {
+        "test_commit_merge_provenance.RecheckProvenanceFlowTests.test_external_commit_then_repeated_readonly_review_preserves_approved_origins": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        }
+      },
+      "test_post_adoption_reconciliation": {
+        "test_post_adoption_reconciliation.ReconciliationFlowTests.test_true_failed_and_unresolved_defect_survive_and_attempt_does_not_repeat": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        }
+      },
+      "test_commit_check_working": {
+        "test_commit_check_working.WorkingMaintenanceReceiptTests.test_unselected_dirty_file_invalidates_receipt": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        }
+      },
+      "test_commit_working_recheck": {
+        "test_commit_working_recheck.WorkingRecheckTests.test_content_change_after_working_review_cannot_stage": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_commit_working_recheck.WorkingRecheckTests.test_fixed_maintenance_gate_is_reobserved_through_working_review_stage_and_commit": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        }
+      },
+      "test_commit_business_repair_review_handoff": {
+        "test_commit_business_repair_review_handoff.CommitBusinessRepairReviewHandoffTests.test_actual_review_failure_still_blocks_commit": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_commit_business_repair_review_handoff.CommitBusinessRepairReviewHandoffTests.test_change_after_queue_stops_before_any_review_or_implementation": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_commit_business_repair_review_handoff.CommitBusinessRepairReviewHandoffTests.test_completed_and_ready_results_reach_fresh_review_without_another_implementation": {
+          "failingAssertions": 2,
+          "alsoFailedOnHead": 2,
+          "sameErrorMessageOnHead": 2,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_commit_business_repair_review_handoff.CommitBusinessRepairReviewHandoffTests.test_missing_old_failed_or_incomplete_evidence_never_selects_the_handoff": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_commit_business_repair_review_handoff.CommitBusinessRepairReviewHandoffTests.test_source_requirement_or_ownership_changes_cannot_reuse_completed_evidence": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 0,
+          "exceptions": [
+            "AssertionError"
+          ]
+        }
+      },
+      "test_knowledge_usage_contract": {
+        "test_knowledge_usage_contract.KnowledgeUsageContractTests.test_native_requests_are_strict_with_or_without_usage_context": {
+          "failingAssertions": 10,
+          "alsoFailedOnHead": 10,
+          "sameErrorMessageOnHead": 10,
+          "exceptions": [
+            "AssertionError"
+          ]
+        }
+      },
+      "test_scoped_evidence_flow": {
+        "test_scoped_evidence_flow.ScopedEvidenceFlowTests.test_log_change_cannot_hide_actual_required_failure_or_clear_manual_cases": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        }
+      },
+      "test_required_evidence_flow": {
+        "test_required_evidence_flow.RequiredEvidenceFlowTests.test_empty_implementation_evidence_blocks_execution_and_cannot_be_manually_approved": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_required_evidence_flow.RequiredEvidenceFlowTests.test_rule_rereview_cannot_adopt_pass_after_required_evidence_or_blockers_change": {
+          "failingAssertions": 3,
+          "alsoFailedOnHead": 3,
+          "sameErrorMessageOnHead": 3,
+          "exceptions": [
+            "AssertionError"
+          ]
+        }
+      },
+      "test_entry_check_recovery": {
+        "test_entry_check_recovery.EntryCheckRecoveryTests.test_skipped_plus_stale_pass_is_one_check_job_per_scope_on_user_continue": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_entry_check_recovery.EntryCheckRecoveryTests.test_user_continue_enters_real_implementation_before_any_model_classification": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        }
+      },
+      "test_commit_business_repair": {
+        "test_commit_business_repair.CommitBusinessRepairTests.test_zero_write_exception_does_not_apply_to_ordinary_delivery_or_document_only_changes": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        }
+      },
+      "test_check_adapter_recovery_flow": {
+        "test_check_adapter_recovery_flow.CheckAdapterRecoveryFlowTests.test_report_syntax_resumes_independent_review_with_original_failures_and_cases": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        },
+        "test_check_adapter_recovery_flow.CheckAdapterRecoveryFlowTests.test_same_report_syntax_never_hides_an_actual_business_failure": {
+          "failingAssertions": 1,
+          "alsoFailedOnHead": 1,
+          "sameErrorMessageOnHead": 1,
+          "exceptions": [
+            "AssertionError"
+          ]
+        }
+      }
+    },
+    "initialFailuresThatPassedOnRerun": {
+      "test_blocker_recovery_ui": [
+        "test_blocker_recovery_ui.BlockerRecoveryUiTests.test_plan_return_keeps_note_and_answers_for_following_request"
+      ],
+      "test_controller": [
+        "test_controller.ControllerTests.test_discussion_runner_requires_display_fields_for_both_connection_modes"
+      ],
+      "test_task_rules_ui": [
+        "test_task_rules_ui.TaskRulesUiTests.test_central_dispatcher_shows_current_contract_in_each_requested_stage"
+      ],
+      "test_task_deep_link": [
+        "test_task_deep_link.DeepLinkTests.test_late_success_and_failure_never_override_new_project_or_its_storage",
+        "test_task_deep_link.DeepLinkTests.test_manager_requirement_cold_boot_prefills_only_its_own_draft_with_get",
+        "test_task_deep_link.DeepLinkTests.test_manager_requirement_late_read_cannot_override_another_project",
+        "test_task_deep_link.DeepLinkTests.test_missing_or_unsafe_prd_never_falls_back_to_source_table",
+        "test_task_deep_link.DeepLinkTests.test_success_uses_real_render_and_preserves_the_other_drafts"
+      ],
+      "test_commit_business_recheck": [
+        "test_commit_business_recheck.CommitBusinessRecheckTests.test_retry_after_review_failure_runs_both_new_sessions_and_preserves_history"
+      ],
+      "test_rule_review_auto": [
+        "test_rule_review_auto.RuleReviewAutomaticRecoveryTests.test_new_failure_before_retry_first_write_survives_snapshot_race"
+      ],
+      "test_commit_repair_maintenance_scope": [
+        "test_commit_repair_maintenance_scope.CommitRepairMaintenanceFlowTests.test_repair_with_old_ownership_survives_external_commit_and_real_confirmation_gate"
+      ],
+      "test_acceptance_queue_rejection": [
+        "test_acceptance_queue_rejection.AcceptanceQueueRejectionTests.test_shutdown_after_prepare_rolls_back_acceptance_before_retry"
+      ],
+      "test_commit_business_repair_review_handoff": [
+        "test_commit_business_repair_review_handoff.CommitBusinessRepairReviewHandoffTests.test_missing_old_failed_or_incomplete_evidence_never_selects_the_handoff"
+      ],
+      "test_codex_repair_ui": [
+        "test_codex_repair_ui.CodexRepairUiTests.test_backend_refusal_is_shown_and_pending_cleared",
+        "test_codex_repair_ui.CodexRepairUiTests.test_healthy_connection_can_be_rechecked",
+        "test_codex_repair_ui.CodexRepairUiTests.test_hub_uses_fixed_project_route_and_hub_token",
+        "test_codex_repair_ui.CodexRepairUiTests.test_pending_repair_disables_duplicate_and_stop_then_restores_controls",
+        "test_codex_repair_ui.CodexRepairUiTests.test_preflight_failure_can_stop_service_and_disables_repair",
+        "test_codex_repair_ui.CodexRepairUiTests.test_project_switch_discards_previous_repair_health_even_when_switching_back",
+        "test_codex_repair_ui.CodexRepairUiTests.test_project_switch_during_token_refresh_does_not_apply_old_health",
+        "test_codex_repair_ui.CodexRepairUiTests.test_repair_response_alone_cannot_claim_recovery",
+        "test_codex_repair_ui.CodexRepairUiTests.test_service_restart_refreshes_session_token_before_retry",
+        "test_codex_repair_ui.CodexRepairUiTests.test_success_rechecks_health_and_preserves_task_and_draft",
+        "test_codex_repair_ui.CodexRepairUiTests.test_unresolved_repair_uses_backend_message_and_remains_failed"
+      ],
+      "test_commit_business_repair": [
+        "test_commit_business_repair.CommitBusinessRepairTests.test_external_requirement_changed_or_missing_invalidates_completed_repair",
+        "test_commit_business_repair.CommitBusinessRepairTests.test_new_business_recheck_can_refresh_changed_requirement_after_complete_repair",
+        "test_commit_business_repair.CommitBusinessRepairTests.test_zero_write_review_failure_or_head_change_never_unlocks"
+      ]
+    },
+    "missingResults": [],
+    "failureCountsAfterTargetedRerun": {
+      "modules": 27,
+      "testMethods": 118,
+      "failedAssertionsIncludingSubtests": 657,
+      "sameSubtestFailedOnHead": 657
+    },
+    "differentMessagesOnFirstComparison": {
+      "test_prompt_references_large_memory_by_path_and_hash": "同一提示词长度上限 3000 的断言。当前观测 4530，基线观测 4518。",
+      "test_source_requirement_or_ownership_changes_cannot_reuse_completed_evidence": "定向并行复跑曾先遇夹具等待超时，单独复跑在与 HEAD 相同的测试第 132 行得到相同断言。"
+    }
+  },
+  "limits": [
+    "项目全量测试按模块分进程运行。分片启动后的修改另行重跑受影响模块和真实入口。失败项另行定向复跑并与当前 Git HEAD 的隔离归档对读。已提交 HEAD 与本轮开始时含其他本地更改的工作区不同。",
+    "设备、实际出包和下个真实交付批次耗时未验。"
+  ],
+  "finalWorkerRefresh": {
+    "previousPid": 32331,
+    "newPid": 2185,
+    "startedAt": "2026-12-04T14:49:00+08:00",
+    "checkedAt": "2026-12-04T14:49:53+08:00",
+    "idleAtShutdown": true,
+    "jobsAfter": {
+      "runningJobs": 0,
+      "queuedJobs": 0
+    },
+    "releaseFlagsVerified": true,
+    "latestSourcePredatesWorker": true,
+    "handoffs": [
+      {
+        "title": "cloudx增加底价",
+        "commit": "8b044da4e6c359605b551eb229b008d9dd2e3447",
+        "branch": "feature/2.2.0_android",
+        "head": "3f779933250c51ffb7ab0cfab646b30737412ec3",
+        "included": true,
+        "platforms": [
+          "android",
+          "ios"
+        ]
+      },
+      {
+        "title": "Delay  iOS主屏幕快捷操作自定义选项",
+        "commit": "",
+        "branch": null,
+        "head": null,
+        "included": null,
+        "platforms": []
+      },
+      {
+        "title": "【双端】逢10关插页广告位置提前播",
+        "commit": "4dc739def65b52e22d590a8e423b8657d504ec25",
+        "branch": "worktree/feature-2.3.0",
+        "head": "681bf33e3d12a2bf265b020fcd11918a426b4601",
+        "included": false,
+        "platforms": [
+          "android",
+          "ios"
+        ]
+      },
+      {
+        "title": "回流之后提供情绪价值的动画 ⭐",
+        "commit": "43793e40962c05603ac162874684bd03fdf89896",
+        "branch": "worktree/feature-2.3.0",
+        "head": "681bf33e3d12a2bf265b020fcd11918a426b4601",
+        "included": true,
+        "platforms": [
+          "android",
+          "ios"
+        ]
+      }
+    ]
+  },
+  "discussionRequestWorkerRefresh": {
+    "checkedAt": "2026-12-04T15:05:29+08:00",
+    "oldPid": 2185,
+    "newPid": 89291,
+    "before": {
+      "deliveryHandoffs": true,
+      "reviewedCommitAuthorization": true,
+      "discussionCheckUpdates": true
+    },
+    "after": {
+      "deliveryHandoffs": true,
+      "reviewedCommitAuthorization": true,
+      "discussionCheckUpdates": true
+    },
+    "jobsBefore": {
+      "runningJobs": 0,
+      "queuedJobs": 0
+    },
+    "jobsAfter": {
+      "runningJobs": 0,
+      "queuedJobs": 0
+    },
+    "handoffs": [
+      {
+        "title": "cloudx增加底价",
+        "version": "2.2.0",
+        "planReady": false,
+        "planBlocked": false,
+        "platforms": [
+          "android",
+          "ios"
+        ],
+        "branch": "feature/2.2.0_android",
+        "branchSource": "base",
+        "commit": "8b044da4e6c359605b551eb229b008d9dd2e3447",
+        "head": "583ef05c9dac8eacfe327a94520ed6652b44bf41",
+        "included": true
+      },
+      {
+        "title": "Delay  iOS主屏幕快捷操作自定义选项",
+        "version": "2.3.0",
+        "planReady": false,
+        "planBlocked": false,
+        "platforms": [],
+        "branch": null,
+        "branchSource": null,
+        "commit": "",
+        "head": null,
+        "included": null
+      },
+      {
+        "title": "【双端】逢10关插页广告位置提前播",
+        "version": "2.3.0",
+        "planReady": false,
+        "planBlocked": false,
+        "platforms": [
+          "android",
+          "ios"
+        ],
+        "branch": "worktree/feature-2.3.0",
+        "branchSource": "version",
+        "commit": "4dc739def65b52e22d590a8e423b8657d504ec25",
+        "head": "f49308cf2a86de087db15365e4946c6da28ad36a",
+        "included": false
+      },
+      {
+        "title": "回流之后提供情绪价值的动画 ⭐",
+        "version": "2.3.0",
+        "planReady": false,
+        "planBlocked": false,
+        "platforms": [
+          "android",
+          "ios"
+        ],
+        "branch": "worktree/feature-2.3.0",
+        "branchSource": "version",
+        "commit": "43793e40962c05603ac162874684bd03fdf89896",
+        "head": "f49308cf2a86de087db15365e4946c6da28ad36a",
+        "included": true
+      }
+    ]
+  },
+  "previousCohortComparison": {
+    "cutoff": "2026-12-04T12:33:00+08:00",
+    "baselineCutoff": "2026-11-28T00:00:00+08:00",
+    "baselineSource": "Diagnostics/20261201-task-duration/baseline-cohort.json",
+    "metrics": "Per task from createdAt to earliest recorded standard-workflow handoff before cutoff. Awake = wall minus union of host sleep. AI call ledger = union of knowledgeUsage.runs createdAt..updatedAt outside sleep, including cancelled after checking timing evidence. Waiting is awake outside calls; it includes work and human waiting. The three medians are computed independently. All reported seconds are rounded to 1 ms.",
+    "externalScope": "Reviewed external registration is a different downstream endpoint, excluded from the 4 like-for-like tasks; its descriptive duration does not capture off-controller external AI.",
+    "power": {
+      "source": ".runtime/pawdoku/handoff-power-history.json",
+      "probe": "/usr/bin/pmset -g log",
+      "probedAt": "2026-12-04T14:41:54.943489+08:00",
+      "firstLastRawDate": [
+        "2026-11-27 14:43:18 +0800",
+        "2026-12-04 14:42:01 +0800"
+      ],
+      "savedCoverage": [
+        {
+          "startedAt": "2026-11-24T22:29:02+08:00",
+          "endedAt": "2026-12-04T04:06:28.386271+00:00"
+        }
+      ],
+      "pmsetCoverageOverCurrentBatch": [
+        [
+          "2026-12-02T17:17:23+08:00",
+          "2026-12-04T12:33:00+08:00"
+        ]
+      ],
+      "sleepOverCurrentBatch": [
+        [
+          "2026-12-02T17:30:43+08:00",
+          "2026-12-02T17:31:55+08:00"
+        ],
+        [
+          "2026-12-02T17:47:30+08:00",
+          "2026-12-02T17:48:37+08:00"
+        ],
+        [
+          "2026-12-03T15:27:55+08:00",
+          "2026-12-03T15:28:41+08:00"
+        ]
+      ]
+    },
+    "baselineCount": 12,
+    "baselineMedianSeconds": {
+      "awakeSeconds": 15159.5,
+      "aiAwakeSeconds": 9886.158,
+      "waitingSeconds": 5011.364
+    },
+    "baselineMedianMinutes": {
+      "awakeSeconds": 252.658,
+      "aiAwakeSeconds": 164.769,
+      "waitingSeconds": 83.523
+    },
+    "batchCount": 4,
+    "batchMedianSeconds": {
+      "awakeSeconds": 65280.0,
+      "aiAwakeSeconds": 10137.623,
+      "waitingSeconds": 55142.377
+    },
+    "batchMedianMinutes": {
+      "awakeSeconds": 1088.0,
+      "aiAwakeSeconds": 168.96,
+      "waitingSeconds": 919.04
+    },
+    "current": [
+      {
+        "id": "c6fb09e9-a40b-4f90-a766-b117965ce3cf",
+        "title": "【双端】逢10关插页广告位置提前播",
+        "source": ".runtime/pawdoku/tasks/c6fb09e9-a40b-4f90-a766-b117965ce3cf/task.json",
+        "createdAt": "2026-12-02T17:33:08+08:00",
+        "creationEvent": {
+          "time": "2026-12-02T17:33:08+08:00",
+          "kind": "info",
+          "message": "任务已创建，先准备完整文档正文，再开始需求讨论。"
+        },
+        "creationSourceRead": {
+          "id": "30237564-65d2-44d2-beee-0920b49e76db",
+          "queuedAt": "2026-12-02T09:33:08.912779+00:00",
+          "startedAt": "2026-12-02T09:33:08.914591+00:00",
+          "finishedAt": "2026-12-02T17:33:11.875882+08:00"
+        },
+        "comparable": true,
+        "directStatusUsingSavedPower": "measured",
+        "directStatusUsingMergedPower": "measured",
+        "handoffEvent": {
+          "time": "2026-12-02T18:35:26+08:00",
+          "kind": "ok",
+          "message": "实施与 Review 完成，进入 Commit；真机验收将在打包后执行。"
+        },
+        "endpoint": "standard_workflow_handoff",
+        "handoffAt": "2026-12-02T18:35:26+08:00",
+        "powerGapsAfterMerge": [],
+        "runs": [
+          {
+            "id": "a02207a0-5758-4714-8f1c-0b37a9cca6f7",
+            "stage": "discussion",
+            "status": "completed",
+            "startedAt": "2026-12-02T09:33:15.060502+00:00",
+            "endedAt": "2026-12-02T09:53:04.986554+00:00",
+            "activeCallIntervals": [
+              {
+                "startedAt": "2026-12-02T09:33:15.080033+00:00",
+                "endedAt": "2026-12-02T09:53:04.981563+00:00"
+              }
+            ]
+          },
+          {
+            "id": "320fad4a-03ac-4ef6-8317-7945471c9f0b",
+            "stage": "plan",
+            "status": "completed",
+            "startedAt": "2026-12-02T09:53:06.781340+00:00",
+            "endedAt": "2026-12-02T10:02:20.176947+00:00",
+            "activeCallIntervals": [
+              {
+                "startedAt": "2026-12-02T09:53:06.789990+00:00",
+                "endedAt": "2026-12-02T10:02:20.163886+00:00"
+              }
+            ]
+          },
+          {
+            "id": "26d64037-eebe-4ec2-a05a-381ea6538786",
+            "stage": "execution",
+            "status": "completed",
+            "startedAt": "2026-12-02T10:03:04.212758+00:00",
+            "endedAt": "2026-12-02T10:25:59.496215+00:00",
+            "activeCallIntervals": [
+              {
+                "startedAt": "2026-12-02T10:03:04.225240+00:00",
+                "endedAt": "2026-12-02T10:25:59.459607+00:00"
+              }
+            ]
+          },
+          {
+            "id": "36033275-080c-4562-9d99-2ea0af59efcd",
+            "stage": "review",
+            "status": "completed",
+            "startedAt": "2026-12-02T10:26:16.835311+00:00",
+            "endedAt": "2026-12-02T10:35:20.319741+00:00",
+            "activeCallIntervals": [
+              {
+                "startedAt": "2026-12-02T10:26:16.850024+00:00",
+                "endedAt": "2026-12-02T10:35:20.259117+00:00"
+              }
+            ]
+          }
+        ],
+        "wallSeconds": 3738.0,
+        "awakeSeconds": 3671.0,
+        "aiAwakeSeconds": 3595.09,
+        "waitingSeconds": 75.91,
+        "sleepSeconds": 67.0,
+        "cancelledRunCount": 0,
+        "aiAwakeSecondsFromActiveCallIntervals": 3594.919
+      },
+      {
+        "id": "85ffc27f-a2d3-4f16-8fa7-6c9b4f3a1ca4",
+        "title": "回流之后提供情绪价值的动画 ⭐",
+        "source": ".runtime/pawdoku/tasks/85ffc27f-a2d3-4f16-8fa7-6c9b4f3a1ca4/task.json",
+        "createdAt": "2026-12-02T17:33:08+08:00",
+        "creationEvent": {
+          "time": "2026-12-02T17:33:08+08:00",
+          "kind": "info",
+          "message": "任务已创建，先准备完整文档正文，再开始需求讨论。"
+        },
+        "creationSourceRead": {
+          "id": "0e0a60df-555c-4471-95c3-1dceb279568f",
+          "queuedAt": "2026-12-02T09:33:08.836572+00:00",
+          "startedAt": "2026-12-02T09:33:08.838610+00:00",
+          "finishedAt": "2026-12-02T17:33:12.034309+08:00"
+        },
+        "comparable": true,
+        "directStatusUsingSavedPower": "measured",
+        "directStatusUsingMergedPower": "measured",
+        "handoffEvent": {
+          "time": "2026-12-03T12:13:33+08:00",
+          "kind": "ok",
+          "message": "实施与 Review 完成，进入 Commit；真机验收将在打包后执行。"
+        },
+        "endpoint": "standard_workflow_handoff",
+        "handoffAt": "2026-12-03T12:13:33+08:00",
+        "powerGapsAfterMerge": [],
+        "runs": [
+          {
+            "id": "87e1dffc-5d85-455c-8fdc-3b8d249aa11f",
+            "stage": "discussion",
+            "status": "completed",
+            "startedAt": "2026-12-02T09:33:15.058515+00:00",
+            "endedAt": "2026-12-02T09:53:22.013723+00:00",
+            "activeCallIntervals": [
+              {
+                "startedAt": "2026-12-02T09:33:15.077164+00:00",
+                "endedAt": "2026-12-02T09:53:22.009107+00:00"
+              }
+            ]
+          },
+          {
+            "id": "918c6ae0-be53-4a1a-9e2e-6fc10cca3431",
+            "stage": "discussion",
+            "status": "completed",
+            "startedAt": "2026-12-02T09:53:27.461107+00:00",
+            "endedAt": "2026-12-02T10:01:52.279830+00:00",
+            "activeCallIntervals": [
+              {
+                "startedAt": "2026-12-02T09:53:27.468012+00:00",
+                "endedAt": "2026-12-02T10:01:52.220336+00:00"
+              }
+            ]
+          },
+          {
+            "id": "4d10ad36-913e-4517-a491-f2321f1d22c1",
+            "stage": "discussion",
+            "status": "completed",
+            "startedAt": "2026-12-03T02:17:47.446436+00:00",
+            "endedAt": "2026-12-03T02:33:04.717734+00:00",
+            "activeCallIntervals": [
+              {
+                "startedAt": "2026-12-03T02:17:47.453014+00:00",
+                "endedAt": "2026-12-03T02:33:04.694445+00:00"
+              }
+            ]
+          },
+          {
+            "id": "ffe4273b-2c42-405d-9883-1ad6286d4d94",
+            "stage": "plan",
+            "status": "completed",
+            "startedAt": "2026-12-03T02:33:05.208845+00:00",
+            "endedAt": "2026-12-03T02:46:09.366583+00:00",
+            "activeCallIntervals": [
+              {
+                "startedAt": "2026-12-03T02:33:05.222996+00:00",
+                "endedAt": "2026-12-03T02:46:09.356399+00:00"
+              }
+            ]
+          },
+          {
+            "id": "bee62dc1-2086-4e48-b99d-8ae0c58d0fc2",
+            "stage": "execution",
+            "status": "completed",
+            "startedAt": "2026-12-03T02:46:59.794514+00:00",
+            "endedAt": "2026-12-03T03:15:53.959353+00:00",
+            "activeCallIntervals": [
+              {
+                "startedAt": "2026-12-03T02:46:59.810417+00:00",
+                "endedAt": "2026-12-03T03:15:53.926075+00:00"
+              }
+            ]
+          },
+          {
+            "id": "b592b53a-5756-44a8-ae05-d7f0d988216d",
+            "stage": "review",
+            "status": "completed",
+            "startedAt": "2026-12-03T03:16:16.541591+00:00",
+            "endedAt": "2026-12-03T03:35:33.337211+00:00",
+            "activeCallIntervals": [
+              {
+                "startedAt": "2026-12-03T03:16:16.557789+00:00",
+                "endedAt": "2026-12-03T03:35:33.271126+00:00"
+              }
+            ]
+          },
+          {
+            "id": "218867c2-f476-474b-872b-af7cabfc595d",
+            "stage": "execution",
+            "status": "completed",
+            "startedAt": "2026-12-03T03:36:02.340344+00:00",
+            "endedAt": "2026-12-03T03:55:32.323508+00:00",
+            "activeCallIntervals": [
+              {
+                "startedAt": "2026-12-03T03:36:02.361796+00:00",
+                "endedAt": "2026-12-03T03:55:32.267816+00:00"
+              }
+            ]
+          },
+          {
+            "id": "8f84e6d8-1b99-4b5e-b7e9-7bda9270dd99",
+            "stage": "review",
+            "status": "completed",
+            "startedAt": "2026-12-03T03:56:30.592354+00:00",
+            "endedAt": "2026-12-03T04:06:37.402893+00:00",
+            "activeCallIntervals": [
+              {
+                "startedAt": "2026-12-03T03:56:30.636933+00:00",
+                "endedAt": "2026-12-03T04:06:37.320675+00:00"
+              }
+            ]
+          },
+          {
+            "id": "b365db5f-c771-4ec3-81ab-41af7f9de755",
+            "stage": "review",
+            "status": "completed",
+            "startedAt": "2026-12-03T04:07:21.294944+00:00",
+            "endedAt": "2026-12-03T04:13:26.375633+00:00",
+            "activeCallIntervals": [
+              {
+                "startedAt": "2026-12-03T04:07:21.315524+00:00",
+                "endedAt": "2026-12-03T04:13:26.327858+00:00"
+              }
+            ]
+          }
+        ],
+        "wallSeconds": 67225.0,
+        "awakeSeconds": 67158.0,
+        "aiAwakeSeconds": 8379.038,
+        "waitingSeconds": 58778.962,
+        "sleepSeconds": 67.0,
+        "cancelledRunCount": 0,
+        "aiAwakeSecondsFromActiveCallIntervals": 8378.49
+      },
+      {
+        "id": "f0742ad1-f749-431c-beb9-a4c71e741d27",
+        "title": "Delay  iOS主屏幕快捷操作自定义选项",
+        "source": ".runtime/pawdoku/tasks/f0742ad1-f749-431c-beb9-a4c71e741d27/task.json",
+        "createdAt": "2026-12-03T17:54:51+08:00",
+        "creationEvent": {
+          "time": "2026-12-03T17:54:51+08:00",
+          "kind": "info",
+          "message": "任务已创建，先准备完整文档正文，再开始需求讨论。"
+        },
+        "creationSourceRead": {
+          "id": "59b66907-80a6-4a6e-a0d0-302b075be76e",
+          "queuedAt": "2026-12-03T09:54:51.485063+00:00",
+          "startedAt": "2026-12-03T09:54:51.486370+00:00",
+          "finishedAt": "2026-12-03T17:54:54.495234+08:00"
+        },
+        "comparable": true,
+        "directStatusUsingSavedPower": "incomplete_call_timestamps",
+        "directStatusUsingMergedPower": "incomplete_call_timestamps",
+        "handoffEvent": {
+          "time": "2026-12-04T11:31:33+08:00",
+          "kind": "ok",
+          "message": "已恢复 Commit 阶段；原问题将在打包后真机复验。"
+        },
+        "endpoint": "standard_workflow_handoff",
+        "handoffAt": "2026-12-04T11:31:33+08:00",
+        "endpointEvidence": "Dec 3 afternoon evidence-only review provided check material. On Dec 4, 11:24:51 only resumes independent review; last independent review returned 11:31:22; the 11:31:33 restored Commit event is the first handoff to a delivery stage.",
+        "powerGapsAfterMerge": [],
+        "runs": [
+          {
+            "id": "f15aea57-36c7-499e-bf4e-7a3cba6209e2",
+            "stage": "discussion",
+            "status": "completed",
+            "startedAt": "2026-12-03T09:54:57.640963+00:00",
+            "endedAt": "2026-12-03T10:12:57.747820+00:00",
+            "activeCallIntervals": [
+              {
+                "startedAt": "2026-12-03T09:54:57.647532+00:00",
+                "endedAt": "2026-12-03T10:12:57.742965+00:00"
+              }
+            ]
+          },
+          {
+            "id": "d29f6692-6e3c-460e-bdc1-594334235049",
+            "stage": "discussion",
+            "status": "completed",
+            "startedAt": "2026-12-03T10:12:59.465679+00:00",
+            "endedAt": "2026-12-03T10:23:13.335920+00:00",
+            "activeCallIntervals": [
+              {
+                "startedAt": "2026-12-03T10:12:59.487722+00:00",
+                "endedAt": "2026-12-03T10:23:13.328961+00:00"
+              }
+            ]
+          },
+          {
+            "id": "00f6337c-36bb-4136-9178-8300b9c913d2",
+            "stage": "discussion",
+            "status": "completed",
+            "startedAt": "2026-12-03T10:24:47.292962+00:00",
+            "endedAt": "2026-12-03T10:35:11.034920+00:00",
+            "activeCallIntervals": [
+              {
+                "startedAt": "2026-12-03T10:24:47.303478+00:00",
+                "endedAt": "2026-12-03T10:35:11.024508+00:00"
+              }
+            ]
+          },
+          {
+            "id": "b79a465f-e087-4ef3-8a4e-96168b95a43b",
+            "stage": "plan",
+            "status": "completed",
+            "startedAt": "2026-12-03T10:35:11.639674+00:00",
+            "endedAt": "2026-12-03T11:00:03.887100+00:00",
+            "activeCallIntervals": [
+              {
+                "startedAt": "2026-12-03T10:35:11.687474+00:00",
+                "endedAt": "2026-12-03T11:00:03.601855+00:00"
+              }
+            ]
+          },
+          {
+            "id": "6c9d915c-0d03-4f53-a943-a7ed1d85c2e2",
+            "stage": "execution",
+            "status": "completed",
+            "startedAt": "2026-12-03T11:00:55.836051+00:00",
+            "endedAt": "2026-12-03T11:55:43.342777+00:00",
+            "activeCallIntervals": [
+              {
+                "startedAt": "2026-12-03T11:00:55.855301+00:00",
+                "endedAt": "2026-12-03T11:55:43.297192+00:00"
+              }
+            ]
+          },
+          {
+            "id": "cb338def-0b12-4613-9423-73e483a2926a",
+            "stage": "review",
+            "status": "completed",
+            "startedAt": "2026-12-03T11:56:23.660660+00:00",
+            "endedAt": "2026-12-03T12:11:45.387429+00:00",
+            "activeCallIntervals": [
+              {
+                "startedAt": "2026-12-03T11:56:23.678436+00:00",
+                "endedAt": "2026-12-03T12:11:45.325034+00:00"
+              }
+            ]
+          },
+          {
+            "id": "225cca31-2bf4-4a71-8a0d-fb2a3d79aefc",
+            "stage": "execution",
+            "status": "completed",
+            "startedAt": "2026-12-03T12:12:12.821419+00:00",
+            "endedAt": "2026-12-03T12:31:55.222909+00:00",
+            "activeCallIntervals": [
+              {
+                "startedAt": "2026-12-03T12:12:12.856263+00:00",
+                "endedAt": "2026-12-03T12:31:55.163991+00:00"
+              }
+            ]
+          },
+          {
+            "id": "5ac5a603-bd35-42b1-ba0f-c884bba0e05a",
+            "stage": "review",
+            "status": "completed",
+            "startedAt": "2026-12-03T12:32:41.115781+00:00",
+            "endedAt": "2026-12-03T12:47:54.933770+00:00",
+            "activeCallIntervals": [
+              {
+                "startedAt": "2026-12-03T12:32:41.154129+00:00",
+                "endedAt": "2026-12-03T12:47:54.877598+00:00"
+              }
+            ]
+          },
+          {
+            "id": "fc530eef-fcca-46b8-966f-d074a2e9513a",
+            "stage": "blocker-recheck",
+            "status": "completed",
+            "startedAt": "2026-12-03T12:48:36.581579+00:00",
+            "endedAt": "2026-12-03T12:57:19.459207+00:00",
+            "activeCallIntervals": [
+              {
+                "startedAt": "2026-12-03T12:48:36.602181+00:00",
+                "endedAt": "2026-12-03T12:57:19.404155+00:00"
+              }
+            ]
+          },
+          {
+            "id": "0fbad056-a85a-41af-9538-8fcaf568320c",
+            "stage": "blocker-recheck",
+            "status": "completed",
+            "startedAt": "2026-12-04T03:01:58.628275+00:00",
+            "endedAt": "2026-12-04T03:09:00.038795+00:00",
+            "activeCallIntervals": [
+              {
+                "startedAt": "2026-12-04T03:01:58.667902+00:00",
+                "endedAt": "2026-12-04T03:08:59.959076+00:00"
+              }
+            ]
+          },
+          {
+            "id": "e0bbd07c-1e98-4394-801f-b46ac0991134",
+            "stage": "blocker-recheck",
+            "status": "cancelled",
+            "startedAt": "2026-12-04T03:13:41.635949+00:00",
+            "endedAt": "2026-12-04T03:14:54.136216+00:00",
+            "activeCallIntervals": [
+              {
+                "startedAt": "2026-12-04T03:13:41.658880+00:00",
+                "endedAt": "2026-12-04T03:14:54.109493+00:00"
+              }
+            ]
+          },
+          {
+            "id": "cc98d33b-1eb1-4d37-bafd-e0595dc4e16f",
+            "stage": "blocker-recheck",
+            "status": "completed",
+            "startedAt": "2026-12-04T03:17:22.350466+00:00",
+            "endedAt": "2026-12-04T03:23:57.744920+00:00",
+            "activeCallIntervals": [
+              {
+                "startedAt": "2026-12-04T03:17:22.383664+00:00",
+                "endedAt": "2026-12-04T03:23:57.671662+00:00"
+              }
+            ]
+          },
+          {
+            "id": "eafadfe1-3193-489b-89be-a349c5724dbc",
+            "stage": "review",
+            "status": "completed",
+            "startedAt": "2026-12-04T03:25:13.941476+00:00",
+            "endedAt": "2026-12-04T03:31:22.547416+00:00",
+            "activeCallIntervals": [
+              {
+                "startedAt": "2026-12-04T03:25:13.972969+00:00",
+                "endedAt": "2026-12-04T03:31:22.377829+00:00"
+              }
+            ]
+          }
+        ],
+        "wallSeconds": 63402.0,
+        "awakeSeconds": 63402.0,
+        "aiAwakeSeconds": 11896.208,
+        "waitingSeconds": 51505.792,
+        "sleepSeconds": 0,
+        "cancelledRunCount": 1,
+        "aiAwakeSecondsFromActiveCallIntervals": 11894.928
+      },
+      {
+        "id": "946d77a4-8988-477c-bebd-fb85ba0ebd4a",
+        "title": "android - paul 二期",
+        "source": ".runtime/pawdoku/tasks/946d77a4-8988-477c-bebd-fb85ba0ebd4a/task.json",
+        "createdAt": "2026-12-02T17:17:23+08:00",
+        "creationEvent": null,
+        "creationSourceRead": {
+          "id": "67ed7723-cfbc-4ce6-9c9d-72adf75894f3",
+          "queuedAt": "2026-12-02T09:17:23.516371+00:00",
+          "startedAt": "2026-12-02T09:17:23.518936+00:00",
+          "finishedAt": "2026-12-02T17:17:27.499606+08:00"
+        },
+        "comparable": true,
+        "directStatusUsingSavedPower": "incomplete_power_coverage",
+        "directStatusUsingMergedPower": "incomplete_call_timestamps",
+        "handoffEvent": {
+          "time": "2026-12-04T12:32:49+08:00",
+          "kind": "ok",
+          "message": "Plan 执行与 Code Review 已完成，等待人工验收。"
+        },
+        "endpoint": "standard_workflow_handoff",
+        "handoffAt": "2026-12-04T12:32:49+08:00",
+        "retentionEvidence": {
+          "eventLimit": 80,
+          "retainedCount": 80,
+          "earliestRetainedEvent": "2026-12-04T10:27:54+08:00",
+          "priorWaitingReasons": [
+            "discussion_answers",
+            "plan_approval",
+            "waiting_for_change"
+          ],
+          "firstCurrentManualWait": {
+            "reason": "manual_verification",
+            "startedAt": "2026-12-04T04:32:56.469936+00:00"
+          },
+          "note": "First sourceRead queue confirms immutable task creation to the second. The complete earlier job/wait receipts show discussion answers, plan approval and waiting for changes. The latest pre-handoff review ended at 12:32:45. Earlier independent evidence-review pass receipts left open implementation gates."
+        },
+        "powerGapsAfterMerge": [],
+        "runs": [
+          {
+            "id": "e54efcf0-4933-45a8-be14-7b9e9e4177dc",
+            "stage": "discussion",
+            "status": "completed",
+            "startedAt": "2026-12-02T10:08:45.188853+00:00",
+            "endedAt": "2026-12-02T10:25:34.813602+00:00",
+            "activeCallIntervals": [
+              {
+                "startedAt": "2026-12-02T10:08:45.194426+00:00",
+                "endedAt": "2026-12-02T10:25:34.808605+00:00"
+              }
+            ]
+          },
+          {
+            "id": "6b8b9cf0-d926-4030-9b4b-4ecf4fb27a20",
+            "stage": "discussion",
+            "status": "completed",
+            "startedAt": "2026-12-03T02:16:59.064344+00:00",
+            "endedAt": "2026-12-03T02:25:13.890813+00:00",
+            "activeCallIntervals": [
+              {
+                "startedAt": "2026-12-03T02:16:59.085308+00:00",
+                "endedAt": "2026-12-03T02:25:13.873262+00:00"
+              }
+            ]
+          },
+          {
+            "id": "94c81770-043b-4761-95cd-8edfc09e3e28",
+            "stage": "discussion",
+            "status": "completed",
+            "startedAt": "2026-12-03T03:15:53.051499+00:00",
+            "endedAt": "2026-12-03T03:25:25.154421+00:00",
+            "activeCallIntervals": [
+              {
+                "startedAt": "2026-12-03T03:15:53.060601+00:00",
+                "endedAt": "2026-12-03T03:25:25.137326+00:00"
+              }
+            ]
+          },
+          {
+            "id": "c7be7022-2aa9-43fa-8931-7a86b20a2af0",
+            "stage": "discussion",
+            "status": "completed",
+            "startedAt": "2026-12-03T03:37:37.959765+00:00",
+            "endedAt": "2026-12-03T03:47:12.797842+00:00",
+            "activeCallIntervals": [
+              {
+                "startedAt": "2026-12-03T03:37:37.971253+00:00",
+                "endedAt": "2026-12-03T03:47:12.780861+00:00"
+              }
+            ]
+          },
+          {
+            "id": "08d00e23-9b4d-41ac-9974-1151dc98785d",
+            "stage": "discussion",
+            "status": "completed",
+            "startedAt": "2026-12-03T07:35:08.168957+00:00",
+            "endedAt": "2026-12-03T07:45:19.572537+00:00",
+            "activeCallIntervals": [
+              {
+                "startedAt": "2026-12-03T07:35:08.180148+00:00",
+                "endedAt": "2026-12-03T07:45:19.551002+00:00"
+              }
+            ]
+          },
+          {
+            "id": "d7e43656-0ca2-4e6b-b538-765cc802f8be",
+            "stage": "plan",
+            "status": "completed",
+            "startedAt": "2026-12-03T07:45:44.880641+00:00",
+            "endedAt": "2026-12-03T08:17:58.638600+00:00",
+            "activeCallIntervals": [
+              {
+                "startedAt": "2026-12-03T07:45:44.892343+00:00",
+                "endedAt": "2026-12-03T08:17:58.596236+00:00"
+              }
+            ]
+          },
+          {
+            "id": "0fd20d47-e8fc-4463-af30-04ae3330cfc7",
+            "stage": "execution",
+            "status": "completed",
+            "startedAt": "2026-12-03T08:20:24.367462+00:00",
+            "endedAt": "2026-12-03T09:14:09.609825+00:00",
+            "activeCallIntervals": [
+              {
+                "startedAt": "2026-12-03T08:20:24.386305+00:00",
+                "endedAt": "2026-12-03T09:14:09.535335+00:00"
+              }
+            ]
+          },
+          {
+            "id": "ab0fcfa9-fe24-45b4-9ffa-be93c71dd340",
+            "stage": "review",
+            "status": "completed",
+            "startedAt": "2026-12-03T09:14:58.430746+00:00",
+            "endedAt": "2026-12-03T09:28:43.488058+00:00",
+            "activeCallIntervals": [
+              {
+                "startedAt": "2026-12-03T09:14:58.456175+00:00",
+                "endedAt": "2026-12-03T09:28:43.424952+00:00"
+              }
+            ]
+          },
+          {
+            "id": "56ef0ba5-50b4-4dfd-9701-4a7805e51ae8",
+            "stage": "blocker-recheck",
+            "status": "completed",
+            "startedAt": "2026-12-03T09:29:17.235295+00:00",
+            "endedAt": "2026-12-03T09:34:05.001712+00:00",
+            "activeCallIntervals": [
+              {
+                "startedAt": "2026-12-03T09:29:17.259992+00:00",
+                "endedAt": "2026-12-03T09:34:04.952165+00:00"
+              }
+            ]
+          },
+          {
+            "id": "ef0e3cb1-fe07-438b-98e9-90ed8d450726",
+            "stage": "blocker-recheck",
+            "status": "completed",
+            "startedAt": "2026-12-04T02:17:26.314797+00:00",
+            "endedAt": "2026-12-04T02:27:33.127211+00:00",
+            "activeCallIntervals": [
+              {
+                "startedAt": "2026-12-04T02:17:26.336237+00:00",
+                "endedAt": "2026-12-04T02:27:33.085324+00:00"
+              }
+            ]
+          },
+          {
+            "id": "c01c9436-5955-4968-b299-9b99d908f4ff",
+            "stage": "blocker-recheck",
+            "status": "cancelled",
+            "startedAt": "2026-12-04T02:27:58.504165+00:00",
+            "endedAt": "2026-12-04T02:31:46.580079+00:00",
+            "activeCallIntervals": [
+              {
+                "startedAt": "2026-12-04T02:27:58.527945+00:00",
+                "endedAt": "2026-12-04T02:31:46.542878+00:00"
+              }
+            ]
+          },
+          {
+            "id": "df3aab7e-e2e8-48fa-8249-31b0a1cdb755",
+            "stage": "blocker-recheck",
+            "status": "completed",
+            "startedAt": "2026-12-04T02:33:49.783288+00:00",
+            "endedAt": "2026-12-04T02:41:26.505082+00:00",
+            "activeCallIntervals": [
+              {
+                "startedAt": "2026-12-04T02:33:49.819506+00:00",
+                "endedAt": "2026-12-04T02:41:26.429797+00:00"
+              }
+            ]
+          },
+          {
+            "id": "3cb075bb-3e6e-4aa6-afac-5a70ea7ee60c",
+            "stage": "blocker-recheck",
+            "status": "completed",
+            "startedAt": "2026-12-04T03:01:12.781088+00:00",
+            "endedAt": "2026-12-04T03:08:35.370967+00:00",
+            "activeCallIntervals": [
+              {
+                "startedAt": "2026-12-04T03:01:12.838614+00:00",
+                "endedAt": "2026-12-04T03:08:35.313581+00:00"
+              }
+            ]
+          },
+          {
+            "id": "e8b1606b-559b-4902-875d-37b7664254b0",
+            "stage": "review",
+            "status": "completed",
+            "startedAt": "2026-12-04T03:16:59.471131+00:00",
+            "endedAt": "2026-12-04T03:25:49.600701+00:00",
+            "activeCallIntervals": [
+              {
+                "startedAt": "2026-12-04T03:16:59.508011+00:00",
+                "endedAt": "2026-12-04T03:25:49.492605+00:00"
+              }
+            ]
+          },
+          {
+            "id": "a0d662d4-ddb5-4d7b-b718-d9d79b745afa",
+            "stage": "execution",
+            "status": "completed",
+            "startedAt": "2026-12-04T03:26:36.130652+00:00",
+            "endedAt": "2026-12-04T03:32:18.618557+00:00",
+            "activeCallIntervals": [
+              {
+                "startedAt": "2026-12-04T03:26:36.181693+00:00",
+                "endedAt": "2026-12-04T03:32:18.514420+00:00"
+              }
+            ]
+          },
+          {
+            "id": "dd8acb5a-3d16-474f-b0f5-dab81aa10109",
+            "stage": "review",
+            "status": "completed",
+            "startedAt": "2026-12-04T03:33:23.181914+00:00",
+            "endedAt": "2026-12-04T03:42:34.111401+00:00",
+            "activeCallIntervals": [
+              {
+                "startedAt": "2026-12-04T03:33:23.211382+00:00",
+                "endedAt": "2026-12-04T03:42:34.011071+00:00"
+              }
+            ]
+          },
+          {
+            "id": "cc705083-df0d-4474-bb08-2b4b3b669d3b",
+            "stage": "blocker-recheck",
+            "status": "completed",
+            "startedAt": "2026-12-04T03:43:15.504637+00:00",
+            "endedAt": "2026-12-04T03:52:00.677175+00:00",
+            "activeCallIntervals": [
+              {
+                "startedAt": "2026-12-04T03:43:15.554350+00:00",
+                "endedAt": "2026-12-04T03:52:00.597382+00:00"
+              }
+            ]
+          },
+          {
+            "id": "751aaaad-7efb-4776-9ac8-1504c42485cd",
+            "stage": "blocker-recheck",
+            "status": "completed",
+            "startedAt": "2026-12-04T04:06:18.634560+00:00",
+            "endedAt": "2026-12-04T04:12:29.493363+00:00",
+            "activeCallIntervals": [
+              {
+                "startedAt": "2026-12-04T04:06:18.666529+00:00",
+                "endedAt": "2026-12-04T04:12:29.413616+00:00"
+              }
+            ]
+          },
+          {
+            "id": "653394af-1f39-43a8-bed4-ad0f3e277d6f",
+            "stage": "execution",
+            "status": "completed",
+            "startedAt": "2026-12-04T04:13:50.639101+00:00",
+            "endedAt": "2026-12-04T04:24:24.562356+00:00",
+            "activeCallIntervals": [
+              {
+                "startedAt": "2026-12-04T04:13:50.717475+00:00",
+                "endedAt": "2026-12-04T04:24:24.446381+00:00"
+              }
+            ]
+          },
+          {
+            "id": "72950e93-5aa3-4ce6-b1e2-6dbb881e94f3",
+            "stage": "review",
+            "status": "completed",
+            "startedAt": "2026-12-04T04:24:53.486697+00:00",
+            "endedAt": "2026-12-04T04:32:45.083941+00:00",
+            "activeCallIntervals": [
+              {
+                "startedAt": "2026-12-04T04:24:53.520321+00:00",
+                "endedAt": "2026-12-04T04:32:44.961140+00:00"
+              }
+            ]
+          }
+        ],
+        "wallSeconds": 155726.0,
+        "awakeSeconds": 155541.0,
+        "aiAwakeSeconds": 14693.919,
+        "waitingSeconds": 140847.081,
+        "sleepSeconds": 185.0,
+        "cancelledRunCount": 1,
+        "aiAwakeSecondsFromActiveCallIntervals": 14692.099
+      },
+      {
+        "id": "543c369d-1b7f-4b0c-afa1-0498dd08d21e",
+        "title": "cloudx增加底价",
+        "source": ".runtime/pawdoku/tasks/543c369d-1b7f-4b0c-afa1-0498dd08d21e/task.json",
+        "createdAt": "2026-12-02T17:18:34+08:00",
+        "creationEvent": {
+          "time": "2026-12-02T17:18:34+08:00",
+          "kind": "info",
+          "message": "任务已创建，先准备完整文档正文，再开始需求讨论。"
+        },
+        "creationSourceRead": {
+          "id": "5d3e65e1-7dba-4915-aa1f-9e0d47446a37",
+          "queuedAt": "2026-12-02T09:18:34.367915+00:00",
+          "startedAt": "2026-12-02T09:18:34.372020+00:00",
+          "finishedAt": "2026-12-02T17:18:38.662448+08:00"
+        },
+        "comparable": false,
+        "directStatusUsingSavedPower": "no_recorded_handoff",
+        "directStatusUsingMergedPower": "no_recorded_handoff",
+        "endpoint": "reviewed_external_commit_waiting_for_candidate_package",
+        "handoffEvent": {
+          "time": "2026-12-03T12:14:16+08:00",
+          "kind": "info",
+          "message": "已登记受审外部提交 8b044da4e6c3，保留 3 项诊断，等待候选包真机验收。"
+        },
+        "externalReceipt": {
+          "head": "8b044da4e6c359605b551eb229b008d9dd2e3447",
+          "at": "2026-12-03T12:14:16+08:00",
+          "reviewId": "c3de98e8-312b-4d5f-b99f-f332fb4d944b",
+          "authorizedBy": "user"
+        },
+        "handoffAt": "2026-12-03T12:14:16+08:00",
+        "endpointEvidence": "No standard Review-complete/Commit-ready or human-handoff event. The explicit user-authorized external receipt registered an already merged reviewed SHA, retaining three diagnostics and moving directly to post-package device validation.",
+        "powerGapsAfterMerge": [],
+        "runs": [
+          {
+            "id": "d3a2013a-44d2-4271-a853-62b79db5e02a",
+            "stage": "discussion",
+            "status": "completed",
+            "startedAt": "2026-12-02T09:18:48.122732+00:00",
+            "endedAt": "2026-12-02T09:37:35.805474+00:00",
+            "activeCallIntervals": [
+              {
+                "startedAt": "2026-12-02T09:18:48.129135+00:00",
+                "endedAt": "2026-12-02T09:37:35.797244+00:00"
+              }
+            ]
+          },
+          {
+            "id": "48de8eeb-bb7b-496a-a86e-a255bafdac6e",
+            "stage": "plan",
+            "status": "completed",
+            "startedAt": "2026-12-02T09:53:23.061559+00:00",
+            "endedAt": "2026-12-02T10:25:48.081838+00:00",
+            "activeCallIntervals": [
+              {
+                "startedAt": "2026-12-02T09:53:23.070281+00:00",
+                "endedAt": "2026-12-02T10:25:48.075722+00:00"
+              }
+            ]
+          },
+          {
+            "id": "c055cdd0-f3b5-4d99-ad34-051d5bc89027",
+            "stage": "execution",
+            "status": "completed",
+            "startedAt": "2026-12-03T02:27:09.857993+00:00",
+            "endedAt": "2026-12-03T02:50:41.256826+00:00",
+            "activeCallIntervals": [
+              {
+                "startedAt": "2026-12-03T02:27:09.876739+00:00",
+                "endedAt": "2026-12-03T02:50:41.220112+00:00"
+              }
+            ]
+          },
+          {
+            "id": "bcab2e82-42b4-40bb-8617-1f8e0d7a1701",
+            "stage": "review",
+            "status": "completed",
+            "startedAt": "2026-12-03T02:51:33.065255+00:00",
+            "endedAt": "2026-12-03T02:59:00.647229+00:00",
+            "activeCallIntervals": [
+              {
+                "startedAt": "2026-12-03T02:51:33.082906+00:00",
+                "endedAt": "2026-12-03T02:59:00.607375+00:00"
+              }
+            ]
+          },
+          {
+            "id": "aead4b6a-1afd-4a8d-8442-684e9680f005",
+            "stage": "blocker-recheck",
+            "status": "completed",
+            "startedAt": "2026-12-03T02:59:32.575818+00:00",
+            "endedAt": "2026-12-03T03:05:23.123192+00:00",
+            "activeCallIntervals": [
+              {
+                "startedAt": "2026-12-03T02:59:32.590931+00:00",
+                "endedAt": "2026-12-03T03:05:23.088363+00:00"
+              }
+            ]
+          },
+          {
+            "id": "eb424342-8a0b-49f8-acf0-5dffb43fada2",
+            "stage": "blocker-recheck",
+            "status": "completed",
+            "startedAt": "2026-12-03T03:18:03.943595+00:00",
+            "endedAt": "2026-12-03T03:24:59.111216+00:00",
+            "activeCallIntervals": [
+              {
+                "startedAt": "2026-12-03T03:18:03.959027+00:00",
+                "endedAt": "2026-12-03T03:24:59.074964+00:00"
+              }
+            ]
+          },
+          {
+            "id": "a528beae-9ba3-454b-9bbf-5317256fdc4d",
+            "stage": "blocker-recheck",
+            "status": "completed",
+            "startedAt": "2026-12-03T03:28:22.082361+00:00",
+            "endedAt": "2026-12-03T03:33:49.005479+00:00",
+            "activeCallIntervals": [
+              {
+                "startedAt": "2026-12-03T03:28:22.102202+00:00",
+                "endedAt": "2026-12-03T03:33:48.966762+00:00"
+              }
+            ]
+          }
+        ],
+        "wallSeconds": 68142.0,
+        "awakeSeconds": 68003.0,
+        "aiAwakeSeconds": 5952.322,
+        "waitingSeconds": 62050.678,
+        "sleepSeconds": 139.0,
+        "cancelledRunCount": 0,
+        "aiAwakeSecondsFromActiveCallIntervals": 5952.019
+      }
+    ],
+    "baseline": [
+      {
+        "id": "2fb2d33b-8a07-450a-923b-786c1c246a27",
+        "title": "玩家每日前3个关卡避难",
+        "source": ".runtime/pawdoku/tasks/2fb2d33b-8a07-450a-923b-786c1c246a27/task.json",
+        "createdAt": "2026-11-25T15:33:04+08:00",
+        "creationEvent": {
+          "time": "2026-11-25T15:33:04+08:00",
+          "kind": "info",
+          "message": "任务已创建，先准备完整文档正文，再开始需求讨论。"
+        },
+        "creationSourceRead": null,
+        "comparable": true,
+        "directStatusUsingSavedPower": "measured",
+        "directStatusUsingMergedPower": "measured",
+        "handoffEvent": {
+          "time": "2026-11-25T20:09:45+08:00",
+          "kind": "ok",
+          "message": "已恢复人工验收；原待复验问题仍未关闭。"
+        },
+        "endpoint": "standard_workflow_handoff",
+        "handoffAt": "2026-11-25T20:09:45+08:00",
+        "powerGapsAfterMerge": [],
+        "runs": [
+          {
+            "id": "3dfaefa3-41a5-417f-9b23-b3382cd5b4ad",
+            "stage": "discussion",
+            "status": "completed",
+            "startedAt": "2026-11-25T07:33:10.224816+00:00",
+            "endedAt": "2026-11-25T07:45:03.029472+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "a8940fe0-b389-4335-b289-41308d3c68ec",
+            "stage": "discussion",
+            "status": "completed",
+            "startedAt": "2026-11-25T07:48:28.440541+00:00",
+            "endedAt": "2026-11-25T07:54:01.118552+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "3e359d4c-7bd2-410c-b1de-1b46c3fe60f2",
+            "stage": "plan",
+            "status": "completed",
+            "startedAt": "2026-11-25T07:54:04.058179+00:00",
+            "endedAt": "2026-11-25T08:18:39.757477+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "fc011dd6-adcb-457f-92b5-5619c01bb146",
+            "stage": "execution",
+            "status": "completed",
+            "startedAt": "2026-11-25T08:19:30.122951+00:00",
+            "endedAt": "2026-11-25T09:15:14.406279+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "90da7f24-e7ad-426a-a59e-316b4cf9d5c0",
+            "stage": "blocker-recheck",
+            "status": "completed",
+            "startedAt": "2026-11-25T09:16:01.456255+00:00",
+            "endedAt": "2026-11-25T09:20:11.531156+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "0ee691e3-0f42-48e2-9237-4b69e0596941",
+            "stage": "blocker-recheck",
+            "status": "completed",
+            "startedAt": "2026-11-25T10:19:09.780151+00:00",
+            "endedAt": "2026-11-25T10:23:12.945756+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "e43b0d22-f5b8-4c8d-984a-164358afe4d8",
+            "stage": "review",
+            "status": "completed",
+            "startedAt": "2026-11-25T10:24:40.461486+00:00",
+            "endedAt": "2026-11-25T10:41:18.896774+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "253415fc-4050-49ba-abcb-aec9a94b4c3b",
+            "stage": "execution",
+            "status": "completed",
+            "startedAt": "2026-11-25T10:42:19.595275+00:00",
+            "endedAt": "2026-11-25T11:32:22.280625+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "54ce6816-bca9-497f-a6e8-4e9a870df2ec",
+            "stage": "blocker-recheck",
+            "status": "completed",
+            "startedAt": "2026-11-25T11:33:17.804850+00:00",
+            "endedAt": "2026-11-25T11:46:03.345737+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "38bd35b7-8399-477d-a782-7699cbc696ed",
+            "stage": "blocker-recheck",
+            "status": "completed",
+            "startedAt": "2026-11-25T11:49:32.902241+00:00",
+            "endedAt": "2026-11-25T12:04:29.392818+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "32fcbc3d-666a-4f8c-bd86-f8e33551b116",
+            "stage": "review",
+            "status": "completed",
+            "startedAt": "2026-11-25T12:06:14.668349+00:00",
+            "endedAt": "2026-11-25T12:09:42.907457+00:00",
+            "activeCallIntervals": []
+          }
+        ],
+        "wallSeconds": 16601.0,
+        "awakeSeconds": 13815.0,
+        "aiAwakeSeconds": 9523.097,
+        "waitingSeconds": 4291.903,
+        "sleepSeconds": 2786.0,
+        "cancelledRunCount": 0,
+        "absoluteDifferencesFromFrozenBaselineSeconds": {
+          "awakeSeconds": 0.0,
+          "waitingSeconds": 0.0
+        }
+      },
+      {
+        "id": "320a884d-f3b7-4544-965a-cbc15401e7fc",
+        "title": "关卡库 用户每日每个新关卡 必出八尺寸",
+        "source": ".runtime/pawdoku/tasks/320a884d-f3b7-4544-965a-cbc15401e7fc/task.json",
+        "createdAt": "2026-11-25T16:32:41+08:00",
+        "creationEvent": {
+          "time": "2026-11-25T16:32:41+08:00",
+          "kind": "info",
+          "message": "任务已创建，先准备完整文档正文，再开始需求讨论。"
+        },
+        "creationSourceRead": null,
+        "comparable": true,
+        "directStatusUsingSavedPower": "measured",
+        "directStatusUsingMergedPower": "measured",
+        "handoffEvent": {
+          "time": "2026-11-26T01:51:00+08:00",
+          "kind": "ok",
+          "message": "实施与 Review 完成，进入 Commit；真机验收将在打包后执行。"
+        },
+        "endpoint": "standard_workflow_handoff",
+        "handoffAt": "2026-11-26T01:51:00+08:00",
+        "powerGapsAfterMerge": [],
+        "runs": [
+          {
+            "id": "5b9b694b-a04d-49cc-a8ee-7256a7d8814a",
+            "stage": "discussion",
+            "status": "completed",
+            "startedAt": "2026-11-25T08:32:47.029790+00:00",
+            "endedAt": "2026-11-25T08:45:09.001492+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "a8483a83-45d4-41e9-8497-43edc9a957fd",
+            "stage": "discussion",
+            "status": "completed",
+            "startedAt": "2026-11-25T08:46:34.308651+00:00",
+            "endedAt": "2026-11-25T09:00:52.548709+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "7a960d05-75b6-4911-a1c6-6034899a268d",
+            "stage": "discussion",
+            "status": "completed",
+            "startedAt": "2026-11-25T10:00:27.276272+00:00",
+            "endedAt": "2026-11-25T10:05:23.165114+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "bb242efb-2300-4c05-84f6-6fc2caef6ff0",
+            "stage": "plan",
+            "status": "completed",
+            "startedAt": "2026-11-25T10:19:18.856833+00:00",
+            "endedAt": "2026-11-25T10:36:16.128680+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "19cd304b-914f-40e5-8d74-1b4661a50306",
+            "stage": "execution",
+            "status": "completed",
+            "startedAt": "2026-11-25T10:37:00.090787+00:00",
+            "endedAt": "2026-11-25T12:23:12.572060+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "20e8d6b6-c286-42ec-a686-f5bea305d4d6",
+            "stage": "execution",
+            "status": "completed",
+            "startedAt": "2026-11-25T12:24:09.748005+00:00",
+            "endedAt": "2026-11-25T16:21:23.568022+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "7792a8cd-91b7-467a-bb42-a7e8ec8a75ae",
+            "stage": "review",
+            "status": "completed",
+            "startedAt": "2026-11-25T16:21:57.616282+00:00",
+            "endedAt": "2026-11-25T16:34:40.997939+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "dc246b33-fcec-45b2-9c00-8cce9de6ea88",
+            "stage": "execution",
+            "status": "failed",
+            "startedAt": "2026-11-25T16:35:18.738302+00:00",
+            "endedAt": "2026-11-25T17:36:15.815478+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "26f3e052-e0a6-45dc-9096-bdb154d7dcdd",
+            "stage": "execution",
+            "status": "completed",
+            "startedAt": "2026-11-25T17:37:23.921036+00:00",
+            "endedAt": "2026-11-25T17:44:17.536242+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "13480781-b84e-4078-a2a7-75d6b199d172",
+            "stage": "review",
+            "status": "completed",
+            "startedAt": "2026-11-25T17:44:49.744845+00:00",
+            "endedAt": "2026-11-25T17:50:59.051454+00:00",
+            "activeCallIntervals": []
+          }
+        ],
+        "wallSeconds": 33499.0,
+        "awakeSeconds": 19062.0,
+        "aiAwakeSeconds": 14365.054,
+        "waitingSeconds": 4696.946,
+        "sleepSeconds": 14437.0,
+        "cancelledRunCount": 0,
+        "absoluteDifferencesFromFrozenBaselineSeconds": {
+          "awakeSeconds": 0.0,
+          "waitingSeconds": 0.0
+        }
+      },
+      {
+        "id": "012ebc27-a648-41ae-9d82-b00b41939f4e",
+        "title": "【双端】30关后locate提示效果增加",
+        "source": ".runtime/pawdoku/tasks/012ebc27-a648-41ae-9d82-b00b41939f4e/task.json",
+        "createdAt": "2026-11-25T18:32:13+08:00",
+        "creationEvent": {
+          "time": "2026-11-25T18:32:13+08:00",
+          "kind": "info",
+          "message": "任务已创建，先准备完整文档正文，再开始需求讨论。"
+        },
+        "creationSourceRead": null,
+        "comparable": true,
+        "directStatusUsingSavedPower": "measured",
+        "directStatusUsingMergedPower": "measured",
+        "handoffEvent": {
+          "time": "2026-11-25T23:35:13+08:00",
+          "kind": "ok",
+          "message": "Plan 执行与 Code Review 已完成，等待人工验收。"
+        },
+        "endpoint": "standard_workflow_handoff",
+        "handoffAt": "2026-11-25T23:35:13+08:00",
+        "powerGapsAfterMerge": [],
+        "runs": [
+          {
+            "id": "ac314389-77e4-4678-9016-fab42d13f29b",
+            "stage": "discussion",
+            "status": "completed",
+            "startedAt": "2026-11-25T10:32:19.784427+00:00",
+            "endedAt": "2026-11-25T10:41:09.398035+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "6656b0fe-d7d6-48c8-91cc-6c4d892759da",
+            "stage": "discussion",
+            "status": "completed",
+            "startedAt": "2026-11-25T10:43:01.057404+00:00",
+            "endedAt": "2026-11-25T10:46:07.619028+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "fdbc1b60-255d-47b1-9ac3-7b95372848ee",
+            "stage": "discussionRuleRepair",
+            "status": "completed",
+            "startedAt": "2026-11-25T10:46:07.714930+00:00",
+            "endedAt": "2026-11-25T10:48:16.493066+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "77887fde-965e-41ba-9dae-d2e68c83ff2f",
+            "stage": "discussion",
+            "status": "completed",
+            "startedAt": "2026-11-25T11:32:21.680305+00:00",
+            "endedAt": "2026-11-25T11:38:53.057245+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "aa670c71-79be-4ff9-8f9d-bc434ab0352c",
+            "stage": "plan",
+            "status": "completed",
+            "startedAt": "2026-11-25T11:38:54.683695+00:00",
+            "endedAt": "2026-11-25T11:58:44.320450+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "b0896a1c-05d5-4231-a827-9e0c322852e6",
+            "stage": "execution",
+            "status": "completed",
+            "startedAt": "2026-11-25T12:05:54.008160+00:00",
+            "endedAt": "2026-11-25T12:26:44.728991+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "289b3b7b-f18f-4cf9-9d99-fe934b21f4a3",
+            "stage": "review",
+            "status": "completed",
+            "startedAt": "2026-11-25T12:28:37.160168+00:00",
+            "endedAt": "2026-11-25T15:35:10.803232+00:00",
+            "activeCallIntervals": []
+          }
+        ],
+        "wallSeconds": 18180.0,
+        "awakeSeconds": 5733.0,
+        "aiAwakeSeconds": 4484.331,
+        "waitingSeconds": 1248.669,
+        "sleepSeconds": 12447.0,
+        "cancelledRunCount": 0,
+        "absoluteDifferencesFromFrozenBaselineSeconds": {
+          "awakeSeconds": 0.0,
+          "waitingSeconds": 0.0
+        }
+      },
+      {
+        "id": "0f2222c3-29cf-47fc-9273-506be9ed3d99",
+        "title": "Delay 【仅iOS】多max id-后续展示基于动态底价请求前选3个id-插页",
+        "source": ".runtime/pawdoku/tasks/0f2222c3-29cf-47fc-9273-506be9ed3d99/task.json",
+        "createdAt": "2026-11-25T18:32:13+08:00",
+        "creationEvent": {
+          "time": "2026-11-25T18:32:13+08:00",
+          "kind": "info",
+          "message": "任务已创建，先准备完整文档正文，再开始需求讨论。"
+        },
+        "creationSourceRead": null,
+        "comparable": true,
+        "directStatusUsingSavedPower": "measured",
+        "directStatusUsingMergedPower": "measured",
+        "handoffEvent": {
+          "time": "2026-11-26T02:50:17+08:00",
+          "kind": "ok",
+          "message": "实施与 Review 完成，进入 Commit；真机验收将在打包后执行。"
+        },
+        "endpoint": "standard_workflow_handoff",
+        "handoffAt": "2026-11-26T02:50:17+08:00",
+        "powerGapsAfterMerge": [],
+        "runs": [
+          {
+            "id": "8dd76d93-4d71-4b4c-91fb-fc4afb4e545d",
+            "stage": "discussion",
+            "status": "failed",
+            "startedAt": "2026-11-25T10:32:19.741204+00:00",
+            "endedAt": "2026-11-25T10:46:05.717409+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "399cf45b-d2ae-4af2-94a5-93c4ff07c53a",
+            "stage": "discussion",
+            "status": "completed",
+            "startedAt": "2026-11-25T11:32:21.548117+00:00",
+            "endedAt": "2026-11-25T11:46:53.169447+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "02544908-55a7-46d7-a947-863524d480c3",
+            "stage": "discussion",
+            "status": "completed",
+            "startedAt": "2026-11-25T11:48:45.817167+00:00",
+            "endedAt": "2026-11-25T12:09:47.795561+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "6904e9a1-ea42-4c20-adbb-2e67b0844d5b",
+            "stage": "discussion",
+            "status": "completed",
+            "startedAt": "2026-11-25T12:11:49.867041+00:00",
+            "endedAt": "2026-11-25T12:31:19.528561+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "ac8eb640-6d4c-468f-b46c-9796f1096687",
+            "stage": "plan",
+            "status": "completed",
+            "startedAt": "2026-11-25T12:31:56.163619+00:00",
+            "endedAt": "2026-11-25T15:44:16.274009+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "c4a6411b-9650-4912-8d86-7587637aaedd",
+            "stage": "execution",
+            "status": "completed",
+            "startedAt": "2026-11-25T15:44:46.792162+00:00",
+            "endedAt": "2026-11-25T16:38:28.478072+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "9e4c2bae-49de-4859-98d0-449cb7a3bc6c",
+            "stage": "blocker-recheck",
+            "status": "completed",
+            "startedAt": "2026-11-25T16:38:53.074847+00:00",
+            "endedAt": "2026-11-25T16:41:40.018114+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "421da1a4-fdfc-41ce-84d4-e8638aa54890",
+            "stage": "blocker-recheck",
+            "status": "completed",
+            "startedAt": "2026-11-25T18:22:56.047256+00:00",
+            "endedAt": "2026-11-25T18:30:38.122466+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "7540ef2d-0fd2-44ce-b31b-aadb387fccf6",
+            "stage": "execution",
+            "status": "completed",
+            "startedAt": "2026-11-25T18:31:13.096575+00:00",
+            "endedAt": "2026-11-25T18:42:39.500884+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "2cba2891-6620-40e5-a2b9-2f0712c580fe",
+            "stage": "review",
+            "status": "completed",
+            "startedAt": "2026-11-25T18:43:05.918561+00:00",
+            "endedAt": "2026-11-25T18:50:14.679697+00:00",
+            "activeCallIntervals": []
+          }
+        ],
+        "wallSeconds": 29884.0,
+        "awakeSeconds": 15575.0,
+        "aiAwakeSeconds": 10249.218,
+        "waitingSeconds": 5325.782,
+        "sleepSeconds": 14309.0,
+        "cancelledRunCount": 0,
+        "absoluteDifferencesFromFrozenBaselineSeconds": {
+          "awakeSeconds": 0.0,
+          "waitingSeconds": 0.0
+        }
+      },
+      {
+        "id": "1f9c29ed-b7d1-45ef-b25d-12738db88013",
+        "title": "【双端】hint激励后插页豁免",
+        "source": ".runtime/pawdoku/tasks/1f9c29ed-b7d1-45ef-b25d-12738db88013/task.json",
+        "createdAt": "2026-11-25T18:32:13+08:00",
+        "creationEvent": {
+          "time": "2026-11-25T18:32:13+08:00",
+          "kind": "info",
+          "message": "任务已创建，先准备完整文档正文，再开始需求讨论。"
+        },
+        "creationSourceRead": null,
+        "comparable": true,
+        "directStatusUsingSavedPower": "measured",
+        "directStatusUsingMergedPower": "measured",
+        "handoffEvent": {
+          "time": "2026-11-26T05:53:29+08:00",
+          "kind": "ok",
+          "message": "实施与 Review 完成，进入 Commit；真机验收将在打包后执行。"
+        },
+        "endpoint": "standard_workflow_handoff",
+        "handoffAt": "2026-11-26T05:53:29+08:00",
+        "powerGapsAfterMerge": [],
+        "runs": [
+          {
+            "id": "750451fb-b6bd-4ddb-86c4-92aaced1dc9a",
+            "stage": "discussion",
+            "status": "completed",
+            "startedAt": "2026-11-25T10:32:19.768224+00:00",
+            "endedAt": "2026-11-25T10:39:49.264866+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "5c2aa9be-d3c4-44e0-b32c-28bf103b89f6",
+            "stage": "discussion",
+            "status": "completed",
+            "startedAt": "2026-11-25T10:39:54.102262+00:00",
+            "endedAt": "2026-11-25T10:43:19.153897+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "acbcbf83-f350-419d-903a-12aa2816ed4a",
+            "stage": "discussionRuleRepair",
+            "status": "completed",
+            "startedAt": "2026-11-25T10:43:19.259765+00:00",
+            "endedAt": "2026-11-25T10:44:50.592689+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "7eaa4520-5b80-4a6c-8f4a-9d3fcb9dac6f",
+            "stage": "discussion",
+            "status": "completed",
+            "startedAt": "2026-11-25T11:32:21.648933+00:00",
+            "endedAt": "2026-11-25T11:41:44.056301+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "958d3a65-193e-46c0-8841-de296811f018",
+            "stage": "discussionRuleRepair",
+            "status": "completed",
+            "startedAt": "2026-11-25T11:41:44.171471+00:00",
+            "endedAt": "2026-11-25T11:42:41.718027+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "69271ca3-536e-4eff-be72-7d6d91baa190",
+            "stage": "discussion",
+            "status": "completed",
+            "startedAt": "2026-11-25T11:45:25.979310+00:00",
+            "endedAt": "2026-11-25T11:54:12.000417+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "c6ee16a2-ca51-4f6f-940e-2c975a567d52",
+            "stage": "plan",
+            "status": "completed",
+            "startedAt": "2026-11-25T12:04:28.925078+00:00",
+            "endedAt": "2026-11-25T12:24:23.125868+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "329733c4-fdf6-496f-9150-feb135d2ce75",
+            "stage": "execution",
+            "status": "completed",
+            "startedAt": "2026-11-25T12:25:09.294236+00:00",
+            "endedAt": "2026-11-25T16:08:56.620178+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "50f4d51d-2038-46ef-a5e1-0c6a6367abc7",
+            "stage": "review",
+            "status": "completed",
+            "startedAt": "2026-11-25T16:09:17.702043+00:00",
+            "endedAt": "2026-11-25T16:17:06.546281+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "8e373d47-c7e5-4c32-9feb-0008f5c9bd93",
+            "stage": "execution",
+            "status": "failed",
+            "startedAt": "2026-11-25T16:17:36.676432+00:00",
+            "endedAt": "2026-11-25T17:18:33.915932+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "2cf4adc6-91ed-48e1-b617-5d58057344f7",
+            "stage": "execution",
+            "status": "failed",
+            "startedAt": "2026-11-25T17:19:30.700300+00:00",
+            "endedAt": "2026-11-25T17:49:30.887399+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "334c66ef-410f-4322-9f1d-65ec838950fb",
+            "stage": "execution",
+            "status": "failed",
+            "startedAt": "2026-11-25T17:51:11.201181+00:00",
+            "endedAt": "2026-11-25T18:21:11.382374+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "bd469a65-127d-4892-b20c-f26fe39d6f50",
+            "stage": "execution",
+            "status": "failed",
+            "startedAt": "2026-11-25T18:22:20.220501+00:00",
+            "endedAt": "2026-11-25T19:23:48.590259+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "df053bdc-30b1-4738-8b7e-f6a30ed0e18c",
+            "stage": "execution",
+            "status": "completed",
+            "startedAt": "2026-11-25T19:41:21.884129+00:00",
+            "endedAt": "2026-11-25T20:45:58.031440+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "6cfbdd33-6b0d-46c3-9329-65e61522311c",
+            "stage": "review",
+            "status": "completed",
+            "startedAt": "2026-11-25T20:46:22.818983+00:00",
+            "endedAt": "2026-11-25T20:51:22.013600+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "40fd2bc9-cafc-42ed-8f05-c6a64bc840be",
+            "stage": "execution",
+            "status": "completed",
+            "startedAt": "2026-11-25T20:51:52.782074+00:00",
+            "endedAt": "2026-11-25T21:16:54.238110+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "cadf4ef3-50b4-45db-850a-e6263b57445e",
+            "stage": "review",
+            "status": "completed",
+            "startedAt": "2026-11-25T21:17:19.550947+00:00",
+            "endedAt": "2026-11-25T21:22:47.470168+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "b0aa7d7a-5b7c-4a2b-865e-73011d4c0d6f",
+            "stage": "execution",
+            "status": "completed",
+            "startedAt": "2026-11-25T21:23:20.508851+00:00",
+            "endedAt": "2026-11-25T21:48:30.855916+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "5e23511f-61e4-47da-a343-19449f7a6bba",
+            "stage": "review",
+            "status": "completed",
+            "startedAt": "2026-11-25T21:48:56.400918+00:00",
+            "endedAt": "2026-11-25T21:53:28.131689+00:00",
+            "activeCallIntervals": []
+          }
+        ],
+        "wallSeconds": 40876.0,
+        "awakeSeconds": 20841.0,
+        "aiAwakeSeconds": 18731.0,
+        "waitingSeconds": 2110.0,
+        "sleepSeconds": 20035.0,
+        "cancelledRunCount": 0,
+        "absoluteDifferencesFromFrozenBaselineSeconds": {
+          "awakeSeconds": 0.0,
+          "waitingSeconds": 0.0
+        }
+      },
+      {
+        "id": "baf57285-62e2-4d87-bde8-c8ed274db327",
+        "title": "【双端】用户D0首session激励使用插页替代",
+        "source": ".runtime/pawdoku/tasks/baf57285-62e2-4d87-bde8-c8ed274db327/task.json",
+        "createdAt": "2026-11-25T18:32:13+08:00",
+        "creationEvent": {
+          "time": "2026-11-25T18:32:13+08:00",
+          "kind": "info",
+          "message": "任务已创建，先准备完整文档正文，再开始需求讨论。"
+        },
+        "creationSourceRead": null,
+        "comparable": true,
+        "directStatusUsingSavedPower": "measured",
+        "directStatusUsingMergedPower": "measured",
+        "handoffEvent": {
+          "time": "2026-11-26T00:26:14+08:00",
+          "kind": "ok",
+          "message": "实施与 Review 完成，进入 Commit；真机验收将在打包后执行。"
+        },
+        "endpoint": "standard_workflow_handoff",
+        "handoffAt": "2026-11-26T00:26:14+08:00",
+        "powerGapsAfterMerge": [],
+        "runs": [
+          {
+            "id": "17d3519e-7583-45d1-b81d-b6f59f8bce2c",
+            "stage": "discussion",
+            "status": "completed",
+            "startedAt": "2026-11-25T10:32:19.753249+00:00",
+            "endedAt": "2026-11-25T10:42:24.393995+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "b8892e00-71ca-43d7-92c7-e87b48411695",
+            "stage": "discussion",
+            "status": "completed",
+            "startedAt": "2026-11-25T10:42:30.280636+00:00",
+            "endedAt": "2026-11-25T10:47:31.662118+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "391560d4-63cb-4f0f-b2aa-ff3b468a65e3",
+            "stage": "plan",
+            "status": "completed",
+            "startedAt": "2026-11-25T10:47:34.055221+00:00",
+            "endedAt": "2026-11-25T11:38:00.479934+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "175d2c75-a9fd-4de6-b176-f824f5f62bea",
+            "stage": "execution",
+            "status": "completed",
+            "startedAt": "2026-11-25T11:38:39.998493+00:00",
+            "endedAt": "2026-11-25T12:24:54.463337+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "d04c43d5-80ea-422b-a817-edca44363420",
+            "stage": "review",
+            "status": "completed",
+            "startedAt": "2026-11-25T12:25:27.550670+00:00",
+            "endedAt": "2026-11-25T15:35:51.987268+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "848758a4-bbbc-42b9-b5ca-15e8f5abf1c5",
+            "stage": "execution",
+            "status": "failed",
+            "startedAt": "2026-11-25T15:36:20.541191+00:00",
+            "endedAt": "2026-11-25T16:06:20.821200+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "54f086a2-2163-41c7-965a-f274afca8cb6",
+            "stage": "execution",
+            "status": "completed",
+            "startedAt": "2026-11-25T16:07:32.707862+00:00",
+            "endedAt": "2026-11-25T16:19:02.880330+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "cc94e316-5dc1-4d89-9a66-ee70ebab9c42",
+            "stage": "review",
+            "status": "completed",
+            "startedAt": "2026-11-25T16:19:27.263484+00:00",
+            "endedAt": "2026-11-25T16:26:13.664406+00:00",
+            "activeCallIntervals": []
+          }
+        ],
+        "wallSeconds": 21241.0,
+        "awakeSeconds": 8794.0,
+        "aiAwakeSeconds": 8581.202,
+        "waitingSeconds": 212.798,
+        "sleepSeconds": 12447.0,
+        "cancelledRunCount": 0,
+        "absoluteDifferencesFromFrozenBaselineSeconds": {
+          "awakeSeconds": 0.0,
+          "waitingSeconds": 0.0
+        }
+      },
+      {
+        "id": "d5dc7902-5011-4701-949d-cb8c7ac6a1e7",
+        "title": "【仅iOS】多max id-部分国家中高底价设定补充",
+        "source": ".runtime/pawdoku/tasks/d5dc7902-5011-4701-949d-cb8c7ac6a1e7/task.json",
+        "createdAt": "2026-11-25T18:32:13+08:00",
+        "creationEvent": {
+          "time": "2026-11-25T18:32:13+08:00",
+          "kind": "info",
+          "message": "任务已创建，先准备完整文档正文，再开始需求讨论。"
+        },
+        "creationSourceRead": null,
+        "comparable": true,
+        "directStatusUsingSavedPower": "measured",
+        "directStatusUsingMergedPower": "measured",
+        "handoffEvent": {
+          "time": "2026-11-26T02:36:26+08:00",
+          "kind": "ok",
+          "message": "已恢复 Commit 阶段；原问题将在打包后真机复验。"
+        },
+        "endpoint": "standard_workflow_handoff",
+        "handoffAt": "2026-11-26T02:36:26+08:00",
+        "powerGapsAfterMerge": [],
+        "runs": [
+          {
+            "id": "6be6c109-4b90-4a77-a993-fa0da669e6b4",
+            "stage": "discussion",
+            "status": "failed",
+            "startedAt": "2026-11-25T10:32:25.288989+00:00",
+            "endedAt": "2026-11-25T10:46:37.153465+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "eb08b77e-655a-4004-b412-df66095d0a61",
+            "stage": "discussion",
+            "status": "completed",
+            "startedAt": "2026-11-25T11:32:21.588405+00:00",
+            "endedAt": "2026-11-25T11:44:08.614692+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "ae380978-b890-4bcb-83c1-3f7685889734",
+            "stage": "plan",
+            "status": "completed",
+            "startedAt": "2026-11-25T11:44:23.865635+00:00",
+            "endedAt": "2026-11-25T15:42:50.324936+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "f20fe63e-c7e9-4bb4-821a-96bbdfd0dd55",
+            "stage": "execution",
+            "status": "completed",
+            "startedAt": "2026-11-25T15:43:27.216315+00:00",
+            "endedAt": "2026-11-25T16:03:47.510057+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "c874583b-5853-4099-a3c1-91223a69e0cc",
+            "stage": "blocker-recheck",
+            "status": "completed",
+            "startedAt": "2026-11-25T16:04:21.750071+00:00",
+            "endedAt": "2026-11-25T16:11:16.401140+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "1fdefc78-d624-41cf-8963-6d6e63e26f19",
+            "stage": "blocker-recheck",
+            "status": "completed",
+            "startedAt": "2026-11-25T18:23:15.080466+00:00",
+            "endedAt": "2026-11-25T18:29:01.844156+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "ece22cf4-7e1e-48df-b118-9cbddd386808",
+            "stage": "review",
+            "status": "completed",
+            "startedAt": "2026-11-25T18:29:50.876458+00:00",
+            "endedAt": "2026-11-25T18:36:23.344673+00:00",
+            "activeCallIntervals": []
+          }
+        ],
+        "wallSeconds": 29053.0,
+        "awakeSeconds": 14744.0,
+        "aiAwakeSeconds": 7853.527,
+        "waitingSeconds": 6890.473,
+        "sleepSeconds": 14309.0,
+        "cancelledRunCount": 0,
+        "absoluteDifferencesFromFrozenBaselineSeconds": {
+          "awakeSeconds": 0.0,
+          "waitingSeconds": 0.0
+        }
+      },
+      {
+        "id": "dc448f93-156e-4f56-b656-4b9de80a0a58",
+        "title": "101～150 关的 R4H 渐进解锁（跑到100关的用户）（分层做）",
+        "source": ".runtime/pawdoku/tasks/dc448f93-156e-4f56-b656-4b9de80a0a58/task.json",
+        "createdAt": "2026-11-25T20:05:28+08:00",
+        "creationEvent": {
+          "time": "2026-11-25T20:05:28+08:00",
+          "kind": "info",
+          "message": "任务已创建，先准备完整文档正文，再开始需求讨论。"
+        },
+        "creationSourceRead": null,
+        "comparable": true,
+        "directStatusUsingSavedPower": "measured",
+        "directStatusUsingMergedPower": "measured",
+        "handoffEvent": {
+          "time": "2026-11-26T11:31:12+08:00",
+          "kind": "ok",
+          "message": "已恢复 Commit 阶段；原问题将在打包后真机复验。"
+        },
+        "endpoint": "standard_workflow_handoff",
+        "handoffAt": "2026-11-26T11:31:12+08:00",
+        "powerGapsAfterMerge": [],
+        "runs": [
+          {
+            "id": "2fc284ce-b9ac-442a-9d0e-493dd1c4fd4b",
+            "stage": "discussion",
+            "status": "completed",
+            "startedAt": "2026-11-25T12:05:36.518082+00:00",
+            "endedAt": "2026-11-25T12:14:23.141619+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "60e07395-3223-446d-9065-b7d00754c869",
+            "stage": "discussion",
+            "status": "completed",
+            "startedAt": "2026-11-25T12:14:24.791688+00:00",
+            "endedAt": "2026-11-25T12:22:25.879328+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "5442623d-2a1c-4cd1-8231-8d9637ad8877",
+            "stage": "discussion",
+            "status": "completed",
+            "startedAt": "2026-11-25T12:27:09.428419+00:00",
+            "endedAt": "2026-11-25T15:42:57.232486+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "10d74a9e-7c49-4e72-9f23-cde0f67ea9e1",
+            "stage": "plan",
+            "status": "completed",
+            "startedAt": "2026-11-25T15:43:00.728893+00:00",
+            "endedAt": "2026-11-25T16:14:30.017792+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "8d9e5c7d-edaa-4139-9e94-1ccebae40f96",
+            "stage": "execution",
+            "status": "completed",
+            "startedAt": "2026-11-25T16:15:08.193156+00:00",
+            "endedAt": "2026-11-25T16:42:54.179443+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "e863f3f1-df11-4f32-8f69-f24278ed720b",
+            "stage": "blocker-recheck",
+            "status": "completed",
+            "startedAt": "2026-11-25T16:43:26.852207+00:00",
+            "endedAt": "2026-11-25T17:21:33.576214+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "d056fb0b-5562-4ce3-8601-e3fc69b24307",
+            "stage": "blocker-recheck",
+            "status": "completed",
+            "startedAt": "2026-11-25T18:23:10.184507+00:00",
+            "endedAt": "2026-11-25T18:27:15.785298+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "ef4fb792-a84f-4c10-aac6-42ef53a97631",
+            "stage": "blocker-recheck",
+            "status": "completed",
+            "startedAt": "2026-11-25T18:29:13.260555+00:00",
+            "endedAt": "2026-11-25T18:36:30.308264+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "b5b6762b-c3e2-46fc-85d2-afc941175eb4",
+            "stage": "blocker-recheck",
+            "status": "completed",
+            "startedAt": "2026-11-25T18:37:12.743575+00:00",
+            "endedAt": "2026-11-25T18:44:04.372354+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "09c452d4-cc85-4ebe-befe-323a2bae4959",
+            "stage": "blocker-recheck",
+            "status": "completed",
+            "startedAt": "2026-11-25T21:55:25.040438+00:00",
+            "endedAt": "2026-11-25T22:02:31.277788+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "add0b85e-510b-4bc0-b732-3a63cf41d0b4",
+            "stage": "blocker-recheck",
+            "status": "completed",
+            "startedAt": "2026-11-26T02:15:23.520680+00:00",
+            "endedAt": "2026-11-26T02:22:22.746258+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "a499dda7-3700-43c5-b789-31f3b9f5246e",
+            "stage": "blocker-recheck",
+            "status": "completed",
+            "startedAt": "2026-11-26T02:23:37.883562+00:00",
+            "endedAt": "2026-11-26T02:30:23.517492+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "634dcc81-86cb-453f-ab18-b1dc1b42c4a4",
+            "stage": "blocker-recheck",
+            "status": "completed",
+            "startedAt": "2026-11-26T02:32:49.227711+00:00",
+            "endedAt": "2026-11-26T02:38:52.665578+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "f29adccb-bc34-4f10-9246-1f2ec5a4439b",
+            "stage": "review",
+            "status": "failed",
+            "startedAt": "2026-11-26T02:40:51.991941+00:00",
+            "endedAt": "2026-11-26T03:09:58.639294+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "6f30fcec-3675-43c0-b9fc-aea10ebb945f",
+            "stage": "blocker-recheck",
+            "status": "completed",
+            "startedAt": "2026-11-26T03:12:18.171319+00:00",
+            "endedAt": "2026-11-26T03:19:42.811779+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "35156ba2-e762-4d58-88d8-1c4151bcd20b",
+            "stage": "review",
+            "status": "completed",
+            "startedAt": "2026-11-26T03:22:28.281323+00:00",
+            "endedAt": "2026-11-26T03:31:08.408681+00:00",
+            "activeCallIntervals": []
+          }
+        ],
+        "wallSeconds": 55544.0,
+        "awakeSeconds": 26336.0,
+        "aiAwakeSeconds": 11769.742,
+        "waitingSeconds": 14566.258,
+        "sleepSeconds": 29208.0,
+        "cancelledRunCount": 0,
+        "absoluteDifferencesFromFrozenBaselineSeconds": {
+          "awakeSeconds": 0.0,
+          "waitingSeconds": 0.0
+        }
+      },
+      {
+        "id": "a6589420-6149-42c7-a1a8-6e5e0894184c",
+        "title": "【仅安卓，iOSdelay】通关时间分层插页cap",
+        "source": ".runtime/pawdoku/tasks/a6589420-6149-42c7-a1a8-6e5e0894184c/task.json",
+        "createdAt": "2026-11-25T20:22:54+08:00",
+        "creationEvent": {
+          "time": "2026-11-25T20:22:54+08:00",
+          "kind": "info",
+          "message": "任务已创建，先准备完整文档正文，再开始需求讨论。"
+        },
+        "creationSourceRead": null,
+        "comparable": true,
+        "directStatusUsingSavedPower": "measured",
+        "directStatusUsingMergedPower": "measured",
+        "handoffEvent": {
+          "time": "2026-11-26T01:46:17+08:00",
+          "kind": "ok",
+          "message": "实施与 Review 完成，进入 Commit；真机验收将在打包后执行。"
+        },
+        "endpoint": "standard_workflow_handoff",
+        "handoffAt": "2026-11-26T01:46:17+08:00",
+        "powerGapsAfterMerge": [],
+        "runs": [
+          {
+            "id": "6d1f7420-f5c7-434b-9486-5c6feec5c236",
+            "stage": "discussion",
+            "status": "completed",
+            "startedAt": "2026-11-25T12:25:42.103776+00:00",
+            "endedAt": "2026-11-25T15:41:24.442747+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "b46ae120-93cc-4dae-a87e-b0f324918097",
+            "stage": "discussion",
+            "status": "completed",
+            "startedAt": "2026-11-25T15:41:27.721379+00:00",
+            "endedAt": "2026-11-25T16:04:44.565342+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "8cd9aa57-3830-4954-9ea8-b4335e0b9b46",
+            "stage": "discussion",
+            "status": "completed",
+            "startedAt": "2026-11-25T16:05:12.331744+00:00",
+            "endedAt": "2026-11-25T16:16:21.832257+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "e3193f3b-a82f-4791-9780-24894108d09a",
+            "stage": "plan",
+            "status": "completed",
+            "startedAt": "2026-11-25T16:16:24.915634+00:00",
+            "endedAt": "2026-11-25T16:40:41.269555+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "6dc28c1b-44dc-42c3-8c57-22d85f41c69c",
+            "stage": "execution",
+            "status": "completed",
+            "startedAt": "2026-11-25T16:41:14.860828+00:00",
+            "endedAt": "2026-11-25T17:36:50.069849+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "fdbb884b-56ad-4e84-ba5b-d4f85980da92",
+            "stage": "review",
+            "status": "completed",
+            "startedAt": "2026-11-25T17:37:21.419669+00:00",
+            "endedAt": "2026-11-25T17:46:14.285683+00:00",
+            "activeCallIntervals": []
+          }
+        ],
+        "wallSeconds": 19403.0,
+        "awakeSeconds": 7155.0,
+        "aiAwakeSeconds": 6885.112,
+        "waitingSeconds": 269.888,
+        "sleepSeconds": 12248.0,
+        "cancelledRunCount": 0,
+        "absoluteDifferencesFromFrozenBaselineSeconds": {
+          "awakeSeconds": 0.0,
+          "waitingSeconds": 0.0
+        }
+      },
+      {
+        "id": "90ce1116-ccc9-4434-b078-dc6c07e45b7c",
+        "title": "高负担关卡后置",
+        "source": ".runtime/pawdoku/tasks/90ce1116-ccc9-4434-b078-dc6c07e45b7c/task.json",
+        "createdAt": "2026-11-26T11:42:50+08:00",
+        "creationEvent": {
+          "time": "2026-11-26T11:42:50+08:00",
+          "kind": "info",
+          "message": "任务已创建，先准备完整文档正文，再开始需求讨论。"
+        },
+        "creationSourceRead": null,
+        "comparable": true,
+        "directStatusUsingSavedPower": "measured",
+        "directStatusUsingMergedPower": "measured",
+        "handoffEvent": {
+          "time": "2026-11-27T10:52:22+08:00",
+          "kind": "ok",
+          "message": "已恢复 Commit 阶段；原问题将在打包后真机复验。"
+        },
+        "endpoint": "standard_workflow_handoff",
+        "handoffAt": "2026-11-27T10:52:22+08:00",
+        "powerGapsAfterMerge": [],
+        "runs": [
+          {
+            "id": "bb84eaf1-824e-4c19-8425-87c90a5a790a",
+            "stage": "discussion",
+            "status": "completed",
+            "startedAt": "2026-11-26T03:42:57.582002+00:00",
+            "endedAt": "2026-11-26T03:56:28.131654+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "f5223668-5283-4b6c-a0f5-96a7113b7904",
+            "stage": "discussion",
+            "status": "completed",
+            "startedAt": "2026-11-26T03:57:39.252727+00:00",
+            "endedAt": "2026-11-26T04:05:29.142126+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "9d98a75d-496d-4f23-9c5d-711a30014410",
+            "stage": "discussion",
+            "status": "completed",
+            "startedAt": "2026-11-26T04:43:29.591724+00:00",
+            "endedAt": "2026-11-26T04:52:59.094356+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "7560a50c-76e2-4ab8-bd6c-58e637b93b4b",
+            "stage": "discussion",
+            "status": "completed",
+            "startedAt": "2026-11-26T06:10:18.914900+00:00",
+            "endedAt": "2026-11-26T06:16:32.769305+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "a614dbce-a90f-421e-b516-8a092b520448",
+            "stage": "plan",
+            "status": "completed",
+            "startedAt": "2026-11-26T06:26:13.317698+00:00",
+            "endedAt": "2026-11-26T06:55:37.081229+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "257b2c00-7184-4d63-b6f1-2e621eca729c",
+            "stage": "execution",
+            "status": "completed",
+            "startedAt": "2026-11-26T06:56:15.161484+00:00",
+            "endedAt": "2026-11-26T07:38:50.415047+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "9106c486-78b6-47ea-bd5a-eae59a86237a",
+            "stage": "blocker-recheck",
+            "status": "completed",
+            "startedAt": "2026-11-26T07:44:00.199409+00:00",
+            "endedAt": "2026-11-26T07:56:19.232159+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "de90aa78-d9c3-4fef-aa8d-437c2141e254",
+            "stage": "execution",
+            "status": "completed",
+            "startedAt": "2026-11-26T09:41:13.953479+00:00",
+            "endedAt": "2026-11-26T09:57:57.528375+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "0c0d8de2-5995-439b-91c6-007a1a77d92c",
+            "stage": "blocker-recheck",
+            "status": "completed",
+            "startedAt": "2026-11-26T10:02:00.544611+00:00",
+            "endedAt": "2026-11-26T10:25:49.013354+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "404e5165-5b76-4b17-855d-ca951dee20b5",
+            "stage": "blocker-recheck",
+            "status": "completed",
+            "startedAt": "2026-11-26T10:55:30.987537+00:00",
+            "endedAt": "2026-11-26T11:24:12.732338+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "77be52c8-32c2-4ae8-abf0-0be69c2ec570",
+            "stage": "review",
+            "status": "completed",
+            "startedAt": "2026-11-26T11:29:28.990615+00:00",
+            "endedAt": "2026-11-26T11:40:22.877791+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "2b1f010d-72e0-4772-b2ab-1c63442853da",
+            "stage": "execution",
+            "status": "failed",
+            "startedAt": "2026-11-26T11:42:27.596705+00:00",
+            "endedAt": "2026-11-27T01:40:35.556313+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "1c3cc765-9393-4ce4-bf01-2d13b92da358",
+            "stage": "execution",
+            "status": "completed",
+            "startedAt": "2026-11-27T01:41:42.268370+00:00",
+            "endedAt": "2026-11-27T01:49:04.418832+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "d7c3e3ae-a37e-4035-99b8-e8511ae5ac9a",
+            "stage": "blocker-recheck",
+            "status": "completed",
+            "startedAt": "2026-11-27T01:49:50.564188+00:00",
+            "endedAt": "2026-11-27T01:56:04.365779+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "b7b82ce1-1bdd-4877-ad5b-2e506068dadd",
+            "stage": "blocker-recheck",
+            "status": "completed",
+            "startedAt": "2026-11-27T02:32:49.297941+00:00",
+            "endedAt": "2026-11-27T02:42:00.564292+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "191cbf72-bc97-4f08-bd2c-3eca758a6c9b",
+            "stage": "review",
+            "status": "completed",
+            "startedAt": "2026-11-27T02:47:44.817498+00:00",
+            "endedAt": "2026-11-27T02:52:21.025377+00:00",
+            "activeCallIntervals": []
+          }
+        ],
+        "wallSeconds": 83372.0,
+        "awakeSeconds": 32934.0,
+        "aiAwakeSeconds": 13723.907,
+        "waitingSeconds": 19210.093,
+        "sleepSeconds": 50438.0,
+        "cancelledRunCount": 0,
+        "absoluteDifferencesFromFrozenBaselineSeconds": {
+          "awakeSeconds": 0.0,
+          "waitingSeconds": 0.0
+        }
+      },
+      {
+        "id": "3d72d519-1c0f-4b5f-9e7f-e63d46e793c2",
+        "title": "Delay 【仅iOS】50 关后高eCPM 用户插页cap优化",
+        "source": ".runtime/pawdoku/tasks/3d72d519-1c0f-4b5f-9e7f-e63d46e793c2/task.json",
+        "createdAt": "2026-11-26T14:41:46+08:00",
+        "creationEvent": {
+          "time": "2026-11-26T14:41:46+08:00",
+          "kind": "info",
+          "message": "任务已创建，先准备完整文档正文，再开始需求讨论。"
+        },
+        "creationSourceRead": null,
+        "comparable": true,
+        "directStatusUsingSavedPower": "measured",
+        "directStatusUsingMergedPower": "measured",
+        "handoffEvent": {
+          "time": "2026-11-26T17:50:28+08:00",
+          "kind": "ok",
+          "message": "已恢复 Commit 阶段；原问题将在打包后真机复验。"
+        },
+        "endpoint": "standard_workflow_handoff",
+        "handoffAt": "2026-11-26T17:50:28+08:00",
+        "powerGapsAfterMerge": [],
+        "runs": [
+          {
+            "id": "d170aec0-51c3-48cb-a6d9-e86b5756f820",
+            "stage": "discussion",
+            "status": "completed",
+            "startedAt": "2026-11-26T06:41:53.040337+00:00",
+            "endedAt": "2026-11-26T06:54:37.073046+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "af0cef71-7916-43a4-8ed6-2b17fd534fc9",
+            "stage": "plan",
+            "status": "completed",
+            "startedAt": "2026-11-26T06:54:38.786964+00:00",
+            "endedAt": "2026-11-26T07:18:04.992910+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "d2e49ba5-978d-4db7-9f5c-77fc38c6aac9",
+            "stage": "execution",
+            "status": "completed",
+            "startedAt": "2026-11-26T07:18:51.095260+00:00",
+            "endedAt": "2026-11-26T07:45:32.902913+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "6637e6bf-8417-4a7d-9aed-06f6e3cd8006",
+            "stage": "blocker-recheck",
+            "status": "completed",
+            "startedAt": "2026-11-26T07:46:14.405689+00:00",
+            "endedAt": "2026-11-26T07:54:27.114779+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "a4f9bbb1-a098-4463-ab65-a7e6c0679a45",
+            "stage": "review",
+            "status": "completed",
+            "startedAt": "2026-11-26T09:41:18.437031+00:00",
+            "endedAt": "2026-11-26T09:50:23.193235+00:00",
+            "activeCallIntervals": []
+          }
+        ],
+        "wallSeconds": 11322.0,
+        "awakeSeconds": 11184.0,
+        "aiAwakeSeconds": 4809.512,
+        "waitingSeconds": 6374.488,
+        "sleepSeconds": 138.0,
+        "cancelledRunCount": 0,
+        "absoluteDifferencesFromFrozenBaselineSeconds": {
+          "awakeSeconds": 0.0,
+          "waitingSeconds": 0.0
+        }
+      },
+      {
+        "id": "2bfd79b2-2604-4aea-99a7-cd54e36a4529",
+        "title": "放松关v2",
+        "source": ".runtime/pawdoku/tasks/2bfd79b2-2604-4aea-99a7-cd54e36a4529/task.json",
+        "createdAt": "2026-11-26T15:36:10+08:00",
+        "creationEvent": {
+          "time": "2026-11-26T15:36:10+08:00",
+          "kind": "info",
+          "message": "任务已创建，先准备完整文档正文，再开始需求讨论。"
+        },
+        "creationSourceRead": null,
+        "comparable": true,
+        "directStatusUsingSavedPower": "measured",
+        "directStatusUsingMergedPower": "measured",
+        "handoffEvent": {
+          "time": "2026-11-27T12:00:09+08:00",
+          "kind": "ok",
+          "message": "实施与 Review 完成，进入 Commit；真机验收将在打包后执行。"
+        },
+        "endpoint": "standard_workflow_handoff",
+        "handoffAt": "2026-11-27T12:00:09+08:00",
+        "powerGapsAfterMerge": [],
+        "runs": [
+          {
+            "id": "83642404-dea8-446d-ba3b-efec2b57e48f",
+            "stage": "discussion",
+            "status": "failed",
+            "startedAt": "2026-11-26T07:38:29.195100+00:00",
+            "endedAt": "2026-11-26T07:54:38.847774+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "9a1a59b1-f14f-4a54-a7ac-6000c54e7ad0",
+            "stage": "discussion",
+            "status": "completed",
+            "startedAt": "2026-11-26T07:54:39.257884+00:00",
+            "endedAt": "2026-11-26T08:12:29.809963+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "0a6dc186-5861-449f-a4e7-b1199c88134c",
+            "stage": "discussion",
+            "status": "completed",
+            "startedAt": "2026-11-26T08:12:30.738946+00:00",
+            "endedAt": "2026-11-26T08:18:45.989285+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "52128f60-1931-4baf-a57e-06a74a3b654e",
+            "stage": "discussion",
+            "status": "completed",
+            "startedAt": "2026-11-26T09:05:43.918095+00:00",
+            "endedAt": "2026-11-26T09:15:33.827249+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "4bea7e18-2900-4007-b8da-ea1eeab2d463",
+            "stage": "plan",
+            "status": "completed",
+            "startedAt": "2026-11-26T09:15:36.518778+00:00",
+            "endedAt": "2026-11-26T09:38:48.485657+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "74eaa562-c05d-4811-aa77-74d688c6d4b3",
+            "stage": "execution",
+            "status": "completed",
+            "startedAt": "2026-11-26T09:40:05.383659+00:00",
+            "endedAt": "2026-11-26T10:44:56.425555+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "4dd2b819-edc0-4bf9-9989-ed3077dac8b0",
+            "stage": "execution",
+            "status": "completed",
+            "startedAt": "2026-11-26T10:46:40.915120+00:00",
+            "endedAt": "2026-11-26T10:52:43.095546+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "88a01721-888b-471a-a8d9-4aa24866461a",
+            "stage": "blocker-recheck",
+            "status": "completed",
+            "startedAt": "2026-11-26T10:53:55.618536+00:00",
+            "endedAt": "2026-11-26T10:57:13.558828+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "6fa53150-5be4-4222-aa33-7d26ff6fbdef",
+            "stage": "blocker-recheck",
+            "status": "completed",
+            "startedAt": "2026-11-27T02:33:09.415464+00:00",
+            "endedAt": "2026-11-27T02:43:27.455250+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "c055792b-d5ee-48ae-b8a3-50c342d40b1c",
+            "stage": "review",
+            "status": "completed",
+            "startedAt": "2026-11-27T02:44:43.027533+00:00",
+            "endedAt": "2026-11-27T02:54:29.924971+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "a55da344-b751-41ab-a2b1-8ab9ffbe39e2",
+            "stage": "execution",
+            "status": "completed",
+            "startedAt": "2026-11-27T02:55:22.880941+00:00",
+            "endedAt": "2026-11-27T03:05:53.576586+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "feea50c5-7b01-4d78-be55-d24d100c5cb0",
+            "stage": "execution",
+            "status": "completed",
+            "startedAt": "2026-11-27T03:07:08.379460+00:00",
+            "endedAt": "2026-11-27T03:19:03.548075+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "8e224de3-c89f-47d3-a85e-bde44f74d6a9",
+            "stage": "blocker-recheck",
+            "status": "completed",
+            "startedAt": "2026-11-27T03:20:00.122879+00:00",
+            "endedAt": "2026-11-27T03:36:42.011597+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "8f236127-f517-46b8-8d90-9afa1b9e2a92",
+            "stage": "blocker-recheck",
+            "status": "completed",
+            "startedAt": "2026-11-27T03:37:38.996934+00:00",
+            "endedAt": "2026-11-27T03:42:21.307563+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "41ff01db-8686-4a37-b4a9-04bdaa92f978",
+            "stage": "execution",
+            "status": "completed",
+            "startedAt": "2026-11-27T03:43:49.476493+00:00",
+            "endedAt": "2026-11-27T03:49:31.215169+00:00",
+            "activeCallIntervals": []
+          },
+          {
+            "id": "d6551470-195a-483f-9b6d-05b9089e12f3",
+            "stage": "review",
+            "status": "completed",
+            "startedAt": "2026-11-27T03:50:16.473208+00:00",
+            "endedAt": "2026-11-27T04:00:04.040158+00:00",
+            "activeCallIntervals": []
+          }
+        ],
+        "wallSeconds": 73439.0,
+        "awakeSeconds": 23001.0,
+        "aiAwakeSeconds": 13080.8,
+        "waitingSeconds": 9920.2,
+        "sleepSeconds": 50438.0,
+        "cancelledRunCount": 0,
+        "absoluteDifferencesFromFrozenBaselineSeconds": {
+          "awakeSeconds": 0.0,
+          "waitingSeconds": 0.0
+        }
+      },
+      {
+        "id": "ff6c88f4-34f0-4047-85b1-0da33cab6bc0",
+        "title": "【双端】通关时间快的人免费激励扣除-hint-1；复活-3",
+        "source": ".runtime/pawdoku/tasks/ff6c88f4-34f0-4047-85b1-0da33cab6bc0/task.json",
+        "createdAt": "2026-11-27T14:44:37+08:00",
+        "creationEvent": {
+          "time": "2026-11-27T14:44:37+08:00",
+          "kind": "info",
+          "message": "任务已创建，先准备完整文档正文，再开始需求讨论。"
+        },
+        "creationSourceRead": null,
+        "comparable": false,
+        "directStatusUsingSavedPower": "no_recorded_handoff",
+        "directStatusUsingMergedPower": "no_recorded_handoff",
+        "endpoint": null
+      }
+    ],
+    "scopeExclusion": {
+      "id": "c76c1f23-c59e-4f73-8c9f-c49e6af35e42",
+      "reason": "Deferred bridge task outside user-specified five.",
+      "note": "Original saved raw cohort at the report cutoff included this sixth created record."
+    }
+  }
+}

@@ -1,0 +1,343 @@
+{
+  "schema_version": 1,
+  "task_id": "a708e124-d77d-4310-b298-399660397a4d",
+  "review_kind": "independent_current_candidate_scope_review",
+  "reviewer": "/root/review_l20_scope",
+  "generated_at": "2026-11-20T18:32:04+08:00",
+  "worktree": "/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_level13-20-victory-interstitial_a708e124",
+  "head": "e8c8cf09c94462ffa31371c11d0ba7e1d285cda8",
+  "branch": "worktree/Pawdoku_level13-20-victory-interstitial_a708e124",
+  "approved_plan": {
+    "status": "approved_saved_body",
+    "sha256": "134a51a374962c688c962f4899ccb636fc81ea3c8c2a8e777fc48cfb42bef972",
+    "source": "/Users/mac/Leanna/Tools/ProjectFlowConsole/.runtime/pawdoku/tasks/a708e124-d77d-4310-b298-399660397a4d/task.json",
+    "coverage": "批准正文第1/2节业务口径、第5节实现和共享能力提案、第7节文件清单、第10节验证边界"
+  },
+  "requirement_source": {
+    "path": "/Users/mac/Leanna/Tools/ProjectFlowConsole/.runtime/pawdoku/tasks/a708e124-d77d-4310-b298-399660397a4d/source/document-1.md",
+    "sha256": "7f1f761d5c814920a47872006b12d608042a8a86f4f73fc163de33eef4d42166",
+    "decisions": {
+      "Q-L20-01": "接着累计",
+      "Q-L20-02": "仍占用一次"
+    }
+  },
+  "verdict": "scope_compatible_current_candidate",
+  "summary": "当前41个实际脏文件均可映射到批准的L20实现、检查适配或其诊断/文档交付范围，未发现可确认的范围外文件。此结论只审查当前候选内容，不证明原始作者或无并发写入，也不自动授予Stage/Commit归属或检查通过。",
+  "files": [
+    {
+      "path": "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.Shared.cs",
+      "sha256": "297f7d0b45be7b42549a7c07ac780866f3caf21d81e2245beb93e1daa5e949e4",
+      "ownership_fingerprint": "21ef41c7a8524db319a45ebe38d30d64157ba64d7349eacd6199627c24dfa501",
+      "bytes": 615966,
+      "scope_reason": "批准Plan第7节明确列出的L20业务实现或公共入口接线"
+    },
+    {
+      "path": "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.cs",
+      "sha256": "afbce5e04fda52716d351478780b2f558dca7e15c86ffaf9fbef0e9d70e1eebe",
+      "ownership_fingerprint": "02552635721c70a8e67d8d2ff6a2fa248bdb72dec36435e0647585bc3c35f5e3",
+      "bytes": 97803,
+      "scope_reason": "批准Plan第7节明确列出的L20业务实现或公共入口接线"
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Core/Level13To20VictoryInterstitialPolicy.cs",
+      "sha256": "7ad2b06bae047b61c7a534771b0286c5bb075e6824b7347a0433dc6a404287e8",
+      "ownership_fingerprint": "3c1fa3b79df4d7229ba3f6301160610efc949033bba4708857da1cb4a6eaec03",
+      "bytes": 630,
+      "scope_reason": "批准Plan第7节明确列出的L20业务实现或公共入口接线"
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Core/Level13To20VictoryInterstitialPolicy.cs.meta",
+      "sha256": "19184c783fb7add2b9359e50f99e0722b8f83136ca38251d2b4160ee8559d7c7",
+      "ownership_fingerprint": "3d6fd3197e7317bd900812aeee73eab0d5e7dce964da3c0ec8d49d1e9f668557",
+      "bytes": 60,
+      "scope_reason": "批准新增C#模块对应Unity元数据"
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Helpers/AdsHelper.Pawdoku.cs",
+      "sha256": "92a66d2a219cf879ceb4c893aa127da7d4dba4934d9d83d599cac309f374c85e",
+      "ownership_fingerprint": "2cbabec332df55cd22ca7846738d417edd591e312c4c0db99721d6600e132ae9",
+      "bytes": 42497,
+      "scope_reason": "批准Plan第7节明确列出的L20业务实现或公共入口接线"
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Helpers/AdsHelper.ResultInterstitial.cs",
+      "sha256": "fa98933ff52c4dc4b874b750395be6dd42959a5f4d000395968c2531c33ba194",
+      "ownership_fingerprint": "f4b01220659409e4b35a1a64d2ea6bdbc9b2a188953e4723615306713a46bee5",
+      "bytes": 14730,
+      "scope_reason": "批准Plan第7节明确列出的L20业务实现或公共入口接线"
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Helpers/AdsHelper.cs",
+      "sha256": "5d8184dc47a109d44caf0dada01a59de0f4be5f81d928c875307cc4c3a883610",
+      "ownership_fingerprint": "5f9197793cb3896d453c04c15c2d0bc3f5765ec88f40b6953f38c3b8b58cc7ed",
+      "bytes": 120547,
+      "scope_reason": "批准Plan第7节明确列出的L20业务实现或公共入口接线"
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Helpers/EventHelper.cs",
+      "sha256": "b2a954eee4589787f626534d4c8a03f9a56a6995b8218a0c5c6ac81ef2906b23",
+      "ownership_fingerprint": "aa8c1faf25af27b65e0a323f291fa363da101358cfce84ffea741594040212da",
+      "bytes": 48289,
+      "scope_reason": "批准Plan第7节明确列出的L20业务实现或公共入口接线"
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/Level13To20VictoryInterstitialCoordinator.cs",
+      "sha256": "2049a111a8bbcffc5a9066a00f4e8fab9c6432541f02b7b95c0d30734abb6279",
+      "ownership_fingerprint": "28396c6d08cf4a4aa3e4f60d78a0e7077961c79e161569e2cae73ea437857bc5",
+      "bytes": 5737,
+      "scope_reason": "批准Plan第7节明确列出的L20业务实现或公共入口接线"
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/Level13To20VictoryInterstitialCoordinator.cs.meta",
+      "sha256": "60b52a4ca02213dd12574da3bd020feec1828a1e3b8f2d724f7257706b38ae25",
+      "ownership_fingerprint": "2da98022fe85e3c97faf8b15a9460ea3cf9035e6caff4aa053c92ef3e8fb7391",
+      "bytes": 60,
+      "scope_reason": "批准新增C#模块对应Unity元数据"
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/ResultFlowCoordinator.cs",
+      "sha256": "76f22ce106c012b74a83180277fb61ec96ec4b900c03394562338e708bfb341e",
+      "ownership_fingerprint": "5458cfc4396b13f8c9c6b7266861f540eb7b047f62048b504dd1a26315c456f0",
+      "bytes": 43407,
+      "scope_reason": "批准Plan第7节明确列出的L20业务实现或公共入口接线"
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/Level13To20VictoryInterstitialStateStore.cs",
+      "sha256": "4933d8a335be8eacf985952c363c35e3f97fe015e8c6ce92f3722aa7ff11cb3c",
+      "ownership_fingerprint": "7f53ffaf2788de0e8d063c4a73c6fe8c92276176bd9e969f47657e5a5babd2dd",
+      "bytes": 4919,
+      "scope_reason": "批准Plan第7节明确列出的L20业务实现或公共入口接线"
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/Level13To20VictoryInterstitialStateStore.cs.meta",
+      "sha256": "33ba1af3d4bbb2c7f37cffd2d9768ec1b079b7484e7fec6fa93f7f4caae02016",
+      "ownership_fingerprint": "7a65c9dee36a185e4dd94bc09af4651ce1ab9c7c307cf78c26a4e846e02b091e",
+      "bytes": 60,
+      "scope_reason": "批准新增C#模块对应Unity元数据"
+    },
+    {
+      "path": "Assets/Scripts/MainGame/UI/DevTools/DebugPanel.cs",
+      "sha256": "42593cafa18040eae2dba33cd3e54575f4a3b06dfee6bff0b1f0db766ea4648f",
+      "ownership_fingerprint": "2e73841254ee77531a63a635b9e21936a03240f9faaf85dc518a4f9c814aa1c8",
+      "bytes": 539708,
+      "scope_reason": "批准Plan第7节明确列出的L20业务实现或公共入口接线"
+    },
+    {
+      "path": "Diagnostics/level13-20-victory-interstitial/baseline-verify_first_session_interstitial.py.txt",
+      "sha256": "933f64e1f7ba40453cd732d369cd5e52f0b1579ba35f9bd7445960ee422d86e8",
+      "ownership_fingerprint": "1ab19181d8a6259ba3ba3ddc7c85882b8d46c13b5cc4bb51fce63087136c38bb",
+      "bytes": 791,
+      "scope_reason": "任务逻辑检查、固定基线失败、保存风险或维护扫描证据；不将历史输出视为本轮重跑"
+    },
+    {
+      "path": "Diagnostics/level13-20-victory-interstitial/baseline-verify_ios_inter_cap101.py.txt",
+      "sha256": "f6869307818b5d79f6d478fa61c424bd25123a928f2c70c9feff335e768619a8",
+      "ownership_fingerprint": "4e08e2bec2bae2f0aa1288fd55b3a0cde1a961d8b2e3b5d051713c53fc24f0d6",
+      "bytes": 901,
+      "scope_reason": "任务逻辑检查、固定基线失败、保存风险或维护扫描证据；不将历史输出视为本轮重跑"
+    },
+    {
+      "path": "Diagnostics/level13-20-victory-interstitial/baseline-verify_ios_min600_cap.py.txt",
+      "sha256": "77b79a209b57453cf6129472f4d473a3ccce3bb74a96817d0bce033e88532577",
+      "ownership_fingerprint": "b45ff8b1bf28e8f31153f7af3e9a0361ce9410647c29ad17afee0bc20f8777e9",
+      "bytes": 1405,
+      "scope_reason": "任务逻辑检查、固定基线失败、保存风险或维护扫描证据；不将历史输出视为本轮重跑"
+    },
+    {
+      "path": "Diagnostics/level13-20-victory-interstitial/final-check_hotspot_growth.txt",
+      "sha256": "621d96533240bb50f64d3c5d4cea25b835a1ae58b3b599d09ed67637cfc6d2aa",
+      "ownership_fingerprint": "ed08276d1a661a1847af9787cf8e4779f614e2fca395c14ff19ed21a70845a3e",
+      "bytes": 272,
+      "scope_reason": "任务逻辑检查、固定基线失败、保存风险或维护扫描证据；不将历史输出视为本轮重跑"
+    },
+    {
+      "path": "Diagnostics/level13-20-victory-interstitial/final-check_save_upgrade_risks.txt",
+      "sha256": "1f7ae8acf69c7ac2d289b20e34a3e6beba8120d540a9b237164865f7782b6919",
+      "ownership_fingerprint": "40708ba273b688b9f400ffb6bb707a2e1ae1849feb4e0f93db995a81ce5c4ba8",
+      "bytes": 1309,
+      "scope_reason": "任务逻辑检查、固定基线失败、保存风险或维护扫描证据；不将历史输出视为本轮重跑"
+    },
+    {
+      "path": "Diagnostics/level13-20-victory-interstitial/final-checks.json",
+      "sha256": "1c294056b64a35f501a0da438261038de76c001328d3d860fde6b2042d14edb0",
+      "ownership_fingerprint": "4910ca9f2d71cab3e1536765c44fcb447d0e6123651be8b575555d16b3d7acce",
+      "bytes": 26934,
+      "scope_reason": "任务逻辑检查、固定基线失败、保存风险或维护扫描证据；不将历史输出视为本轮重跑"
+    },
+    {
+      "path": "Diagnostics/level13-20-victory-interstitial/final-diff-check.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "ownership_fingerprint": "d92c71f093c5fb8432d4a624b772734587e8c68534d9d988f1eaa29f7f6754de",
+      "bytes": 0,
+      "scope_reason": "任务逻辑检查、固定基线失败、保存风险或维护扫描证据；不将历史输出视为本轮重跑"
+    },
+    {
+      "path": "Diagnostics/level13-20-victory-interstitial/final-search_maintenance_logs.txt",
+      "sha256": "1fa7ffb85e11550ef27f01c63dda27ce8338e55c21bcf9155cb1407befee7d2d",
+      "ownership_fingerprint": "644fdb17f95d1edf636aeb87b08405d2c59daf9db172b5c30076cf2a484c50b4",
+      "bytes": 20485,
+      "scope_reason": "任务逻辑检查、固定基线失败、保存风险或维护扫描证据；不将历史输出视为本轮重跑"
+    },
+    {
+      "path": "Diagnostics/level13-20-victory-interstitial/final-verify_first_session_interstitial.txt",
+      "sha256": "4a031456021eac8b27e3efa1ec87ec230df8d0d3d41cda306e57d9ea5f78b1d6",
+      "ownership_fingerprint": "f347fca2c86fa77e75a04b856b7f7e17961f084ed8358760ff4f90749239569e",
+      "bytes": 486,
+      "scope_reason": "任务逻辑检查、固定基线失败、保存风险或维护扫描证据；不将历史输出视为本轮重跑"
+    },
+    {
+      "path": "Diagnostics/level13-20-victory-interstitial/final-verify_ios_inter_cap101.txt",
+      "sha256": "f9d5ed8cf8226aaccc8e5a1391a743785232a01247d4722e664277e2d8d61052",
+      "ownership_fingerprint": "50cbdb9a2ca8db2a48b59e21ac01881db8a8ea392a2c6b3f09167a556365c83d",
+      "bytes": 710,
+      "scope_reason": "任务逻辑检查、固定基线失败、保存风险或维护扫描证据；不将历史输出视为本轮重跑"
+    },
+    {
+      "path": "Diagnostics/level13-20-victory-interstitial/final-verify_ios_min600_cap.txt",
+      "sha256": "b86c18e21554278ba20af9ee3bdb11e1d5cd41591b6855ec60328045330579a0",
+      "ownership_fingerprint": "17b7b6763308fcc24252ae62bb720939c129c7f1f31ab55a5483cfe1169a5ec6",
+      "bytes": 451,
+      "scope_reason": "任务逻辑检查、固定基线失败、保存风险或维护扫描证据；不将历史输出视为本轮重跑"
+    },
+    {
+      "path": "Diagnostics/level13-20-victory-interstitial/final-verify_level13_20_victory_interstitial.txt",
+      "sha256": "c6ee8320c25ea8a320e67f1a186d7f712d22af6a21fbed91a44eca83e46f3443",
+      "ownership_fingerprint": "3696290be70e90239df152378fdb1dd5f2d537dcb290f827310df8ca10d0ba5f",
+      "bytes": 641,
+      "scope_reason": "任务逻辑检查、固定基线失败、保存风险或维护扫描证据；不将历史输出视为本轮重跑"
+    },
+    {
+      "path": "Diagnostics/level13-20-victory-interstitial/fixed-baseline-results.json",
+      "sha256": "64453e2f859039dcaf431909eb01933ed070229256231b70e1e271ad31faad44",
+      "ownership_fingerprint": "15328f3daba312fb75ae864aebb5fa1ab9eb32267f0bdda0cccbd455a30031af",
+      "bytes": 2618,
+      "scope_reason": "任务逻辑检查、固定基线失败、保存风险或维护扫描证据；不将历史输出视为本轮重跑"
+    },
+    {
+      "path": "Diagnostics/level13-20-victory-interstitial/fixed407-verify_first_session_interstitial.py.txt",
+      "sha256": "e3ec6f5d496f427e5c91b23e640381485bcb66dcc7405b2f2b2f7ab48598573f",
+      "ownership_fingerprint": "93b2bcf84d3bb2e9c582d1f64bcfe4127fbfe7db75791fa7159201cc768b87ec",
+      "bytes": 791,
+      "scope_reason": "任务逻辑检查、固定基线失败、保存风险或维护扫描证据；不将历史输出视为本轮重跑"
+    },
+    {
+      "path": "Diagnostics/level13-20-victory-interstitial/fixed407-verify_ios_inter_cap101.py.txt",
+      "sha256": "8f2123ab155b4890cc42131cdb2bb36339ec56de3be06347198fb786643f50aa",
+      "ownership_fingerprint": "9099d98632846a1e1109c7504d8217cc605b04ad16bff23f4962bc6af25daa13",
+      "bytes": 901,
+      "scope_reason": "任务逻辑检查、固定基线失败、保存风险或维护扫描证据；不将历史输出视为本轮重跑"
+    },
+    {
+      "path": "Diagnostics/level13-20-victory-interstitial/fixed407-verify_ios_min600_cap.py.txt",
+      "sha256": "53e86f01ad418e1cdf98acc40b1ce997b1ca4104f01b35a69cdbc057fa3f67bd",
+      "ownership_fingerprint": "126191bca623cd9f9a78844a1714713a7e7d60038290d86c1bb2e071d70f7371",
+      "bytes": 1405,
+      "scope_reason": "任务逻辑检查、固定基线失败、保存风险或维护扫描证据；不将历史输出视为本轮重跑"
+    },
+    {
+      "path": "Diagnostics/level13-20-victory-interstitial/head-maintenance-scan.txt",
+      "sha256": "1405eeb4d2b80120befeacf051fe15040b1a3febdecac0c9e9bb36041cd52d7d",
+      "ownership_fingerprint": "ccc932a8398b3302c031b0d7b67e333081e3468a03376850b268e88abb91f5a0",
+      "bytes": 13443,
+      "scope_reason": "任务逻辑检查、固定基线失败、保存风险或维护扫描证据；不将历史输出视为本轮重跑"
+    },
+    {
+      "path": "Diagnostics/level13-20-victory-interstitial/maintenance-baseline-assessment.json",
+      "sha256": "5eac91ae1f60f44a1aac1f8c2cf46b8259011d29d35ba6ea4643e6337fdf46c4",
+      "ownership_fingerprint": "6aaf7726e8ace1f018b60cd1d707092c8b3771eb45df2b505d61e952a2a455c3",
+      "bytes": 8741,
+      "scope_reason": "任务逻辑检查、固定基线失败、保存风险或维护扫描证据；不将历史输出视为本轮重跑"
+    },
+    {
+      "path": "Diagnostics/level13-20-victory-interstitial/save-history.json",
+      "sha256": "48c24963219ef694785e39bfb989bee6a43fdeb7d57549ed110fe156dda81725",
+      "ownership_fingerprint": "f7b0396369e0fa971f4d79185b3887e40bb955e9dc0a22dd2c03c5677b29d19e",
+      "bytes": 16032,
+      "scope_reason": "任务逻辑检查、固定基线失败、保存风险或维护扫描证据；不将历史输出视为本轮重跑"
+    },
+    {
+      "path": "Doc/logs/2026-11/20261120-171546-level13-20-victory-interstitial-a708e124.md",
+      "sha256": "c6fae1e26ba1379bf5cc043671c8f7f5d6053fb2b860485639f8f038d492e447",
+      "ownership_fingerprint": "be03f4940b004cc69b0d3222a3e2fc1b669f74565e2d41616e492f179275fe06",
+      "bytes": 6008,
+      "scope_reason": "已批准范围的Plan、任务日志与广告/AB工程说明回填"
+    },
+    {
+      "path": "Doc/plans/active/2026-11-20-level13-20-victory-interstitial.md",
+      "sha256": "40bac6bb69147a16ac3c5f3121042cf8d2a36ae6b514951772b39b1da4dbae4e",
+      "ownership_fingerprint": "758a0eefc1b809f3e1ab3a4a8a2a687d206195d9c2866c246a3e5359ead50553",
+      "bytes": 71974,
+      "scope_reason": "已批准范围的Plan、任务日志与广告/AB工程说明回填"
+    },
+    {
+      "path": "Doc/wiki/features/ab-test.md",
+      "sha256": "2556dffe964d8a08f7481d968fa70fd73bcb07017cc178c28f88d4b6c5eaf5ac",
+      "ownership_fingerprint": "6d5d31dc35c66a0901cd90800dd9f27f9fee121f0be0876bdf635e26ffc970a3",
+      "bytes": 886430,
+      "scope_reason": "已批准范围的Plan、任务日志与广告/AB工程说明回填"
+    },
+    {
+      "path": "Doc/wiki/features/ads.md",
+      "sha256": "208200ceb9ff5f5ce8785f88f708ff957870a59b712c3127c6315feb00b4ab8d",
+      "ownership_fingerprint": "f2c3666915d2b4de3a11b61284a4e9fa81d1032910dbf0280ced3e1ce465d3d4",
+      "bytes": 172497,
+      "scope_reason": "已批准范围的Plan、任务日志与广告/AB工程说明回填"
+    },
+    {
+      "path": "Tools/verify_first_session_interstitial.py",
+      "sha256": "5bf347c489cbcffbf4f3a0e61b83ff66cd12d599b056caeb6ac48f627b173f51",
+      "ownership_fingerprint": "500f6ff066cdc6057ebd7ef3ee5b17b62d5e19076e5757f5abec1ea9be79e0b2",
+      "bytes": 27110,
+      "scope_reason": "L20定向策略/接线检查及批准Plan中SESSION30、MIN600、CAP101冲突检查器适配"
+    },
+    {
+      "path": "Tools/verify_ios_inter_cap101.py",
+      "sha256": "742734fe903323486b3b57d5bd5ec89f94c7c50feab16dc3d24076050d10b7b7",
+      "ownership_fingerprint": "de8fb68c5a86c99747a6cad8e601be7f40dfe42df05dd2a3243af9bac1c7b805",
+      "bytes": 32163,
+      "scope_reason": "L20定向策略/接线检查及批准Plan中SESSION30、MIN600、CAP101冲突检查器适配"
+    },
+    {
+      "path": "Tools/verify_ios_min600_cap.py",
+      "sha256": "cb143d4924ce5ad8501b7edcb859be5cf14a34423e1d1495e2d01ee9e24b2b75",
+      "ownership_fingerprint": "5798d22bade8ca4f94bfbc0fcad0c120a17ad41c5f73a71dc9534e5f31a0a2ef",
+      "bytes": 24923,
+      "scope_reason": "L20定向策略/接线检查及批准Plan中SESSION30、MIN600、CAP101冲突检查器适配"
+    },
+    {
+      "path": "Tools/verify_level13_20_victory_interstitial.py",
+      "sha256": "cfe20de5e681817e871d389631b4a360dff12531bc34cdb46dadc2086a08b8d7",
+      "ownership_fingerprint": "5c7b6cb246a736d6cfd435a7427c312808b9401d41b300b61d9da9aca22094ec",
+      "bytes": 33870,
+      "scope_reason": "L20定向策略/接线检查及批准Plan中SESSION30、MIN600、CAP101冲突检查器适配"
+    }
+  ],
+  "dirty_paths_exact_match": true,
+  "staged_paths": [],
+  "coverage": [
+    "完整读取来源正文及嵌表、批准Plan和两项计数回答",
+    "读取所有13个已跟踪文件完整diff；新增三个业务模块、配套meta与定向检查器；检查41路径实际集合一致",
+    "静态核对双端首装/独立随机源/既有组保持、13–20关目标范围、跨启动计数/无缓存消耗、普通时间cap例外、公共入口和准备/skip埋点接缝",
+    "核对三个旧检查器仍保留historical-contract入口，当前适配调用定向回归；本次未重新执行这些脚本",
+    "读取所有诊断文件文本并核对其类别及保存RED、历史failed的保留；未将其转写为通过"
+  ],
+  "findings": [],
+  "verification": [
+    {
+      "command": "git diff --check",
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  ],
+  "exclusions": [
+    "未执行C#编译、Unity、SDK、设备、Firebase、真实持久化或覆盖升级",
+    "未完成逐路径完整业务验收与全平台宏执行；后续控制台标准独立Review仍须正常运行",
+    "不能从当前内容推断41文件首轮写入作者；不得伪造中断执行的逐文件工具回执",
+    "本报告不关闭维护扫描原failed、检查证据新鲜度或人工验收门禁"
+  ],
+  "skills_read": [
+    "Doc/Skills/code-review/SKILL.md",
+    "Doc/Skills/pawdoku-ad-placement/SKILL.md"
+  ]
+}

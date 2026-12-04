@@ -1,0 +1,379 @@
+{
+  "scheduler": {
+    "maxConcurrentJobs": 8,
+    "projectMaxConcurrentJobs": 8,
+    "globalMaxConcurrentJobs": 16,
+    "runningJobs": 2,
+    "queuedJobs": 0
+  },
+  "tasks": [
+    {
+      "id": "a690c6a8-2d28-4917-9447-1c4172d2d5f5",
+      "title": "棋盘颜色实验",
+      "stage": "bugfix",
+      "status": "running",
+      "phase": "implementation",
+      "review": null,
+      "review_findings": [],
+      "activeJob": "execution",
+      "updatedAt": "2026-11-20T12:36:58+08:00",
+      "error": "",
+      "blocking": [
+        {
+          "check_id": "BC-CHECK-STRUCTURE-REVIEW",
+          "scope": "运行既有宿主结构检查并从原需求独立复核所有任务改动；结构脚本读取全仓库 C# 差异，Review 还依赖最终变更集合，因此保持全工作区新鲜度。",
+          "status": "failed",
+          "reason": "检查仍有失败，尚无当前服务端证据可解除它对本任务的阻塞。"
+        },
+        {
+          "check_id": "BC-CHECK-PRESENTATION",
+          "scope": "普通关卡、PVP、生存的背景及棋盘显示链路，糖果、夜间、教学、预设、纹理与标记颜色交叉。视觉选择和资源尚未确认，故完整资源依赖留待 Plan 收敛。",
+          "status": "failed",
+          "reason": "检查仍有失败，尚无当前服务端证据可解除它对本任务的阻塞。"
+        },
+        {
+          "check_id": "BC-CHECK-STATE",
+          "scope": "四模式的配色身份、生成消费、重开、续局、复活、后台、冷启动和生成中断；覆盖真实保存与读取 owner。Q-SURVIVAL 尚未关闭，新增状态及检查器路径无法完整界定。",
+          "status": "passed",
+          "reason": "原通过记录缺少当前有效的源码/执行依据：源码版本已变化；原 passed 保留。"
+        },
+        {
+          "check_id": "BC-CHECK-NAMES",
+          "scope": "定向人工源码核对本实验 Key、入组方法、两组标签及调试面板标题和组内排序；此项不运行外部检查脚本，不覆盖入组运行行为。",
+          "status": "passed",
+          "reason": "原通过记录缺少当前有效的源码/执行依据：检查输入版本已变化；原 passed 保留。"
+        },
+        {
+          "check_id": "BC-CHECK-ENROLLMENT",
+          "scope": "所选平台的新老用户分组、旧颜色全量策略、配色优先级、正式曝光和调试切组。平台与接入文件待问题收敛，Plan 必须补齐检查器、启动消费者和持久化依赖。",
+          "status": "failed",
+          "reason": "检查仍有失败，尚无当前服务端证据可解除它对本任务的阻塞。"
+        },
+        {
+          "check_id": "BC-CHECK-PALETTE",
+          "scope": "暖色色表、纯配色算法及最终颜色消费者；覆盖六锚点、同面积区域、阈值边界、长短共享边、灰度备选和锚点顺延。检查器需从旧版契约拆分或扩展，最终文件和题库输入集合尚未确定，故暂不声明完整依赖。",
+          "status": "passed",
+          "reason": "原通过记录缺少当前有效的源码/执行依据：源码版本已变化；原 passed 保留。"
+        },
+        {
+          "check_id": "BC-MAINTENANCE-LOG",
+          "scope": "全库任务日志格式扫描及“棋盘颜色替换”任务日志归属核对。",
+          "status": "failed",
+          "reason": "检查仍有失败，尚无当前服务端证据可解除它对本任务的阻塞。"
+        },
+        {
+          "check_id": "BC-SAVE-RISK-SCAN",
+          "scope": "任务基线至当前工作区的存档及恢复风险扫描；人工升级证据仍待验收。",
+          "status": "failed",
+          "reason": "检查仍有失败，尚无当前服务端证据可解除它对本任务的阻塞。"
+        }
+      ],
+      "manual_approved": false,
+      "committed": false,
+      "business_recheck": {
+        "status": null,
+        "phase": null,
+        "current": null,
+        "head": null,
+        "summary": null,
+        "error": null
+      },
+      "agreed_endpoint_met": false,
+      "business_repair": {
+        "status": "pending",
+        "sourceRunId": "d0b81043-3179-43a6-95f7-344a7b5c5fd9",
+        "finishedAt": null
+      }
+    },
+    {
+      "id": "345691c6-413c-41f5-9ec0-3bb7c82b3004",
+      "title": "困难关回流白叉梳理",
+      "stage": "execute",
+      "status": "running",
+      "phase": "implementation",
+      "review": null,
+      "review_findings": [],
+      "activeJob": "execution",
+      "updatedAt": "2026-11-20T12:36:22+08:00",
+      "error": "",
+      "blocking": [
+        {
+          "check_id": "HRX-C07-independent-review",
+          "scope": "最终改动及直接受影响调用者；从需求重新推导预期，复核owner、退出取消、原Hint/复活/计分/续局回归和旧检查器适用性。",
+          "status": "failed",
+          "reason": "检查仍有失败，尚无当前服务端证据可解除它对本任务的阻塞。"
+        },
+        {
+          "check_id": "HRX-C08-return-compat",
+          "scope": "本次白叉梳理与TEST_ClearSavedLevel在升级用户、主线Legacy/Linear、24/48小时返回及未完成保存事务中的交叉调用链。",
+          "status": "passed",
+          "reason": "原通过记录缺少当前有效的源码/执行依据：源码版本已变化；Plan 版本已变化；原 passed 保留。"
+        },
+        {
+          "check_id": "HRX-C05-analytics",
+          "scope": "三类新增事件的组装和真实触发位置，包含零差量、无处理分支、两种清除分支、技巧无结果、动画失败及重复回调。",
+          "status": "passed",
+          "reason": "原通过记录缺少当前有效的源码/执行依据：源码版本已变化；Plan 版本已变化；原 passed 保留。"
+        },
+        {
+          "check_id": "HRX-C04-score-and-persistence",
+          "scope": "主线和Daily保存恢复链路、技巧分已奖励记录、未完成推理组及新计时/消费状态；以任务起点ca42b61d做变更Review。",
+          "status": "passed",
+          "reason": "原通过记录缺少当前有效的源码/执行依据：源码版本已变化；Plan 版本已变化；原 passed 保留。"
+        },
+        {
+          "check_id": "HRX-C03-entry-and-ab",
+          "scope": "确认平台和人群后的入组、业务helper、Debug条目，以及主线/Daily进关、前后台、退出和重开实际调用链。",
+          "status": "passed",
+          "reason": "原通过记录缺少当前有效的源码/执行依据：源码版本已变化；Plan 版本已变化；原 passed 保留。"
+        },
+        {
+          "check_id": "HRX-C02-technique",
+          "scope": "六档技巧候选、排序、模拟新增数、实际应用及原Hint隔离；同时核对技巧分协调入口。",
+          "status": "passed",
+          "reason": "原通过记录缺少当前有效的源码/执行依据：源码版本已变化；Plan 版本已变化；原 passed 保留。"
+        },
+        {
+          "check_id": "HRX-C01-board-rules",
+          "scope": "基础整理纯规则及其实际盘面消费者；覆盖手动/预填水獭、规则范围交叠、范围内外白叉、答案位错误白叉、红叉、空盘及变换盘面。",
+          "status": "passed",
+          "reason": "原通过记录缺少当前有效的源码/执行依据：源码版本已变化；Plan 版本已变化；原 passed 保留。"
+        },
+        {
+          "check_id": "HRX-MAINTENANCE-LOG-SCAN",
+          "scope": "本任务维护日志检索及扫描器报告的全库来源格式错误。",
+          "status": "failed",
+          "reason": "检查仍有失败，尚无当前服务端证据可解除它对本任务的阻塞。"
+        },
+        {
+          "check_id": "HRX-LEGACY-STRUCTURE",
+          "scope": "历史p12结构迁移映射、冻结范围、meta及反例前置。",
+          "status": "failed",
+          "reason": "检查仍有失败，尚无当前服务端证据可解除它对本任务的阻塞。"
+        },
+        {
+          "check_id": "HRX-C06-host-line-count",
+          "scope": "独立行数检查：对GameView.cs、BoardView.cs、GamePanel.cs逐文件统计包含注释及空行的实体行；使用固定只读行数统计，不调用历史全文映射校验器。",
+          "status": "passed",
+          "reason": "原通过记录缺少当前有效的源码/执行依据：Plan 版本已变化；原 passed 保留。"
+        }
+      ],
+      "manual_approved": false,
+      "committed": false,
+      "business_recheck": {
+        "status": null,
+        "phase": null,
+        "current": null,
+        "head": null,
+        "summary": null,
+        "error": null
+      },
+      "agreed_endpoint_met": false
+    },
+    {
+      "id": "977cb893-3594-4f24-ad30-3204139de59d",
+      "title": "dayage0-1回流用户残局挽救",
+      "stage": "verify",
+      "status": "complete",
+      "phase": "complete",
+      "review": "pass",
+      "review_findings": [],
+      "activeJob": null,
+      "updatedAt": "2026-11-20T12:28:42+08:00",
+      "error": "",
+      "blocking": [
+        {
+          "check_id": "NUR-CHECK-TRIGGER",
+          "scope": "上次活跃日、会话间隔、存档资格及新旧实验优先级，覆盖启动和后台恢复真实入口。",
+          "status": "passed",
+          "reason": "原通过记录缺少当前有效的源码/执行依据：源码版本已变化；原 passed 保留。"
+        },
+        {
+          "check_id": "NUR-CHECK-TREATMENTS",
+          "scope": "同尺寸rank2候选选择、优先条件、消费账本、同题新盘面、高难到低难填充和三规则标叉。",
+          "status": "passed",
+          "reason": "原通过记录缺少当前有效的源码/执行依据：源码版本已变化；原 passed 保留。"
+        },
+        {
+          "check_id": "NUR-CHECK-SNAPSHOT-COMPAT",
+          "scope": "现有 Tools/verify_returning_snapshot_compatibility.py 的源码谓词、可选上下文边界及变异反例；仅代表该静态检查，不代表整个存档链或Unity序列化。",
+          "status": "passed",
+          "reason": "原通过记录缺少当前有效的源码/执行依据：检查输入版本已变化；原 passed 保留。"
+        },
+        {
+          "check_id": "NUR-CHECK-FLOW-REVIEW",
+          "scope": "从原需求独立复核启动、加载、恢复、Restart、Revive、回首页、结算、持久化以及主线和其他模式共享调用边界。",
+          "status": "passed",
+          "reason": "原通过记录缺少当前有效的源码/执行依据：源码版本已变化；原 passed 保留。"
+        },
+        {
+          "check_id": "NUR-MAINTENANCE-LOG",
+          "scope": "task日志扫描及early-return-saved-level-rescue任务归属。",
+          "status": "failed",
+          "reason": "检查仍有失败，尚无当前服务端证据可解除它对本任务的阻塞。"
+        },
+        {
+          "check_id": "NUR-CHECK-AB",
+          "scope": "确认平台的分组入口、34/33/33权重、三组标签、持久化、已有随机序列、事件注册及DebugPanel标题和排序。",
+          "status": "passed",
+          "reason": "原通过记录缺少当前有效的源码/执行依据：源码版本已变化；原 passed 保留。"
+        },
+        {
+          "check_id": "NUR-SAVE-RISK-SCAN",
+          "scope": "任务起点至当前工作区的存档、选关及交付变更风险。",
+          "status": "failed",
+          "reason": "检查仍有失败，尚无当前服务端证据可解除它对本任务的阻塞。"
+        }
+      ],
+      "manual_approved": false,
+      "committed": true,
+      "business_recheck": {
+        "status": null,
+        "phase": null,
+        "current": null,
+        "head": null,
+        "summary": null,
+        "error": null
+      },
+      "agreed_endpoint_met": false,
+      "business_repair": {
+        "status": "complete",
+        "sourceRunId": "7217055d-b310-48fe-9519-eadf85589b27",
+        "finishedAt": null
+      }
+    },
+    {
+      "id": "460d4124-9a83-4f5f-b8c9-33119d32c78e",
+      "title": "2.1.0商业化",
+      "stage": "bugfix",
+      "status": "needs_attention",
+      "phase": "implementation",
+      "review": null,
+      "review_findings": [],
+      "activeJob": null,
+      "updatedAt": "2026-11-20T12:20:14+08:00",
+      "error": "重新核实后仍需处理：C210-MAINTENANCE-LOG；完整scope：任务日志查询ios-ad-floor-queue-experiments及扫描发现的全库日志格式错误归属。依据当前服务端baseline_log_assessment及本轮文件对照，仅解除该检查阻塞本任务的适用性：历史日志问题仍未修复，不阻塞本任务。原verification.failed保持failed，不将扫描登记为passed。；下一步：系统需先补齐这项检查的有效复测或服务端归属证据，再继续原流程；当前没有已确认的业务修复项，不重复派发实施。；C210-MAINTENANCE-LOG；完整scope：任务日志查询ios-ad-floor-queue-experiments及扫描发现的全库日志格式错误归属。旧缺口“尚无当前服务端证据”已由本轮提供的baseline_log_assessment更新，并经本轮当前文件对照确认仍适用。历史日志问题仍未修复，不阻塞本任务。只解除该精确检查的任务阻塞适用性，不修改原failed，不豁免其他业务检查，不新增全库日志治理验收义务。；下一步：系统需先补齐这项检查的有效复测或服务端归属证据，再继续原流程；当前没有已确认的业务修复项，不重复派发实施。",
+      "blocking": [
+        {
+          "check_id": "C210-MAINTENANCE-LOG",
+          "scope": "任务日志查询ios-ad-floor-queue-experiments及扫描发现的全库日志格式错误归属。",
+          "status": "failed",
+          "reason": "检查仍有失败，尚无当前服务端证据可解除它对本任务的阻塞。"
+        }
+      ],
+      "manual_approved": false,
+      "committed": false,
+      "business_recheck": {
+        "status": null,
+        "phase": null,
+        "current": null,
+        "head": null,
+        "summary": null,
+        "error": null
+      },
+      "agreed_endpoint_met": false,
+      "business_repair": {
+        "status": "pending",
+        "sourceRunId": "7c4ef3ed-3cbd-4ce9-a89e-d1128fb2ef8f",
+        "finishedAt": null
+      }
+    },
+    {
+      "id": "2c378342-a2c0-4f0c-9261-60db58f630bf",
+      "title": "20-50关 US-FB用户关卡难度分发",
+      "stage": "verify",
+      "status": "complete",
+      "phase": "complete",
+      "review": "pass",
+      "review_findings": [],
+      "activeJob": null,
+      "updatedAt": "2026-11-20T12:33:28+08:00",
+      "error": "",
+      "blocking": [
+        {
+          "check_id": "USFB-X-HOST-PROJECTION",
+          "scope": "现有三宿主固定投影检查及本任务增量归属。",
+          "status": "failed",
+          "reason": "检查仍有失败，尚无当前服务端证据可解除它对本任务的阻塞。"
+        },
+        {
+          "check_id": "USFB-X-MAINTENANCE-LOG",
+          "scope": "本任务日志及扫描器报告的全库历史格式错误归属。",
+          "status": "failed",
+          "reason": "检查仍有失败，尚无当前服务端证据可解除它对本任务的阻塞。"
+        },
+        {
+          "check_id": "USFB-C-REVIEW",
+          "scope": "任务完整diff、共享调用链、状态owner、结构规则、存档影响、详细用例及检查器适用性。",
+          "status": "passed",
+          "reason": "原通过记录缺少当前有效的源码/执行依据：源码版本已变化；原 passed 保留。"
+        },
+        {
+          "check_id": "USFB-C-IOS-ATTRIBUTION",
+          "scope": "iOS现有AppsFlyer归因初始化、安装转换回调、Facebook渠道映射及实验资格接线。",
+          "status": "passed",
+          "reason": "原通过记录缺少当前有效的源码/执行依据：源码版本已变化；原 passed 保留。"
+        },
+        {
+          "check_id": "USFB-C-ANALYTICS",
+          "scope": "Policy_Model_Calc_Start触发、Game_Level_Start三字段快照、公共参数和EventHelper拆包消费者。",
+          "status": "passed",
+          "reason": "原通过记录缺少当前有效的源码/执行依据：源码版本已变化；原 passed 保留。"
+        },
+        {
+          "check_id": "USFB-C-SELECTION",
+          "scope": "胜利提交、推理请求生命周期、LevelSelector预选及同步入口、难度解析、锁题和恢复消费者。",
+          "status": "passed",
+          "reason": "原通过记录缺少当前有效的源码/执行依据：源码版本已变化；原 passed 保留。"
+        },
+        {
+          "check_id": "USFB-C-FEATURE-LOGIC",
+          "scope": "事件采集适配、448项构造、增量状态、静态映射、参考样例及不需编译的逻辑检查。",
+          "status": "passed",
+          "reason": "原通过记录缺少当前有效的源码/执行依据：源码版本已变化；原 passed 保留。"
+        },
+        {
+          "check_id": "USFB-C-PACKAGE",
+          "scope": "批准模型ZIP、目标平台原生库及Unity封装、固定schema、参考实现和合成样例。",
+          "status": "passed",
+          "reason": "原通过记录缺少当前有效的源码/执行依据：源码版本已变化；原 passed 保留。"
+        },
+        {
+          "check_id": "USFB-C-COHORT",
+          "scope": "已确认平台的AB声明、入组owner、启动资格捕获、Adjust/IP回调、持久化分组及DebugPanel。",
+          "status": "passed",
+          "reason": "原通过记录缺少当前有效的源码/执行依据：源码版本已变化；原 passed 保留。"
+        },
+        {
+          "check_id": "USFB-X-SAVE-REDLINE",
+          "scope": "任务起点至当前候选的存档及选关改动风险识别。",
+          "status": "failed",
+          "reason": "检查仍有失败，尚无当前服务端证据可解除它对本任务的阻塞。"
+        },
+        {
+          "check_id": "USFB-C-CHOOSE-COMPAT",
+          "scope": "仅验证现有verify_choose_level_bank.py覆盖的题库策略、资源、提交回放、调用顺序和源码接线契约，不充当模型或完整运行验收。",
+          "status": "passed",
+          "reason": "原通过记录缺少当前有效的源码/执行依据：检查输入版本已变化；原 passed 保留。"
+        }
+      ],
+      "manual_approved": false,
+      "committed": true,
+      "business_recheck": {
+        "status": "needs_attention",
+        "phase": "checks",
+        "current": false,
+        "head": "94966a7e2cd5b1251cd90874e5867d7cf35d770e",
+        "summary": "已只读核实提交94966a7e2cd5b1251cd90874e5867d7cf35d770e。八项实施阶段的源码和逻辑核实通过，未发现新的业务缺陷：目标新用户按条件入组，模型仅参与合法普通关选题，迟到或异常结果回退，同题重试保留决定。总检查脚本的旧整文件断言本轮仍失败，已保留，并另用批准基线和独立反例验证原业务标准。历史失败及升级红线不关闭；编译、Unity、原生数值、设备、后台和覆盖升级仍待人工验收，不能据此宣称可发布。全程未修改文件，结束时HEAD准确、工作区干净。",
+        "error": "业务检查仍未全部通过；本次报告已保留，原检查和 Review 未替换。"
+      },
+      "agreed_endpoint_met": false,
+      "business_repair": {
+        "status": null,
+        "sourceRunId": null,
+        "finishedAt": null
+      }
+    }
+  ],
+  "all_implementation_and_review_complete": false
+}

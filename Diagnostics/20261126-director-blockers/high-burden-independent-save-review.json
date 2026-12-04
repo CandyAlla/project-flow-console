@@ -1,0 +1,850 @@
+{
+  "reviewedAt": "2026-11-26T18:51:17.920327+08:00",
+  "reviewType": "独立补充源码审查；审查人 /root/savechecks 未参与高负担游戏实现，未启动 Unity、构建、设备或线上流程。",
+  "check": {
+    "check_id": "CK-HB-SAVE-REVIEW",
+    "rule_ids": [
+      "HB-05",
+      "HB-SAVE-UPGRADE",
+      "HB-DELIVERY"
+    ],
+    "scope": "任务起点a0f9f8eb20a60c1aa5b3e7d055304ac25cd0b505至候选改动的选题、恢复、锁定、提交链及间接保存依赖；已发布历史格式至同一候选的兼容性审查。",
+    "phase": "implementation",
+    "required": true,
+    "pass_criteria": "实际执行适用的存档风险扫描并人工追踪间接依赖；红色风险命中作为风险记录处理，不伪装成兼容通过。交付与具体改动对应的升级用例和多版本Review，说明原题、盘面、生命、道具、耗时、关号及历史如何保持；完成独立Review并关闭范围内发现。真实安装包来源或设备证据缺失单独保留到验收。",
+    "input_dependencies": null,
+    "baseline_policy": "block"
+  },
+  "taskId": "90ce1116-ccc9-4434-b078-dc6c07e45b7c",
+  "approvedRuleContractDigest": "4adfeebb23cba137931623ae4372a28ca8c743d2a3db7103365807a8732b2d7e",
+  "root": "/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_high-burden-level-deferral_90ce1116",
+  "taskBase": "a0f9f8eb20a60c1aa5b3e7d055304ac25cd0b505",
+  "candidateManifestSha256": "f4c3a4d192754e7b625e320abae419c238054e7d92162ce666cc2122fa88a105",
+  "candidateManifest": {
+    "head": "a4a0570849b395ebc7b5d6aff73a9db0872f372c",
+    "dirtyFilesRelativeToHEAD": {
+      "Assets/Scripts/GameFoundation/ABTest/ABTestEvent.cs": {
+        "mode": "0o644",
+        "sha256": "e1cf2f93bd3df04df2688b161644e077ccef59c64a9080e2b80d2c74f81e9f64"
+      },
+      "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.Shared.cs": {
+        "mode": "0o644",
+        "sha256": "e61317cc4c0bb30fdac3e0874093b0295e8f6f291641e10f9d157e5c539dfdb8"
+      },
+      "Assets/Scripts/MainGame/Data/LevelSelection/HighBurdenLevelPolicy.cs": {
+        "mode": "0o644",
+        "sha256": "df806770d63990b5810a48356ff3ee83bf9ef7285156d59e5487aa323e2957c0"
+      },
+      "Assets/Scripts/MainGame/Data/LevelSelection/HighBurdenLevelPolicy.cs.meta": {
+        "mode": "0o644",
+        "sha256": "c13daacada88f1f11cf4e5eeb1ffa830c9c092a0357cb2810645e81978b560ae"
+      },
+      "Assets/Scripts/MainGame/Data/LevelSelection/HighBurdenLevelSelection.cs": {
+        "mode": "0o644",
+        "sha256": "332dadb78fddc178a56ab004d87befd0e1442ab0f12eb9c7a142d286f006080e"
+      },
+      "Assets/Scripts/MainGame/Data/LevelSelection/HighBurdenLevelSelection.cs.meta": {
+        "mode": "0o644",
+        "sha256": "efd8236fc29e34f8bc13710842c9f404a54f2fbf02df948e87584d8ec5955aa3"
+      },
+      "Assets/Scripts/MainGame/Data/LevelSelection/ILevelSelectionScheme.cs": {
+        "mode": "0o644",
+        "sha256": "5a66fa1be92778c27e30acd71d46b01613c168ae428633f0d8fbeaaf136e0dd7"
+      },
+      "Assets/Scripts/MainGame/Data/LevelSelection/LegacyLevelSelectionScheme.cs": {
+        "mode": "0o644",
+        "sha256": "ba14c98fe63fb4901d5aac06c459cb15eb3e8fd721f93d3022796fd5ef8822c9"
+      },
+      "Assets/Scripts/MainGame/Data/LevelSelection/LegacySelectionPreparation.cs": {
+        "mode": "0o644",
+        "sha256": "bb46de6f42b6927274f54e21c11f797d4c4e62fc097837aaed8b2da178a4c7fd"
+      },
+      "Assets/Scripts/MainGame/Data/LevelSelection/LegacySimilaritySelectionService.cs": {
+        "mode": "0o644",
+        "sha256": "242c71798ec6cb8638768ca9098e5fdb789f26c1b78fee8d7997657b61b0fd05"
+      },
+      "Assets/Scripts/MainGame/Data/LevelSelection/LevelSelectionService.cs": {
+        "mode": "0o644",
+        "sha256": "88426087da8d7f67c208e91e774c25c51bb64d25b93c808343683b1418105684"
+      },
+      "Assets/Scripts/MainGame/Data/LevelSelection/NewUserReturnSavedLevelSelection.cs": {
+        "mode": "0o644",
+        "sha256": "b314a48a009b369517c1eab61f08625f3b3cf1f3e358736c048d8bccfbd9d110"
+      },
+      "Assets/Scripts/MainGame/Data/LevelSelection/OpeningLevelSelection.cs": {
+        "mode": "0o644",
+        "sha256": "e694d62915a0d5f14be103d24a325b94669cfd11e2368f91eb576c7a68cf44c7"
+      },
+      "Assets/Scripts/MainGame/Data/LevelSelection/R4ChainDeferralSelection.cs": {
+        "mode": "0o644",
+        "sha256": "52ebe794611474c5e2b5c0a35d11df6e79295052fe701949f89d630ba5471821"
+      },
+      "Assets/Scripts/MainGame/Data/LevelSelection/ReturningSavedLevelSelection.cs": {
+        "mode": "0o644",
+        "sha256": "444226f80211bc5848ca79ac273890129db618916961bdc94f04e2a894f13543"
+      },
+      "Assets/Scripts/MainGame/Data/LevelSelector.cs": {
+        "mode": "0o644",
+        "sha256": "ea4b1ba6d5141d6f14842e0b85167f0e9141eccdbe09663e647fb0fabb7c0070"
+      },
+      "Assets/Scripts/MainGame/Runtime/LevelSelection/HighBurdenLevelCoordinator.cs": {
+        "mode": "0o644",
+        "sha256": "8f4c14c1a693dea349440cf59035431aae94632cedb4b50e722cfe56ab603bf0"
+      },
+      "Assets/Scripts/MainGame/Runtime/LevelSelection/HighBurdenLevelCoordinator.cs.meta": {
+        "mode": "0o644",
+        "sha256": "11556cdb1039d5fbd9bbec8477b2962d46aac4ede39c3a48a15d4eb06507e14d"
+      },
+      "Assets/Scripts/MainGame/Runtime/LevelSelection/LevelSelectionRequestFactory.cs": {
+        "mode": "0o644",
+        "sha256": "0dc0e1505820df8221dd4d204645a5e6aff36e2ffc0d3b1dbc03cba50896501f"
+      },
+      "Assets/Scripts/MainGame/Runtime/LevelSimilarityCoordinator.cs": {
+        "mode": "0o644",
+        "sha256": "edd00b2d14a08036d85fcc0f4350a1b178c7fa4975d61153601d9affb40ee847"
+      },
+      "Assets/Scripts/MainGame/Runtime/LevelTransitionCoordinator.cs": {
+        "mode": "0o644",
+        "sha256": "cf339b39eb37206e007534674a7382e42aab8b8003159f58f2589437c8eabe76"
+      },
+      "Assets/Scripts/MainGame/UI/DevTools/DebugPanel.cs": {
+        "mode": "0o644",
+        "sha256": "7439e4e044d70997c4e19364395aa489d4c8ea8a04d584fc22bbb3e1e3c81682"
+      },
+      "Doc/logs/2026-11/20261126-152332-high-burden-level-deferral-dfe36185.md": {
+        "mode": "0o644",
+        "sha256": "aeef72fec956930f5838affcb57316a4dc3520aad4f3f8438751a110c439114a"
+      },
+      "Doc/maps/code-map.md": {
+        "mode": "0o644",
+        "sha256": "4e8417ca16014a0fa5f96030cba4acd62a2f36f4aa7735b2f30748fa722537d7"
+      },
+      "Doc/plans/active/2026-11-26-high-burden-level-deferral.md": {
+        "mode": "0o644",
+        "sha256": "5e9bca4f88321e489a910d007c16d2727609ef1b26ffadd844deab573d3489e9"
+      },
+      "Doc/wiki/features/ab-test.md": {
+        "mode": "0o644",
+        "sha256": "0e5caf891f95aa1868006854dcb1e32fdf735f1d56b043e20416be99cfa09af1"
+      },
+      "Tools/merged_experiment_contracts.py": {
+        "mode": "0o644",
+        "sha256": "52da985770b43423149df412a4559415caa5576822c5f418132659efe8d77b24"
+      },
+      "Tools/verify_high_burden_levels.py": {
+        "mode": "0o644",
+        "sha256": "162faafb637b8e67f45c58340c2c1b5102af71a65db737113ea7778841103fbc"
+      },
+      "Tools/verify_level_range_exclusion.py": {
+        "mode": "0o644",
+        "sha256": "9242c23ae572bca5174c6312c59d9f0fd70ee87c9fa3125ee519e2952151d25f"
+      },
+      "Tools/verify_r4_chain_deferral.py": {
+        "mode": "0o644",
+        "sha256": "b11534036a777c1e037acda6d3cfa44624053bc259f702b17d805766de5253a7"
+      },
+      "Tools/verify_reordered_rules.py": {
+        "mode": "0o644",
+        "sha256": "6440b8fecbf60a00d4f0787d802a5278284a16a9adb654edffc9102fa6beb823"
+      }
+    }
+  },
+  "manifestCalculation": "SHA-256 over canonical UTF-8 JSON of HEAD and all changed/deleted/untracked nonignored paths versus HEAD, keys sorted, separators comma and colon, relative paths, byte-level SHA-256 and worktree file modes. Candidate has unstaged source; HEAD alone is insufficient.",
+  "posture": "本候选所审的新选题/恢复/锁定/提交链中未发现可定位的新增存档破坏。红色扫描及设备验收保留。本记录只作为控制台线上独立审查的补充证据；不改变任何任务状态。",
+  "traces": [
+    {
+      "subject": "真实入口与分组",
+      "result": "实际进入/重定向才按20–100补独立AB键，读取失败、非法既有值、改写失败或回读不一致时不发布新分组。恢复期间即使首次入组，带snapshot请求也不打开高负担选题。",
+      "sources": [
+        {
+          "path": "Assets/Scripts/MainGame/Runtime/LevelTransitionCoordinator.cs",
+          "needle": "HighBurdenLevelCoordinator.EnterMainline",
+          "lines": [
+            209,
+            250,
+            773,
+            813
+          ],
+          "sha256": "cf339b39eb37206e007534674a7382e42aab8b8003159f58f2589437c8eabe76"
+        },
+        {
+          "path": "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.Shared.cs",
+          "needle": "TryReadHighBurdenGroup",
+          "lines": [
+            104,
+            109,
+            126,
+            142
+          ],
+          "sha256": "e61317cc4c0bb30fdac3e0874093b0295e8f6f291641e10f9d157e5c539dfdb8"
+        },
+        {
+          "path": "Assets/UDFramework/Scripts/Utilities/CPlayerPrefs.cs",
+          "needle": "TryReadStoredString",
+          "lines": [
+            94
+          ],
+          "sha256": "dae46254357c18947d4b19eec071dbdfb38af75cb3b6c02c934f824d04fb9f6c"
+        },
+        {
+          "path": "Assets/Scripts/MainGame/Runtime/LevelSelection/LevelSelectionRequestFactory.cs",
+          "needle": "HighBurdenEnabled =",
+          "lines": [
+            64
+          ],
+          "sha256": "0dc0e1505820df8221dd4d204645a5e6aff36e2ffc0d3b1dbc03cba50896501f"
+        }
+      ]
+    },
+    {
+      "subject": "原题恢复、锁定和旧格式",
+      "result": "先恢复回流固定目标、相似度journal、嵌入旧题、已有Linear配置。现有快照/已有锁跳过新准备。旧版允许Version<4缺嵌入题，走既有旧资源解析而高负担开关为false；不能据此承诺该代任何跨版资源都相同。需要journal的快照仍依既有相容判定与原错误恢复策略，异常档不应推定可以继续。",
+      "sources": [
+        {
+          "path": "Assets/Scripts/MainGame/Runtime/Game.cs",
+          "needle": "LevelResumeCoordinator.RestoreReadyLevel",
+          "lines": [
+            1680
+          ],
+          "sha256": "c2bfa7cecc50fb309e793e826bab4a95329927d88e2289cd26681b93a2a6c878"
+        },
+        {
+          "path": "Assets/Scripts/MainGame/Runtime/LevelSelection/LevelResumeCoordinator.cs",
+          "needle": "TryOpenFrozen",
+          "lines": [
+            42
+          ],
+          "sha256": "efdb0820f5d3ce0a73d6e09e79eda3cd9e666199424f8e6740d39c5bb6d04f8f"
+        },
+        {
+          "path": "Assets/Scripts/MainGame/Save/GameSnapshot.cs",
+          "needle": "return Version < 4",
+          "lines": [
+            687
+          ],
+          "sha256": "b1a3d265b433a001f5cf21025fc0f41693780b9b13cd5c442a91db61770dd88a"
+        },
+        {
+          "path": "Assets/Scripts/MainGame/Runtime/LevelSimilarityCoordinator.cs",
+          "needle": "active_lock",
+          "lines": [
+            52
+          ],
+          "sha256": "edd00b2d14a08036d85fcc0f4350a1b178c7fa4975d61153601d9affb40ee847"
+        },
+        {
+          "path": "Assets/Scripts/MainGame/Data/LevelSelection/LevelSelectionService.cs",
+          "needle": "TryRestoreSelection",
+          "lines": [
+            148
+          ],
+          "sha256": "88426087da8d7f67c208e91e774c25c51bb64d25b93c808343683b1418105684"
+        },
+        {
+          "path": "Assets/Scripts/MainGame/Save/SaveService.cs",
+          "needle": "IsSnapshotCompatible(snapshot)",
+          "lines": [
+            188,
+            205
+          ],
+          "sha256": "d86677ce6a2fbbef6599de69f4c94f89a4bde3a954cf4e150e3c6488bf25e667"
+        },
+        {
+          "path": "Assets/Scripts/MainGame/Save/LegacySimilaritySelectionStore.cs",
+          "needle": "internal static bool IsSnapshotCompatible",
+          "lines": [
+            483,
+            494
+          ],
+          "sha256": "e3246e1e8b37da894bcdbdf9d3b3734145db3ad5ccbe1333c477f20a52702108"
+        }
+      ]
+    },
+    {
+      "subject": "新题准备、中断与最终身份",
+      "result": "至多五次额外抽取，取消和不合法候选不发布新锁。普通最优同分和筛选期间只改准备副本；用原池序列从原消耗集加最终题计算游标。R4保留合法的待延后项；固定题只增加同规格最终ID并保留原锚点变换。固定的SpecialKey用于槽位/分类，具体冻结档和回执另取最终 Entry/SelectionId；普通模拟排除与最终身份仍须满足既有校验。",
+      "sources": [
+        {
+          "path": "Assets/Scripts/MainGame/Data/LevelSelection/HighBurdenLevelPolicy.cs",
+          "needle": "MaxReselections",
+          "lines": [
+            10,
+            25
+          ],
+          "sha256": "df806770d63990b5810a48356ff3ee83bf9ef7285156d59e5487aa323e2957c0"
+        },
+        {
+          "path": "Assets/Scripts/MainGame/Data/LevelSelection/HighBurdenLevelSelection.cs",
+          "needle": "baseline.CopyForExclusionPass",
+          "lines": [
+            64
+          ],
+          "sha256": "332dadb78fddc178a56ab004d87befd0e1442ab0f12eb9c7a142d286f006080e"
+        },
+        {
+          "path": "Assets/Scripts/MainGame/Data/LevelSelection/HighBurdenLevelSelection.cs",
+          "needle": "private static LevelSelection SelectFixed",
+          "lines": [
+            119
+          ],
+          "sha256": "332dadb78fddc178a56ab004d87befd0e1442ab0f12eb9c7a142d286f006080e"
+        },
+        {
+          "path": "Assets/Scripts/MainGame/Runtime/LevelSimilarityCoordinator.cs",
+          "needle": "s_Preparation.HighBurdenChosen",
+          "lines": [
+            196
+          ],
+          "sha256": "edd00b2d14a08036d85fcc0f4350a1b178c7fa4975d61153601d9affb40ee847"
+        },
+        {
+          "path": "Assets/Scripts/MainGame/Data/LevelSelection/OpeningLevelSelection.cs",
+          "needle": "internal static void ProjectWin",
+          "lines": [
+            282
+          ],
+          "sha256": "e694d62915a0d5f14be103d24a325b94669cfd11e2368f91eb576c7a68cf44c7"
+        },
+        {
+          "path": "Assets/Scripts/MainGame/Data/LevelSelection/R4ChainDeferralSelection.cs",
+          "needle": "ConsumedOpeningKeys",
+          "lines": [
+            29,
+            35,
+            75,
+            116,
+            150
+          ],
+          "sha256": "52ebe794611474c5e2b5c0a35d11df6e79295052fe701949f89d630ba5471821"
+        },
+        {
+          "path": "Assets/Scripts/MainGame/Data/LevelSelection/LegacyLevelSelectionScheme.cs",
+          "needle": "CompleteSelection",
+          "lines": [
+            39,
+            43
+          ],
+          "sha256": "ba14c98fe63fb4901d5aac06c459cb15eb3e8fd721f93d3022796fd5ef8822c9"
+        }
+      ]
+    },
+    {
+      "subject": "回流、线性、iOS迁移",
+      "result": "区分普通继续/保原题重开和允许替题的回流策略。新用户rank2/R1和同rank/maxR判断在新重选前。回流替题在冻结前按原过滤器筛，冻结后按原快照/意图重开；未发布取消检查原档及状态。线性原题使用既有配置；iOS等待原题按关号、方案及已有selectionId保护，按实际通关迁移。",
+      "sources": [
+        {
+          "path": "Assets/Scripts/MainGame/Data/LevelSelection/ReturningSavedLevelSelection.cs",
+          "needle": "prep.CopyForExclusionPass",
+          "lines": [
+            71
+          ],
+          "sha256": "444226f80211bc5848ca79ac273890129db618916961bdc94f04e2a894f13543"
+        },
+        {
+          "path": "Assets/Scripts/MainGame/Data/LevelSelection/NewUserReturnSavedLevelSelection.cs",
+          "needle": "same_rank_and_maxr",
+          "lines": [
+            74
+          ],
+          "sha256": "b314a48a009b369517c1eab61f08625f3b3cf1f3e358736c048d8bccfbd9d110"
+        },
+        {
+          "path": "Assets/Scripts/MainGame/Runtime/ReturningUserSavedLevelCoordinator.cs",
+          "needle": "internal static bool TryOpenFrozen",
+          "lines": [
+            372
+          ],
+          "sha256": "c91c854543637ded426a37e765ace81abf2ac3c639f5b2d6b6f082dcafeaab67"
+        },
+        {
+          "path": "Assets/Scripts/MainGame/Runtime/ReturningUserSavedLevelCoordinator.cs",
+          "needle": "MatchesActiveOriginal",
+          "lines": [
+            234,
+            276,
+            377,
+            453,
+            512,
+            534,
+            651,
+            729
+          ],
+          "sha256": "c91c854543637ded426a37e765ace81abf2ac3c639f5b2d6b6f082dcafeaab67"
+        },
+        {
+          "path": "Assets/Scripts/MainGame/Runtime/IosParentBankMigration.cs",
+          "needle": "internal static bool MatchesWaitingOriginal",
+          "lines": [
+            139
+          ],
+          "sha256": "44a4d1ee9e932e206d5bd93a09f18c052dd15b9cd53eb0c7709368a0ef5677dd"
+        },
+        {
+          "path": "Assets/Scripts/MainGame/Runtime/LevelSelection/LevelResumeCoordinator.cs",
+          "needle": "PrepareLinearActiveSnapshotRestore",
+          "lines": [
+            52
+          ],
+          "sha256": "efdb0820f5d3ce0a73d6e09e79eda3cd9e666199424f8e6740d39c5bb6d04f8f"
+        }
+      ]
+    },
+    {
+      "subject": "盘面、生命、道具、时间",
+      "result": "控制器从原快照恢复盘面（猫/叉）、按原边界夹取生命、恢复初始道具尝试状态与主线有效时长；时段计时由既有重开/恢复策略拥有。未见高负担路径写入这些字段或额外消费道具。道具总库存、老格式缺少后加时间字段及切后台落盘的真实值需覆盖安装实例验证。",
+      "sources": [
+        {
+          "path": "Assets/Scripts/MainGame/Runtime/GameController.cs",
+          "needle": "Model.RestoreBoard(snapshot.Board)",
+          "lines": [
+            893,
+            1360,
+            2437
+          ],
+          "sha256": "08659d14d373a20fa8d0a8c4c10490891fb5585143160a7af09b1a6d3e7296af"
+        },
+        {
+          "path": "Assets/Scripts/MainGame/Runtime/GameController.cs",
+          "needle": "Mathf.Clamp(snapshot.Lives",
+          "lines": [
+            861,
+            1372,
+            2443
+          ],
+          "sha256": "08659d14d373a20fa8d0a8c4c10490891fb5585143160a7af09b1a6d3e7296af"
+        },
+        {
+          "path": "Assets/Scripts/MainGame/Runtime/GameController.cs",
+          "needle": "m_InitialItemsV3AttemptState.RestoreFrom",
+          "lines": [
+            854
+          ],
+          "sha256": "08659d14d373a20fa8d0a8c4c10490891fb5585143160a7af09b1a6d3e7296af"
+        },
+        {
+          "path": "Assets/Scripts/MainGame/Runtime/GameController.cs",
+          "needle": "m_InitialItemsV4.Open(this, snapshot)",
+          "lines": [
+            856
+          ],
+          "sha256": "08659d14d373a20fa8d0a8c4c10490891fb5585143160a7af09b1a6d3e7296af"
+        },
+        {
+          "path": "Assets/Scripts/MainGame/Runtime/GameController.cs",
+          "needle": "snapshot.MainlineEffectiveGameplayMilliseconds",
+          "lines": [
+            851
+          ],
+          "sha256": "08659d14d373a20fa8d0a8c4c10490891fb5585143160a7af09b1a6d3e7296af"
+        },
+        {
+          "path": "Assets/Scripts/MainGame/Save/LevelAttemptTimeStageRestartStore.cs",
+          "needle": "resumedSnapshot.LevelAttemptTimeStageMilliseconds",
+          "lines": [
+            77
+          ],
+          "sha256": "7ba8dfa5245c44d7dd0b41ecb2636844554c58033276b885f32cc73d500a1d2d"
+        },
+        {
+          "path": "Assets/Scripts/MainGame/Runtime/GameController.cs",
+          "needle": "public GameSnapshot CaptureSnapshot",
+          "lines": [
+            4069
+          ],
+          "sha256": "08659d14d373a20fa8d0a8c4c10490891fb5585143160a7af09b1a6d3e7296af"
+        }
+      ]
+    },
+    {
+      "subject": "锁定、历史与中断重放",
+      "result": "按最终selectionId落锁，交付时用最终TrueLevelId与身份写历史，同一selectionId去重。通关先持久化目标，再重放原绝对消耗/游标/难度/进度；最后写已提交记录再清journal。冲突仍沿用已有保护。全流程只读核对不等价于实际MMKV写入与崩溃重放。",
+      "sources": [
+        {
+          "path": "Assets/Scripts/MainGame/Runtime/LevelSimilarityCoordinator.cs",
+          "needle": "internal static void LockSelection",
+          "lines": [
+            281
+          ],
+          "sha256": "edd00b2d14a08036d85fcc0f4350a1b178c7fa4975d61153601d9affb40ee847"
+        },
+        {
+          "path": "Assets/Scripts/MainGame/Save/LegacySimilaritySelectionStore.cs",
+          "needle": "static void Lock(",
+          "lines": [
+            299
+          ],
+          "sha256": "e3246e1e8b37da894bcdbdf9d3b3734145db3ad5ccbe1333c477f20a52702108"
+        },
+        {
+          "path": "Assets/Scripts/MainGame/Save/LegacySimilaritySelectionStore.cs",
+          "needle": "internal static void Delivered",
+          "lines": [
+            530
+          ],
+          "sha256": "e3246e1e8b37da894bcdbdf9d3b3734145db3ad5ccbe1333c477f20a52702108"
+        },
+        {
+          "path": "Assets/Scripts/MainGame/Save/RecentLevelHistoryStore.cs",
+          "needle": "rows.Exists",
+          "lines": [
+            44
+          ],
+          "sha256": "0fd1836712066102701ad0a83e35cb3cd0f30b30419aab4b1308f2598f2a1e66"
+        },
+        {
+          "path": "Assets/Scripts/MainGame/Save/LegacySimilaritySelectionStore.cs",
+          "needle": "internal static bool TryCommit",
+          "lines": [
+            560
+          ],
+          "sha256": "e3246e1e8b37da894bcdbdf9d3b3734145db3ad5ccbe1333c477f20a52702108"
+        },
+        {
+          "path": "Assets/Scripts/MainGame/Save/LegacySimilaritySelectionStore.cs",
+          "needle": "OpeningLevelBankStore.Apply(state.Selection",
+          "lines": [
+            652
+          ],
+          "sha256": "e3246e1e8b37da894bcdbdf9d3b3734145db3ad5ccbe1333c477f20a52702108"
+        },
+        {
+          "path": "Assets/Scripts/MainGame/Save/LegacySimilaritySelectionStore.cs",
+          "needle": "SelectionCommitStore.MarkCommitted",
+          "lines": [
+            669
+          ],
+          "sha256": "e3246e1e8b37da894bcdbdf9d3b3734145db3ad5ccbe1333c477f20a52702108"
+        }
+      ]
+    }
+  ],
+  "scanner": {
+    "path": "Tools/check_save_upgrade_risks.py",
+    "sha256": "13b6001ee3f457311c38d41add4fba42dc4daa40172f57421c631d78f9de4ab1",
+    "commands": "/usr/bin/python3 -I -B Tools/check_save_upgrade_risks.py --base REF --json, each base to current worktree including untracked source. Historical scans include entire cross-version changes, not attributable en bloc to HB.",
+    "byBaseline": {
+      "a0f9f8eb20a60c1aa5b3e7d055304ac25cd0b505": {
+        "exit": 2,
+        "status": "MANUAL_UPGRADE_REQUIRED",
+        "severity": "RED",
+        "changed": 114,
+        "findings": 14,
+        "ruleCounts": {
+          "SAVE": 0,
+          "RECORD": 0,
+          "ENTRY": 13,
+          "BANK": 0,
+          "CONTRACT": 1,
+          "SERIALIZER": 0
+        },
+        "stdoutSha256": "af69ab466d2786fed4a4fd7dc308109fb43a12904c0765c25f1c575e5ea1a8ca"
+      },
+      "1.14.0-ios": {
+        "exit": 2,
+        "status": "MANUAL_UPGRADE_REQUIRED",
+        "severity": "RED",
+        "changed": 8773,
+        "findings": 913,
+        "ruleCounts": {
+          "SAVE": 185,
+          "RECORD": 14,
+          "ENTRY": 56,
+          "BANK": 388,
+          "CONTRACT": 462,
+          "SERIALIZER": 0
+        },
+        "stdoutSha256": "4ba6624d0307d0a480f9cfb985a2d4f551b9501d4df6c2a68ae767f2d25dfe32"
+      },
+      "1.15.1-android": {
+        "exit": 2,
+        "status": "MANUAL_UPGRADE_REQUIRED",
+        "severity": "RED",
+        "changed": 7573,
+        "findings": 830,
+        "ruleCounts": {
+          "SAVE": 172,
+          "RECORD": 14,
+          "ENTRY": 54,
+          "BANK": 343,
+          "CONTRACT": 424,
+          "SERIALIZER": 0
+        },
+        "stdoutSha256": "19276946e1594cdbc8e2e1931cd0428d57434c7f448abac3b35e5ceaf1a8de14"
+      },
+      "1.19.0-ios": {
+        "exit": 2,
+        "status": "MANUAL_UPGRADE_REQUIRED",
+        "severity": "RED",
+        "changed": 3220,
+        "findings": 236,
+        "ruleCounts": {
+          "SAVE": 88,
+          "RECORD": 6,
+          "ENTRY": 38,
+          "BANK": 3,
+          "CONTRACT": 181,
+          "SERIALIZER": 0
+        },
+        "stdoutSha256": "0585eb6d379c74b4978c0dd0145bbcd820c3cb1ea1b9f4df4eb5d11073ef971d"
+      },
+      "Android_1.19.0": {
+        "exit": 2,
+        "status": "MANUAL_UPGRADE_REQUIRED",
+        "severity": "RED",
+        "changed": 3184,
+        "findings": 235,
+        "ruleCounts": {
+          "SAVE": 87,
+          "RECORD": 6,
+          "ENTRY": 38,
+          "BANK": 3,
+          "CONTRACT": 180,
+          "SERIALIZER": 0
+        },
+        "stdoutSha256": "b302e6f75784fee5fef949ed48e4917516ee0cd2b54108b24b09e9fb784ecab7"
+      },
+      "1.20.0-ios": {
+        "exit": 2,
+        "status": "MANUAL_UPGRADE_REQUIRED",
+        "severity": "RED",
+        "changed": 1710,
+        "findings": 165,
+        "ruleCounts": {
+          "SAVE": 58,
+          "RECORD": 5,
+          "ENTRY": 33,
+          "BANK": 0,
+          "CONTRACT": 126,
+          "SERIALIZER": 0
+        },
+        "stdoutSha256": "2086ba406a84a019f50e34a16af4ca04c96d9e737ed078c8cf67f7e7981a05a9"
+      },
+      "2.1.0-ios": {
+        "exit": 2,
+        "status": "MANUAL_UPGRADE_REQUIRED",
+        "severity": "RED",
+        "changed": 679,
+        "findings": 62,
+        "ruleCounts": {
+          "SAVE": 17,
+          "RECORD": 1,
+          "ENTRY": 22,
+          "BANK": 0,
+          "CONTRACT": 41,
+          "SERIALIZER": 0
+        },
+        "stdoutSha256": "7f5ac30df85e2c943cdcfc19f9bd35bf2c74f5e25a8f933f61ac9fb9aea29b3d"
+      }
+    },
+    "taskBaseFindings": [
+      {
+        "path": "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.Shared.cs",
+        "rules": [
+          "CONTRACT"
+        ]
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Data/LevelSelection/HighBurdenLevelPolicy.cs",
+        "rules": [
+          "ENTRY"
+        ]
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Data/LevelSelection/HighBurdenLevelSelection.cs",
+        "rules": [
+          "ENTRY"
+        ]
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Data/LevelSelection/ILevelSelectionScheme.cs",
+        "rules": [
+          "ENTRY"
+        ]
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Data/LevelSelection/LegacyLevelSelectionScheme.cs",
+        "rules": [
+          "ENTRY"
+        ]
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Data/LevelSelection/LegacySelectionPreparation.cs",
+        "rules": [
+          "ENTRY"
+        ]
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Data/LevelSelection/LegacySimilaritySelectionService.cs",
+        "rules": [
+          "ENTRY"
+        ]
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Data/LevelSelection/LevelSelectionService.cs",
+        "rules": [
+          "ENTRY"
+        ]
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Data/LevelSelection/NewUserReturnSavedLevelSelection.cs",
+        "rules": [
+          "ENTRY"
+        ]
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Data/LevelSelection/OpeningLevelSelection.cs",
+        "rules": [
+          "ENTRY"
+        ]
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Data/LevelSelection/R4ChainDeferralSelection.cs",
+        "rules": [
+          "ENTRY"
+        ]
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Data/LevelSelection/ReturningSavedLevelSelection.cs",
+        "rules": [
+          "ENTRY"
+        ]
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Data/LevelSelector.cs",
+        "rules": [
+          "ENTRY"
+        ]
+      },
+      {
+        "path": "Assets/Scripts/MainGame/Runtime/LevelTransitionCoordinator.cs",
+        "rules": [
+          "ENTRY"
+        ]
+      }
+    ]
+  },
+  "sourceHistory": [
+    {
+      "tag": "1.14.0-ios",
+      "commit": "6bdb095230dc0cf30dc5266df6e1f406d2dfc2a5",
+      "sourceGitBlobIds": {
+        "Assets/Scripts/MainGame/Save/GameSnapshot.cs": "a5e944e45001c05bc56dc8a4af1676f5d6c317d2",
+        "Assets/Scripts/MainGame/Save/LegacySimilaritySelectionStore.cs": "bb60d6d7ff5cb522fc1aa614fb17e739ea7e8823",
+        "Assets/Scripts/MainGame/Save/SaveService.cs": "32862f2895a0f5308dd62f5e846d50d9664d9058"
+      },
+      "snapshotVersion": 10,
+      "v1To3EmbeddedConfigException": true,
+      "attemptStageTimeField": false,
+      "boardLivesConfig": true
+    },
+    {
+      "tag": "1.15.1-android",
+      "commit": "3863a4175b21068d6f7d093e550a67e72560b1b7",
+      "sourceGitBlobIds": {
+        "Assets/Scripts/MainGame/Save/GameSnapshot.cs": "d0327580bc4ac8cd04fe749e85badea75d0b1f15",
+        "Assets/Scripts/MainGame/Save/LegacySimilaritySelectionStore.cs": "24861b2090d991397c2f91e3da9a338711e3a7e9",
+        "Assets/Scripts/MainGame/Save/SaveService.cs": "32862f2895a0f5308dd62f5e846d50d9664d9058"
+      },
+      "snapshotVersion": 10,
+      "v1To3EmbeddedConfigException": true,
+      "attemptStageTimeField": false,
+      "boardLivesConfig": true
+    },
+    {
+      "tag": "1.19.0-ios",
+      "commit": "586a4f938f2ea7e0b0c513988babcf1e417d16a9",
+      "sourceGitBlobIds": {
+        "Assets/Scripts/MainGame/Save/GameSnapshot.cs": "bd3dff82b39b37e266a12dd378bfd21d31e008c0",
+        "Assets/Scripts/MainGame/Save/LegacySimilaritySelectionStore.cs": "226445c0d65447e944c5a4e5ae317ad68255edc6",
+        "Assets/Scripts/MainGame/Save/SaveService.cs": "1088c76c94eb43e0d2d289e9c42d148bf135c663"
+      },
+      "snapshotVersion": 11,
+      "v1To3EmbeddedConfigException": true,
+      "attemptStageTimeField": true,
+      "boardLivesConfig": true
+    },
+    {
+      "tag": "Android_1.19.0",
+      "commit": "cfa68da672d168350fbb2e1211f606adf11ad0f8",
+      "sourceGitBlobIds": {
+        "Assets/Scripts/MainGame/Save/GameSnapshot.cs": "bd3dff82b39b37e266a12dd378bfd21d31e008c0",
+        "Assets/Scripts/MainGame/Save/LegacySimilaritySelectionStore.cs": "226445c0d65447e944c5a4e5ae317ad68255edc6",
+        "Assets/Scripts/MainGame/Save/SaveService.cs": "1088c76c94eb43e0d2d289e9c42d148bf135c663"
+      },
+      "snapshotVersion": 11,
+      "v1To3EmbeddedConfigException": true,
+      "attemptStageTimeField": true,
+      "boardLivesConfig": true
+    },
+    {
+      "tag": "1.20.0-ios",
+      "commit": "1ad6af3686564978ce4d3b08bebd0ba0d3f587dd",
+      "sourceGitBlobIds": {
+        "Assets/Scripts/MainGame/Save/GameSnapshot.cs": "de1a85f658061b1c808e79f60298a3f7f9416b92",
+        "Assets/Scripts/MainGame/Save/LegacySimilaritySelectionStore.cs": "34f5f59e3b61741dd457fe653de849ce6f8ec6c1",
+        "Assets/Scripts/MainGame/Save/SaveService.cs": "0044256be35de094008a6fa90dcfc3f9fd5fcc01"
+      },
+      "snapshotVersion": 11,
+      "v1To3EmbeddedConfigException": true,
+      "attemptStageTimeField": true,
+      "boardLivesConfig": true
+    },
+    {
+      "tag": "2.1.0-ios",
+      "commit": "75d796f4edcdd528fc29cd64e2b303bb859a6ea6",
+      "sourceGitBlobIds": {
+        "Assets/Scripts/MainGame/Save/GameSnapshot.cs": "1a97377452a95b5703111fe42bfd47962ce7ae6d",
+        "Assets/Scripts/MainGame/Save/LegacySimilaritySelectionStore.cs": "a73604b180734e40db1695085463271359be0427",
+        "Assets/Scripts/MainGame/Save/SaveService.cs": "8f29fe1b7fb8eaa76f8b705c43fc610d5736e16a"
+      },
+      "snapshotVersion": 11,
+      "v1To3EmbeddedConfigException": true,
+      "attemptStageTimeField": true,
+      "boardLivesConfig": true
+    }
+  ],
+  "historyInterpretation": "1.14 iOS / 1.15.1 Android 为v10且无后加时段字段；1.19两端、1.20 iOS与2.1 iOS均为v11并含此字段。各参照存在原盘面/生命和原题相关字段、旧版嵌入配置豁免以及既有journal owner。相同版本号仍须比较具体源码；各tag不能证明安装包发布、签名或真实用户档。",
+  "checkRuns": [
+    {
+      "command": "python3 -B Tools/verify_high_burden_levels.py",
+      "exit": 0,
+      "observed": "独立重跑既有脚本，固定50=2170003、9个ID、同规格33、线性38500行0命中、抽取预算与取消、恢复入口及固定/回流链、归因负例。只作旁证。"
+    },
+    {
+      "command": "python3 -B Tools/verify_r4_chain_deferral.py",
+      "exit": 0,
+      "observed": "核对R4来源数据、待延后项、取消、重放切点及诊断负例。均未执行C#/Json.NET。"
+    }
+  ],
+  "upgradeCases": {
+    "path": "Doc/plans/active/2026-11-26-high-burden-level-deferral.md",
+    "sha256": "5e9bca4f88321e489a910d007c16d2727609ef1b26ffadd844deab573d3489e9",
+    "caseLines": {
+      "MC-HB-RESTORE": [
+        500
+      ],
+      "MC-HB-IOS-MIGRATION": [
+        503
+      ],
+      "MC-HB-UPGRADE": [
+        504
+      ]
+    },
+    "source": "批准的CK-HB-COVER-INSTALL及补充用例；计划中的来源/版本条件须用实际发布包与样本落实。",
+    "coverage": "两端真实历史包，名单内/外残局，无/有效journal及无残局；无卸载直升与经过关键版本顺升，记录题/变换/猫叉/生命/道具/用时/关号/历史及游标。新增一步、返回、杀进程、继续、通关、下一关，含iOS等待原题、合法空字段、错误回执和适用情况下失败后再升级。",
+    "status": "device_acceptance_pending",
+    "artifactsMissing": [
+      "真实发布包及签名/构建关联",
+      "升级前后档案摘要及日志",
+      "真实设备操作与复核结果"
+    ]
+  },
+  "findings": {
+    "confirmedNewSaveDefects": [],
+    "knownLimits": [
+      "历史老版本缺嵌入题及缺新字段的边界沿用原策略，需要老档安装复测。",
+      "RED为静态风险提示，不是通过结果或已证实损坏。",
+      "不证明跨版本全部其它功能、Unity、实际MMKV/序列化或设备验收。"
+    ]
+  }
+}

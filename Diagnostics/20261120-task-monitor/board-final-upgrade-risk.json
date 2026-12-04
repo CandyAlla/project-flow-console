@@ -1,0 +1,203 @@
+{
+  "status": "MANUAL_UPGRADE_REQUIRED",
+  "severity": "RED",
+  "required_artifacts": {
+    "detailed_test_cases": "本次变更的详细测试用例：前置样本、逐步操作、精确预期、失败判据",
+    "multi_version_upgrade_review": "多版本升级 Review：历史版本/构建、字段差异、迁移路径、用例与审查结论",
+    "manual_upgrade_evidence": "候选包人工覆盖升级证据：执行人、实际结果、原题与进度前后对比"
+  },
+  "repo": "/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_warm-board-color-experiment_a690c6a8",
+  "base": "b2a1d666330a0a7c091d50f9fdba6e7100155f1f",
+  "head": null,
+  "scope": "base_to_worktree_including_untracked",
+  "changed_files": 199,
+  "findings": [
+    {
+      "path": "Assets/Editor/MainGame/PVP/PvpSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/WarmBoardColorSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/WinStreakChestSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.Shared.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/DailyChallenge/DailyChallengeSaveService.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/NewUserReturnSavedLevelSelection.cs",
+      "rules": [
+        "ENTRY",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/SelectionContracts.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LinearLevels/LinearActiveLevelConfig.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LinearLevels/ReturningOrdinaryLevelAdapter.cs",
+      "rules": [
+        "ENTRY",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Model/PVP/PvpState.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Model/Survival/SurvivalState.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Model/WarmBoardColorState.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/AppAbsenceTracker.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/Game.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/GameController.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/InLevelProgressMilestoneState.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/LevelTransitionCoordinator.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/ReturningUserAcceptanceDebug.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/ReturningUserSavedLevelCoordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/GameSnapshot.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/LevelBankUsageStore.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/PVP/PvpStore.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/ReturnSavedLevelTreatmentContext.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/SaveData.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/SaveService.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/Survival/SurvivalStore.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/WarmBoardColorStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/WinStreakEncouragementStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/UI/WinStreakChestConfig.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    }
+  ],
+  "limit": "只发现风险；不执行 Unity、不证明兼容、不审批人工结果、不自动接入 CI。"
+}
+

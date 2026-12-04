@@ -1,0 +1,8 @@
+{
+  "hashes": {
+    "server.py": "c526d220c84cd9ff675e8de60e0957a56b9c585af5c844b8f6b336a767f52732",
+    "discussion_presentation.py": "0ab0e5b27915d3e66f6169ed0f298710b2cf84f96d195c7e6bf4a953a8b2116e",
+    "schemas/discussion.schema.json": "3695da7e86b215163c4085a20df8052d6f41697df2286561354c8f4c40159b46"
+  },
+  "evidence_boundary": "Frozen historical requirements and saved report only; no current Pawdoku source validation."
+}

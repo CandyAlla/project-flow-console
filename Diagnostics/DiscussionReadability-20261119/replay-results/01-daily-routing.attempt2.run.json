@@ -1,0 +1,13 @@
+{
+  "case_id": "01-daily-routing",
+  "attempt": 2,
+  "purpose": "retain exact business labels and mappings",
+  "exit_code": -15,
+  "timeout_seconds": 240,
+  "started_at": "2026-11-19T07:50:00.156829+00:00",
+  "elapsed_seconds": 241.829725,
+  "output_bytes": 0,
+  "new_output_produced": false,
+  "effective_result_attempt": 1,
+  "retained_prior_output_bytes": 11674
+}

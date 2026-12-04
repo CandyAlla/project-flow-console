@@ -1,0 +1,176 @@
+{
+  "case_id": "03-low-active-control",
+  "title": "线性关卡结构测试",
+  "source_text": "活跃日通过行为较低的用户保护性降难 1.16.0 2026.9.23\n触发条件：\n1、若用户满足近2个活跃日累计开始关卡次数＜20且统计周期内单日最高关卡开始次数≤13的标准，则玩家当日前5关的新关卡内容取玩家下一级的L线（若玩家关卡是L0则不变），但用户升降级逻辑仍按照原有线进行计算。（如果该逻辑与其他线性关卡DDA或临时降难、峰值跳过等机制同时触发，则不生效）\n十六、ABTEST V8-1.15.0\n测试分组\n测试标签\n测试内容\n测试比例\n对照组\nTEST_LevelBank_V8\n使用原包 关卡库+难度标签选题+DDA\n新用户，80%\n测试组\nTEST_LevelLine_V8\n使用level_bank_V5_soft的基础关卡库，同时增加第二十二章描述的活跃日通过行为较低的用户保护性降难机制\n新用户，20%",
+  "historical_report": {
+    "summary": "已按新回答更新范围：实验改为线性新用户内部独立50/50交叉，旧80/20分流及指定SoftScore题库的阻塞已被新版需求替代；两日统计窗口和保护边界已关闭。实现所需技术路径已有依据，目前仅剩发布平台/版本和Off组文案含义两项产品确认。飞书正文读取失败，未冒充已读。本轮未修改项目文件、创建任务、执行Git写操作或运行Unity。",
+    "confirmed_facts": [
+      "本轮实际核实工作目录为 /Users/mac/Leanna/Pawdoku/Pawdoku，仍为 develop@94f2a638d；工程版本1.15.0，Android/iOS构建号17/24。",
+      "新版实验对象是进入线性关卡分组的新用户，Off/On各50%，标签为 TEST_LevelLine_LowActiveAdjust_Off、TEST_LevelLine_LowActiveAdjust_On，与其他线性内容实验交叉。旧TEST_LevelBank_V8、TEST_LevelLine_V8及80/20比例不再作为本次要求。",
+      "Q2已确认：使用前两个完整活跃日，满两日后启用；累计开局次数＜20且单日最大次数≤13。沿问题所列口径使用本地自然日，打开游戏即活跃，跳过未活跃日期；计主线首次开局及成功Retry/Restart，不计续玩、复活和Daily开局，允许0次活跃日。",
+      "Q3已确认：仅固定线性槽位阶段；当天前5个首次开启的新主线关包含特殊关，L0及机制冲突仍占名额、不顺延；DDA、峰值、永久降线和观察回退优先。升降线使用原线同槽题的线路归属、普通/特殊分类及耗时基准。",
+      "新版交叉实验不再要求统一换成level_bank_V5_soft，因此关闭旧题库身份阻塞；这不代表已证明该名称与本地SoftScore相同。",
+      "已只读解析当前V7的SoftScore、First50、Shape三套主库，共12个文件、12000条槽位记录；各线均连续覆盖1–1000，所查尺寸、难度及类型字段齐备。此次检查不等于盘面可解性或运行验收。",
+      "飞书链接读取未成功：lark-cli返回“keychain Get failed: keychain not initialized”，直连返回DNS解析失败；本轮需求依据是用户贴出的新版表格及Q2/Q3明确回答。"
+    ],
+    "questions": [
+      {
+        "id": "Q4_release_scope",
+        "question": "本次实验覆盖哪个平台？请同时在自定义回复补充实验所属版本：1.15.0还是1.16.0。",
+        "reason": "当前线性内容实验代码覆盖双端，但这不能证明本次发布范围；原材料仍有两个版本号，会影响平台入组条件及Debug标签归属。新版飞书正文暂不可读取。",
+        "options": [
+          {
+            "value": "android_ios",
+            "label": "Android和iOS",
+            "recommended": true
+          },
+          {
+            "value": "ios_only",
+            "label": "仅iOS",
+            "recommended": false
+          },
+          {
+            "value": "android_only",
+            "label": "仅Android",
+            "recommended": false
+          }
+        ]
+      },
+      {
+        "id": "Q5_off_baseline",
+        "question": "新版Off组的“原包关卡库+难度标签选题+DDA”，是指保留用户所在组的线性题库和现有规则、仅关闭低活跃保护，还是切回Legacy选题？",
+        "reason": "“进入线性分组并交叉其他线性实验”支持前者，而“关卡库+难度标签选题”在当前工程对应Legacy。两者会改变对照组实际内容和实验归因，需要消除这处文字冲突。",
+        "options": [
+          {
+            "value": "keep_linear_disable_protection",
+            "label": "保持线性，仅关闭保护",
+            "recommended": true
+          },
+          {
+            "value": "switch_off_to_legacy",
+            "label": "Off切回Legacy",
+            "recommended": false
+          }
+        ]
+      }
+    ],
+    "assumptions": [
+      "保留首次生成的worktree_slug；其中v8仅为既定任务标识，不继续使用已被替换的旧曝光标签。",
+      "本轮不据版本讨论修改PlayerSettings；未取得的飞书正文不用于补造产品结论。"
+    ],
+    "blocking_issues": [],
+    "technical_checks": [
+      {
+        "id": "TC2_AB_ROUTING",
+        "status": "verified",
+        "finding": "独立交叉分组有现成接入位置：先完成父级及内容分组，再对首装且实际属于Linear的用户独立分配保护开关；无需替换父级比例。尚未发现LowActiveAdjust实现。",
+        "evidence": [
+          "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.cs:33：Parent之后执行V7。",
+          "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.Shared.cs:3500：V7使用首装及Parent B资格；:6568：统一解析实际Linear归属。",
+          "Assets/Scripts/GameFoundation/App/AppVersionMgr.cs:28：IsFirstOpen来自首次建档，升级路径不设为true。",
+          "本轮检索Assets/Scripts和Doc，未发现LowActiveAdjust标签或实现。"
+        ],
+        "next_action": "待Q4/Q5关闭后，将最终平台资格、独立50/50分组和旧用户不补分写入Plan。"
+      },
+      {
+        "id": "TC3_CONTENT_IDENTITY",
+        "status": "verified",
+        "finding": "旧指定题库身份缺口因用户更新实验范围而关闭。当前三个V7内容组均有四条完整线路，可在各自题库内读取低一级同槽内容及原线评价数据。",
+        "evidence": [
+          "本轮Q1明确更新为LowActiveAdjust Off/On，并交叉其他线性关卡测试组，未再要求统一使用level_bank_V5_soft。",
+          "Assets/Scripts/MainGame/Data/LevelSelection/LevelSelectionService.cs:150：活动锁优先；:166：V7 A/B/C分别映射SoftScore、First50、Shape。",
+          "只读Python解析Assets/Res/FileMode/Config下LinearLevelsSoftScore、LinearLevelsV7First50、LinearLevelsV7Shape：12个主库均有连续1000槽，所查尺寸/难度/类型字段无缺失。"
+        ],
+        "next_action": ""
+      },
+      {
+        "id": "TC4_ACTIVITY_AND_DELIVERY",
+        "status": "verified",
+        "finding": "统计入口已有依据，但现有Legacy V5账本不能直接承载本需求。新统计需要保存今日、两个完整历史活跃日，以及首次新关名额和成功重开次数；当天资格由历史两日冻结。",
+        "evidence": [
+          "Assets/Scripts/MainGame/Runtime/NormalRankV5Coordinator.cs:21：本地日期激活；:53：成功主线交付入口，现有实现明确排除Linear。",
+          "Assets/Scripts/MainGame/Model/NormalRankV5State.cs:11：现有状态只保留当前日及上一日。",
+          "Assets/Scripts/MainGame/Runtime/GameController.cs:643和Assets/Scripts/MainGame/Analytics/PawdokuEvents.cs:73：交付会从不同入口调用，计数必须防重。",
+          "用户本轮Q2已确认前两个完整活跃日、满两日启用。"
+        ],
+        "next_action": "Plan区分开局次数与前五新关名额，规定成功交付后提交、跨日重放顺序和冷启动幂等。"
+      },
+      {
+        "id": "TC5_SELECTION_AND_PROGRESSION",
+        "status": "verified",
+        "finding": "原线评价与实际题目身份需要独立保存，涉及预加载、锁题、恢复及结算接线；现有结构能够扩展实现，不需要额外SDK能力证明。",
+        "evidence": [
+          "Assets/Scripts/MainGame/Runtime/Game.cs:718：预加载按请求线路加载资源，保护后需要同时确保实际题和原线评价来源可用。",
+          "Assets/Scripts/MainGame/Data/LinearLevels/LinearLevelSelectionScheme.cs:514：选题并创建元数据；:595：先保存锁再清pending。",
+          "Assets/Scripts/MainGame/Data/LinearLevels/LinearLevelProgression.cs:117：当前耗时比例读取实际题尺寸/难度；:129：线路归属进入表现记录。",
+          "Assets/Scripts/MainGame/Data/LinearLevels/LinearActiveLevelConfig.cs:24：旁路配置持久化原题及Metadata，恢复使用同一身份。",
+          "用户Q3已选择原线同槽题的完整评价口径。"
+        ],
+        "next_action": "Plan明确原线评价字段的持久化和恢复映射；重试、跨日续局及换库后都沿用本题冻结结果。"
+      },
+      {
+        "id": "TC6_EXCLUSIONS",
+        "status": "verified",
+        "finding": "互斥和范围已收敛：已有降难组合优先；本机制不进入穷尽后的规格循环。需复用既有组合判定，避免只看单一Reason遗漏叠加机制。",
+        "evidence": [
+          "Assets/Scripts/MainGame/Data/LinearLevels/LevelLineDirector.cs:433：DiffDown编码永久降线、DDA、峰值及其组合。",
+          "Assets/Scripts/MainGame/Data/LinearLevels/LinearLevelSelectionScheme.cs:525：穷尽阶段独立取题，VirtualLine与真实内容分离。",
+          "用户Q3已明确机制优先级、L0/冲突占名额及仅固定槽位阶段。"
+        ],
+        "next_action": ""
+      },
+      {
+        "id": "TC7_ANALYTICS_PATH",
+        "status": "verified",
+        "finding": "正式AB标签可沿现有事件路径发送。现有low_active_save专属于Legacy V5，不能直接作为本实验命中的证明；原线评价也不能覆盖实际题目归因。",
+        "evidence": [
+          "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.Shared.cs:3513：正式分组通过EventHelper发送曝光。",
+          "Assets/Scripts/MainGame/Analytics/PawdokuEvents.cs:139：low_active_save要求Legacy；:154：发送Game_Level_Start。",
+          "Assets/Scripts/MainGame/Analytics/PawdokuLevelAnalyticsContext.cs:628：slotKey及line记录实际题目线路。"
+        ],
+        "next_action": "Plan保留实际题目归因，明确保护资格、名额、命中/互斥原因与原线评价的诊断输出；使用新Off/On标签验收正式分组。"
+      },
+      {
+        "id": "PV1_RUNTIME_ACCEPTANCE",
+        "status": "pending_verification",
+        "finding": "编译、Unity及真机验收尚未执行；这些实现后验证不构成技术前置阻塞。",
+        "evidence": [
+          "本轮仅只读核实源码和题库字段，没有LowActiveAdjust实现或运行结果。",
+          "项目AGENTS.md规定默认由用户执行编译和Unity运行。"
+        ],
+        "next_action": "实现后由用户通过Unity Console和设备日志验收：两日合计19/20、单日13/14、历史不足、0次及间隔活跃日、当天第5/6个新关、三套内容组、L0与全部互斥组合、原线分类/耗时评分、跨日重试和冷启动防重、1000关后的排除。出现换题、重复消费或评价偏差时保留日志和存档证据，修正对应owner后重验。"
+      },
+      {
+        "id": "PV2_FIREBASE_ACCEPTANCE",
+        "status": "pending_verification",
+        "finding": "新版Off/On曝光尚未实现和验收；50/50以进入Linear的新用户为分母，不沿用旧80/20标准。",
+        "evidence": [
+          "本轮Q1明确给出TEST_LevelLine_LowActiveAdjust_Off/On及线性新用户内部各50%。",
+          "现有源码未检索到这两个标签，本轮未运行设备或Firebase DebugView。"
+        ],
+        "next_action": "实现后在确认的平台用全新安装覆盖Off/On×V7各内容组，核对精确标签、冷启动分组持久和不重复曝光；检查升级用户不补分。将设备上报日志与Firebase DebugView逐项对照，比例以分流代码及足量样本核实；收数不一致时分别定位分组、事件组包和发送链路。"
+      }
+    ],
+    "ready_for_plan": false
+  },
+  "prior_user_inputs": [
+    {
+      "answers": {
+        "Q1_experiment_and_content": "测试分组\n测试标签\n测试内容\n测试比例\n对照组\nTEST_LevelLine_LowActiveAdjust_Off\n\n使用原包 关卡库+难度标签选题+DDA，交叉其他线性关卡测试组\n\n进入线性关卡分组的新用户，50%\n测试组\nTEST_LevelLine_LowActiveAdjust_On\n增加第二十二章描述的活跃日通过行为较低的用户保护性降难机制交叉其他线性关卡测试组\n进入线性关卡分组的新用户，50%\n更新了文档，文档链接：https://pf6xrzskv9.feishu.cn/wiki/DdjvwAsjFinMafkgJSDcST53neg",
+        "Q2_active_day_window": "前两完整活跃日，满两日启用",
+        "Q3_protection_boundary": "采用上述完整口径"
+      },
+      "note": ""
+    }
+  ],
+  "source_evidence": {
+    "task_path": "/Users/mac/Leanna/Tools/ProjectFlowConsole/.runtime/pawdoku/tasks/bcc9aca5-c1b1-4840-aabb-cdd663c53618/task.json",
+    "report_path": "/Users/mac/Leanna/Tools/ProjectFlowConsole/.runtime/pawdoku/tasks/bcc9aca5-c1b1-4840-aabb-cdd663c53618/discussion-followup-142327965793.json",
+    "basis": "历史真实需求与当时已保存报告；本轮未重新核实当时源码。未来回答未提供给重跑模型。"
+  },
+  "review_note": {
+    "reason_for_selection": "第二轮对照组题库和保护开关语义不直观，用户实际回复“没看懂”。",
+    "confusing_question_id": "Q5_off_baseline",
+    "actual_feedback": "没看懂"
+  }
+}

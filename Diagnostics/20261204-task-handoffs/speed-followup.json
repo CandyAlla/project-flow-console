@@ -1,0 +1,481 @@
+{
+  "checkedAt": "2026-12-04T15:48:23+08:00",
+  "project": "Pawdoku",
+  "worker": {
+    "at": "2026-12-04T15:47:19+08:00",
+    "worker": "pawdoku",
+    "previousPid": "89291",
+    "pid": "2478",
+    "running": 0,
+    "queued": 0,
+    "sameTaskStageCommitAndAcceptance": true,
+    "taskCount": 115,
+    "decisionSummaryRows": 115,
+    "openDecisionTasks": 0,
+    "features": {
+      "decisionInbox": true,
+      "manualContinuation": true
+    },
+    "deviceDetailViews": {
+      "543c369d-1b7f-4b0c-afa1-0498dd08d21e": {
+        "android": 13,
+        "ios": 6
+      },
+      "c6fb09e9-a40b-4f90-a766-b117965ce3cf": {
+        "android": 17,
+        "ios": 19
+      }
+    }
+  },
+  "previousBatch": {
+    "cutoff": "2026-12-04T12:33:00+08:00",
+    "baselineCount": 12,
+    "batchCount": 4,
+    "baselineMedianMinutes": {
+      "awakeSeconds": 252.658,
+      "aiAwakeSeconds": 164.769,
+      "waitingSeconds": 83.523
+    },
+    "batchMedianMinutes": {
+      "awakeSeconds": 1088.0,
+      "aiAwakeSeconds": 168.96,
+      "waitingSeconds": 919.04
+    },
+    "scopeExclusion": {
+      "id": "c76c1f23-c59e-4f73-8c9f-c49e6af35e42",
+      "reason": "Deferred bridge task outside user-specified five.",
+      "note": "Original saved raw cohort at the report cutoff included this sixth created record."
+    }
+  },
+  "materialReplay": {
+    "type": "isolated transport replay with retained source bytes",
+    "sources": {
+      "/Users/mac/Leanna/Tools/ProjectFlowConsole/.runtime/pawdoku/tasks/946d77a4-8988-477c-bebd-fb85ba0ebd4a/source/document-4.md": "af6699d844110fdda386579dd34aeb073d07acf2314c5bd136deae68553a92fe",
+      "/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_android-paul2-reward-queue_946d77a4/Tools/fixtures/android_paul2_reward/reward_sheet.json": "b5405d589460f82c71d01018f12ff85d3112af9327ae2485e70730ddb1081813"
+    },
+    "historical_inputs": [
+      {
+        "id": "user-acbb288b9de473993f51",
+        "time": "2026-12-03T11:15:52+08:00",
+        "source": "discussion"
+      },
+      {
+        "id": "user-0be0753c74bebaa9dfce",
+        "time": "2026-12-03T11:37:37+08:00",
+        "source": "discussion"
+      },
+      {
+        "id": "user-501109fef42b296c586f",
+        "time": "2026-12-04T10:17:13+08:00",
+        "source": "execution"
+      },
+      {
+        "id": "user-d3a455770daf5c896963",
+        "time": "2026-12-04T10:33:35+08:00",
+        "source": "execution"
+      }
+    ],
+    "limits": [
+      "revision 151 retained only as a user receipt with the original SHA, not replayed",
+      "revision 152 final positive replay restricts the URL to retained A2:C58, not all grid cells",
+      "final 152 annotated CSV is normalized from the exact retained JSON rows; its byte hash is not an original CLI hash",
+      "all CLI responses were local fixtures; this is not an authenticated live transport run or a timing measurement"
+    ],
+    "old_grid_rows": {
+      "87e72d": 199,
+      "zN5IAK": 200
+    },
+    "old_ids": 21,
+    "final_ids": 57,
+    "repeated_whole_workbook_calls": [
+      "+revision-get",
+      "+workbook-info",
+      "+revision-get"
+    ],
+    "original_final_selector": "zN5IAK",
+    "replayed_final_range": "A2:C58",
+    "archived_revision97": {
+      "sheets/PWqisLIJRhDUOwtUq9KcUJpCnwc/87e72d": "e054cc00e30af1c5de473d79eee1ceaeba673789977cba473d4fdd726400f4bd",
+      "sheets/PWqisLIJRhDUOwtUq9KcUJpCnwc/zN5IAK": "bc2cc7df4f0a1ecb2ec45697ad8fc3fb8946c4cb2a27684750ab891358629f33"
+    },
+    "final_state": {
+      "sheets/PWqisLIJRhDUOwtUq9KcUJpCnwc/87e72d": {
+        "revision": "97",
+        "sha256": "e054cc00e30af1c5de473d79eee1ceaeba673789977cba473d4fdd726400f4bd",
+        "range": "A1:J199"
+      },
+      "sheets/PWqisLIJRhDUOwtUq9KcUJpCnwc/zN5IAK/A2:C58": {
+        "revision": "152",
+        "sha256": "ca69f7f916c0d105b3a25a832e2764287e904e0f63dfa90726e1a4341f7b74bc",
+        "range": "A2:C58"
+      }
+    },
+    "historical_basis_rejected": true,
+    "manual_acceptance": false,
+    "evidence_handoff_contains": [
+      "original user note",
+      "config",
+      "docs",
+      "MC-P2RV-02/03/04",
+      "C06"
+    ]
+  },
+  "manualContinuation": {
+    "source": ".runtime/pawdoku/tasks/543c369d-1b7f-4b0c-afa1-0498dd08d21e/task.json",
+    "isolatedFixtureSources": [
+      {
+        "path": ".runtime/pawdoku/tasks/543c369d-1b7f-4b0c-afa1-0498dd08d21e/discussion-171848109742.json",
+        "sha256": "ea62721021de564baf3891543ff5a4096ace6d2ed50c41d1c0e14f336c6e7009"
+      },
+      {
+        "path": ".runtime/pawdoku/tasks/543c369d-1b7f-4b0c-afa1-0498dd08d21e/plan-175323033416.json",
+        "sha256": "fd0fe6fd44701921c999a6d2239c5214c25b1743d5bbb4972c34e89c6abcf07a"
+      }
+    ],
+    "historicalHandoffs": [
+      {
+        "from": "discussion-only / ask-first 已返回",
+        "to": "已加入执行队列：plan",
+        "start": "2026-12-02T17:37:35+08:00",
+        "end": "2026-12-02T17:53:22+08:00",
+        "seconds": 947
+      },
+      {
+        "from": "Plan 已通过验收",
+        "to": "已加入执行队列：worktree",
+        "start": "2026-12-03T10:17:50+08:00",
+        "end": "2026-12-03T10:22:50+08:00",
+        "seconds": 300
+      },
+      {
+        "from": "Worktree 已创建并绑定",
+        "to": "已加入执行队列：execution",
+        "start": "2026-12-03T10:23:26+08:00",
+        "end": "2026-12-03T10:27:05+08:00",
+        "seconds": 219
+      }
+    ],
+    "historicalGapSeconds": 1466,
+    "verified": "CloudX 历史讨论和方案回放，临时 Git 工作树，实施派发拦截。起草和开工分别授权，批准方案仍需要用户。"
+  },
+  "decisionInbox": {
+    "isolatedChrome": {
+      "reopened": true,
+      "manualAndManagedTogether": true,
+      "openedCurrentStage": true,
+      "answeredRemoved": true,
+      "writes": 0
+    },
+    "productionDecisionTasksAtCheck": 0
+  },
+  "deviceAcceptance": {
+    "historicalCombinationCount": 120,
+    "applicableCombinationCount": 109,
+    "indexBase": 1,
+    "tasks": [
+      {
+        "task": "cloudx增加底价",
+        "source": ".runtime/pawdoku/tasks/543c369d-1b7f-4b0c-afa1-0498dd08d21e/task.json",
+        "sourceCaseSHA256": "f77b2c845adf7a0ec5d2d5c0210bc820e5c7e7c40b0b4ec1a7d406e46cea7928",
+        "sourceCount": 14,
+        "applicable": {
+          "android": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13
+          ],
+          "ios": [
+            7,
+            8,
+            9,
+            10,
+            11,
+            14
+          ]
+        },
+        "perPlatformExceptions": [
+          {
+            "index": 1,
+            "title": "AT-01 Android自然两组",
+            "platforms": [
+              "android"
+            ]
+          },
+          {
+            "index": 2,
+            "title": "AT-02 延迟归因与排除",
+            "platforms": [
+              "android"
+            ]
+          },
+          {
+            "index": 3,
+            "title": "AT-03 重启和Debug",
+            "platforms": [
+              "android"
+            ]
+          },
+          {
+            "index": 4,
+            "title": "AT-04 广告失败与奖励",
+            "platforms": [
+              "android"
+            ]
+          },
+          {
+            "index": 5,
+            "title": "AT-05 原广告交叉规则",
+            "platforms": [
+              "android"
+            ]
+          },
+          {
+            "index": 6,
+            "title": "AT-06 Android覆盖升级与存储",
+            "platforms": [
+              "android"
+            ]
+          },
+          {
+            "index": 12,
+            "title": "规则验收：CLX-PRICE-ACCEPT-ANDROID-GROUPS",
+            "platforms": [
+              "android"
+            ]
+          },
+          {
+            "index": 13,
+            "title": "规则验收：CLX-PRICE-ACCEPT-ANDROID-ADS",
+            "platforms": [
+              "android"
+            ]
+          },
+          {
+            "index": 14,
+            "title": "规则验收：CLX-PRICE-ACCEPT-IOS",
+            "platforms": [
+              "ios"
+            ]
+          }
+        ]
+      },
+      {
+        "task": "【双端】逢10关插页广告位置提前播",
+        "source": ".runtime/pawdoku/tasks/c6fb09e9-a40b-4f90-a766-b117965ce3cf/task.json",
+        "sourceCaseSHA256": "61a5f75ad77fbbaaa2e742eaa067291d04221199c7ac7b14e32ed3fb44e8ecfb",
+        "sourceCount": 19,
+        "applicable": {
+          "android": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            17,
+            18,
+            19
+          ],
+          "ios": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19
+          ]
+        },
+        "perPlatformExceptions": [
+          {
+            "index": 6,
+            "title": "EC-06：iOS首次插页赠道具组合",
+            "platforms": [
+              "ios"
+            ]
+          },
+          {
+            "index": 16,
+            "title": "规则验收：AC-06-FIRST-REWARD",
+            "platforms": [
+              "ios"
+            ]
+          }
+        ]
+      },
+      {
+        "task": "回流之后提供情绪价值的动画 ⭐",
+        "source": ".runtime/pawdoku/tasks/85ffc27f-a2d3-4f16-8fa7-6c9b4f3a1ca4/task.json",
+        "sourceCount": 27,
+        "applicable": {
+          "android": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27
+          ],
+          "ios": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27
+          ]
+        }
+      }
+    ],
+    "isolatedChrome": {
+      "android": "查看本次测试用例 · Android · 13 条",
+      "ios": "查看本次测试用例 · iOS · 6 条",
+      "iosIndexes": [
+        6,
+        7,
+        8,
+        9,
+        10,
+        13
+      ],
+      "writes": 0
+    }
+  },
+  "combinedReview": {
+    "task": "回流之后提供情绪价值的动画 ⭐",
+    "ID": "85ffc27f-a2d3-4f16-8fa7-6c9b4f3a1ca4",
+    "sources": [
+      {
+        "path": ".runtime/pawdoku/tasks/85ffc27f-a2d3-4f16-8fa7-6c9b4f3a1ca4/review-111614522325.json",
+        "sha256": "9c6b362c3870eac37ac6be3026de4b2acfbe08a12e6431c72a959e9f3ab92334"
+      },
+      {
+        "path": ".runtime/pawdoku/tasks/85ffc27f-a2d3-4f16-8fa7-6c9b4f3a1ca4/review-115626104995.json",
+        "sha256": "5f936aed47f91ced14971b9b68a00e1e7be620efcbf893fdaaedd2449e3cb6f2"
+      },
+      {
+        "path": ".runtime/pawdoku/tasks/85ffc27f-a2d3-4f16-8fa7-6c9b4f3a1ca4/review-120718964753.json",
+        "sha256": "178cc7c728167cdff8ec0f5e797b892f62d4ecb66f465e17eecb45db93557c78"
+      }
+    ],
+    "historicalBlockingChecks": [
+      "RW-I04"
+    ],
+    "combinedFormalHandoffReplay": [
+      "RW-I04"
+    ],
+    "independentFindingIds": [
+      "review-finding-54cc8e2cbc22b82bbb59",
+      "review-finding-5ada46f0c8366e210ea8",
+      "review-finding-92b32cae1d24398e682d"
+    ],
+    "secondReviewObservedSeconds": 365.081,
+    "secondReviewTimeUTC": [
+      "2026-12-03T04:07:21.294944+00:00",
+      "2026-12-03T04:13:26.375633+00:00"
+    ],
+    "scope": "使用留存的跳过记录、基线评估、证据版本、当时的问题归整记录重建唯一阻塞。两份原始通过报告逐项对比；新派发路径与中断后同候选路径另在隔离测试中各只启动一次正式审查。未重写原任务。"
+  },
+  "tests": [
+    {
+      "modules": [
+        "test_required_review_handoff",
+        "test_workflow_review_gate",
+        "test_workflow_review_gate_flow",
+        "test_director_required_review",
+        "test_review_evidence_dispatch",
+        "test_review_obligations_flow"
+      ],
+      "passed": 76
+    },
+    {
+      "modules": [
+        "test_delivery_handoff",
+        "test_supplemental_materials",
+        "test_manual_continuation",
+        "test_manual_continuation_ui",
+        "test_device_case_platforms",
+        "test_native_check_schema",
+        "test_task_queue_ui"
+      ],
+      "passed": 54
+    }
+  ],
+  "limits": [
+    "截至本次核对，尚无启用这五项改动后的新批次总耗时。",
+    "平台用例次是应执行的组合，未实跑设备或测量对应分钟数。",
+    "本次使用专项回归、隔离样例与生产只读接口，未重新跑完整测试集。"
+  ]
+}

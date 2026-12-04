@@ -1,0 +1,7 @@
+{
+  "command": "python3 -B Tools/HardReturnX/verify_pending_hint.py --before <isolated immutable pre-F03 pointer sources>",
+  "exit_code": 1,
+  "expected_negative": true,
+  "stderr": "Traceback (most recent call last):\n  File \"/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_hard-level-return-cross-cleanup_345691c6/Tools/HardReturnX/verify_pending_hint.py\", line 233, in <module>\n    main()\n  File \"/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_hard-level-return-cross-cleanup_345691c6/Tools/HardReturnX/verify_pending_hint.py\", line 189, in main\n    verify(s)  # intentionally fails on the original unreachable branch\n  File \"/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_hard-level-return-cross-cleanup_345691c6/Tools/HardReturnX/verify_pending_hint.py\", line 177, in verify\n    contracts(s)\n  File \"/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_hard-level-return-cross-cleanup_345691c6/Tools/HardReturnX/verify_pending_hint.py\", line 60, in contracts\n    assert 'TryHandlePendingPlaceCatDoubleTap(row, col, isSyntheticDragStart);' in blocked\nAssertionError\n",
+  "note": "Only original BoardInteractionCoordinator and GameInteractionBindingsFactory were overlaid from task-start immutable object. Current fixed Apply gate and untouched downstream consumers retained. Original unreachable target gesture fails."
+}

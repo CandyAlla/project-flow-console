@@ -1,0 +1,120 @@
+{
+  "observed_at": "2026-11-20",
+  "mode": "read_only_diagnosis_no_live_api_mutations",
+  "tasks": [
+    {
+      "id": "977cb893-3594-4f24-ad30-3204139de59d",
+      "title": "dayage0-1回流用户残局挽救",
+      "stage": "verify",
+      "acceptanceMode": "device_after_commit",
+      "committed": true,
+      "registered_commit": "302d238824aa248f10608d6975895e3963b4f98b",
+      "current_head": "97f70a6988418c02ec8dc5ef3787671c93510969",
+      "clean": true,
+      "changed_path_count": 211,
+      "task_owned_source_overlap": [
+        "Assets/Scripts/GameFoundation/ABTest/ABTestEvent.cs",
+        "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.Shared.cs",
+        "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.cs",
+        "Assets/Scripts/MainGame/Runtime/LevelTransitionCoordinator.cs",
+        "Assets/Scripts/MainGame/Runtime/ResultFlowCoordinator.cs",
+        "Assets/Scripts/MainGame/UI/DevTools/DebugPanel.cs"
+      ],
+      "guard_reproduction": "该流程阶段已完成，仅可回看；当前阶段是“人工验收”，已拒绝重复操作。",
+      "required_implementation_checks": [
+        "NUR-CHECK-AB",
+        "NUR-CHECK-TRIGGER",
+        "NUR-CHECK-TREATMENTS",
+        "NUR-CHECK-SNAPSHOT-COMPAT",
+        "NUR-CHECK-FLOW-REVIEW"
+      ]
+    },
+    {
+      "id": "460d4124-9a83-4f5f-b8c9-33119d32c78e",
+      "title": "2.1.0商业化",
+      "stage": "verify",
+      "acceptanceMode": "device_after_commit",
+      "committed": true,
+      "registered_commit": "11a5e889569a694b2741bde600d8dfed2469a8da",
+      "current_head": "2414825a57d45821dc2f2827a910e8f66a1a29e2",
+      "clean": true,
+      "changed_path_count": 119,
+      "task_owned_source_overlap": [
+        "Assets/Scripts/GameFoundation/ABTest/ABTestEvent.cs",
+        "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/IosMax3InterstitialPreselectCoordinator.cs",
+        "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/StrategyMax3Adapter.ResumeRecovery.cs",
+        "Assets/Scripts/MainGame/UI/DevTools/DebugPanel.cs"
+      ],
+      "guard_reproduction": "该流程阶段已完成，仅可回看；当前阶段是“人工验收”，已拒绝重复操作。",
+      "required_implementation_checks": [
+        "C210-CONFIG-SCOPE",
+        "C210-AB-CONTRACT",
+        "C210-POOL-AND-SELECTION",
+        "C210-REQUEST-CROSS-MATRIX",
+        "C210-PRICE-AND-CALLBACK-REVIEW",
+        "C210-CHECKER-VALIDITY",
+        "C210-INDEPENDENT-REVIEW"
+      ]
+    }
+  ],
+  "conclusion": "Both current candidates require fresh business checks and independent Review. Existing business route is blocked for already-registered commits; maintenance rebind cannot repair stale business evidence.",
+  "evidence": [
+    {
+      "file": "commit_business_recheck.py",
+      "lines": [
+        157,
+        159,
+        433,
+        439,
+        480,
+        506
+      ],
+      "fact": "_allowed calls commit/confirm-manual guard; successful run checks all required implementation identities, performs committed-head independent Review, preserves historical ledger, and does not write Git or approve acceptance."
+    },
+    {
+      "file": "server.py",
+      "lines": [
+        2005,
+        2006,
+        12243
+      ],
+      "fact": "Global commit stage guard requires uncommitted commit/bugfix-commit; route forwards to business recheck start."
+    },
+    {
+      "file": "device_acceptance.py",
+      "lines": [
+        131,
+        200,
+        316,
+        353,
+        359,
+        390
+      ],
+      "fact": "Rebind only refreshes fixed maintenance evidence and then requires implementation; stale business passes remain blocking, historical Review unchanged."
+    }
+  ],
+  "supported_route_after_narrow_guard_fix": {
+    "refresh": "GET /api/projects/pawdoku/tasks/{id}/git-status",
+    "start": "POST /api/projects/pawdoku/tasks/{id}/commit/recheck-business",
+    "payload": {
+      "digest": "fresh task.git.digest",
+      "head": "fresh task.git.head"
+    },
+    "poll": "GET /api/projects/pawdoku/tasks/{id}",
+    "success_criteria": [
+      "execution.commitBusinessRecheck.status == complete",
+      "execution.commitBusinessRecheck.current == true",
+      "execution.commitBusinessRecheck.head == currently observed HEAD",
+      "execution.review.verdict == pass and findings empty",
+      "no current blocking implementation checks"
+    ],
+    "does_not": "No Git commit/push/merge, build/device run, manual approval, or registration of current HEAD."
+  },
+  "proposed_minimal_code_change": "Only in commit_business_recheck._allowed, permit working=False + acceptanceMode=device_after_commit + stage=verify + git.committed=True with nonempty commitId; keep clean checkout, plan/rule, active job, ownership, HEAD/digest and before/after basis checks. Do not loosen global commit/confirm-manual guard or working-tree repair path. Test committed verify success plus dirty/active/stale request/working-tree refusal and unchanged original registered commit/acceptance.",
+  "important_limitations": [
+    "C210 has actual new V7 resume retry/load tracking code (2414825a): Preselect210.Check now accepts resume context, RequestNoFloorOnResume210 handles no-floor dispatch and records actual result. Old Review cannot prove it.",
+    "NUR merges new AB registration and automatic continuation into shared ResultFlowCoordinator; original task scope must be reviewed for interactions, not every unrelated asset among 211 paths.",
+    "device recheck-commit after successful business recheck calls after_commit and increments verification.revision, which participates in commit_business_recheck.signature; this would make the current receipt report stale unless explicitly reconciled with exact before/after evidence. For user endpoint implementation+Review, retain separate current reviewed HEAD evidence and do not rebind merely to claim completion.",
+    "Task workflow may still remain verify/waiting_build because human acceptance remains the user responsibility."
+  ]
+}

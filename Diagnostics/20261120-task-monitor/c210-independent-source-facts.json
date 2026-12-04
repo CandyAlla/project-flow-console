@@ -1,0 +1,137 @@
+{
+  "source_sha256": "4a2f552e28e06cfd6fef4a293e3e2d059a44ac43c0e3c250d01cbdec050a8fc7",
+  "approved_sha256": "593736bf4862afaf1aee85ae7b92f5bbb551b5ba422d8bcac6b438a0b874654d",
+  "tables": {
+    "_RV_": {
+      "row_count": 13,
+      "source_rows": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14
+      ],
+      "config_sha256": "e8001691eefc1c9dda9947a9e6bef796d10c443c4a9b68c68b623d622b3d8ae8",
+      "matches": true
+    },
+    "_Inter_": {
+      "row_count": 22,
+      "source_rows": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23
+      ],
+      "config_sha256": "bfbdf2f4542aa69d1e1e5893bca083db22fe272482628aedb4e1da1cb18ccd3a",
+      "matches": true
+    }
+  },
+  "protected_equal_to_baseline": [
+    "Assets/UDFramework/Scripts/Utilities/CPlayerPrefs.cs",
+    "Assets/Scripts/GameFoundation/App/AppVersionMgr.cs",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/Strategy/NormalAdStrategy.cs",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyAdsMgr.cs",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/PaulAdEvent.cs",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/StrategyMaxReward.cs",
+    "ProjectSettings/ProjectSettings.asset",
+    "Packages/manifest.json",
+    "Assets/Resources/Config/AdConfigs/ios_max3_dynamic_reward_queue_v1.json"
+  ],
+  "on_paid_event_equals_baseline": true,
+  "historical_sources": [
+    {
+      "tag": "1.14.0-ios",
+      "commit": "6bdb095230dc0cf30dc5266df6e1f406d2dfc2a5",
+      "get_string": "\n            var value = MMKV.GetString(key);\n            if (string.IsNullOrEmpty(value))\n            {\n                return defaultValue;\n            }\n\n            if (ShouldEncrypt(crypto))\n            {\n                return CryptoUtility.DecryptString(value);\n            }\n\n            return value;\n        ",
+      "set_string": "\n            lock (WriteLock)\n            {\n                if (s_WritesSuspendedUntilRestart) return;\n\n                if (!string.IsNullOrEmpty(value) && ShouldEncrypt(crypto))\n                {\n                    value = CryptoUtility.EncryptString(value);\n                }\n\n                MMKV.SaveString(key, value);\n            }\n        ",
+      "app_init": "\n            TimeUtilities.GetOrCreateGameInstallDate();\n            m_State = (UserState)UserStateCache;\n            var currentVersion = AppUtilities.GetAppVersionCode();\n\n            if (AppVersion == 0)\n            {\n                m_State = UserState.New;\n                UserStateCache = (int)UserState.New;\n                IsFirstOpen = true;\n                HandlerNewUser();\n            }\n            else if (AppVersion != currentVersion)\n            {\n                m_State = UserState.Old;\n                UserStateCache = (int)UserState.Old;\n            }\n\n            AppVersion = currentVersion;\n        ",
+      "new_keys_absent": true,
+      "actual_package_mapping": "not verified; user acceptance"
+    },
+    {
+      "tag": "1.15.0-ios",
+      "commit": "9d087a7a7700822bc5c2c27ad06d34860d934d73",
+      "get_string": "\n            var value = MMKV.GetString(key);\n            if (string.IsNullOrEmpty(value))\n            {\n                return defaultValue;\n            }\n\n            if (ShouldEncrypt(crypto))\n            {\n                return CryptoUtility.DecryptString(value);\n            }\n\n            return value;\n        ",
+      "set_string": "\n            lock (WriteLock)\n            {\n                if (s_WritesSuspendedUntilRestart) return;\n\n                if (!string.IsNullOrEmpty(value) && ShouldEncrypt(crypto))\n                {\n                    value = CryptoUtility.EncryptString(value);\n                }\n\n                MMKV.SaveString(key, value);\n            }\n        ",
+      "app_init": "\n            TimeUtilities.GetOrCreateGameInstallDate();\n            m_State = (UserState)UserStateCache;\n            var currentVersion = AppUtilities.GetAppVersionCode();\n\n            if (AppVersion == 0)\n            {\n                m_State = UserState.New;\n                UserStateCache = (int)UserState.New;\n                IsFirstOpen = true;\n                HandlerNewUser();\n            }\n            else if (AppVersion != currentVersion)\n            {\n                m_State = UserState.Old;\n                UserStateCache = (int)UserState.Old;\n            }\n\n            AppVersion = currentVersion;\n        ",
+      "new_keys_absent": true,
+      "actual_package_mapping": "not verified; user acceptance"
+    },
+    {
+      "tag": "1.17.0-ios",
+      "commit": "1ca74f9dd66fc04533d8150a6beb774cfd6a0682",
+      "get_string": "\n            var value = MMKV.GetString(key);\n            if (string.IsNullOrEmpty(value))\n            {\n                return defaultValue;\n            }\n\n            if (ShouldEncrypt(crypto))\n            {\n                return CryptoUtility.DecryptString(value);\n            }\n\n            return value;\n        ",
+      "set_string": "\n            lock (WriteLock)\n            {\n                if (s_WritesSuspendedUntilRestart) return;\n\n                if (!string.IsNullOrEmpty(value) && ShouldEncrypt(crypto))\n                {\n                    value = CryptoUtility.EncryptString(value);\n                }\n\n                MMKV.SaveString(key, value);\n            }\n        ",
+      "app_init": "\n            TimeUtilities.GetOrCreateGameInstallDate();\n            m_State = (UserState)UserStateCache;\n            var currentVersion = AppUtilities.GetAppVersionCode();\n\n            if (AppVersion == 0)\n            {\n                m_State = UserState.New;\n                UserStateCache = (int)UserState.New;\n                IsFirstOpen = true;\n                HandlerNewUser();\n            }\n            else if (AppVersion != currentVersion)\n            {\n                m_State = UserState.Old;\n                UserStateCache = (int)UserState.Old;\n            }\n\n            AppVersion = currentVersion;\n        ",
+      "new_keys_absent": true,
+      "actual_package_mapping": "not verified; user acceptance"
+    },
+    {
+      "tag": "1.17.1-ios",
+      "commit": "bd787c0ccbdf0dc78859eb3cb3f2f9673fe9ddc9",
+      "get_string": "\n            var value = MMKV.GetString(key);\n            if (string.IsNullOrEmpty(value))\n            {\n                return defaultValue;\n            }\n\n            if (ShouldEncrypt(crypto))\n            {\n                return CryptoUtility.DecryptString(value);\n            }\n\n            return value;\n        ",
+      "set_string": "\n            lock (WriteLock)\n            {\n                if (s_WritesSuspendedUntilRestart) return;\n\n                if (!string.IsNullOrEmpty(value) && ShouldEncrypt(crypto))\n                {\n                    value = CryptoUtility.EncryptString(value);\n                }\n\n                MMKV.SaveString(key, value);\n            }\n        ",
+      "app_init": "\n            TimeUtilities.GetOrCreateGameInstallDate();\n            m_State = (UserState)UserStateCache;\n            var currentVersion = AppUtilities.GetAppVersionCode();\n\n            if (AppVersion == 0)\n            {\n                m_State = UserState.New;\n                UserStateCache = (int)UserState.New;\n                IsFirstOpen = true;\n                HandlerNewUser();\n            }\n            else if (AppVersion != currentVersion)\n            {\n                m_State = UserState.Old;\n                UserStateCache = (int)UserState.Old;\n            }\n\n            AppVersion = currentVersion;\n        ",
+      "new_keys_absent": true,
+      "actual_package_mapping": "not verified; user acceptance"
+    },
+    {
+      "tag": "1.18.0-ios",
+      "commit": "afd42a256c437f247c8415c425afb24eff5065da",
+      "get_string": "\n            var value = MMKV.GetString(key);\n            if (string.IsNullOrEmpty(value))\n            {\n                return defaultValue;\n            }\n\n            if (ShouldEncrypt(crypto))\n            {\n                return CryptoUtility.DecryptString(value);\n            }\n\n            return value;\n        ",
+      "set_string": "\n            lock (WriteLock)\n            {\n                if (s_WritesSuspendedUntilRestart) return;\n\n                if (!string.IsNullOrEmpty(value) && ShouldEncrypt(crypto))\n                {\n                    value = CryptoUtility.EncryptString(value);\n                }\n\n                MMKV.SaveString(key, value);\n            }\n        ",
+      "app_init": "\n            TimeUtilities.GetOrCreateGameInstallDate();\n            m_State = (UserState)UserStateCache;\n            var currentVersion = AppUtilities.GetAppVersionCode();\n\n            if (AppVersion == 0)\n            {\n                m_State = UserState.New;\n                UserStateCache = (int)UserState.New;\n                IsFirstOpen = true;\n                HandlerNewUser();\n            }\n            else if (AppVersion != currentVersion)\n            {\n                m_State = UserState.Old;\n                UserStateCache = (int)UserState.Old;\n            }\n\n            AppVersion = currentVersion;\n        ",
+      "new_keys_absent": true,
+      "actual_package_mapping": "not verified; user acceptance"
+    },
+    {
+      "tag": "1.19.0-ios",
+      "commit": "586a4f938f2ea7e0b0c513988babcf1e417d16a9",
+      "get_string": "\n            var value = MMKV.GetString(key);\n            if (string.IsNullOrEmpty(value))\n            {\n                return defaultValue;\n            }\n\n            if (ShouldEncrypt(crypto))\n            {\n                return CryptoUtility.DecryptString(value);\n            }\n\n            return value;\n        ",
+      "set_string": "\n            lock (WriteLock)\n            {\n                if (s_WritesSuspendedUntilRestart) return;\n\n                if (!string.IsNullOrEmpty(value) && ShouldEncrypt(crypto))\n                {\n                    value = CryptoUtility.EncryptString(value);\n                }\n\n                MMKV.SaveString(key, value);\n            }\n        ",
+      "app_init": "\n            TimeUtilities.GetOrCreateGameInstallDate();\n            m_State = (UserState)UserStateCache;\n            var currentVersion = AppUtilities.GetAppVersionCode();\n\n            if (AppVersion == 0)\n            {\n                m_State = UserState.New;\n                UserStateCache = (int)UserState.New;\n                IsFirstOpen = true;\n                HandlerNewUser();\n            }\n            else if (AppVersion != currentVersion)\n            {\n                m_State = UserState.Old;\n                UserStateCache = (int)UserState.Old;\n            }\n\n            AppVersion = currentVersion;\n        ",
+      "new_keys_absent": true,
+      "actual_package_mapping": "not verified; user acceptance"
+    },
+    {
+      "tag": "1.20.0-ios",
+      "commit": "1ad6af3686564978ce4d3b08bebd0ba0d3f587dd",
+      "get_string": "\n            var value = MMKV.GetString(key);\n            if (string.IsNullOrEmpty(value))\n            {\n                return defaultValue;\n            }\n\n            if (ShouldEncrypt(crypto))\n            {\n                return CryptoUtility.DecryptString(value);\n            }\n\n            return value;\n        ",
+      "set_string": "\n            lock (WriteLock)\n            {\n                if (s_WritesSuspendedUntilRestart) return;\n\n                if (!string.IsNullOrEmpty(value) && ShouldEncrypt(crypto))\n                {\n                    value = CryptoUtility.EncryptString(value);\n                }\n\n                MMKV.SaveString(key, value);\n            }\n        ",
+      "app_init": "\n            TimeUtilities.GetOrCreateGameInstallDate();\n            m_State = (UserState)UserStateCache;\n            var currentVersion = AppUtilities.GetAppVersionCode();\n\n            if (AppVersion == 0)\n            {\n                m_State = UserState.New;\n                UserStateCache = (int)UserState.New;\n                IsFirstOpen = true;\n                HandlerNewUser();\n            }\n            else if (AppVersion != currentVersion)\n            {\n                m_State = UserState.Old;\n                UserStateCache = (int)UserState.Old;\n            }\n\n            ABTestMgr.CaptureHintWaterfallLegacyInstall(AppVersion);\n            AppVersion = currentVersion;\n        ",
+      "new_keys_absent": true,
+      "actual_package_mapping": "not verified; user acceptance"
+    }
+  ],
+  "limits": [
+    "Actual native callback and SDK ordering not executed",
+    "Tags are source refs, not proof of released package mapping",
+    "No Unity, C# compiler or MMKV runtime execution"
+  ]
+}

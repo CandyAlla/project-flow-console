@@ -1,0 +1,387 @@
+{
+  "reviewedAt": "2026-11-27T10:25:26+08:00",
+  "reviewType": "独立只读源码/数据/静态逻辑审查；审查代理未参与本任务实现；未运行编译、Unity、设备、Firebase或真实序列化。",
+  "taskId": "90ce1116-ccc9-4434-b078-dc6c07e45b7c",
+  "title": "高负担关卡后置",
+  "root": "/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_high-burden-level-deferral_90ce1116",
+  "head": "a4a0570849b395ebc7b5d6aff73a9db0872f372c",
+  "taskBase": "a0f9f8eb20a60c1aa5b3e7d055304ac25cd0b505",
+  "approvedRuleContractDigest": "4adfeebb23cba137931623ae4372a28ca8c743d2a3db7103365807a8732b2d7e",
+  "candidateManifestSha256": "d03152e81d583a5bff39dc25e9ef89325ce4f429f4521658263f66ae0cf519ec",
+  "candidateManifest": {
+    "Assets/Scripts/GameFoundation/ABTest/ABTestEvent.cs": {
+      "mode": "0o644",
+      "bytes": 119756,
+      "sha256": "e1cf2f93bd3df04df2688b161644e077ccef59c64a9080e2b80d2c74f81e9f64"
+    },
+    "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.Shared.cs": {
+      "mode": "0o644",
+      "bytes": 644182,
+      "sha256": "e61317cc4c0bb30fdac3e0874093b0295e8f6f291641e10f9d157e5c539dfdb8"
+    },
+    "Assets/Scripts/MainGame/Data/LevelSelection/HighBurdenLevelPolicy.cs": {
+      "mode": "0o644",
+      "bytes": 1949,
+      "sha256": "df806770d63990b5810a48356ff3ee83bf9ef7285156d59e5487aa323e2957c0"
+    },
+    "Assets/Scripts/MainGame/Data/LevelSelection/HighBurdenLevelPolicy.cs.meta": {
+      "mode": "0o644",
+      "bytes": 240,
+      "sha256": "c13daacada88f1f11cf4e5eeb1ffa830c9c092a0357cb2810645e81978b560ae"
+    },
+    "Assets/Scripts/MainGame/Data/LevelSelection/HighBurdenLevelSelection.cs": {
+      "mode": "0o644",
+      "bytes": 8655,
+      "sha256": "ad7c1e7f0bba3ed14de981697c5edb5897b1273e92e4477aed2d5914e8f2d23b"
+    },
+    "Assets/Scripts/MainGame/Data/LevelSelection/HighBurdenLevelSelection.cs.meta": {
+      "mode": "0o644",
+      "bytes": 240,
+      "sha256": "efd8236fc29e34f8bc13710842c9f404a54f2fbf02df948e87584d8ec5955aa3"
+    },
+    "Assets/Scripts/MainGame/Data/LevelSelection/ILevelSelectionScheme.cs": {
+      "mode": "0o644",
+      "bytes": 1967,
+      "sha256": "5a66fa1be92778c27e30acd71d46b01613c168ae428633f0d8fbeaaf136e0dd7"
+    },
+    "Assets/Scripts/MainGame/Data/LevelSelection/LegacyLevelSelectionScheme.cs": {
+      "mode": "0o644",
+      "bytes": 8036,
+      "sha256": "ba14c98fe63fb4901d5aac06c459cb15eb3e8fd721f93d3022796fd5ef8822c9"
+    },
+    "Assets/Scripts/MainGame/Data/LevelSelection/LegacySelectionPreparation.cs": {
+      "mode": "0o644",
+      "bytes": 26129,
+      "sha256": "bb46de6f42b6927274f54e21c11f797d4c4e62fc097837aaed8b2da178a4c7fd"
+    },
+    "Assets/Scripts/MainGame/Data/LevelSelection/LegacySimilaritySelectionService.cs": {
+      "mode": "0o644",
+      "bytes": 5697,
+      "sha256": "242c71798ec6cb8638768ca9098e5fdb789f26c1b78fee8d7997657b61b0fd05"
+    },
+    "Assets/Scripts/MainGame/Data/LevelSelection/LevelSelectionService.cs": {
+      "mode": "0o644",
+      "bytes": 19049,
+      "sha256": "88426087da8d7f67c208e91e774c25c51bb64d25b93c808343683b1418105684"
+    },
+    "Assets/Scripts/MainGame/Data/LevelSelection/NewUserReturnSavedLevelSelection.cs": {
+      "mode": "0o644",
+      "bytes": 5094,
+      "sha256": "b314a48a009b369517c1eab61f08625f3b3cf1f3e358736c048d8bccfbd9d110"
+    },
+    "Assets/Scripts/MainGame/Data/LevelSelection/OpeningLevelSelection.cs": {
+      "mode": "0o644",
+      "bytes": 19785,
+      "sha256": "e694d62915a0d5f14be103d24a325b94669cfd11e2368f91eb576c7a68cf44c7"
+    },
+    "Assets/Scripts/MainGame/Data/LevelSelection/R4ChainDeferralSelection.cs": {
+      "mode": "0o644",
+      "bytes": 15141,
+      "sha256": "52ebe794611474c5e2b5c0a35d11df6e79295052fe701949f89d630ba5471821"
+    },
+    "Assets/Scripts/MainGame/Data/LevelSelection/ReturningSavedLevelSelection.cs": {
+      "mode": "0o644",
+      "bytes": 11070,
+      "sha256": "444226f80211bc5848ca79ac273890129db618916961bdc94f04e2a894f13543"
+    },
+    "Assets/Scripts/MainGame/Data/LevelSelector.cs": {
+      "mode": "0o644",
+      "bytes": 83452,
+      "sha256": "ea4b1ba6d5141d6f14842e0b85167f0e9141eccdbe09663e647fb0fabb7c0070"
+    },
+    "Assets/Scripts/MainGame/Runtime/LevelSelection/HighBurdenLevelCoordinator.cs": {
+      "mode": "0o644",
+      "bytes": 1079,
+      "sha256": "8f4c14c1a693dea349440cf59035431aae94632cedb4b50e722cfe56ab603bf0"
+    },
+    "Assets/Scripts/MainGame/Runtime/LevelSelection/HighBurdenLevelCoordinator.cs.meta": {
+      "mode": "0o644",
+      "bytes": 240,
+      "sha256": "11556cdb1039d5fbd9bbec8477b2962d46aac4ede39c3a48a15d4eb06507e14d"
+    },
+    "Assets/Scripts/MainGame/Runtime/LevelSelection/LevelSelectionRequestFactory.cs": {
+      "mode": "0o644",
+      "bytes": 4852,
+      "sha256": "0dc0e1505820df8221dd4d204645a5e6aff36e2ffc0d3b1dbc03cba50896501f"
+    },
+    "Assets/Scripts/MainGame/Runtime/LevelSimilarityCoordinator.cs": {
+      "mode": "0o644",
+      "bytes": 41258,
+      "sha256": "edd00b2d14a08036d85fcc0f4350a1b178c7fa4975d61153601d9affb40ee847"
+    },
+    "Assets/Scripts/MainGame/Runtime/LevelTransitionCoordinator.cs": {
+      "mode": "0o644",
+      "bytes": 53670,
+      "sha256": "cf339b39eb37206e007534674a7382e42aab8b8003159f58f2589437c8eabe76"
+    },
+    "Assets/Scripts/MainGame/UI/DevTools/DebugPanel.cs": {
+      "mode": "0o644",
+      "bytes": 559675,
+      "sha256": "7439e4e044d70997c4e19364395aa489d4c8ea8a04d584fc22bbb3e1e3c81682"
+    },
+    "Doc/logs/2026-11/20261126-152332-high-burden-level-deferral-dfe36185.md": {
+      "mode": "0o644",
+      "bytes": 6063,
+      "sha256": "91569c7388d7ab0009633d13dba77b4acd1b48835f74dd142be315142d70d964"
+    },
+    "Doc/maps/code-map.md": {
+      "mode": "0o644",
+      "bytes": 49217,
+      "sha256": "4e8417ca16014a0fa5f96030cba4acd62a2f36f4aa7735b2f30748fa722537d7"
+    },
+    "Doc/plans/active/2026-11-26-high-burden-level-deferral.md": {
+      "mode": "0o644",
+      "bytes": 98431,
+      "sha256": "2c040eeb6f3c2a7fdff5e974268ca565677cb7368db95564ef6b1992ce499228"
+    },
+    "Doc/wiki/features/ab-test.md": {
+      "mode": "0o644",
+      "bytes": 928818,
+      "sha256": "0e5caf891f95aa1868006854dcb1e32fdf735f1d56b043e20416be99cfa09af1"
+    },
+    "Tools/merged_experiment_contracts.py": {
+      "mode": "0o644",
+      "bytes": 4989,
+      "sha256": "52da985770b43423149df412a4559415caa5576822c5f418132659efe8d77b24"
+    },
+    "Tools/verify_high_burden_levels.py": {
+      "mode": "0o644",
+      "bytes": 25380,
+      "sha256": "6589f65f277db169fc203a555c267d1c6d13c9de24f1e70227c9c3b99a72edd5"
+    },
+    "Tools/verify_level_range_exclusion.py": {
+      "mode": "0o644",
+      "bytes": 20853,
+      "sha256": "9242c23ae572bca5174c6312c59d9f0fd70ee87c9fa3125ee519e2952151d25f"
+    },
+    "Tools/verify_r4_chain_deferral.py": {
+      "mode": "0o644",
+      "bytes": 36260,
+      "sha256": "b11534036a777c1e037acda6d3cfa44624053bc259f702b17d805766de5253a7"
+    },
+    "Tools/verify_reordered_rules.py": {
+      "mode": "0o644",
+      "bytes": 18835,
+      "sha256": "6440b8fecbf60a00d4f0787d802a5278284a16a9adb654edffc9102fa6beb823"
+    }
+  },
+  "check": {
+    "check_id": "CK-HB-SAVE-REVIEW",
+    "rule_ids": [
+      "HB-05",
+      "HB-SAVE-UPGRADE",
+      "HB-DELIVERY"
+    ],
+    "scope": "任务起点a0f9f8eb20a60c1aa5b3e7d055304ac25cd0b505至候选改动的选题、恢复、锁定、提交链及间接保存依赖；已发布历史格式至同一候选的兼容性审查。",
+    "phase": "implementation",
+    "required": true,
+    "pass_criteria": "实际执行适用的存档风险扫描并人工追踪间接依赖；红色风险命中作为风险记录处理，不伪装成兼容通过。交付与具体改动对应的升级用例和多版本Review，说明原题、盘面、生命、道具、耗时、关号及历史如何保持；完成独立Review并关闭范围内发现。真实安装包来源或设备证据缺失单独保留到验收。",
+    "input_dependencies": null,
+    "baseline_policy": "block"
+  },
+  "verdict": "pass_with_pending_acceptance",
+  "posture": "当前修后候选未发现新的、可定位的存档破坏或多版本保存链缺陷；原区域重选P2已在当前候选修复并独立复测关闭。CK-HB-SAVE-REVIEW可由本次独立源码审查交接给控制台；红色扫描仍是风险记录，真实安装包双端覆盖升级仍是验收门禁。",
+  "previousFindingReview": {
+    "id": "P2-high-burden-area-state-reuse",
+    "status": "closed_static",
+    "finding": "高负担重选复制上一轮Area的EligibleCount/ScannedCount/FallbackReason，可能越过数量上限或忽略新命中。",
+    "closureEvidence": [
+      "HighBurdenLevelSelection.cs:64-72仅复制冻结Area请求字段并新建结果上下文；:73-95为每次尝试绑定同一锚点/原池并执行Area、R1和最终tie。",
+      "python3 -B Tools/verify_high_burden_levels.py --section all：exit=0；包含success/no_match/timeout三种旧状态、90轮连续复测、取消/缺候选以及移除reset/继承计数/继承fallback三种变异拦截。",
+      "当前候选HighBurdenLevelSelection.cs与工作树HEAD的candidate manifest已核对，原P2涉及的4个源码/检查器差异均在当前指纹内。"
+    ]
+  },
+  "coverage": [
+    {
+      "area": "需求/候选改动",
+      "evidence": "逐项读取批准Plan、PRD快照、ruleContract及当前工作树31个未提交/未跟踪变更；确认AB入组、9题精确身份、20-100窗口、最多5次重选、50关固定题、回流和线性排除。"
+    },
+    {
+      "area": "选题→锁定→交付",
+      "evidence": "LevelSimilarityCoordinator readiness/restore/lock, LevelSelectionService restore-first and stale preparation rejection, HighBurdenLevelSelection final candidate, LegacyLevelSelectionScheme receipt/SelectionId; only final candidate reaches completion/lock."
+    },
+    {
+      "area": "恢复/存档字段",
+      "evidence": "LevelResumeCoordinator restores similarity journal or embedded legacy config before new selection; GameController restores board/lives/items/effective time; no new snapshot fields or mandatory high-burden save field."
+    },
+    {
+      "area": "进度/历史/重放",
+      "evidence": "LegacySimilaritySelectionStore TryCommit persists durable intent before projections; Replay applies cursor/area/opening/R4/level targets then marks SelectionCommit and clears journal; RecentLevelHistoryStore deduplicates SelectionId."
+    },
+    {
+      "area": "跨版本",
+      "evidence": "1.14.0-ios/1.15.1-android snapshot v10; 1.19.0-ios/Android_1.19.0/1.20.0-ios/2.1.0-ios snapshot v11; exact GameSnapshot/LegacySimilaritySelectionStore/SaveService blob history recorded in prior independent material and rechecked by source owners."
+    }
+  ],
+  "sourceEvidence": [
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/HighBurdenLevelSelection.cs",
+      "lines": "22-58",
+      "finding": "bounded retries, final candidate only, no worker store writes; candidate gates retain specification/model/difficulty."
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/HighBurdenLevelSelection.cs",
+      "lines": "61-105",
+      "finding": "fresh Area context from frozen request; return path clears ordinary scoring/R4/Area; final tie/projection remains deferred."
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/LegacyLevelSelectionScheme.cs",
+      "lines": "62-108",
+      "finding": "final diagnostics then receipt/SelectionId/metadata; no selection-specific save schema change."
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/LevelSelection/LevelResumeCoordinator.cs",
+      "lines": "38-67",
+      "finding": "restore frozen returning/similarity/embedded/linear state before new selection."
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/LegacySimilaritySelectionStore.cs",
+      "lines": "560-579,634-675",
+      "finding": "durable win intent before projections; ordered replay, commit receipt, journal clear."
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/LevelBankAreaStore.cs",
+      "lines": "16-117,138-201",
+      "finding": "typed context/state validation, revision continuity, malformed context preservation."
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/GameController.cs",
+      "lines": "845-890",
+      "finding": "restores board, lives, item attempt state and effective gameplay time."
+    }
+  ],
+  "checkRuns": [
+    {
+      "command": "python3 -B Tools/verify_high_burden_levels.py --section all",
+      "exit": 0,
+      "result": "PASS source wiring, enrollment truth table, bounded budget, resource IDs, Area retry success/no_match/timeout, call-chain anchors, mutations; synthetic/static only."
+    },
+    {
+      "command": "python3 -B Tools/verify_r4_chain_deferral.py",
+      "exit": 0,
+      "result": "PASS 8 stages, locks/journals and negative controls; static/extracted only."
+    },
+    {
+      "command": "python3 -B Tools/verify_reordered_rules.py",
+      "exit": 0,
+      "result": "PASS 2500 classifications, resource source-ID scan and compatibility mutations; static/extracted only."
+    },
+    {
+      "command": "python3 -B Tools/verify_level_range_exclusion.py",
+      "exit": 0,
+      "result": "PASS 34 screenshot entries, routing/receipt/deferral/rejection contracts; C#/Unity/runtime not run."
+    },
+    {
+      "command": "git diff --check",
+      "exit": 0,
+      "result": "no whitespace errors"
+    },
+    {
+      "ref": "a0f9f8eb20a60c1aa5b3e7d055304ac25cd0b505",
+      "command": "python3 -B Tools/check_save_upgrade_risks.py --base a0f9f8eb20a60c1aa5b3e7d055304ac25cd0b505 --json",
+      "exit": 2,
+      "status": "MANUAL_UPGRADE_REQUIRED",
+      "severity": "RED",
+      "findingCount": 14,
+      "stdoutPath": "/Users/mac/Leanna/Tools/ProjectFlowConsole/Diagnostics/20261127-director-blockers/high-burden-scans/a0f9f8eb20a60c1aa5b3e7d055304ac25cd0b505.json",
+      "stdoutSha256": "af69ab466d2786fed4a4fd7dc308109fb43a12904c0765c25f1c575e5ea1a8ca",
+      "scope": "base_to_worktree_including_untracked"
+    },
+    {
+      "ref": "1.14.0-ios",
+      "command": "python3 -B Tools/check_save_upgrade_risks.py --base 1.14.0-ios --json",
+      "exit": 2,
+      "status": "MANUAL_UPGRADE_REQUIRED",
+      "severity": "RED",
+      "findingCount": 913,
+      "stdoutPath": "/Users/mac/Leanna/Tools/ProjectFlowConsole/Diagnostics/20261127-director-blockers/high-burden-scans/1.14.0-ios.json",
+      "stdoutSha256": "4ba6624d0307d0a480f9cfb985a2d4f551b9501d4df6c2a68ae767f2d25dfe32",
+      "scope": "base_to_worktree_including_untracked"
+    },
+    {
+      "ref": "1.15.1-android",
+      "command": "python3 -B Tools/check_save_upgrade_risks.py --base 1.15.1-android --json",
+      "exit": 2,
+      "status": "MANUAL_UPGRADE_REQUIRED",
+      "severity": "RED",
+      "findingCount": 830,
+      "stdoutPath": "/Users/mac/Leanna/Tools/ProjectFlowConsole/Diagnostics/20261127-director-blockers/high-burden-scans/1.15.1-android.json",
+      "stdoutSha256": "19276946e1594cdbc8e2e1931cd0428d57434c7f448abac3b35e5ceaf1a8de14",
+      "scope": "base_to_worktree_including_untracked"
+    },
+    {
+      "ref": "1.19.0-ios",
+      "command": "python3 -B Tools/check_save_upgrade_risks.py --base 1.19.0-ios --json",
+      "exit": 2,
+      "status": "MANUAL_UPGRADE_REQUIRED",
+      "severity": "RED",
+      "findingCount": 236,
+      "stdoutPath": "/Users/mac/Leanna/Tools/ProjectFlowConsole/Diagnostics/20261127-director-blockers/high-burden-scans/1.19.0-ios.json",
+      "stdoutSha256": "0585eb6d379c74b4978c0dd0145bbcd820c3cb1ea1b9f4df4eb5d11073ef971d",
+      "scope": "base_to_worktree_including_untracked"
+    },
+    {
+      "ref": "Android_1.19.0",
+      "command": "python3 -B Tools/check_save_upgrade_risks.py --base Android_1.19.0 --json",
+      "exit": 2,
+      "status": "MANUAL_UPGRADE_REQUIRED",
+      "severity": "RED",
+      "findingCount": 235,
+      "stdoutPath": "/Users/mac/Leanna/Tools/ProjectFlowConsole/Diagnostics/20261127-director-blockers/high-burden-scans/Android_1.19.0.json",
+      "stdoutSha256": "b302e6f75784fee5fef949ed48e4917516ee0cd2b54108b24b09e9fb784ecab7",
+      "scope": "base_to_worktree_including_untracked"
+    },
+    {
+      "ref": "1.20.0-ios",
+      "command": "python3 -B Tools/check_save_upgrade_risks.py --base 1.20.0-ios --json",
+      "exit": 2,
+      "status": "MANUAL_UPGRADE_REQUIRED",
+      "severity": "RED",
+      "findingCount": 165,
+      "stdoutPath": "/Users/mac/Leanna/Tools/ProjectFlowConsole/Diagnostics/20261127-director-blockers/high-burden-scans/1.20.0-ios.json",
+      "stdoutSha256": "2086ba406a84a019f50e34a16af4ca04c96d9e737ed078c8cf67f7e7981a05a9",
+      "scope": "base_to_worktree_including_untracked"
+    },
+    {
+      "ref": "2.1.0-ios",
+      "command": "python3 -B Tools/check_save_upgrade_risks.py --base 2.1.0-ios --json",
+      "exit": 2,
+      "status": "MANUAL_UPGRADE_REQUIRED",
+      "severity": "RED",
+      "findingCount": 62,
+      "stdoutPath": "/Users/mac/Leanna/Tools/ProjectFlowConsole/Diagnostics/20261127-director-blockers/high-burden-scans/2.1.0-ios.json",
+      "stdoutSha256": "7f5ac30df85e2c943cdcfc19f9bd35bf2c74f5e25a8f933f61ac9fb9aea29b3d",
+      "scope": "base_to_worktree_including_untracked"
+    }
+  ],
+  "upgradeReview": {
+    "bases": [
+      "a0f9f8eb20a60c1aa5b3e7d055304ac25cd0b505",
+      "1.14.0-ios",
+      "1.15.1-android",
+      "1.19.0-ios",
+      "Android_1.19.0",
+      "1.20.0-ios",
+      "2.1.0-ios"
+    ],
+    "directScannerResults": "all seven direct scanner invocations exit=2, MANUAL_UPGRADE_REQUIRED, RED; reports retained under Diagnostics/20261127-director-blockers/high-burden-scans/. This is required risk evidence, not a compatibility pass.",
+    "requiredCases": [
+      "MC-HB-RESTORE",
+      "MC-HB-IOS-MIGRATION",
+      "MC-HB-UPGRADE"
+    ],
+    "pending": [
+      "real Android/iOS old package→candidate cover install",
+      "JsonUtility/MMKV/actual serialization including missing/null/empty/default contexts",
+      "problem-version failure→repair-version retry",
+      "device logs, board/selection/progress/history before/after, Firebase evidence",
+      "candidate build/signature association"
+    ]
+  },
+  "findings": [],
+  "limitations": [
+    "No C# compiler/Unity execution; no actual MMKV/JsonUtility round trip; no device or Firebase evidence.",
+    "The seven RED scans identify conservative changed-path risk and require manual upgrade artifacts; they do not identify data loss by themselves.",
+    "Static source/logic checks do not establish runtime selection, exposure persistence or player-visible behavior."
+  ]
+}

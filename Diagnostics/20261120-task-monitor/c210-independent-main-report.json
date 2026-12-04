@@ -1,0 +1,3581 @@
+{
+  "kind": "source_review_and_independent_logic_examples",
+  "baseline": "1ad6af3686564978ce4d3b08bebd0ba0d3f587dd",
+  "source_sha256": {
+    "Tools/verify_ios_commercialization_210.py": "e355f3611af670e925bbf86317b47345f84ce1f7c56bd9e56988ffdcbafaec6f",
+    "Tools/verify_ios_max3_sdk.py": "b654c706d88216da7fb632acbb7747f354d2f5edcdf198bf8ffdc11d48f4ff1e",
+    "Tools/verify_ios_commercialization_210_postcommit.py": "795c5ae52d6de5d09618ece0f6bbb62de23a4402ebe20f5a8f0328b0bd57386b",
+    "Assets/Editor/MainGame/IosMax3DynamicFixSelfCheck.cs": "9e28e0ea1ed66b23b4b383c93312f33b7243fa357e940689c13dd9346bb4497a",
+    "Assets/Editor/MainGame/IosMax3DynamicRewardSelfCheck.cs": "7977c0b0e97c81c576fd6ce514837d7942f9c07421c0346f4bb5f034aa0dd0bc",
+    "Assets/Scripts/GameFoundation/ABTest/ABGroup.cs": "d7d59e0cf1600c9395bcde090e3ee4cb70f20f58f90b3096548de2b259637723",
+    "Assets/Scripts/GameFoundation/ABTest/ABTestButton.cs": "cbf0e4675df48f3b9830cf446544bb882c50aeeb3b5adf0ce1f7df84be302248",
+    "Assets/Scripts/GameFoundation/ABTest/ABTestEvent.cs": "0b517e501eb09978332fd7c172ad7114b3aa447fbbafe3e5f2dd7ef5b5027fb2",
+    "Assets/Scripts/GameFoundation/ABTest/ABTestInputField.cs": "44953d7ccfdad3f8449b6e789b0fa6f3428497b53b39616085a4877fe2bcf6b0",
+    "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.Android.cs": "f906cb7ccaf86539805af737669b1f621c14712a20af93e75c61a28d61596ca4",
+    "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.BotPace.cs": "6fce7b5fe2355fac04d3b8fc0ab1e60cedff8dacb68f2fd84ff97016220334ef",
+    "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.CacheLevel.cs": "e15e07ce9a29aeef2a6d64a9f781ddd87063b9d6c3e46c72e24cd9ed9158f09b",
+    "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.Finalized.cs": "5b4a300ff678ea677a3d4625f34fabbfa1faac2fd31b02475c48d47badb26b5e",
+    "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.HardLevelTheme.cs": "8faea6536824603e96eb354989ac070790942db97d618adab9d184582ada5fe8",
+    "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.InLevelSocial.cs": "ad74494a5a468eee18a2d9ecb16c45024e26c91220d651c72a21f8d3a437c622",
+    "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.Ios.cs": "a3ee1e792243231d1069d8e4905fd08b4b431b8e33f921254f3a466e16352b2c",
+    "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.LevelSelectionV6.cs": "b4efc81325cdbc8eba25e0a0915ed105a2b3f7f88f591edd1abb5ac604bdcbc2",
+    "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.LevelSelectionV61.cs": "dda0a302ea3f33cd99227a98cc5945aa36515577ca07d025b22f47eb4dac918a",
+    "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.LinearV6Recovery.cs": "c4e09dd325648ecf50a08f3721d84fe3c8050a9e17b90dc50ace9049c656f424",
+    "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.PvpFeedback.cs": "3cdd680c6c5ab6b8e262d1e61c2da69c3c55a2de95f128959edc69c9cf21c426",
+    "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.RankUnlock.cs": "d91a16a9ec1d820d0b063246641f988eff6277e5df8945decffb1760ba1a2a02",
+    "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.Shared.cs": "ef62de36a56549fd995485e48c75d76a360d1756a215d92220a61a62b63818a8",
+    "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.SupportFaq.cs": "02c2173e0a08297c5871bbd1f3fc87807b914ee0a97a1a8bd69983cf090bba2e",
+    "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.VictorySettlement.cs": "898f50cf8bdd0f7ffa0701dad26de3c00cc304ac5c8a9347f5649e150ddc71b3",
+    "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.Wand.cs": "144354c4e6c5d75b337a9e3e22e04c9b29f12007b31950cb4c6babb1feaa82ab",
+    "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.cs": "6b60d4fbdc6860ee931a939374196315674643f5fd1643622c9e1d2fae2fd4cc",
+    "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.cs": "35ea00a01687a6ebb5680d7144cd9ca7e17e77ba6fab9f281a8e70c8bb499b4d",
+    "Assets/Scripts/GameFoundation/ABTest/AdResumeExperimentEnrollment.cs": "0faf4990baea2f4710ccf1fdcfa6510878859c4d3762cfb059e314ea80e3669f",
+    "Assets/Scripts/GameFoundation/ABTest/AndroidAdmob1102Enrollment.cs": "16618ce1f6cb3a5833b3e54eec38971f23afc0a3e3f87b153ec1a15f5df376f2",
+    "Assets/Scripts/GameFoundation/ABTest/DebugAbTestItem.cs": "b6fc9f950ed42242bf4358806219772d3347affc47520d8323d49c99632b338e",
+    "Assets/Scripts/GameFoundation/ABTest/IosMax3UpgradeEnrollmentStep.cs": "334737dae461f0fc5f7c67d2f8cd466a9251d4258a783159e0adf827125151ca",
+    "Assets/Scripts/GameFoundation/ABTest/IosPurchasePackReviewModeStartupStep.cs": "5943cb86e36609068504be01e0caee35b1c96095b3aae21b4b505e612586ef1b",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/AdConfig.cs": "02f19f3c59ad1a3c8239f0a64ddf21ee59c7b1934c3eea2b52790a73595dae81",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/AdImpressionObservation.cs": "8044ea74b3a7e08062c123f125efdb3300714a02461b26774efd1cf8ab4a0ed3",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/AdInitCoordinator.cs": "43b41f653209719d214f00514f94861bef262c1adbdffcc9e445e3f10278495b",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/AdInitRunner.cs": "ec6961f85d9be0bd10cdcb473397e25ecd6ad6f8497a0a3f90fa2915591424de",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/AdPrepareReportScope.cs": "a55387b78dd67364f91a20d30b891fe2ba04ac56a9e0ff593fa8200fcc5710e4",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/AdReportEvents.cs": "addd6f7233b12495a020c8328860485267d79a1f1e1ae77b45570df9c9bdabbc",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/AdRequestTelemetry.cs": "dacfa8741f998f33f55cd4c3c227423d01755047ed778bbce83c23be987105c4",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/AdResponse/AdResponseContentManager.Lifecycle.cs": "4df6bf53b0278c228a8f4f2a11efebbeb66012db168cec0a3237c4e69aaa1522",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/AdResponse/AdResponseContentManager.Max.cs": "6453dee3560a4b11cfb8aebca5b4402fbc86cc258ec3520d930c3f65ed335d50",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/AdResponse/AdResponseContentManager.cs": "bc353304b0a74bad4b63d7f548fe9c4046406e3068772a52bd233530847da439",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/AdResponse/AdResponseServerUploader.cs": "9cbf0176eda8ddd788f41270baafe736dc34f9e55ec0ace15a7f9d9a1a8cc9e0",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/AdResponse/AdResponseThreading.cs": "56e41a455ec3337c4da073408525add5d600b51fae65b14e9d62d0998104e27d",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/AdResponse/AdResponseUploadManager.cs": "92d76e1938ca902b49d710826dfc4a069105911bffbffc8e07a02770eec5c15e",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/AdResponse/AdResponseUtilities.cs": "670e0dfddb29c3bf8f08be283a76ba4fed07473ddf25ccfe500a4551b166b1e1",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/AdResponse/MaxBidResponseDiagnostics.cs": "574fc8d38d38cf08247159974e3831bca3eff355030734f2138e788517d64697",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/AdResumeRecoveryContext.cs": "6d9165c770d616dfd4408db24d1a968474972ec3af5133f9ee5b105c65717442",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/AdStrategyInfo.cs": "b83d1328e570f1ecc0f662ec187e36c13d88168fc79bc427c1329aca9a5bbfc5",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/BaseAdapter/BaseAd.cs": "256dd73f76b1292fbdb4ac7752af7a54299b79ac586eb98386fcb4d86524bee6",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/BaseAdapter/BaseAdPlatformAdapter.cs": "3d5e60ff452add038ee5989c5ddc592abb4184d87437c2483e68a0b4a064faf5",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/BaseAdapter/BaseStrategyAdapter.cs": "8fbf56f4c2373fec007bbb9daf8c7de9fa0414136ae31dbbdf24127b4139ad33",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/BaseAdapter/DebugPriceOverride.cs": "f91bd7605ff9f7a175d2c03f0f15520ba830dcb3973400024b3314ff82344389",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/BaseAdapter/StrategyBaseAd.cs": "8e94b421d85fb624db3737f0db0c6b9c844ab7b2f3b70772641f99755ec7c5bf",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/CloudXAdapter/BaseCloudxStrategyAdapter.cs": "cc8abdffdc54a5ca930994f3b6413dc9a2b5e17e711cbad1ded97d8190c553cf",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/CloudXAdapter/CloudXIdsMgr.cs": "d33b07cc74809a07498492930746db2c7012e0891bcbf8b3c155fe0985d7105b",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/CloudXAdapter/CloudXIdsSession.cs": "a7bf6f4837aabc2fd3320d20d26366c55d4d7d82d1b4d80ffe958999fc7ca468",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/CloudXAdapter/CloudXInterstitial.cs": "9ffc9cc414fefb4483aa9cf17ec64ae4e170d822991238375c8632769c89240f",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/CloudXAdapter/CloudXTierAdUnits.cs": "4e10488a6dd9c12cfa27515a5d303f8b35e8a47452c55a81549281a0382f1250",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/CloudXAdapter/CloudxPaidShowReporter.cs": "334bee0c19f3d9876b4ab08aa219dd45e2ddf71fad48abd66b1fe89feeff5650",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/CloudXAdapter/CloudxReward.cs": "ccb8d847b6f84fd67e54116d2ee3ad883f1eedff7969ba5f9c3fde096caea2d8",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/CloudXAdapter/StrategyCloudxAdapter.cs": "a0b2e7efa76366b8aaf24d724034bccf6da1ced4f0d72d788cd0a6d41f9ae151",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/Enums/AdLoadStrategy.cs": "64561fcd94b882175f7cd405bc8f3bd4f25dd5e6a6262dd20b83759d33215752",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/Enums/AdPlatform.cs": "eaaeb6d59178b6351268c459aa160254cc33a238957dc9039ae796f2647fc31c",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/Enums/AdStrategy.cs": "232da26b8eb5899e1e475899e6c514e01fc7076a46b634be42fa3219ea424d51",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/Enums/AdType.cs": "dc6cf8e0e21f59b4e00f87af402741051da4842d0d984c636c8e3674e9b46407",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/Init/AdStartupAdsInitializer.cs": "4e2123d038eb9ddcaabc87315ed455e4171cf077b4cdda76222b10044b5e4552",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/Init/AdmobOnlyAdInitCoordinator.cs": "c0df9f2f021a8f5d2cd3e9da03db23801557c1b78e3127d682456bb668602a8a",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/Init/AndroidAdmobInitCoordinator.cs": "8303cee158509c9a541ce062a25577e026d3530cfcba39414060bc099201f3cc",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/Init/BaseAdInitCoordinator.cs": "01c677f276b86d1b287a502ff8ea4719bf62f06005940d33c496ffe49dba286a",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/Init/IosAdmobInitCoordinator.cs": "9f3d537d758522e65aa96b92b8e6c3083c8777c34a97d14926b66eaa64d30c5b",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/Init/MaxOnlyAdInitCoordinator.cs": "1bb1eb486d24e790b95fe9eb1e33b728015245869eba17b750d38da32c230313",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/ParticleMediaAdapter/BaseMSPStrategyAdapter.cs": "9446fc5f2d32309cc2241dbd0b717b225b31c71b016ad2d885f1fd834a9d856d",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/ParticleMediaAdapter/ParticleMediaInterstitial.cs": "2570e5060de84672bf30628667fb9192e445cf16f63ed42319d5bed3bae21b81",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/ParticleMediaAdapter/StrategyMSPAdapter.cs": "1d803c7bcd92bb9b259aa623329ee2d36d412b259111ef2ec7925fa31f634fa2",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/PaulAdEvent.cs": "b326ed38784cc02dad3b32791c27a56a5249426b27837fef4284f9e064f91dbf",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/RewardRequestAdmission.cs": "37c68787364b567ab5fec8c87b90ef9b460c2939f58e028a7846874c4d2562cc",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/ShowAds/AdEcpmInterstitialShowStrategy.cs": "93d57a68c91dc091db3d3e6322824ff40425f0a86ffa9f220bcf5c7c0dfc57c1",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/ShowAds/AdEcpmRewardAccShowStrategy.cs": "03ba8a31475e8efd82798997a60e5420f9cfce0754e853f9e53ca85434c75056",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/ShowAds/AdEcpmRewardShowStrategy.cs": "c0e870db1ba416c1805784a8f0c4bd2734da9132c6314082c5f081de49a11011",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/ShowAds/AdPickDecision.cs": "1943212cd77dcc1ee1044ffe661ed199c6250054f8ae0ab8c3a22341937deaad",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/ShowAds/AdShowContext.cs": "0c55c7bca194de3722f5d95ab04a12a1d1cab48b02d52f5d8efab47f9b86a8c2",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/ShowAds/BaseAdShowStrategy.cs": "c9b9a919f4df7cef6c4bf45d13b4b21af393ab576ffe66ad656ebd5995ab20b5",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/ShowAds/IRewardEcpmShowStrategy.cs": "afd1c23595ca56217c7a005e7d4f29523550ceafcfde7823830482c1e88d75d6",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/ShowAds/Internal/AdmobRewardAccPicker.cs": "beb5b8e16590ea8641c700f401521b7a2873de04d2f6beb1724d99658a352d7d",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/ShowAds/Internal/EcpmComparer.cs": "d8fbe78767382fad9dcdcee8ac8b27a207d455b3264c02de5fe60f33acd27c90",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/ShowAds/Internal/InterstitialFallbackPolicy.cs": "f1d77e854136bbca093f64ddc448c4bb2ea09c75248b44d6be36de85b6130a67",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/ShowAds/Internal/OutsidePaul2Policy.cs": "6f9a138b7c8a4c3b8e7ba75bfcb1e19d9360fe7342066a8d659cb94ecfad588f",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/ShowAds/Internal/PaulTierResolver.cs": "203e5054ff6c79dda1eb0d7094cb3859ce88521c51d79b707fed07de0eba9372",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/ShowAds/Internal/RewardEcpmShowSupport.cs": "32b9a92f970260f3bc767f450eb0895b6759485f2282dc27d34b6029b7daaa70",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/Strategy/BaseAdStrategy.cs": "cafd182fef550787e91d659c03d618634913db81babc770c72a430fd181d78dd",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/Strategy/NormalAdStrategy.cs": "307a3a6fa8fedd52fc63b07cdf320625bf3b8ba7ee0d71f25ea78dd57f938152",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/Strategy/PaulAdStrategy.cs": "246e3b6320487b48b440d5f161ce44a74a825bd825719cc655cec0c76736c6e2",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyAdMobAdapter/AdmobSdkInitializer.cs": "c2f7835c6655b42deca5f4de16faf063526c3854f41515ce00657c440b29f524",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyAdMobAdapter/BaseAdmobStrategyAdapter.cs": "f8b6d0bf6e016b725526df17dd5c2c6343d5c05702ca74beb78fcea0404810a7",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyAdMobAdapter/IosAdmobRequestGate.cs": "50573107c36b1a22e2fdfaa0593b7071e09356d8e5ed88daab8b4d43478f3508",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyAdMobAdapter/OutsidePaul2Adapter.cs": "f32861630c5d1b72aaff9722f37037742c84ecdf317ad23297ded667607a4f57",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyAdMobAdapter/OutsidePaul2Config.cs": "7e32ce3f6e93cb323cfa63bd724b8e0a4b27423871719b0044de590f534b2672",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyAdMobAdapter/OutsidePaul2Telemetry.cs": "17f12b45ad2386a7c08b2a9d0f293fba8782a16586580d3485d221f268c043a2",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyAdMobAdapter/PaulStrategyAdmobAdapter.cs": "a164fe932e881d45e163f54e2320d463912d685074a05032628059ef1a74ced0",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyAdMobAdapter/StrategyAdmobAdapter.cs": "c2e649c30b8d3ed9a5f70f8012c24aefbd35a1b0caaf3f8b081e3172ecd4716c",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyAdMobAdapter/StrategyAdmobBanner.cs": "1d297da79098c5db669d9f77b82897d7d05b1a95da472d4e1919ce5c45ee346a",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyAdMobAdapter/StrategyAdmobInterstitial.cs": "b3e1645a9f55078858cfbb42baa8d844c7510d41ec2d1fdc423cb5a0747634c1",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyAdMobAdapter/StrategyAdmobReward.cs": "082e82d46afab7583266fc7ebfd932def578465cce4fa8a92705f48fa797e8a7",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyAdsMgr.cs": "14c7ec1f3f785fe6ce65586e330a8dbfbc186917e9cf340afddf7d8fb0c5fee7",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/AndroidMax118Policy.cs": "4af6e7e2edf0045df8171eaada4b91e73bf3802176e586155469e4dbb29eefeb",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/BaseMaxStrategyAdapter.ResumeRecovery.cs": "2cdc86922bcd477d02f83e517ae259dd7f8ad33e09a2ca0f19ee7abf0141ff0b",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/BaseMaxStrategyAdapter.cs": "7f73ac1a234a0d06bdeb30a309b689a844d5a164e7aa4ff6172ad18cf5e44333",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/D0InterstitialNativeJournal.cs": "9c6235de887476bbc61e5a90959758d5d04c7f530d5b74c16cd2a35b2779be96",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/IosInterstitialFirstLoadGate.cs": "7fcea71a73768c0717ccc80c9601672acd4f9412547d9f23ac55709cafd72bb5",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/IosMax3BaseAdUnitPolicy.cs": "65b3f2a6fe701deb5a8ca989ca89df6085b59be102bff71b0e909e0666e5dae5",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/IosMax3Commercialization210Policy.cs": "545ff3ace42aecb7c93a70b0b5c6c8de96baf3b255962faf4525832811351ed3",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/IosMax3CountryPolicy.cs": "2d82434153e628a67a3686204d7d1635a696c0dda9ee095c91b0834fb5b2fe8d",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/IosMax3DisplayPriceSession.cs": "f474a4c5e9fc109963c750de9f763418972d5f79cf265c19b0c1ebf3b7a8a6c8",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/IosMax3DualQueueCoordinator.cs": "5fbb2f223d3ea784e1c8286e972e0cf731b7003629c2288514bdcfadc58edd64",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/IosMax3DynamicFloorConfig.cs": "b9e849bf8d4bdfd078a4f0e1ca85ccc618e4aecf54eb0cbf4ecf3dfe7753aa75",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/IosMax3DynamicInterstitialQueue.cs": "511f837d60c693200e86dee1249b6a4c995fcb2a05bcc630840052eec585a66d",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/IosMax3DynamicRewardConfig.cs": "251d4f06d1660aa1d474f0e6ebb52ee13c4f859f1483665baa4eb781eb1c01da",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/IosMax3DynamicRewardQueue.cs": "487c48c4bef89b0f723825bfdf33f46c801bcffd95a7dfcb68f636608b5a618e",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/IosMax3EffectiveConfig.cs": "6e1b14b7b1b4579d8aa5db303fe166b2abdc4c379bc869f12c315598442e3f47",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/IosMax3FacebookConfig.cs": "12d83ebd5776a6af9fc1cfc4f04493b7ab5b8bf4df45f91d26d96ece347e6a38",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/IosMax3FloorDowngradeConfig.cs": "86858688797c6282961aca9e429b07633ef655b15b6b2ccf02df6cbb014de9e6",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/IosMax3FloorDowngradeCoordinator.cs": "118dd50b9eed1b83bf798d8dac35e1e1bb67c3a03978e2bebd466d53671e03f9",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/IosMax3FloorDowngradeLoadAttempt.cs": "38ee3af05d13371442428854b22f85b407288a685ef7367c84bceba8fe13acce",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/IosMax3HigherAdUnitConfig.cs": "84c30b56deae8bd624fe56bb789fc50170c8cd4f66286bd993f9078803101b80",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/IosMax3InterstitialInitialRound.cs": "04dbb722968c5347ae1c1033586b2acedee3d3d9cbaa0bd23617c9e27338d635",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/IosMax3InterstitialPreselectCoordinator.cs": "59cdf33b91ef63bad50e1408b8af6f37327b4df2ae31309814792543b1ed1a74",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/IosMax3Retry2Policy.cs": "77076df8e55fbf52ec7854e12fb6b110bd906f95c7120d84bed9796bf24fbff3",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/IosMax3Retry2Thresholds.cs": "4e1b739ae3b28aa0b966306514825f4417b0aad286e2340dff809d5a6b455844",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/IosMax3RewardInitialRound.cs": "58fcac9666086a79c6b58062b5f8a5e7e99cbe21288b6aab9cc2f8e01fb67e6e",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/IosMax3RewardRequestPolicy.cs": "b4f7eaf69d7dc686fdec513a78e365cdafe05aa170a4d7ee43563234dbdaa20d",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/IosMax3SerialLoadCoordinator.cs": "54610f5447b6bb7ad27887f0bb090ac494e38b5a3ffe097cf6e9164cf34fa870",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/IosMaxWindowDiagnostics.cs": "5af254ed04cf15924e64bc87b29f413fe730c303c4eec6b80936bb7aa9f9fe30",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/IosRewardInterstitialFloorConfig.cs": "8f82907e12a27aa25f8e22fd566f247e1cf6c3513e9548fdf9a677ffb840f5df",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/IosRewardInterstitialPricePolicy.cs": "ea18cc4ab31897c584ee5f087f75a67dc710c6a5a7587cf7b7286eb5a99a57bb",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/Max3FacebookLog.cs": "6c8f3df5f054cf86a661b541aabbd91b90b6fff511d0eaa51f2b30c90dacecf8",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/Max3FloorTier.cs": "6af62829ae1dafe1b58c240bfbeea8a391d720bb94bde33f16e2539b5f124b05",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/MaxSdkInitializer.cs": "c334ae4576fb773b664336dd3647de2ba6980e783cfa52a9a36e880f15a72011",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/PaulStrategyMaxAdapter.cs": "5f0510b30ab859f40241b83a0775ca73b414d24951f77dee30db256e0605dcbd",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/StrategyMax3Adapter.DualQueue.cs": "af3420b0d4714d3714858d90f8dd786922514a1983b05e8297f33241e28e98b8",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/StrategyMax3Adapter.DynamicFix.cs": "e73239cd1228f599a22f4b53752f91bf43f70b5db0e3d6fa41ec101719c86bfd",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/StrategyMax3Adapter.Facebook.cs": "65173c5a2bbaba6fbacdbb290bfc4acbb94a8275700dbf2f31ceff24f14da793",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/StrategyMax3Adapter.ResumeRecovery.cs": "1f4a72aabadf9656715574a4ae15d3f395aef246a681251684854472b4695eb9",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/StrategyMax3Adapter.cs": "645d51b0401123383c05f40ab46f0971a22cb76a2057a473588622841a57df5a",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/StrategyMaxAdapter.cs": "da0c83493e747b1c4557c37546c54bb2a5d735c2816a4458f7c8b73e8fab5feb",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/StrategyMaxBanner.cs": "cc80777cf542ea6435a2f4b77624c13c1c817d460379b2fb9ca1db6ca88c8758",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/StrategyMaxInterstitial.cs": "176902d89ecf2b6fc31e494549fa45eb8ef1a469f9ebf26d48540df4838b4e3e",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/StrategyMaxReward.cs": "3e5d33e3d721dd835bdc7247424d9b014ecd754f3fb884ef55089577eaa1f5da",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/Utils/AdLoadStrategyExtensions.cs": "e1d1fc8f677fcdc6370a7bcfc4abb57f7ffcce773263a01026d3e83a4e38da58",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/Utils/AdPlatformResolver.cs": "b8a9ade53defa49c0d6c883742146798104b95824fa76fac229b857805dfb8cc",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/Utils/AdsCache.cs": "d0414aeec84fe23fa62698100210f16bb53eedc46efee5dd3853878c52b30c03",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/Utils/AdsLog.cs": "fdcd5567c50be8bacd3a96adf06474ff5ffa1fbc43e3c9d17b20ee3b2e48d8ed",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/Utils/AdsUtilities.cs": "ab0d35520ba6663bb12d586c5808d2d21a28527d66e266ea37b7c43d2377c38f",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/Utils/SDKHelper.cs": "7394d85c58691b18982088aff95d9e0e7b81ff01b23542821683b1e05438e191",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/Utils/StrategyAdsUtils.cs": "7013ad7d801137d5933fa935cf65533c218c4c9a31a723f25734fd72fa1e9106",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/Utils/TikTokHelper.cs": "3bd3581094f5fc51907d75a70153eb38ab6a38e8a988488b587eaf25e802a343",
+    "Assets/Scripts/MainGame/Helpers/AdsHelper.cs": "e26d6a44879f8588d551f80056ca68251b4d93d654b31a47296eee90e09ff026",
+    "Assets/Scripts/MainGame/Helpers/IosMaxFirstRevenueService.cs": "82b440207e6187460422a7f5bf5f9b6dad04b3b1f7224f6f21f9350af2c0e2b0",
+    "Assets/Scripts/MainGame/Save/IosMaxFirstRevenueStateStore.cs": "caf2e03b8af02cf3243ecd29ab3de8d831888c14a86aa6222d724b247de5130c",
+    "Assets/Scripts/MainGame/UI/DevTools/DebugPanel.cs": "075f37b02bc88426551d59c56725f8ea80e24a8106df1d00bac1a1d12efc8ce0",
+    "Assets/UDFramework/Scripts/Utilities/CPlayerPrefs.cs": "4e4d6460a06ad8a807b4415c352115a9f16c0b57b88f1518ab4b095c43e8f07d",
+    "Tools/fixtures/ios_commercialization_210.json": "9d96972ad2c5211ed1c80fcb40d5598146305b074660ccd48e181e1204f5ec0e",
+    "Assets/Resources/Config/AdConfigs/ios_max3_dynamic_reward_queue_210.json": "e8001691eefc1c9dda9947a9e6bef796d10c443c4a9b68c68b623d622b3d8ae8",
+    "Assets/Resources/Config/AdConfigs/ios_max3_dynamic_reward_queue_v1.json": "1181b6dd74ec893eab83d7ea96e652930c8e9bc82f8b95ef2ab06153d6105b27",
+    "Assets/Resources/Config/AdConfigs/ios_max3_dynamic_interstitial_queue_200.json": "bfbdf2f4542aa69d1e1e5893bca083db22fe272482628aedb4e1da1cb18ccd3a",
+    "Assets/Resources/Config/AdConfigs/ad_config_max_3_and.json": "1480f5fad5324755abc611635929d00a261d2bcc3de0d062d2fca7da89a37bb0",
+    "Assets/Resources/Config/AdConfigs/ad_config_max_3_and_new.json": "638dee44db65290226e241f143baf3253e9a1c97f19c15b7d791b7778f187635",
+    "Assets/Resources/Config/AdConfigs/ad_config_max_3_and_new_nofloor.json": "0243a931ce73919ca10c64d307db34deed9275e887e98bbb2ca738a712aa62f9",
+    "Assets/Resources/Config/AdConfigs/ad_config_max_and.json": "0710de72523d350b6e179ff4f472468839219141f4e6782dcfedcd788981bbca",
+    "Assets/Resources/Config/AdConfigs/ad_configs_admob.json": "35430512792564f826a7262936c168c60a7588c9067ed0fa23bc15a4aa3cbc35",
+    "Assets/Resources/Config/AdConfigs/ad_configs_admob_1014.json": "c05a0df4a17caf7de8b9fa04239bb827f65fcea721962521203ea8eb23c140f5",
+    "Assets/Resources/Config/AdConfigs/ad_configs_admob_ios_paul.json": "b23fe866bfdcc83b9ffa927f8c8d7fd61f54d446bdb0d9e43a4d8c523211c297",
+    "Assets/Resources/Config/AdConfigs/ad_configs_admob_paul.json": "705880f563ce062fe9eb13401e561344984e05d5e33ae7f2f4d2962587cb64df",
+    "Assets/Resources/Config/AdConfigs/ad_configs_max.json": "c90b756d6f5e5a4b6d9066427504be3d79b459ebd547aa90198975bc489c3865",
+    "Assets/Resources/Config/AdConfigs/ad_configs_max_3_att.json": "5adf029a43fc4adba224d4ad6d20c4522d889258140dabab6efdee4ffaad3d98",
+    "Assets/Resources/Config/AdConfigs/ad_configs_max_3_att_no_banner.json": "6e03c90a4d79f7a7baeaf46399b591c5c891ace9b0ffcf54b07c924f644240ac",
+    "Assets/Resources/Config/AdConfigs/ad_configs_max_3_att_no_banner_sdk_new.json": "89d81b7859e4bb46c7259af471d755bf549127bb5774fcc04b83a819e050f570",
+    "Assets/Resources/Config/AdConfigs/ad_configs_max_3_att_sdk_new.json": "3faa3d7b94c28c3828412c0bd18ab5afb6b6b3f9779e05f82dfe9314efca1fe1",
+    "Assets/Resources/Config/AdConfigs/ad_configs_max_3_fb_att.json": "a6170622c81a532468471da2fd032e8dc97842b008b80828e41834247a51afd0",
+    "Assets/Resources/Config/AdConfigs/ad_configs_max_3_fb_att_no_banner.json": "f8916e523a4ab7f1bc4532ca7cc49f10d7c35c6fc0f16ffc9808a4198451ceab",
+    "Assets/Resources/Config/AdConfigs/ad_configs_max_3_fb_att_no_banner_sdk_new.json": "61a975b8a7e077a8ae19f460525b4162aa8c1fd85bfdb5f1400e5d4931bfb293",
+    "Assets/Resources/Config/AdConfigs/ad_configs_max_3_fb_att_sdk_new.json": "04191044ed1d2dcafce5be2aec7a77607863cbfc6feb28d1bee8dfb528ee1e9b",
+    "Assets/Resources/Config/AdConfigs/ad_configs_max_3_noatt.json": "418aadc6f1507bf9c5429fa2c03cd9941b70ef4dccc182b5a4142e6be635501f",
+    "Assets/Resources/Config/AdConfigs/ad_configs_max_3_noatt_no_banner.json": "4a24ea1106e5c4311818a3f36a294b951f50bc5c3afb96c442ce1fb1bedb94c5",
+    "Assets/Resources/Config/AdConfigs/ad_configs_max_3_noatt_no_banner_sdk_new.json": "206c0278b6dcafb7bfbc709573a6fcf3c470aa9bebfa22067108737aae9e216b",
+    "Assets/Resources/Config/AdConfigs/ad_configs_max_3_noatt_sdk_new.json": "e408449eae0c6002e5ce0ad3be802a4f6fbc2d79b98d4556dc75e9c03fa76c2b",
+    "Assets/Resources/Config/AdConfigs/ad_configs_max_no_banner.json": "4991ab298ac28d22aca7571b1ca260718e690204bad4420f7f76a6a2f2e6625f",
+    "Assets/Resources/Config/AdConfigs/admob_outside_paul2_inter.json": "b0d509679790c959f1da0f8800d5a4fe5b25773da698041bc6ff18e2ac70edbf",
+    "Assets/Resources/Config/AdConfigs/ios_max3_dynamic_interstitial_queue_v1.json": "d907fa43e01231f534589a72b3b95204de1c6bec2d77c5a665d178c22153aeb8",
+    "Assets/Resources/Config/AdConfigs/ios_max3_floor_downgrade.json": "a451896af895885cb6da67c8d8978f6c690263cb93003d1b9aa8f40a6f1f1f90",
+    "Assets/Resources/Config/AdConfigs/ios_max3_high_value_upgrade.json": "95527b199dbf6d0066b74e2ebd5748b7c6a6c934a1f80dc4b85c83e86f4ff7fb",
+    "Assets/Resources/Config/AdConfigs/ios_reward_interstitial_floor_metadata.json": "c7e1b1d65aeae328a5fc451f4501d77d8436fdc05720dd370b61188bb2f0543e"
+  },
+  "examples": {
+    "selection_samples": 75,
+    "cross_matrix": [
+      [
+        0,
+        false,
+        false,
+        false,
+        false,
+        10,
+        false,
+        false
+      ],
+      [
+        0,
+        false,
+        false,
+        false,
+        false,
+        30,
+        false,
+        false
+      ],
+      [
+        0,
+        false,
+        false,
+        false,
+        true,
+        10,
+        false,
+        false
+      ],
+      [
+        0,
+        false,
+        false,
+        false,
+        true,
+        30,
+        false,
+        false
+      ],
+      [
+        0,
+        false,
+        false,
+        true,
+        false,
+        10,
+        false,
+        false
+      ],
+      [
+        0,
+        false,
+        false,
+        true,
+        false,
+        30,
+        false,
+        false
+      ],
+      [
+        0,
+        false,
+        false,
+        true,
+        true,
+        10,
+        false,
+        false
+      ],
+      [
+        0,
+        false,
+        false,
+        true,
+        true,
+        30,
+        false,
+        false
+      ],
+      [
+        0,
+        false,
+        true,
+        false,
+        false,
+        10,
+        false,
+        true
+      ],
+      [
+        0,
+        false,
+        true,
+        false,
+        false,
+        30,
+        false,
+        true
+      ],
+      [
+        0,
+        false,
+        true,
+        false,
+        true,
+        10,
+        false,
+        true
+      ],
+      [
+        0,
+        false,
+        true,
+        false,
+        true,
+        30,
+        false,
+        true
+      ],
+      [
+        0,
+        false,
+        true,
+        true,
+        false,
+        10,
+        false,
+        true
+      ],
+      [
+        0,
+        false,
+        true,
+        true,
+        false,
+        30,
+        false,
+        true
+      ],
+      [
+        0,
+        false,
+        true,
+        true,
+        true,
+        10,
+        false,
+        true
+      ],
+      [
+        0,
+        false,
+        true,
+        true,
+        true,
+        30,
+        false,
+        true
+      ],
+      [
+        0,
+        true,
+        false,
+        false,
+        false,
+        10,
+        false,
+        false
+      ],
+      [
+        0,
+        true,
+        false,
+        false,
+        false,
+        30,
+        false,
+        false
+      ],
+      [
+        0,
+        true,
+        false,
+        false,
+        true,
+        10,
+        false,
+        false
+      ],
+      [
+        0,
+        true,
+        false,
+        false,
+        true,
+        30,
+        false,
+        false
+      ],
+      [
+        0,
+        true,
+        false,
+        true,
+        false,
+        10,
+        false,
+        false
+      ],
+      [
+        0,
+        true,
+        false,
+        true,
+        false,
+        30,
+        false,
+        false
+      ],
+      [
+        0,
+        true,
+        false,
+        true,
+        true,
+        10,
+        false,
+        false
+      ],
+      [
+        0,
+        true,
+        false,
+        true,
+        true,
+        30,
+        false,
+        false
+      ],
+      [
+        0,
+        true,
+        true,
+        false,
+        false,
+        10,
+        false,
+        true
+      ],
+      [
+        0,
+        true,
+        true,
+        false,
+        false,
+        30,
+        false,
+        true
+      ],
+      [
+        0,
+        true,
+        true,
+        false,
+        true,
+        10,
+        false,
+        true
+      ],
+      [
+        0,
+        true,
+        true,
+        false,
+        true,
+        30,
+        false,
+        true
+      ],
+      [
+        0,
+        true,
+        true,
+        true,
+        false,
+        10,
+        false,
+        true
+      ],
+      [
+        0,
+        true,
+        true,
+        true,
+        false,
+        30,
+        false,
+        true
+      ],
+      [
+        0,
+        true,
+        true,
+        true,
+        true,
+        10,
+        false,
+        true
+      ],
+      [
+        0,
+        true,
+        true,
+        true,
+        true,
+        30,
+        false,
+        true
+      ],
+      [
+        649.99,
+        false,
+        false,
+        false,
+        false,
+        10,
+        false,
+        false
+      ],
+      [
+        649.99,
+        false,
+        false,
+        false,
+        false,
+        30,
+        false,
+        false
+      ],
+      [
+        649.99,
+        false,
+        false,
+        false,
+        true,
+        10,
+        false,
+        false
+      ],
+      [
+        649.99,
+        false,
+        false,
+        false,
+        true,
+        30,
+        false,
+        false
+      ],
+      [
+        649.99,
+        false,
+        false,
+        true,
+        false,
+        10,
+        false,
+        false
+      ],
+      [
+        649.99,
+        false,
+        false,
+        true,
+        false,
+        30,
+        false,
+        false
+      ],
+      [
+        649.99,
+        false,
+        false,
+        true,
+        true,
+        10,
+        false,
+        false
+      ],
+      [
+        649.99,
+        false,
+        false,
+        true,
+        true,
+        30,
+        false,
+        false
+      ],
+      [
+        649.99,
+        false,
+        true,
+        false,
+        false,
+        10,
+        false,
+        true
+      ],
+      [
+        649.99,
+        false,
+        true,
+        false,
+        false,
+        30,
+        false,
+        true
+      ],
+      [
+        649.99,
+        false,
+        true,
+        false,
+        true,
+        10,
+        false,
+        true
+      ],
+      [
+        649.99,
+        false,
+        true,
+        false,
+        true,
+        30,
+        false,
+        true
+      ],
+      [
+        649.99,
+        false,
+        true,
+        true,
+        false,
+        10,
+        false,
+        true
+      ],
+      [
+        649.99,
+        false,
+        true,
+        true,
+        false,
+        30,
+        false,
+        true
+      ],
+      [
+        649.99,
+        false,
+        true,
+        true,
+        true,
+        10,
+        false,
+        true
+      ],
+      [
+        649.99,
+        false,
+        true,
+        true,
+        true,
+        30,
+        false,
+        true
+      ],
+      [
+        649.99,
+        true,
+        false,
+        false,
+        false,
+        10,
+        false,
+        false
+      ],
+      [
+        649.99,
+        true,
+        false,
+        false,
+        false,
+        30,
+        false,
+        false
+      ],
+      [
+        649.99,
+        true,
+        false,
+        false,
+        true,
+        10,
+        false,
+        false
+      ],
+      [
+        649.99,
+        true,
+        false,
+        false,
+        true,
+        30,
+        false,
+        false
+      ],
+      [
+        649.99,
+        true,
+        false,
+        true,
+        false,
+        10,
+        false,
+        false
+      ],
+      [
+        649.99,
+        true,
+        false,
+        true,
+        false,
+        30,
+        false,
+        false
+      ],
+      [
+        649.99,
+        true,
+        false,
+        true,
+        true,
+        10,
+        false,
+        false
+      ],
+      [
+        649.99,
+        true,
+        false,
+        true,
+        true,
+        30,
+        false,
+        false
+      ],
+      [
+        649.99,
+        true,
+        true,
+        false,
+        false,
+        10,
+        false,
+        true
+      ],
+      [
+        649.99,
+        true,
+        true,
+        false,
+        false,
+        30,
+        false,
+        true
+      ],
+      [
+        649.99,
+        true,
+        true,
+        false,
+        true,
+        10,
+        false,
+        true
+      ],
+      [
+        649.99,
+        true,
+        true,
+        false,
+        true,
+        30,
+        false,
+        true
+      ],
+      [
+        649.99,
+        true,
+        true,
+        true,
+        false,
+        10,
+        false,
+        true
+      ],
+      [
+        649.99,
+        true,
+        true,
+        true,
+        false,
+        30,
+        false,
+        true
+      ],
+      [
+        649.99,
+        true,
+        true,
+        true,
+        true,
+        10,
+        false,
+        true
+      ],
+      [
+        649.99,
+        true,
+        true,
+        true,
+        true,
+        30,
+        false,
+        true
+      ],
+      [
+        650,
+        false,
+        false,
+        false,
+        false,
+        10,
+        false,
+        false
+      ],
+      [
+        650,
+        false,
+        false,
+        false,
+        false,
+        30,
+        false,
+        false
+      ],
+      [
+        650,
+        false,
+        false,
+        false,
+        true,
+        10,
+        false,
+        false
+      ],
+      [
+        650,
+        false,
+        false,
+        false,
+        true,
+        30,
+        false,
+        false
+      ],
+      [
+        650,
+        false,
+        false,
+        true,
+        false,
+        10,
+        false,
+        false
+      ],
+      [
+        650,
+        false,
+        false,
+        true,
+        false,
+        30,
+        false,
+        false
+      ],
+      [
+        650,
+        false,
+        false,
+        true,
+        true,
+        10,
+        false,
+        false
+      ],
+      [
+        650,
+        false,
+        false,
+        true,
+        true,
+        30,
+        false,
+        false
+      ],
+      [
+        650,
+        false,
+        true,
+        false,
+        false,
+        10,
+        false,
+        true
+      ],
+      [
+        650,
+        false,
+        true,
+        false,
+        false,
+        30,
+        false,
+        true
+      ],
+      [
+        650,
+        false,
+        true,
+        false,
+        true,
+        10,
+        false,
+        true
+      ],
+      [
+        650,
+        false,
+        true,
+        false,
+        true,
+        30,
+        false,
+        true
+      ],
+      [
+        650,
+        false,
+        true,
+        true,
+        false,
+        10,
+        false,
+        true
+      ],
+      [
+        650,
+        false,
+        true,
+        true,
+        false,
+        30,
+        false,
+        true
+      ],
+      [
+        650,
+        false,
+        true,
+        true,
+        true,
+        10,
+        false,
+        true
+      ],
+      [
+        650,
+        false,
+        true,
+        true,
+        true,
+        30,
+        false,
+        true
+      ],
+      [
+        650,
+        true,
+        false,
+        false,
+        false,
+        10,
+        true,
+        false
+      ],
+      [
+        650,
+        true,
+        false,
+        false,
+        false,
+        30,
+        true,
+        false
+      ],
+      [
+        650,
+        true,
+        false,
+        false,
+        true,
+        10,
+        true,
+        false
+      ],
+      [
+        650,
+        true,
+        false,
+        false,
+        true,
+        30,
+        true,
+        false
+      ],
+      [
+        650,
+        true,
+        false,
+        true,
+        false,
+        10,
+        true,
+        false
+      ],
+      [
+        650,
+        true,
+        false,
+        true,
+        false,
+        30,
+        true,
+        false
+      ],
+      [
+        650,
+        true,
+        false,
+        true,
+        true,
+        10,
+        true,
+        false
+      ],
+      [
+        650,
+        true,
+        false,
+        true,
+        true,
+        30,
+        true,
+        false
+      ],
+      [
+        650,
+        true,
+        true,
+        false,
+        false,
+        10,
+        true,
+        true
+      ],
+      [
+        650,
+        true,
+        true,
+        false,
+        false,
+        30,
+        true,
+        true
+      ],
+      [
+        650,
+        true,
+        true,
+        false,
+        true,
+        10,
+        true,
+        true
+      ],
+      [
+        650,
+        true,
+        true,
+        false,
+        true,
+        30,
+        true,
+        true
+      ],
+      [
+        650,
+        true,
+        true,
+        true,
+        false,
+        10,
+        true,
+        true
+      ],
+      [
+        650,
+        true,
+        true,
+        true,
+        false,
+        30,
+        true,
+        true
+      ],
+      [
+        650,
+        true,
+        true,
+        true,
+        true,
+        10,
+        true,
+        true
+      ],
+      [
+        650,
+        true,
+        true,
+        true,
+        true,
+        30,
+        true,
+        true
+      ],
+      [
+        749.99,
+        false,
+        false,
+        false,
+        false,
+        10,
+        false,
+        false
+      ],
+      [
+        749.99,
+        false,
+        false,
+        false,
+        false,
+        30,
+        false,
+        false
+      ],
+      [
+        749.99,
+        false,
+        false,
+        false,
+        true,
+        10,
+        false,
+        false
+      ],
+      [
+        749.99,
+        false,
+        false,
+        false,
+        true,
+        30,
+        false,
+        false
+      ],
+      [
+        749.99,
+        false,
+        false,
+        true,
+        false,
+        10,
+        false,
+        false
+      ],
+      [
+        749.99,
+        false,
+        false,
+        true,
+        false,
+        30,
+        false,
+        false
+      ],
+      [
+        749.99,
+        false,
+        false,
+        true,
+        true,
+        10,
+        false,
+        false
+      ],
+      [
+        749.99,
+        false,
+        false,
+        true,
+        true,
+        30,
+        false,
+        false
+      ],
+      [
+        749.99,
+        false,
+        true,
+        false,
+        false,
+        10,
+        false,
+        true
+      ],
+      [
+        749.99,
+        false,
+        true,
+        false,
+        false,
+        30,
+        false,
+        true
+      ],
+      [
+        749.99,
+        false,
+        true,
+        false,
+        true,
+        10,
+        false,
+        true
+      ],
+      [
+        749.99,
+        false,
+        true,
+        false,
+        true,
+        30,
+        false,
+        true
+      ],
+      [
+        749.99,
+        false,
+        true,
+        true,
+        false,
+        10,
+        false,
+        true
+      ],
+      [
+        749.99,
+        false,
+        true,
+        true,
+        false,
+        30,
+        false,
+        true
+      ],
+      [
+        749.99,
+        false,
+        true,
+        true,
+        true,
+        10,
+        false,
+        true
+      ],
+      [
+        749.99,
+        false,
+        true,
+        true,
+        true,
+        30,
+        false,
+        true
+      ],
+      [
+        749.99,
+        true,
+        false,
+        false,
+        false,
+        10,
+        true,
+        false
+      ],
+      [
+        749.99,
+        true,
+        false,
+        false,
+        false,
+        30,
+        true,
+        false
+      ],
+      [
+        749.99,
+        true,
+        false,
+        false,
+        true,
+        10,
+        true,
+        false
+      ],
+      [
+        749.99,
+        true,
+        false,
+        false,
+        true,
+        30,
+        true,
+        false
+      ],
+      [
+        749.99,
+        true,
+        false,
+        true,
+        false,
+        10,
+        true,
+        false
+      ],
+      [
+        749.99,
+        true,
+        false,
+        true,
+        false,
+        30,
+        true,
+        false
+      ],
+      [
+        749.99,
+        true,
+        false,
+        true,
+        true,
+        10,
+        true,
+        false
+      ],
+      [
+        749.99,
+        true,
+        false,
+        true,
+        true,
+        30,
+        true,
+        false
+      ],
+      [
+        749.99,
+        true,
+        true,
+        false,
+        false,
+        10,
+        true,
+        true
+      ],
+      [
+        749.99,
+        true,
+        true,
+        false,
+        false,
+        30,
+        true,
+        true
+      ],
+      [
+        749.99,
+        true,
+        true,
+        false,
+        true,
+        10,
+        true,
+        true
+      ],
+      [
+        749.99,
+        true,
+        true,
+        false,
+        true,
+        30,
+        true,
+        true
+      ],
+      [
+        749.99,
+        true,
+        true,
+        true,
+        false,
+        10,
+        true,
+        true
+      ],
+      [
+        749.99,
+        true,
+        true,
+        true,
+        false,
+        30,
+        true,
+        true
+      ],
+      [
+        749.99,
+        true,
+        true,
+        true,
+        true,
+        10,
+        true,
+        true
+      ],
+      [
+        749.99,
+        true,
+        true,
+        true,
+        true,
+        30,
+        true,
+        true
+      ],
+      [
+        750,
+        false,
+        false,
+        false,
+        false,
+        10,
+        false,
+        false
+      ],
+      [
+        750,
+        false,
+        false,
+        false,
+        false,
+        30,
+        false,
+        false
+      ],
+      [
+        750,
+        false,
+        false,
+        false,
+        true,
+        10,
+        false,
+        false
+      ],
+      [
+        750,
+        false,
+        false,
+        false,
+        true,
+        30,
+        false,
+        false
+      ],
+      [
+        750,
+        false,
+        false,
+        true,
+        false,
+        10,
+        false,
+        false
+      ],
+      [
+        750,
+        false,
+        false,
+        true,
+        false,
+        30,
+        false,
+        false
+      ],
+      [
+        750,
+        false,
+        false,
+        true,
+        true,
+        10,
+        false,
+        false
+      ],
+      [
+        750,
+        false,
+        false,
+        true,
+        true,
+        30,
+        false,
+        false
+      ],
+      [
+        750,
+        false,
+        true,
+        false,
+        false,
+        10,
+        false,
+        true
+      ],
+      [
+        750,
+        false,
+        true,
+        false,
+        false,
+        30,
+        false,
+        true
+      ],
+      [
+        750,
+        false,
+        true,
+        false,
+        true,
+        10,
+        false,
+        true
+      ],
+      [
+        750,
+        false,
+        true,
+        false,
+        true,
+        30,
+        false,
+        true
+      ],
+      [
+        750,
+        false,
+        true,
+        true,
+        false,
+        10,
+        false,
+        true
+      ],
+      [
+        750,
+        false,
+        true,
+        true,
+        false,
+        30,
+        false,
+        true
+      ],
+      [
+        750,
+        false,
+        true,
+        true,
+        true,
+        10,
+        false,
+        true
+      ],
+      [
+        750,
+        false,
+        true,
+        true,
+        true,
+        30,
+        false,
+        true
+      ],
+      [
+        750,
+        true,
+        false,
+        false,
+        false,
+        10,
+        true,
+        true
+      ],
+      [
+        750,
+        true,
+        false,
+        false,
+        false,
+        30,
+        true,
+        true
+      ],
+      [
+        750,
+        true,
+        false,
+        false,
+        true,
+        10,
+        true,
+        true
+      ],
+      [
+        750,
+        true,
+        false,
+        false,
+        true,
+        30,
+        true,
+        true
+      ],
+      [
+        750,
+        true,
+        false,
+        true,
+        false,
+        10,
+        true,
+        true
+      ],
+      [
+        750,
+        true,
+        false,
+        true,
+        false,
+        30,
+        true,
+        true
+      ],
+      [
+        750,
+        true,
+        false,
+        true,
+        true,
+        10,
+        true,
+        true
+      ],
+      [
+        750,
+        true,
+        false,
+        true,
+        true,
+        30,
+        true,
+        true
+      ],
+      [
+        750,
+        true,
+        true,
+        false,
+        false,
+        10,
+        true,
+        true
+      ],
+      [
+        750,
+        true,
+        true,
+        false,
+        false,
+        30,
+        true,
+        true
+      ],
+      [
+        750,
+        true,
+        true,
+        false,
+        true,
+        10,
+        true,
+        true
+      ],
+      [
+        750,
+        true,
+        true,
+        false,
+        true,
+        30,
+        true,
+        true
+      ],
+      [
+        750,
+        true,
+        true,
+        true,
+        false,
+        10,
+        true,
+        true
+      ],
+      [
+        750,
+        true,
+        true,
+        true,
+        false,
+        30,
+        true,
+        true
+      ],
+      [
+        750,
+        true,
+        true,
+        true,
+        true,
+        10,
+        true,
+        true
+      ],
+      [
+        750,
+        true,
+        true,
+        true,
+        true,
+        30,
+        true,
+        true
+      ],
+      [
+        751,
+        false,
+        false,
+        false,
+        false,
+        10,
+        false,
+        false
+      ],
+      [
+        751,
+        false,
+        false,
+        false,
+        false,
+        30,
+        false,
+        false
+      ],
+      [
+        751,
+        false,
+        false,
+        false,
+        true,
+        10,
+        false,
+        false
+      ],
+      [
+        751,
+        false,
+        false,
+        false,
+        true,
+        30,
+        false,
+        false
+      ],
+      [
+        751,
+        false,
+        false,
+        true,
+        false,
+        10,
+        false,
+        false
+      ],
+      [
+        751,
+        false,
+        false,
+        true,
+        false,
+        30,
+        false,
+        false
+      ],
+      [
+        751,
+        false,
+        false,
+        true,
+        true,
+        10,
+        false,
+        false
+      ],
+      [
+        751,
+        false,
+        false,
+        true,
+        true,
+        30,
+        false,
+        false
+      ],
+      [
+        751,
+        false,
+        true,
+        false,
+        false,
+        10,
+        false,
+        true
+      ],
+      [
+        751,
+        false,
+        true,
+        false,
+        false,
+        30,
+        false,
+        true
+      ],
+      [
+        751,
+        false,
+        true,
+        false,
+        true,
+        10,
+        false,
+        true
+      ],
+      [
+        751,
+        false,
+        true,
+        false,
+        true,
+        30,
+        false,
+        true
+      ],
+      [
+        751,
+        false,
+        true,
+        true,
+        false,
+        10,
+        false,
+        true
+      ],
+      [
+        751,
+        false,
+        true,
+        true,
+        false,
+        30,
+        false,
+        true
+      ],
+      [
+        751,
+        false,
+        true,
+        true,
+        true,
+        10,
+        false,
+        true
+      ],
+      [
+        751,
+        false,
+        true,
+        true,
+        true,
+        30,
+        false,
+        true
+      ],
+      [
+        751,
+        true,
+        false,
+        false,
+        false,
+        10,
+        true,
+        true
+      ],
+      [
+        751,
+        true,
+        false,
+        false,
+        false,
+        30,
+        true,
+        true
+      ],
+      [
+        751,
+        true,
+        false,
+        false,
+        true,
+        10,
+        true,
+        true
+      ],
+      [
+        751,
+        true,
+        false,
+        false,
+        true,
+        30,
+        true,
+        true
+      ],
+      [
+        751,
+        true,
+        false,
+        true,
+        false,
+        10,
+        true,
+        true
+      ],
+      [
+        751,
+        true,
+        false,
+        true,
+        false,
+        30,
+        true,
+        true
+      ],
+      [
+        751,
+        true,
+        false,
+        true,
+        true,
+        10,
+        true,
+        true
+      ],
+      [
+        751,
+        true,
+        false,
+        true,
+        true,
+        30,
+        true,
+        true
+      ],
+      [
+        751,
+        true,
+        true,
+        false,
+        false,
+        10,
+        true,
+        true
+      ],
+      [
+        751,
+        true,
+        true,
+        false,
+        false,
+        30,
+        true,
+        true
+      ],
+      [
+        751,
+        true,
+        true,
+        false,
+        true,
+        10,
+        true,
+        true
+      ],
+      [
+        751,
+        true,
+        true,
+        false,
+        true,
+        30,
+        true,
+        true
+      ],
+      [
+        751,
+        true,
+        true,
+        true,
+        false,
+        10,
+        true,
+        true
+      ],
+      [
+        751,
+        true,
+        true,
+        true,
+        false,
+        30,
+        true,
+        true
+      ],
+      [
+        751,
+        true,
+        true,
+        true,
+        true,
+        10,
+        true,
+        true
+      ],
+      [
+        751,
+        true,
+        true,
+        true,
+        true,
+        30,
+        true,
+        true
+      ]
+    ],
+    "empty_round_oracle": [
+      {
+        "native": false,
+        "cache": false,
+        "price": 0,
+        "disabled": false,
+        "failed_rounds": 0
+      },
+      {
+        "native": false,
+        "cache": false,
+        "price": 0,
+        "disabled": true,
+        "failed_rounds": 0
+      },
+      {
+        "native": false,
+        "cache": false,
+        "price": 84.99,
+        "disabled": false,
+        "failed_rounds": 0
+      },
+      {
+        "native": false,
+        "cache": false,
+        "price": 84.99,
+        "disabled": true,
+        "failed_rounds": 0
+      },
+      {
+        "native": false,
+        "cache": false,
+        "price": 85,
+        "disabled": false,
+        "failed_rounds": 0
+      },
+      {
+        "native": false,
+        "cache": false,
+        "price": 85,
+        "disabled": true,
+        "failed_rounds": 1
+      },
+      {
+        "native": false,
+        "cache": true,
+        "price": 0,
+        "disabled": false,
+        "failed_rounds": 0
+      },
+      {
+        "native": false,
+        "cache": true,
+        "price": 0,
+        "disabled": true,
+        "failed_rounds": 0
+      },
+      {
+        "native": false,
+        "cache": true,
+        "price": 84.99,
+        "disabled": false,
+        "failed_rounds": 0
+      },
+      {
+        "native": false,
+        "cache": true,
+        "price": 84.99,
+        "disabled": true,
+        "failed_rounds": 0
+      },
+      {
+        "native": false,
+        "cache": true,
+        "price": 85,
+        "disabled": false,
+        "failed_rounds": 0
+      },
+      {
+        "native": false,
+        "cache": true,
+        "price": 85,
+        "disabled": true,
+        "failed_rounds": 0
+      },
+      {
+        "native": true,
+        "cache": false,
+        "price": 0,
+        "disabled": false,
+        "failed_rounds": 0
+      },
+      {
+        "native": true,
+        "cache": false,
+        "price": 0,
+        "disabled": true,
+        "failed_rounds": 0
+      },
+      {
+        "native": true,
+        "cache": false,
+        "price": 84.99,
+        "disabled": false,
+        "failed_rounds": 0
+      },
+      {
+        "native": true,
+        "cache": false,
+        "price": 84.99,
+        "disabled": true,
+        "failed_rounds": 0
+      },
+      {
+        "native": true,
+        "cache": false,
+        "price": 85,
+        "disabled": false,
+        "failed_rounds": 0
+      },
+      {
+        "native": true,
+        "cache": false,
+        "price": 85,
+        "disabled": true,
+        "failed_rounds": 0
+      },
+      {
+        "native": true,
+        "cache": true,
+        "price": 0,
+        "disabled": false,
+        "failed_rounds": 0
+      },
+      {
+        "native": true,
+        "cache": true,
+        "price": 0,
+        "disabled": true,
+        "failed_rounds": 0
+      },
+      {
+        "native": true,
+        "cache": true,
+        "price": 84.99,
+        "disabled": false,
+        "failed_rounds": 0
+      },
+      {
+        "native": true,
+        "cache": true,
+        "price": 84.99,
+        "disabled": true,
+        "failed_rounds": 0
+      },
+      {
+        "native": true,
+        "cache": true,
+        "price": 85,
+        "disabled": false,
+        "failed_rounds": 0
+      },
+      {
+        "native": true,
+        "cache": true,
+        "price": 85,
+        "disabled": true,
+        "failed_rounds": 0
+      }
+    ],
+    "traces": [
+      "show85 -> [142,110,85] -> all_failed=1 -> next_real_check(empty)=2 -> locked",
+      "timeout142 -> native142 pending; next110 may dispatch; late142 success stops remaining chain",
+      "cached or loading -> check -> no round; low/missing price -> paused; locked -> late_success -> still locked",
+      "first_paid invalid/banner -> no claim; first_valid650 -> saved -> later900 ignored -> restart650",
+      "first_valid750 -> write_failed -> same-process100 ignored -> legacy admission",
+      "first delay V5=NEW:0 else5; periodic/resume double-empty:5; cached no-floor:dynamic only"
+    ],
+    "lifecycle_traces": [
+      {
+        "case": "round_then_external_empty",
+        "actions": [
+          "begin",
+          "fail",
+          "empty_check"
+        ],
+        "expected": [
+          false,
+          true,
+          2,
+          false
+        ],
+        "observed": [
+          [
+            true,
+            false,
+            0,
+            false
+          ],
+          [
+            true,
+            false,
+            1,
+            false
+          ],
+          [
+            false,
+            true,
+            2,
+            false
+          ]
+        ]
+      },
+      {
+        "case": "duplicate_terminal_not_an_empty_check",
+        "actions": [
+          "begin",
+          "fail",
+          "fail"
+        ],
+        "expected": [
+          true,
+          false,
+          1,
+          false
+        ],
+        "observed": [
+          [
+            true,
+            false,
+            0,
+            false
+          ],
+          [
+            true,
+            false,
+            1,
+            false
+          ],
+          [
+            true,
+            false,
+            1,
+            false
+          ]
+        ]
+      },
+      {
+        "case": "waiting_native_not_empty",
+        "actions": [
+          "begin",
+          "fail",
+          "native_pending",
+          "empty_check"
+        ],
+        "expected": [
+          true,
+          false,
+          1,
+          false
+        ],
+        "observed": [
+          [
+            true,
+            false,
+            0,
+            false
+          ],
+          [
+            true,
+            false,
+            1,
+            false
+          ],
+          [
+            true,
+            false,
+            1,
+            false
+          ],
+          [
+            true,
+            false,
+            1,
+            false
+          ]
+        ]
+      },
+      {
+        "case": "next_real_check_after_native",
+        "actions": [
+          "begin",
+          "fail",
+          "native_pending",
+          "empty_check",
+          "native_settle",
+          "empty_check"
+        ],
+        "expected": [
+          false,
+          true,
+          2,
+          false
+        ],
+        "observed": [
+          [
+            true,
+            false,
+            0,
+            false
+          ],
+          [
+            true,
+            false,
+            1,
+            false
+          ],
+          [
+            true,
+            false,
+            1,
+            false
+          ],
+          [
+            true,
+            false,
+            1,
+            false
+          ],
+          [
+            true,
+            false,
+            1,
+            false
+          ],
+          [
+            false,
+            true,
+            2,
+            false
+          ]
+        ]
+      },
+      {
+        "case": "success_resets_then_one_failure",
+        "actions": [
+          "begin",
+          "fail",
+          "success",
+          "consume",
+          "begin",
+          "fail"
+        ],
+        "expected": [
+          true,
+          false,
+          1,
+          false
+        ],
+        "observed": [
+          [
+            true,
+            false,
+            0,
+            false
+          ],
+          [
+            true,
+            false,
+            1,
+            false
+          ],
+          [
+            true,
+            false,
+            0,
+            true
+          ],
+          [
+            true,
+            false,
+            0,
+            false
+          ],
+          [
+            true,
+            false,
+            0,
+            false
+          ],
+          [
+            true,
+            false,
+            1,
+            false
+          ]
+        ]
+      },
+      {
+        "case": "late_success_does_not_unlock",
+        "actions": [
+          "begin",
+          "fail",
+          "empty_check",
+          "success",
+          "high"
+        ],
+        "expected": [
+          false,
+          true,
+          0,
+          true
+        ],
+        "observed": [
+          [
+            true,
+            false,
+            0,
+            false
+          ],
+          [
+            true,
+            false,
+            1,
+            false
+          ],
+          [
+            false,
+            true,
+            2,
+            false
+          ],
+          [
+            false,
+            true,
+            0,
+            true
+          ],
+          [
+            false,
+            true,
+            0,
+            true
+          ]
+        ]
+      },
+      {
+        "case": "cache_blocks_round",
+        "actions": [
+          "success",
+          "begin",
+          "fail",
+          "empty_check"
+        ],
+        "expected": [
+          true,
+          false,
+          0,
+          true
+        ],
+        "observed": [
+          [
+            true,
+            false,
+            0,
+            true
+          ],
+          [
+            true,
+            false,
+            0,
+            true
+          ],
+          [
+            true,
+            false,
+            0,
+            true
+          ],
+          [
+            true,
+            false,
+            0,
+            true
+          ]
+        ]
+      },
+      {
+        "case": "low_pauses",
+        "actions": [
+          "low",
+          "begin",
+          "fail",
+          "empty_check"
+        ],
+        "expected": [
+          true,
+          false,
+          0,
+          false
+        ],
+        "observed": [
+          [
+            true,
+            false,
+            0,
+            false
+          ],
+          [
+            true,
+            false,
+            0,
+            false
+          ],
+          [
+            true,
+            false,
+            0,
+            false
+          ],
+          [
+            true,
+            false,
+            0,
+            false
+          ]
+        ]
+      },
+      {
+        "case": "missing_pauses",
+        "actions": [
+          "missing",
+          "empty_check"
+        ],
+        "expected": [
+          true,
+          false,
+          0,
+          false
+        ],
+        "observed": [
+          [
+            true,
+            false,
+            0,
+            false
+          ],
+          [
+            true,
+            false,
+            0,
+            false
+          ]
+        ]
+      },
+      {
+        "case": "cold_reset_needs_new_display",
+        "actions": [
+          "begin",
+          "fail",
+          "empty_check",
+          "cold"
+        ],
+        "expected": [
+          false,
+          false,
+          0,
+          false
+        ],
+        "observed": [
+          [
+            true,
+            false,
+            0,
+            false
+          ],
+          [
+            true,
+            false,
+            1,
+            false
+          ],
+          [
+            false,
+            true,
+            2,
+            false
+          ],
+          [
+            false,
+            false,
+            0,
+            false
+          ]
+        ]
+      },
+      {
+        "case": "new_session_display",
+        "actions": [
+          "begin",
+          "fail",
+          "empty_check",
+          "cold",
+          "high"
+        ],
+        "expected": [
+          true,
+          false,
+          0,
+          false
+        ],
+        "observed": [
+          [
+            true,
+            false,
+            0,
+            false
+          ],
+          [
+            true,
+            false,
+            1,
+            false
+          ],
+          [
+            false,
+            true,
+            2,
+            false
+          ],
+          [
+            false,
+            false,
+            0,
+            false
+          ],
+          [
+            true,
+            false,
+            0,
+            false
+          ]
+        ]
+      },
+      {
+        "case": "one_shared_first_paid",
+        "expected": 650,
+        "observed": 650
+      },
+      {
+        "case": "late142_success_then_110_failure",
+        "actions": [
+          "142_timeout",
+          "110_dispatch",
+          "142_late_success",
+          "110_failure"
+        ],
+        "expected_disabled": [
+          110,
+          142
+        ],
+        "observed_disabled": [
+          110,
+          142
+        ],
+        "retained_cache": [
+          142
+        ],
+        "failed_rounds": 0
+      },
+      {
+        "case": "late142_success_then_110_success",
+        "actions": [
+          "142_timeout",
+          "110_dispatch",
+          "142_late_success",
+          "110_success"
+        ],
+        "expected_disabled": [
+          142
+        ],
+        "observed_disabled": [
+          142
+        ],
+        "retained_cache": [
+          110,
+          142
+        ],
+        "failed_rounds": 0
+      }
+    ],
+    "recovery": {
+      "network": [
+        {
+          "phase": "before_activation",
+          "v4": "OLD",
+          "state": "failed",
+          "dispatches": 1,
+          "deferred": false,
+          "disposed": false
+        },
+        {
+          "phase": "before_activation",
+          "v4": "OLD",
+          "state": "retry_pending",
+          "dispatches": 1,
+          "deferred": false,
+          "disposed": false
+        },
+        {
+          "phase": "before_activation",
+          "v4": "OLD",
+          "state": "exhausted",
+          "dispatches": 1,
+          "deferred": false,
+          "disposed": false
+        },
+        {
+          "phase": "before_activation",
+          "v4": "OLD",
+          "state": "loading",
+          "dispatches": 0,
+          "deferred": false,
+          "disposed": false
+        },
+        {
+          "phase": "before_activation",
+          "v4": "OLD",
+          "state": "ready",
+          "dispatches": 0,
+          "deferred": false,
+          "disposed": false
+        },
+        {
+          "phase": "before_activation",
+          "v4": "OLD",
+          "state": "showing",
+          "dispatches": 0,
+          "deferred": false,
+          "disposed": false
+        },
+        {
+          "phase": "before_activation",
+          "v4": "OLD",
+          "state": "timed_out_native",
+          "dispatches": 0,
+          "deferred": true,
+          "disposed": false
+        },
+        {
+          "phase": "before_activation",
+          "v4": "NEW",
+          "state": "failed",
+          "dispatches": 0,
+          "deferred": false,
+          "disposed": false
+        },
+        {
+          "phase": "before_activation",
+          "v4": "NEW",
+          "state": "retry_pending",
+          "dispatches": 0,
+          "deferred": false,
+          "disposed": false
+        },
+        {
+          "phase": "before_activation",
+          "v4": "NEW",
+          "state": "exhausted",
+          "dispatches": 0,
+          "deferred": false,
+          "disposed": false
+        },
+        {
+          "phase": "before_activation",
+          "v4": "NEW",
+          "state": "loading",
+          "dispatches": 0,
+          "deferred": false,
+          "disposed": false
+        },
+        {
+          "phase": "before_activation",
+          "v4": "NEW",
+          "state": "ready",
+          "dispatches": 0,
+          "deferred": false,
+          "disposed": false
+        },
+        {
+          "phase": "before_activation",
+          "v4": "NEW",
+          "state": "showing",
+          "dispatches": 0,
+          "deferred": false,
+          "disposed": false
+        },
+        {
+          "phase": "before_activation",
+          "v4": "NEW",
+          "state": "timed_out_native",
+          "dispatches": 0,
+          "deferred": false,
+          "disposed": false
+        },
+        {
+          "phase": "active",
+          "v4": "OLD",
+          "state": "failed",
+          "dispatches": 1,
+          "deferred": false,
+          "disposed": false
+        },
+        {
+          "phase": "active",
+          "v4": "OLD",
+          "state": "retry_pending",
+          "dispatches": 1,
+          "deferred": false,
+          "disposed": false
+        },
+        {
+          "phase": "active",
+          "v4": "OLD",
+          "state": "exhausted",
+          "dispatches": 1,
+          "deferred": false,
+          "disposed": false
+        },
+        {
+          "phase": "active",
+          "v4": "OLD",
+          "state": "loading",
+          "dispatches": 0,
+          "deferred": false,
+          "disposed": false
+        },
+        {
+          "phase": "active",
+          "v4": "OLD",
+          "state": "ready",
+          "dispatches": 0,
+          "deferred": false,
+          "disposed": false
+        },
+        {
+          "phase": "active",
+          "v4": "OLD",
+          "state": "showing",
+          "dispatches": 0,
+          "deferred": false,
+          "disposed": false
+        },
+        {
+          "phase": "active",
+          "v4": "OLD",
+          "state": "timed_out_native",
+          "dispatches": 0,
+          "deferred": true,
+          "disposed": false
+        },
+        {
+          "phase": "active",
+          "v4": "NEW",
+          "state": "failed",
+          "dispatches": 0,
+          "deferred": false,
+          "disposed": false
+        },
+        {
+          "phase": "active",
+          "v4": "NEW",
+          "state": "retry_pending",
+          "dispatches": 0,
+          "deferred": false,
+          "disposed": false
+        },
+        {
+          "phase": "active",
+          "v4": "NEW",
+          "state": "exhausted",
+          "dispatches": 0,
+          "deferred": false,
+          "disposed": false
+        },
+        {
+          "phase": "active",
+          "v4": "NEW",
+          "state": "loading",
+          "dispatches": 0,
+          "deferred": false,
+          "disposed": false
+        },
+        {
+          "phase": "active",
+          "v4": "NEW",
+          "state": "ready",
+          "dispatches": 0,
+          "deferred": false,
+          "disposed": false
+        },
+        {
+          "phase": "active",
+          "v4": "NEW",
+          "state": "showing",
+          "dispatches": 0,
+          "deferred": false,
+          "disposed": false
+        },
+        {
+          "phase": "active",
+          "v4": "NEW",
+          "state": "timed_out_native",
+          "dispatches": 0,
+          "deferred": false,
+          "disposed": false
+        },
+        {
+          "phase": "locked_fallback",
+          "v4": "OLD",
+          "state": "failed",
+          "dispatches": 1,
+          "deferred": false,
+          "disposed": false
+        },
+        {
+          "phase": "locked_fallback",
+          "v4": "OLD",
+          "state": "retry_pending",
+          "dispatches": 1,
+          "deferred": false,
+          "disposed": false
+        },
+        {
+          "phase": "locked_fallback",
+          "v4": "OLD",
+          "state": "exhausted",
+          "dispatches": 1,
+          "deferred": false,
+          "disposed": false
+        },
+        {
+          "phase": "locked_fallback",
+          "v4": "OLD",
+          "state": "loading",
+          "dispatches": 0,
+          "deferred": false,
+          "disposed": false
+        },
+        {
+          "phase": "locked_fallback",
+          "v4": "OLD",
+          "state": "ready",
+          "dispatches": 0,
+          "deferred": false,
+          "disposed": false
+        },
+        {
+          "phase": "locked_fallback",
+          "v4": "OLD",
+          "state": "showing",
+          "dispatches": 0,
+          "deferred": false,
+          "disposed": false
+        },
+        {
+          "phase": "locked_fallback",
+          "v4": "OLD",
+          "state": "timed_out_native",
+          "dispatches": 0,
+          "deferred": true,
+          "disposed": false
+        },
+        {
+          "phase": "locked_fallback",
+          "v4": "NEW",
+          "state": "failed",
+          "dispatches": 0,
+          "deferred": false,
+          "disposed": false
+        },
+        {
+          "phase": "locked_fallback",
+          "v4": "NEW",
+          "state": "retry_pending",
+          "dispatches": 0,
+          "deferred": false,
+          "disposed": false
+        },
+        {
+          "phase": "locked_fallback",
+          "v4": "NEW",
+          "state": "exhausted",
+          "dispatches": 0,
+          "deferred": false,
+          "disposed": false
+        },
+        {
+          "phase": "locked_fallback",
+          "v4": "NEW",
+          "state": "loading",
+          "dispatches": 0,
+          "deferred": false,
+          "disposed": false
+        },
+        {
+          "phase": "locked_fallback",
+          "v4": "NEW",
+          "state": "ready",
+          "dispatches": 0,
+          "deferred": false,
+          "disposed": false
+        },
+        {
+          "phase": "locked_fallback",
+          "v4": "NEW",
+          "state": "showing",
+          "dispatches": 0,
+          "deferred": false,
+          "disposed": false
+        },
+        {
+          "phase": "locked_fallback",
+          "v4": "NEW",
+          "state": "timed_out_native",
+          "dispatches": 0,
+          "deferred": false,
+          "disposed": false
+        }
+      ],
+      "late_result_matrix": [
+        {
+          "down": false,
+          "v7": false,
+          "state": "Loading",
+          "identity_matches": false,
+          "accepts": false
+        },
+        {
+          "down": false,
+          "v7": false,
+          "state": "Loading",
+          "identity_matches": true,
+          "accepts": false
+        },
+        {
+          "down": false,
+          "v7": false,
+          "state": "Failed",
+          "identity_matches": false,
+          "accepts": false
+        },
+        {
+          "down": false,
+          "v7": false,
+          "state": "Failed",
+          "identity_matches": true,
+          "accepts": false
+        },
+        {
+          "down": false,
+          "v7": false,
+          "state": "Ready",
+          "identity_matches": false,
+          "accepts": false
+        },
+        {
+          "down": false,
+          "v7": false,
+          "state": "Ready",
+          "identity_matches": true,
+          "accepts": false
+        },
+        {
+          "down": false,
+          "v7": false,
+          "state": "Showing",
+          "identity_matches": false,
+          "accepts": false
+        },
+        {
+          "down": false,
+          "v7": false,
+          "state": "Showing",
+          "identity_matches": true,
+          "accepts": false
+        },
+        {
+          "down": false,
+          "v7": false,
+          "state": "NotRequested",
+          "identity_matches": false,
+          "accepts": false
+        },
+        {
+          "down": false,
+          "v7": false,
+          "state": "NotRequested",
+          "identity_matches": true,
+          "accepts": false
+        },
+        {
+          "down": false,
+          "v7": true,
+          "state": "Loading",
+          "identity_matches": false,
+          "accepts": false
+        },
+        {
+          "down": false,
+          "v7": true,
+          "state": "Loading",
+          "identity_matches": true,
+          "accepts": true
+        },
+        {
+          "down": false,
+          "v7": true,
+          "state": "Failed",
+          "identity_matches": false,
+          "accepts": false
+        },
+        {
+          "down": false,
+          "v7": true,
+          "state": "Failed",
+          "identity_matches": true,
+          "accepts": true
+        },
+        {
+          "down": false,
+          "v7": true,
+          "state": "Ready",
+          "identity_matches": false,
+          "accepts": false
+        },
+        {
+          "down": false,
+          "v7": true,
+          "state": "Ready",
+          "identity_matches": true,
+          "accepts": false
+        },
+        {
+          "down": false,
+          "v7": true,
+          "state": "Showing",
+          "identity_matches": false,
+          "accepts": false
+        },
+        {
+          "down": false,
+          "v7": true,
+          "state": "Showing",
+          "identity_matches": true,
+          "accepts": false
+        },
+        {
+          "down": false,
+          "v7": true,
+          "state": "NotRequested",
+          "identity_matches": false,
+          "accepts": false
+        },
+        {
+          "down": false,
+          "v7": true,
+          "state": "NotRequested",
+          "identity_matches": true,
+          "accepts": false
+        },
+        {
+          "down": true,
+          "v7": false,
+          "state": "Loading",
+          "identity_matches": false,
+          "accepts": false
+        },
+        {
+          "down": true,
+          "v7": false,
+          "state": "Loading",
+          "identity_matches": true,
+          "accepts": true
+        },
+        {
+          "down": true,
+          "v7": false,
+          "state": "Failed",
+          "identity_matches": false,
+          "accepts": false
+        },
+        {
+          "down": true,
+          "v7": false,
+          "state": "Failed",
+          "identity_matches": true,
+          "accepts": true
+        },
+        {
+          "down": true,
+          "v7": false,
+          "state": "Ready",
+          "identity_matches": false,
+          "accepts": false
+        },
+        {
+          "down": true,
+          "v7": false,
+          "state": "Ready",
+          "identity_matches": true,
+          "accepts": false
+        },
+        {
+          "down": true,
+          "v7": false,
+          "state": "Showing",
+          "identity_matches": false,
+          "accepts": false
+        },
+        {
+          "down": true,
+          "v7": false,
+          "state": "Showing",
+          "identity_matches": true,
+          "accepts": false
+        },
+        {
+          "down": true,
+          "v7": false,
+          "state": "NotRequested",
+          "identity_matches": false,
+          "accepts": false
+        },
+        {
+          "down": true,
+          "v7": false,
+          "state": "NotRequested",
+          "identity_matches": true,
+          "accepts": false
+        },
+        {
+          "down": true,
+          "v7": true,
+          "state": "Loading",
+          "identity_matches": false,
+          "accepts": false
+        },
+        {
+          "down": true,
+          "v7": true,
+          "state": "Loading",
+          "identity_matches": true,
+          "accepts": true
+        },
+        {
+          "down": true,
+          "v7": true,
+          "state": "Failed",
+          "identity_matches": false,
+          "accepts": false
+        },
+        {
+          "down": true,
+          "v7": true,
+          "state": "Failed",
+          "identity_matches": true,
+          "accepts": true
+        },
+        {
+          "down": true,
+          "v7": true,
+          "state": "Ready",
+          "identity_matches": false,
+          "accepts": false
+        },
+        {
+          "down": true,
+          "v7": true,
+          "state": "Ready",
+          "identity_matches": true,
+          "accepts": false
+        },
+        {
+          "down": true,
+          "v7": true,
+          "state": "Showing",
+          "identity_matches": false,
+          "accepts": false
+        },
+        {
+          "down": true,
+          "v7": true,
+          "state": "Showing",
+          "identity_matches": true,
+          "accepts": false
+        },
+        {
+          "down": true,
+          "v7": true,
+          "state": "NotRequested",
+          "identity_matches": false,
+          "accepts": false
+        },
+        {
+          "down": true,
+          "v7": true,
+          "state": "NotRequested",
+          "identity_matches": true,
+          "accepts": false
+        }
+      ],
+      "cache_timelines": [
+        {
+          "case": "legacy_late_cache_all_failed",
+          "reselect": false,
+          "actions": [
+            "A_timeout",
+            "B_all_failed",
+            "A_late_success",
+            "A_show",
+            "A_close",
+            "duplicate_close",
+            "native_settle"
+          ],
+          "visible_cache": [
+            "A"
+          ],
+          "refill_dispatches": [
+            "original_suffix"
+          ],
+          "retained_other_cache": [],
+          "downfill_dispatched": false
+        },
+        {
+          "case": "legacy_late_cache_other_inflight",
+          "reselect": false,
+          "actions": [
+            "A_timeout",
+            "B_other_inflight",
+            "A_late_success",
+            "A_show",
+            "A_close",
+            "duplicate_close",
+            "native_settle"
+          ],
+          "visible_cache": [
+            "A"
+          ],
+          "refill_dispatches": [
+            "original_suffix"
+          ],
+          "retained_other_cache": [],
+          "downfill_dispatched": false
+        },
+        {
+          "case": "legacy_late_cache_other_cached",
+          "reselect": false,
+          "actions": [
+            "A_timeout",
+            "B_other_cached",
+            "A_late_success",
+            "A_show",
+            "A_close",
+            "duplicate_close",
+            "native_settle"
+          ],
+          "visible_cache": [
+            "A",
+            "B"
+          ],
+          "refill_dispatches": [
+            "original_suffix"
+          ],
+          "retained_other_cache": [
+            "B"
+          ],
+          "downfill_dispatched": false
+        },
+        {
+          "case": "legacy_late_cache_all_failed",
+          "reselect": true,
+          "actions": [
+            "A_timeout",
+            "B_all_failed",
+            "A_late_success",
+            "A_show",
+            "A_close",
+            "duplicate_close",
+            "native_settle"
+          ],
+          "visible_cache": [
+            "A"
+          ],
+          "refill_dispatches": [
+            "reselect"
+          ],
+          "retained_other_cache": [],
+          "downfill_dispatched": false
+        },
+        {
+          "case": "legacy_late_cache_other_inflight",
+          "reselect": true,
+          "actions": [
+            "A_timeout",
+            "B_other_inflight",
+            "A_late_success",
+            "A_show",
+            "A_close",
+            "duplicate_close",
+            "native_settle"
+          ],
+          "visible_cache": [
+            "A"
+          ],
+          "refill_dispatches": [
+            "reselect"
+          ],
+          "retained_other_cache": [],
+          "downfill_dispatched": false
+        },
+        {
+          "case": "legacy_late_cache_other_cached",
+          "reselect": true,
+          "actions": [
+            "A_timeout",
+            "B_other_cached",
+            "A_late_success",
+            "A_show",
+            "A_close",
+            "duplicate_close",
+            "native_settle"
+          ],
+          "visible_cache": [
+            "A",
+            "B"
+          ],
+          "refill_dispatches": [
+            "reselect"
+          ],
+          "retained_other_cache": [
+            "B"
+          ],
+          "downfill_dispatched": false
+        }
+      ],
+      "identity_cases": 16,
+      "expiry_preserves_other_cache": true,
+      "downfill_gate_cases": 4
+    }
+  },
+  "rejected_mutations": 41,
+  "not_run": [
+    "C# compilation/execution",
+    "Unity",
+    "device/MAX",
+    "Firebase",
+    "actual upgrade"
+  ]
+}

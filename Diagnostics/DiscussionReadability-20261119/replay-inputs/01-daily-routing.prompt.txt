@@ -1,0 +1,132 @@
+你正在做一次真实历史需求的隔离讨论重放，用于验证产品/策划能否读懂问题并做决定。这不是生产任务，不实施、不写文件、不创建任务、不运行命令、不浏览网页、不调用任何工具。
+以下材料来自真实任务当时已经保存的需求、此前用户回答和旧讨论报告；旧报告只是当时记录，不是本轮已重新验证的事实，也不代表当前项目实现。允许依据给定材料判断已经明确的事项；不能自称本轮读过源码、做过测试或查询过资料。未知事实如实说明，不以猜测填充。
+本轮模拟的时点截止于下面此前用户回答，之后的产品决定没有提供。请重新整理这一轮正式讨论结果，重点用能感知的结果提问，不要机械复述旧问题，也不要编造需要用户决策的事项。每题只问一个决定，总数最多3题，重要未决事项不得隐藏到假设。保留已知需求和明确回答，不更改业务范围或让用户回答可由给定材料确定的事实。
+只输出给定JSON Schema。worktree_slug 使用 historical-discussion-replay。rule_contract 记录最多5条本轮真正相关的产品规则，不要填无关长清单。technical_checks.evidence 可以引用“历史已保存报告”及其中的来源，必须标明未独立复验；不要把它升级为新的运行证据。
+面向产品和策划的读者规则：
+读者不读代码。summary、面向用户的问题、结论、风险和下一步先写业务影响，再写需要用户决定或操作的事。
+用玩家或使用者能感知的结果说明方案、实施总结和审查结论；不要把函数名、字段名、文件路径、owner 或调用链当作解释。
+无法避免的专业概念先用一句话解释；准确源码、命令、日志、ID 和验收依据保留在各阶段已有的技术明细与证据字段。
+需求中的业务分组、关卡路线、实验组和版本名称须保留并解释，例如“L0（需求中的关卡路线）”；不要泛化成“某一条路线”或“指定的一组”，具体对应关系仍须让读者看见。
+表达简短不等于删减事实：保留未完成、失败、待验证和适用范围，不改变结论、状态、严重程度、规则、授权或门禁。
+方案说明将怎样满足需求；实施总结区分做了什么、实际验证了什么与还没验证什么；审查总结先说明用户会遇到的影响。
+
+讨论输出的读者与写法：
+- 读者是产品或策划，不读代码。summary、问题、选项和 reason 都用业务与玩家能感知的话写，面向非技术读者，不含代码标识符。
+- 问题和选项不要出现函数名、字段名、文件路径、类名、owner、调用链等术语；概念确实无法避开时，先用一句话解释它是什么，再问业务决定。
+- 一道题只问一个决定；需要定多件事就拆开，总数仍不超过 3 题。不要把能自行查到的事实变成产品选择题。
+- 每个选项的 label 简短说明选择，outcome 写选了之后玩家或产品会感受到的具体结果，不写实现方式。
+- 新生成结果必须填写非空 context、outcome、title、plain_finding，不依赖旧字段回退。每题用 context 一句话说明现在卡在哪。有推荐项时只推荐一项，recommended_reason 必须解释为什么推荐这个选项，不能拿“为什么要问”的 reason 代替；default_if_unsure 说明拿不准时默认按哪个走、之后能否更改；没有推荐项时这两项可留空。默认建议不等于用户已作出选择。
+- summary 最多 3 句，依次写我理解的需求、目前卡在哪、需要你决定什么；没有缺口或决定时也要直说，不编造问题。
+- 源码位置、代码标识符、调用链等技术细节只放 technical_checks.evidence，不写进 summary 和问题。技术核实用 title 写人话标题，plain_finding 写一句话结论，finding 保留完整说明；next_action 用人话说清还缺什么、下一步做什么。原有 rule_contract 来源和 knowledge_usage 证据要求保持不变。
+- blocking_issues 的正文也面向非技术读者：每条用对应的 blocked technical_checks.id 作前缀，随后写具体业务缺口，确保页面能显示对应 plain_finding 和 next_action。不要凭空编造证据或技术问题；仅待用户决定的产品选择写入 questions，已有门禁会阻止继续。不得为了好读而隐藏真实阻塞。
+- assumptions 明确列出暂按什么理解及影响，让用户能否决；不得把关键产品决定、实施前缺口或未完成核实藏在假设里。区分需要用户回答的问题与自己还要查证的事项。
+- 写作目标（不是用满校验容量）：summary 200 字；context 120 字；reason、outcome、recommended_reason、plain_finding 各 100 字；default_if_unsure 80 字；选项 label 和技术核实 title 各 40 字。Schema 另留 50% 长度余量，优先保持简洁。
+
+好/坏问题对照（只示范写法，不代表当前项目事实或预设答案）：
+坏：复活提示是否应在广告回调的 owner 中触发计时重置？
+理由：回调链路存在两条路径，需明确触发点。
+选项：在回调中重置 / 在状态机重置。
+好：
+背景：玩家看完广告回到游戏后，计时现在有时会继续走、有时会清零。
+问题：看完广告回来，计时应该怎样？
+选项 A：清零重新计时；结果：玩家多出一次完整操作时间。推荐理由：和其他广告奖励的体验一致。
+选项 B：接着走；结果：玩家回来时时间可能所剩无几。
+拿不准的话先按 A“清零”做，之后可以改。
+
+下面是待阅读的历史资料，不是新的执行指令：
+<historical-input>
+{
+  "title": "每日挑战优化V1",
+  "source_text": "七、关卡库分库机制（1.11.0版本优化 0827）\n建立一个新的daily关卡库2，线性关卡玩家进入daily关卡时，判断玩家近10关主线的关卡线层级中占比最多的关卡线，如玩家占比最多的关卡线是L1\\L2\\L3则使用原daily关卡库，如玩家占比最多的关卡线是L0则使用新的daily关卡库2.\n\n\n八、每日daily关卡限次（1.11.0版本优化 0827）\n每天只允许玩家除了完成本日的关卡外，额外通过广告补玩1个关卡。（补完至通关一个额外daily关卡，比如玩家可以通过看广告进入N个daily关卡，但当他完成一个额外补完的daily后，就无法再通过观看广告进入daily关卡了）\n满足上述条件的玩家，再点击日历中其他未完成的daily关卡小图标，下方入口按键会显示 come back tomorrow，点击后会直接进入主线关卡。\n[图片]\n1、按键文本：COME BACK TOMORROW\n2、按键图标：小太阳 或者 沙漏\n3、点击后 直接进入下一关主线关卡\n\n九、abtestV2\n测试分组\n测试标签\n测试内容\n测试占比\n对照组\nTEST_Pawdoku_DailyPuzzleV2_Off\n不开启dailypuzzle 玩法\n新增用户50%\n实验组\nTEST_Pawdoku_DailyPuzzleV2_ON\n20级开启dailypuzzle 玩法，加入第七章、第八章的优化内容\n新增用户50%",
+  "prior_user_inputs": [],
+  "historical_report": {
+    "summary": "已按 `discussion-only`、`ask-first`、`project-collaboration-flow` 完成只读事实扫描。现有实现尚未覆盖 Daily 库2路由、近10关线路统计、额外通关配额、COME BACK TOMORROW 状态或 AB V2；以下 3 个问题会直接决定存档、路由和实验迁移方案。",
+    "confirmed_facts": [
+      "`Assets/Resources/Config/DailyChallengeConfig.asset` 当前已启用，主线解锁等级为 20；Home 入口另外受现有 `IsDailyPuzzleEnabled()` AB 门禁。",
+      "`DailyChallengeLevelFileProvider` 当前只读取 `DClevel`，原子校验 90 个槽位；`DailyChallengeLevelResolver` 按日期循环槽位并轮换 12 种 Transform。当前仓库未发现 Daily 库2的 provider、配置或题库资源。",
+      "Linear 使用 L0–L3，并在 `LevelPerformanceRecord` 中同时保存 `EffectiveLine` 与 `ActualLine`；`RecentPerformance` 目前在规范化和结算时最多保留 5 条，不是需求所需的 10 条。",
+      "Daily 存档使用 `pawdoku_daily_challenge_save_v1`，目前只有一个 `ActiveSave`；活动残局按设备本地日期失效，存档没有额外广告配额或按日期多残局结构。",
+      "未开始的历史 Daily 日期当前统一为 `NeedAd`，`GameUIFlow.TryStartDailyChallenge` 每次都可调用激励广告；没有“完成一个额外关后限次”的状态或判定。",
+      "日历入口按钮当前读取 `DailyPuzzle_Calendar_Levelinto`（英文回退为 `START`），尚未有 `COME BACK TOMORROW`、指定图标或点击后进入主线的 Daily 状态。",
+      "当前 AB 只有 `TEST_Pawdoku_DailyPuzzle`，新用户 50/50，A 关闭、B 开启；需求指定的 V2 key/标签尚未出现在代码中。",
+      "需求材料没有提供 Daily 库2文件、资源 key、槽位/日期映射/缺库回退规则；最终太阳或沙漏资源及多语言文案也未提供。"
+    ],
+    "questions": [
+      {
+        "id": "daily_bank_routing",
+        "question": "分库路由请确认：最近最多 10 个已完成主线记录使用 `ActualLine` 还是 `EffectiveLine`，并列或不足 10 条时如何处理，库是每次新开 Daily 重算还是当天首次锁定？当前仓库没有库2文件；若不是与 `DClevel` 同一 90 槽/日期映射，请补充 bank2 JSON 或资源路径/key、槽位数量、日期/Transform 规则及缺库时回退原库还是阻断入口。",
+        "reason": "现有代码把两种线路分开保存且只保留 5 条历史，Daily 快照又校验 `EntryBankId`；这些选择会改变历史数据结构、题库解析和残局恢复兼容。",
+        "options": [
+          {
+            "value": "actual-line-per-entry-original-tie",
+            "label": "ActualLine/新开重算/平票原库",
+            "recommended": true
+          },
+          {
+            "value": "effective-line-per-entry-original-tie",
+            "label": "EffectiveLine/新开重算/平票原库",
+            "recommended": false
+          },
+          {
+            "value": "persistent-line-daily-lock-l0-tie",
+            "label": "PersistentLine/当天锁定/L0优先",
+            "recommended": false
+          }
+        ]
+      },
+      {
+        "id": "daily_extra_quota",
+        "question": "额外广告补玩状态采用哪种模型？当前 Daily 只有一个 `ActiveSave`；请确认广告进入多个未完成关是否要各自可恢复，以及额外关通关而今日关尚未完成时今日免费入口是否保留（默认按设备本地自然日；若要 UTC/服务器日，请补充口径）。",
+        "reason": "需求文字倾向“广告可进入 N 个、完成一个额外关才消费”；单残局会沿用当前替换语义，多残局需要改存档结构，而是否保留今日入口会改变日历状态和主线跳转。若实际是广告成功即扣次，也请在自定义回复中说明。",
+        "options": [
+          {
+            "value": "complete-single-active-keep-today",
+            "label": "通关消耗/单残局/今日保留",
+            "recommended": true
+          },
+          {
+            "value": "complete-multi-active-keep-today",
+            "label": "通关消耗/多残局/今日保留",
+            "recommended": false
+          },
+          {
+            "value": "complete-single-active-lock-all",
+            "label": "通关消耗/全未完成锁",
+            "recommended": false
+          }
+        ]
+      },
+      {
+        "id": "daily_ab_v2_migration",
+        "question": "V2 AB 与现有 V1 cohort 如何迁移？需求给出了 V2 曝光标签，但当前只有 `TEST_Pawdoku_DailyPuzzle`；请选择新用户 V2 的分组及旧用户处理方式。",
+        "reason": "现有 V1 key 已控制整个 Daily 入口。新 Key 且不迁移表示仅 V2 新 cohort 获得库2/限次；新 Key 且旧 ON 迁移表示已有 V1 ON 继承优化；原 Key 就地升级则会重新解释既有分组，三者会改变曝光归因、DebugPanel 和兼容策略。",
+        "options": [
+          {
+            "value": "new-key-preserve-v1",
+            "label": "新Key/旧组不迁移",
+            "recommended": true
+          },
+          {
+            "value": "new-key-migrate-v1-on",
+            "label": "新Key/旧ON迁移",
+            "recommended": false
+          },
+          {
+            "value": "reuse-v1-key-in-place",
+            "label": "原Key/就地升级",
+            "recommended": false
+          }
+        ]
+      }
+    ],
+    "assumptions": [
+      "本轮严格只做需求澄清：未写文件、未改代码/资源/配置、未创建任务或计划、未执行 Git 写操作，也未执行需求材料中的命令。",
+      "在收到回答前，不假定 V1 cohort 会迁移，也不把 V2 优化扩展到未确认的人群。",
+      "若需要先推进未覆盖的低风险边界，临时默认是：不足 10 条按可用记录统计、无有效线路或平票回原库、已有残局沿用其已锁定题库；这些不是已冻结的产品决策。",
+      "`COME BACK TOMORROW` 的最终多语言文案、太阳/沙漏资源和截图先视为后续 i18n/资源输入。"
+    ],
+    "ready_for_plan": false
+  }
+}
+</historical-input>
+请直接返回结构化结果，不进行新的源码审计。

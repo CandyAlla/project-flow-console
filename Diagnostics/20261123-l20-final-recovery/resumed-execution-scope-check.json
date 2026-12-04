@@ -1,0 +1,37 @@
+{
+  "task_id": "a708e124-d77d-4310-b298-399660397a4d",
+  "production_paths": [
+    "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.Shared.cs",
+    "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.cs",
+    "Assets/Scripts/MainGame/Core/Level13To20VictoryInterstitialPolicy.cs",
+    "Assets/Scripts/MainGame/Core/Level13To20VictoryInterstitialPolicy.cs.meta",
+    "Assets/Scripts/MainGame/Helpers/AdsHelper.Pawdoku.cs",
+    "Assets/Scripts/MainGame/Helpers/AdsHelper.ResultInterstitial.cs",
+    "Assets/Scripts/MainGame/Helpers/AdsHelper.cs",
+    "Assets/Scripts/MainGame/Helpers/EventHelper.cs",
+    "Assets/Scripts/MainGame/Runtime/Level13To20VictoryInterstitialCoordinator.cs",
+    "Assets/Scripts/MainGame/Runtime/Level13To20VictoryInterstitialCoordinator.cs.meta",
+    "Assets/Scripts/MainGame/Runtime/ResultFlowCoordinator.cs",
+    "Assets/Scripts/MainGame/Save/Level13To20VictoryInterstitialStateStore.cs",
+    "Assets/Scripts/MainGame/Save/Level13To20VictoryInterstitialStateStore.cs.meta",
+    "Assets/Scripts/MainGame/UI/DevTools/DebugPanel.cs"
+  ],
+  "production_changed_since_reviewed_candidate": [],
+  "head": "e8c8cf09c94462ffa31371c11d0ba7e1d285cda8",
+  "task_owned_count": 67,
+  "review_pending": true,
+  "manual_approved": false,
+  "files_added_by_resumed_execution": [
+    "Diagnostics/level13-20-victory-interstitial/resume-default-entry-counterexample.json",
+    "Diagnostics/level13-20-victory-interstitial/resume-diff-check.txt",
+    "Diagnostics/level13-20-victory-interstitial/resume-maintenance-attribution.json",
+    "Diagnostics/level13-20-victory-interstitial/resume-maintenance-scan.json",
+    "Diagnostics/level13-20-victory-interstitial/resume-net-changes.json",
+    "Diagnostics/level13-20-victory-interstitial/resume-source-review.json",
+    "Diagnostics/level13-20-victory-interstitial/resume-verify_first_session_interstitial.json",
+    "Diagnostics/level13-20-victory-interstitial/resume-verify_ios_inter_cap101.json",
+    "Diagnostics/level13-20-victory-interstitial/resume-verify_ios_min600_cap.json",
+    "Diagnostics/level13-20-victory-interstitial/resume-verify_level13_20_victory_interstitial.json"
+  ],
+  "original_failed_maintenance_retained": true
+}

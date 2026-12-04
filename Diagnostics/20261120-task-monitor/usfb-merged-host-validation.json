@@ -1,0 +1,306 @@
+{
+  "at": "2026-11-20T12:19:15.820497+08:00",
+  "python": "3.9.6 (default, May 22 2026, 11:13:45) \n[Clang 21.0.0 (clang-2100.1.1.101)]",
+  "launch_path": "/usr/bin:/bin",
+  "task_id": "2c378342-a2c0-4f0c-9261-60db58f630bf",
+  "classified": true,
+  "fresh": true,
+  "assessment": {
+    "kind": "unrelated_gameplay_host_projection_baseline",
+    "task_id": "2c378342-a2c0-4f0c-9261-60db58f630bf",
+    "basis": {
+      "worktree": "/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_us-fb-model-level-difficulty_2c378342",
+      "head": "94966a7e2cd5b1251cd90874e5867d7cf35d770e",
+      "code_digest": "f52124a5ce99092bc9cc336b0981505baf992860b63af8bb509b1133d34f7d24",
+      "plan_digest": "0a3a7fe404b445587862bbe817929bfdecee52c172f911adbd7594df49b75993",
+      "attachment_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    "runner_sha256": "ba67940337a4c68c3157815c98db4c618c1244bba070fdb03df65f79afc75c1b",
+    "input_manifest_digest": "bcfe11fc654203de9a54d89ac05db7d433d9ac2c0eb342d49ceab7d51e77c3d7",
+    "task_baseline": "70b1199841187012b3f9c24401b4d0f18ae44062",
+    "projection_baseline": "091038d224578d954ce129757099801df398e1c1",
+    "inheritance": {
+      "first_parent_commits": [
+        "94966a7e2cd5b1251cd90874e5867d7cf35d770e",
+        "76ebea8628348fdc963a5a968ea8a855bccd1897",
+        "b1435cee746cbd1b6b186aa59f9c6c442dcadbe0",
+        "615898a64051277f2dbd2db479be7b1233d58ef6",
+        "2414825a57d45821dc2f2827a910e8f66a1a29e2",
+        "2db4c0540dab4fbd8fa95d65e343e9fac2ce8f20"
+      ],
+      "merges": [
+        {
+          "commit": "94966a7e2cd5b1251cd90874e5867d7cf35d770e",
+          "first_parent": "76ebea8628348fdc963a5a968ea8a855bccd1897",
+          "incoming_parent": "ded95a62ed8e23bedae0c03e30dc765c90d9a6bf",
+          "merge_base": "615898a64051277f2dbd2db479be7b1233d58ef6",
+          "paths": [
+            "Assets/Scripts/MainGame/UI/Composition/GamePanelSessionRefresh.cs",
+            "Assets/Scripts/MainGame/UI/GamePanel.cs"
+          ],
+          "before": {
+            "Assets/Scripts/MainGame/UI/Composition/GamePanelSessionRefresh.cs": [
+              "100644",
+              "6ded70923d006e660dfb65fed2a114442aaebcbe"
+            ],
+            "Assets/Scripts/MainGame/UI/GamePanel.cs": [
+              "100644",
+              "50630bd2520643dabef3a827427374da8ef335c4"
+            ]
+          },
+          "inherited": {
+            "Assets/Scripts/MainGame/UI/Composition/GamePanelSessionRefresh.cs": [
+              "100644",
+              "17df7b0c910f9ed9cbe55e9856059eb951471f26"
+            ],
+            "Assets/Scripts/MainGame/UI/GamePanel.cs": [
+              "100644",
+              "29cf9dfeaf0687dd7a40c50a616a5ca57c713a14"
+            ]
+          }
+        }
+      ],
+      "tree_digests": {
+        "2414825a57d45821dc2f2827a910e8f66a1a29e2": "12e84b560982f1614fa2916302706299181a61e57c8f8b42480d34e5dc50db55",
+        "2db4c0540dab4fbd8fa95d65e343e9fac2ce8f20": "12e84b560982f1614fa2916302706299181a61e57c8f8b42480d34e5dc50db55",
+        "615898a64051277f2dbd2db479be7b1233d58ef6": "12e84b560982f1614fa2916302706299181a61e57c8f8b42480d34e5dc50db55",
+        "70b1199841187012b3f9c24401b4d0f18ae44062": "12e84b560982f1614fa2916302706299181a61e57c8f8b42480d34e5dc50db55",
+        "76ebea8628348fdc963a5a968ea8a855bccd1897": "12e84b560982f1614fa2916302706299181a61e57c8f8b42480d34e5dc50db55",
+        "94966a7e2cd5b1251cd90874e5867d7cf35d770e": "fb14fef080d5c768944752529ac475b1c824da976c5a02228032cf5ff20e16df",
+        "b1435cee746cbd1b6b186aa59f9c6c442dcadbe0": "12e84b560982f1614fa2916302706299181a61e57c8f8b42480d34e5dc50db55",
+        "ded95a62ed8e23bedae0c03e30dc765c90d9a6bf": "fb14fef080d5c768944752529ac475b1c824da976c5a02228032cf5ff20e16df"
+      }
+    },
+    "checks": [
+      {
+        "check_id": "USFB-X-HOST-PROJECTION",
+        "scope": "现有三宿主固定投影检查及本任务增量归属。",
+        "command": "env PATH=/Applications/Xcode.app/Contents/Developer/usr/bin:/opt/homebrew/bin:/usr/bin:/bin python3 -B Tools/verify_gameplay_host_compaction.py",
+        "signature": "8623628890d540c161ea8663d2728308433a15f7609730bc35be073ece28588c"
+      }
+    ],
+    "check_ids": [
+      "USFB-X-HOST-PROJECTION"
+    ],
+    "affected_paths": [
+      "Assets/Scripts/MainGame/Runtime/BoardView.cs",
+      "Assets/Scripts/MainGame/Runtime/Composition/BoardCellFeedback.cs",
+      "Assets/Scripts/MainGame/Runtime/Composition/BoardLocalEffects.cs",
+      "Assets/Scripts/MainGame/Runtime/Composition/BoardPaletteGeometry.cs",
+      "Assets/Scripts/MainGame/Runtime/Composition/BoardViewContracts.cs",
+      "Assets/Scripts/MainGame/Runtime/Composition/GameBoardRefresh.cs",
+      "Assets/Scripts/MainGame/Runtime/Composition/GameDebugActions.cs",
+      "Assets/Scripts/MainGame/Runtime/Composition/GameHostLifecycle.cs",
+      "Assets/Scripts/MainGame/Runtime/Composition/GameHudSessionBinding.cs",
+      "Assets/Scripts/MainGame/Runtime/Composition/GameLevelFlow.cs",
+      "Assets/Scripts/MainGame/Runtime/Composition/GameOperationFeedback.cs",
+      "Assets/Scripts/MainGame/Runtime/Composition/GameSessionBinding.cs",
+      "Assets/Scripts/MainGame/Runtime/Composition/GameTutorialActions.cs",
+      "Assets/Scripts/MainGame/Runtime/Composition/GameViewModules.cs",
+      "Assets/Scripts/MainGame/Runtime/GameView.cs",
+      "Assets/Scripts/MainGame/UI/Composition/BoardAnimalBindingsFactory.cs",
+      "Assets/Scripts/MainGame/UI/Composition/BoardPointerBindingsFactory.cs",
+      "Assets/Scripts/MainGame/UI/Composition/BoardRenderingBindingsFactory.cs",
+      "Assets/Scripts/MainGame/UI/Composition/GameBoardBindingsFactory.cs",
+      "Assets/Scripts/MainGame/UI/Composition/GameFeedbackBindingsFactory.cs",
+      "Assets/Scripts/MainGame/UI/Composition/GameHudBindingsFactory.cs",
+      "Assets/Scripts/MainGame/UI/Composition/GameInteractionBindingsFactory.cs",
+      "Assets/Scripts/MainGame/UI/Composition/GamePanelHudBindingsFactory.cs",
+      "Assets/Scripts/MainGame/UI/Composition/GamePanelModules.cs",
+      "Assets/Scripts/MainGame/UI/Composition/GamePanelPurchaseBinding.cs",
+      "Assets/Scripts/MainGame/UI/Composition/GamePanelResultFlow.cs",
+      "Assets/Scripts/MainGame/UI/Composition/GamePanelSessionBindingsFactory.cs",
+      "Assets/Scripts/MainGame/UI/Composition/GamePanelSessionRefresh.cs",
+      "Assets/Scripts/MainGame/UI/Composition/GamePanelTutorialFlow.cs",
+      "Assets/Scripts/MainGame/UI/Composition/GameResultBindingsFactory.cs",
+      "Assets/Scripts/MainGame/UI/Composition/GameToolBindingsFactory.cs",
+      "Assets/Scripts/MainGame/UI/GamePanel.cs"
+    ],
+    "observations": {
+      "current": {
+        "complete": false,
+        "error": "source differs from fixed baseline projection: Assets/Scripts/MainGame/Runtime/GameView.cs",
+        "frames": [
+          "audit",
+          "check"
+        ],
+        "differences": [
+          "Assets/Scripts/MainGame/Runtime/BoardView.cs",
+          "Assets/Scripts/MainGame/Runtime/Composition/BoardCellFeedback.cs",
+          "Assets/Scripts/MainGame/Runtime/Composition/BoardLocalEffects.cs",
+          "Assets/Scripts/MainGame/Runtime/Composition/BoardPaletteGeometry.cs",
+          "Assets/Scripts/MainGame/Runtime/Composition/BoardViewContracts.cs",
+          "Assets/Scripts/MainGame/Runtime/Composition/GameBoardRefresh.cs",
+          "Assets/Scripts/MainGame/Runtime/Composition/GameDebugActions.cs",
+          "Assets/Scripts/MainGame/Runtime/Composition/GameHostLifecycle.cs",
+          "Assets/Scripts/MainGame/Runtime/Composition/GameHudSessionBinding.cs",
+          "Assets/Scripts/MainGame/Runtime/Composition/GameLevelFlow.cs",
+          "Assets/Scripts/MainGame/Runtime/Composition/GameOperationFeedback.cs",
+          "Assets/Scripts/MainGame/Runtime/Composition/GameSessionBinding.cs",
+          "Assets/Scripts/MainGame/Runtime/Composition/GameTutorialActions.cs",
+          "Assets/Scripts/MainGame/Runtime/Composition/GameViewModules.cs",
+          "Assets/Scripts/MainGame/Runtime/GameView.cs",
+          "Assets/Scripts/MainGame/UI/Composition/BoardAnimalBindingsFactory.cs",
+          "Assets/Scripts/MainGame/UI/Composition/BoardPointerBindingsFactory.cs",
+          "Assets/Scripts/MainGame/UI/Composition/BoardRenderingBindingsFactory.cs",
+          "Assets/Scripts/MainGame/UI/Composition/GameBoardBindingsFactory.cs",
+          "Assets/Scripts/MainGame/UI/Composition/GameFeedbackBindingsFactory.cs",
+          "Assets/Scripts/MainGame/UI/Composition/GameHudBindingsFactory.cs",
+          "Assets/Scripts/MainGame/UI/Composition/GameInteractionBindingsFactory.cs",
+          "Assets/Scripts/MainGame/UI/Composition/GamePanelHudBindingsFactory.cs",
+          "Assets/Scripts/MainGame/UI/Composition/GamePanelModules.cs",
+          "Assets/Scripts/MainGame/UI/Composition/GamePanelPurchaseBinding.cs",
+          "Assets/Scripts/MainGame/UI/Composition/GamePanelResultFlow.cs",
+          "Assets/Scripts/MainGame/UI/Composition/GamePanelSessionBindingsFactory.cs",
+          "Assets/Scripts/MainGame/UI/Composition/GamePanelSessionRefresh.cs",
+          "Assets/Scripts/MainGame/UI/Composition/GamePanelTutorialFlow.cs",
+          "Assets/Scripts/MainGame/UI/Composition/GameResultBindingsFactory.cs",
+          "Assets/Scripts/MainGame/UI/Composition/GameToolBindingsFactory.cs",
+          "Assets/Scripts/MainGame/UI/GamePanel.cs"
+        ],
+        "host_lines": {
+          "GameView": 999,
+          "BoardView": 955,
+          "GamePanel": 752
+        }
+      },
+      "head": {
+        "complete": false,
+        "error": "source differs from fixed baseline projection: Assets/Scripts/MainGame/Runtime/GameView.cs",
+        "frames": [
+          "audit",
+          "check"
+        ],
+        "differences": [
+          "Assets/Scripts/MainGame/Runtime/BoardView.cs",
+          "Assets/Scripts/MainGame/Runtime/Composition/BoardCellFeedback.cs",
+          "Assets/Scripts/MainGame/Runtime/Composition/BoardLocalEffects.cs",
+          "Assets/Scripts/MainGame/Runtime/Composition/BoardPaletteGeometry.cs",
+          "Assets/Scripts/MainGame/Runtime/Composition/BoardViewContracts.cs",
+          "Assets/Scripts/MainGame/Runtime/Composition/GameBoardRefresh.cs",
+          "Assets/Scripts/MainGame/Runtime/Composition/GameDebugActions.cs",
+          "Assets/Scripts/MainGame/Runtime/Composition/GameHostLifecycle.cs",
+          "Assets/Scripts/MainGame/Runtime/Composition/GameHudSessionBinding.cs",
+          "Assets/Scripts/MainGame/Runtime/Composition/GameLevelFlow.cs",
+          "Assets/Scripts/MainGame/Runtime/Composition/GameOperationFeedback.cs",
+          "Assets/Scripts/MainGame/Runtime/Composition/GameSessionBinding.cs",
+          "Assets/Scripts/MainGame/Runtime/Composition/GameTutorialActions.cs",
+          "Assets/Scripts/MainGame/Runtime/Composition/GameViewModules.cs",
+          "Assets/Scripts/MainGame/Runtime/GameView.cs",
+          "Assets/Scripts/MainGame/UI/Composition/BoardAnimalBindingsFactory.cs",
+          "Assets/Scripts/MainGame/UI/Composition/BoardPointerBindingsFactory.cs",
+          "Assets/Scripts/MainGame/UI/Composition/BoardRenderingBindingsFactory.cs",
+          "Assets/Scripts/MainGame/UI/Composition/GameBoardBindingsFactory.cs",
+          "Assets/Scripts/MainGame/UI/Composition/GameFeedbackBindingsFactory.cs",
+          "Assets/Scripts/MainGame/UI/Composition/GameHudBindingsFactory.cs",
+          "Assets/Scripts/MainGame/UI/Composition/GameInteractionBindingsFactory.cs",
+          "Assets/Scripts/MainGame/UI/Composition/GamePanelHudBindingsFactory.cs",
+          "Assets/Scripts/MainGame/UI/Composition/GamePanelModules.cs",
+          "Assets/Scripts/MainGame/UI/Composition/GamePanelPurchaseBinding.cs",
+          "Assets/Scripts/MainGame/UI/Composition/GamePanelResultFlow.cs",
+          "Assets/Scripts/MainGame/UI/Composition/GamePanelSessionBindingsFactory.cs",
+          "Assets/Scripts/MainGame/UI/Composition/GamePanelSessionRefresh.cs",
+          "Assets/Scripts/MainGame/UI/Composition/GamePanelTutorialFlow.cs",
+          "Assets/Scripts/MainGame/UI/Composition/GameResultBindingsFactory.cs",
+          "Assets/Scripts/MainGame/UI/Composition/GameToolBindingsFactory.cs",
+          "Assets/Scripts/MainGame/UI/GamePanel.cs"
+        ],
+        "host_lines": {
+          "GameView": 999,
+          "BoardView": 955,
+          "GamePanel": 752
+        }
+      },
+      "task_start": {
+        "complete": false,
+        "error": "source differs from fixed baseline projection: Assets/Scripts/MainGame/Runtime/GameView.cs",
+        "frames": [
+          "audit",
+          "check"
+        ],
+        "differences": [
+          "Assets/Scripts/MainGame/Runtime/BoardView.cs",
+          "Assets/Scripts/MainGame/Runtime/Composition/BoardCellFeedback.cs",
+          "Assets/Scripts/MainGame/Runtime/Composition/BoardLocalEffects.cs",
+          "Assets/Scripts/MainGame/Runtime/Composition/BoardPaletteGeometry.cs",
+          "Assets/Scripts/MainGame/Runtime/Composition/BoardViewContracts.cs",
+          "Assets/Scripts/MainGame/Runtime/Composition/GameBoardRefresh.cs",
+          "Assets/Scripts/MainGame/Runtime/Composition/GameDebugActions.cs",
+          "Assets/Scripts/MainGame/Runtime/Composition/GameHostLifecycle.cs",
+          "Assets/Scripts/MainGame/Runtime/Composition/GameHudSessionBinding.cs",
+          "Assets/Scripts/MainGame/Runtime/Composition/GameLevelFlow.cs",
+          "Assets/Scripts/MainGame/Runtime/Composition/GameOperationFeedback.cs",
+          "Assets/Scripts/MainGame/Runtime/Composition/GameSessionBinding.cs",
+          "Assets/Scripts/MainGame/Runtime/Composition/GameTutorialActions.cs",
+          "Assets/Scripts/MainGame/Runtime/Composition/GameViewModules.cs",
+          "Assets/Scripts/MainGame/Runtime/GameView.cs",
+          "Assets/Scripts/MainGame/UI/Composition/BoardAnimalBindingsFactory.cs",
+          "Assets/Scripts/MainGame/UI/Composition/BoardPointerBindingsFactory.cs",
+          "Assets/Scripts/MainGame/UI/Composition/BoardRenderingBindingsFactory.cs",
+          "Assets/Scripts/MainGame/UI/Composition/GameBoardBindingsFactory.cs",
+          "Assets/Scripts/MainGame/UI/Composition/GameFeedbackBindingsFactory.cs",
+          "Assets/Scripts/MainGame/UI/Composition/GameHudBindingsFactory.cs",
+          "Assets/Scripts/MainGame/UI/Composition/GameInteractionBindingsFactory.cs",
+          "Assets/Scripts/MainGame/UI/Composition/GamePanelHudBindingsFactory.cs",
+          "Assets/Scripts/MainGame/UI/Composition/GamePanelModules.cs",
+          "Assets/Scripts/MainGame/UI/Composition/GamePanelPurchaseBinding.cs",
+          "Assets/Scripts/MainGame/UI/Composition/GamePanelResultFlow.cs",
+          "Assets/Scripts/MainGame/UI/Composition/GamePanelSessionBindingsFactory.cs",
+          "Assets/Scripts/MainGame/UI/Composition/GamePanelSessionRefresh.cs",
+          "Assets/Scripts/MainGame/UI/Composition/GamePanelTutorialFlow.cs",
+          "Assets/Scripts/MainGame/UI/Composition/GameResultBindingsFactory.cs",
+          "Assets/Scripts/MainGame/UI/Composition/GameToolBindingsFactory.cs",
+          "Assets/Scripts/MainGame/UI/GamePanel.cs"
+        ],
+        "host_lines": {
+          "GameView": 999,
+          "BoardView": 955,
+          "GamePanel": 751
+        }
+      }
+    },
+    "evidence": [
+      "服务端固定扫描器在 current、HEAD 和批准任务起点重现同一 GameView 投影首错；原检查仍为 failed。",
+      "40 个投影源码和 4 个检查器输入中，42 项保留批准任务起点内容；2 项变化沿完整第一父链证明仅从第二父提交原样继承，任务侧未改动，暂存区无对应改动。",
+      "32 项固定投影差异及原 GameView 首错在批准任务起点已存在；继承输入的功能正确性仍由本任务完整业务检查及独立 Review 判断。",
+      "三宿主实体行数仍低于 1000；本观察不批准新增宿主职责或替代本任务独立 Review。",
+      "原首错后的访问、Unity 元数据及前序迁移断言未执行，未宣称通过；业务检查和人工验收继续生效。"
+    ]
+  },
+  "tests": {
+    "command": "/Applications/Xcode.app/Contents/Developer/usr/bin/python3 -B -m unittest tests.test_baseline_host_projection_checks",
+    "passed": 20,
+    "status": "passed",
+    "elapsed_seconds": 35.958
+  },
+  "source_review": [
+    "GamePanelSessionRefresh gains only WarmColorFailed return-home gate.",
+    "GamePanel gains only WarmColorFailed open-failure callback.",
+    "Both changes originate wholly from second parent ded95a62ed8e23bedae0c03e30dc765c90d9a6bf; the first-parent task branch has no change since unique merge base.",
+    "Full protected input ancestry checked, including intermediate commits and reverts; unknown paths, first-error input, task edits, manual merge changes and executable inputs reject.",
+    "All immutable Git and freshness reads use --no-replace-objects consistently; real git-replace counterexample is rejected."
+  ],
+  "remaining": [
+    "Original fixed-projection failed remains failed; access, metadata and predecessor assertions after its first failure remain unexecuted.",
+    "Actual merged business behavior remains subject to current full required checks and independent Review.",
+    "No Unity/C#/native/build/device/upgrade acceptance executed."
+  ],
+  "files_changed": [
+    "baseline_host_projection_checks.py",
+    "tests/test_baseline_host_projection_checks.py"
+  ],
+  "source_hashes": {
+    "baseline_host_projection_checks.py": "e137aba073367f56339952d936392efa66d81924c9f07f681f130c2308067809",
+    "tests/test_baseline_host_projection_checks.py": "f4829582357284dea613eca5ddecc821abe8167dc906119289af7106291f9072"
+  },
+  "independent_review": {
+    "verdict": "pass",
+    "findings": [],
+    "artifact": "Diagnostics/20261120-task-monitor/usfb-host-independent-review.json",
+    "closed_findings": [
+      "USFB-HOST-IR-01",
+      "USFB-HOST-IR-02",
+      "USFB-HOST-IR-03"
+    ]
+  }
+}

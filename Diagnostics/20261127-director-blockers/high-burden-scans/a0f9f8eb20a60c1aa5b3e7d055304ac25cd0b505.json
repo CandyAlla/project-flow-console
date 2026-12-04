@@ -1,0 +1,101 @@
+{
+  "status": "MANUAL_UPGRADE_REQUIRED",
+  "severity": "RED",
+  "required_artifacts": {
+    "detailed_test_cases": "本次变更的详细测试用例：前置样本、逐步操作、精确预期、失败判据",
+    "multi_version_upgrade_review": "多版本升级 Review：历史版本/构建、字段差异、迁移路径、用例与审查结论",
+    "manual_upgrade_evidence": "候选包人工覆盖升级证据：执行人、实际结果、原题与进度前后对比"
+  },
+  "repo": "/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_high-burden-level-deferral_90ce1116",
+  "base": "a0f9f8eb20a60c1aa5b3e7d055304ac25cd0b505",
+  "head": null,
+  "scope": "base_to_worktree_including_untracked",
+  "changed_files": 114,
+  "findings": [
+    {
+      "path": "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.Shared.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/HighBurdenLevelPolicy.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/HighBurdenLevelSelection.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/ILevelSelectionScheme.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/LegacyLevelSelectionScheme.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/LegacySelectionPreparation.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/LegacySimilaritySelectionService.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/LevelSelectionService.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/NewUserReturnSavedLevelSelection.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/OpeningLevelSelection.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/R4ChainDeferralSelection.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/ReturningSavedLevelSelection.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelector.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/LevelTransitionCoordinator.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    }
+  ],
+  "limit": "只发现风险；不执行 Unity、不证明兼容、不审批人工结果、不自动接入 CI。"
+}

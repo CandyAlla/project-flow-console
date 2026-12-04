@@ -1,0 +1,367 @@
+{
+  "type": "object",
+  "properties": {
+    "summary": {
+      "type": "string",
+      "maxLength": 300,
+      "description": "面向非技术读者，不含代码标识符。最多三句，依次说明理解的需求、当前缺口、需要用户决定的事。"
+    },
+    "worktree_slug": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+){2,5}$",
+      "minLength": 5,
+      "maxLength": 42
+    },
+    "confirmed_facts": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "questions": {
+      "type": "array",
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string",
+            "description": "面向非技术读者，不含代码标识符。一道题只问一个业务决定。"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 150,
+            "description": "面向非技术读者，不含代码标识符。说明为什么需要确认这个决定。"
+          },
+          "options": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 3,
+            "items": {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string",
+                  "maxLength": 60,
+                  "description": "面向非技术读者，不含代码标识符。简短说明业务选择，不写实现方式。"
+                },
+                "recommended": {
+                  "type": "boolean"
+                },
+                "outcome": {
+                  "type": "string",
+                  "maxLength": 150,
+                  "description": "面向非技术读者，不含代码标识符。选这个之后玩家或产品能感知的具体结果。",
+                  "minLength": 1,
+                  "pattern": "\\S"
+                }
+              },
+              "required": [
+                "value",
+                "label",
+                "recommended",
+                "outcome"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "context": {
+            "type": "string",
+            "maxLength": 180,
+            "description": "面向非技术读者，不含代码标识符。一句话说明现在卡在哪。",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "recommended_reason": {
+            "type": "string",
+            "maxLength": 150,
+            "description": "面向非技术读者，不含代码标识符。解释推荐理由，无推荐项时可为空。"
+          },
+          "default_if_unsure": {
+            "type": "string",
+            "maxLength": 120,
+            "description": "面向非技术读者，不含代码标识符。说明拿不准时默认怎么走、之后能否更改；建议不等于用户已选择。"
+          }
+        },
+        "required": [
+          "id",
+          "question",
+          "reason",
+          "options",
+          "context",
+          "recommended_reason",
+          "default_if_unsure"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "assumptions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "面向非技术读者，明确列出暂按什么理解、影响什么；不得把阻塞或未确认的关键产品决定藏在假设里。"
+    },
+    "blocking_issues": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "尚未关闭的产品决策或实施前技术事实缺口；不得只写进 assumptions。先完成当前可用工具允许的只读核实，再记录仍无法解决的具体缺口。仅缺实现后的编译、真机或后台验收结果不属于实施前阻塞。 面向非技术读者，不含代码标识符；说明具体业务缺口。每条使用对应 blocked 技术核实项的 id 作前缀，正文用人话；代码位置仅保留在 evidence。仅待用户作出的产品决定优先写入 questions，不虚构技术证据。"
+    },
+    "technical_checks": {
+      "type": "array",
+      "description": "逐项记录本轮技术核实的结果。必须先实际执行当前可完成的只读核实，不能用下一步建议代替查证。没有技术核实事项时返回空数组。",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "verified",
+              "blocked",
+              "pending_verification"
+            ],
+            "description": "verified：实施所需事实已有证据；blocked：已完成可用只读核实，仍缺决定实施路径的事实，须同步写入 blocking_issues；pending_verification：实施路径已有依据，仅待实现后的验证，不代表运行验收已通过。"
+          },
+          "finding": {
+            "type": "string",
+            "minLength": 1
+          },
+          "evidence": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "实际查阅的代码路径、提交、官方资料或已有日志及其结论；blocked 项记录已尝试的查证和证据缺口。验证计划或用户同意核实不能代替技术事实证据。"
+          },
+          "next_action": {
+            "type": "string",
+            "description": "blocked 项说明缺少的最小外部输入或权限及下一步；pending_verification 项说明验证方式和通过标准；verified 项可以为空。不得将本轮可完成的只读查证留给用户或下一轮。"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 60,
+            "description": "面向非技术读者，不含代码标识符。技术核实的人话标题。",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "plain_finding": {
+            "type": "string",
+            "maxLength": 150,
+            "description": "面向非技术读者，不含代码标识符。一句话说明结论，完整说明仍保留在 finding。",
+            "minLength": 1,
+            "pattern": "\\S"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "finding",
+          "evidence",
+          "next_action",
+          "title",
+          "plain_finding"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "ready_for_plan": {
+      "type": "boolean",
+      "description": "产品问题及当前已知的实施前技术事实已收敛，可以生成实施方案。questions、blocking_issues 非空或有 blocked 技术核实项时必须为 false；仅待实现后验证不要求为 false。"
+    },
+    "rule_contract": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rules",
+        "checks"
+      ],
+      "description": "Proposed cumulative task rules and check intent, never confirmation or execution evidence. Preserve previous IDs; omitted rules/checks carry forward. Replacing a rule requires supersedes and a source explanation; changing the same ID requires an updated source explanation.",
+      "properties": {
+        "rules": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "statement",
+              "applies_to",
+              "excludes",
+              "expected_behavior",
+              "source",
+              "supersedes"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+              },
+              "statement": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4000
+              },
+              "applies_to": {
+                "type": "array",
+                "maxItems": 32,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4000
+                }
+              },
+              "excludes": {
+                "type": "array",
+                "maxItems": 32,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4000
+                }
+              },
+              "expected_behavior": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4000
+              },
+              "source": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4000,
+                "description": "User wording or code/source reference and any change explanation. This is provenance, not server-observed verification evidence."
+              },
+              "supersedes": {
+                "type": "array",
+                "maxItems": 100,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+                }
+              }
+            }
+          }
+        },
+        "checks": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "check_id",
+              "rule_ids",
+              "scope",
+              "phase",
+              "required",
+              "pass_criteria",
+              "input_dependencies",
+              "baseline_policy"
+            ],
+            "properties": {
+              "check_id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+              },
+              "rule_ids": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 100,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+                }
+              },
+              "scope": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4000
+              },
+              "phase": {
+                "type": "string",
+                "enum": [
+                  "implementation",
+                  "acceptance"
+                ]
+              },
+              "required": {
+                "type": "boolean"
+              },
+              "pass_criteria": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4000
+              },
+              "input_dependencies": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "paths",
+                      "complete"
+                    ],
+                    "properties": {
+                      "paths": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 128,
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 1024
+                        }
+                      },
+                      "complete": {
+                        "type": "boolean"
+                      }
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Complete approved file/directory dependencies of this check, including its checker, configuration, resources and consumers. Paths are exact repository-relative paths; directories include ignored and new files recursively. null or complete=false keeps whole-worktree freshness. Never narrow inputs merely to avoid a failing/stale result."
+              },
+              "baseline_policy": {
+                "type": "string",
+                "enum": [
+                  "block",
+                  "record_if_unchanged"
+                ],
+                "description": "Default block. record_if_unchanged applies only to optional deterministic local checks with complete approved input_dependencies, including the checker and every input. Server comparison against the fixed pre-implementation baseline may record unchanged failures separately, never as passed. Required implementation and acceptance checks cannot use this exclusion; external/runtime inputs are not covered."
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "required": [
+    "summary",
+    "worktree_slug",
+    "confirmed_facts",
+    "questions",
+    "assumptions",
+    "blocking_issues",
+    "technical_checks",
+    "ready_for_plan",
+    "rule_contract"
+  ],
+  "additionalProperties": false
+}

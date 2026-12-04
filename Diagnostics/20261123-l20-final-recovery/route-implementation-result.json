@@ -1,0 +1,37 @@
+{
+  "agent": "/root/implement_verify_review_recovery",
+  "finished_at": "2026-11-23T10:28:01.989568+08:00",
+  "status": "implemented_and_tested_pending_independent_review_and_reload",
+  "files": {
+    "blocker_recovery.py": "fb53bdcf6836f0798f9783acb5d4376b91ee4a243d5bf15b8e4ef5e4fdc4ada4",
+    "recovery_choices.py": "21922acb1fc5531cf92e1d842b0b70dfe8ee1afe341de50cd1af6710289bd451",
+    "server.py": "7553ac8a6342ad35c42662c27bbad221a79806f6fd6b0ca2ef942b5798ec8b12",
+    "tests/test_recovery_choices_flow.py": "268e752b78e4441b90e1e26cc7f5b956616efb5476b305af066f6fcb061ab44d",
+    "tests/test_verify_review_recovery.py": "ac54d15bd242f5bf2f484b3efe4427dc8814e7390b68ba09e8678dbb62e75b3d"
+  },
+  "changes": [
+    "Explicit verify is generation-scoped read-only intent, held outside implementation and automatic repair fallback",
+    "Retained needs_fix findings enter current recheck and originals with stable IDs; full Review bound in recheck fingerprint",
+    "Current command receipts, delivery checks and normal independent Review remain required",
+    "Blocker recheck and Review transport retries retain read-only semantics",
+    "Late hold respects generation, pause, cancellation, shutdown, disabled state and approval"
+  ],
+  "tests": {
+    "test_verify_review_recovery.py": 11,
+    "test_recovery_choices_flow.py": 25,
+    "test_blocker_recovery.py": 24,
+    "test_recheck_fresh_verification.py": 11,
+    "test_recovery_choices_ui.py": 15,
+    "test_review_recovery.py": 16,
+    "test_blocker_recovery_transport.py": 2
+  },
+  "unique_tests_passed": 104,
+  "test_runs_note": "New suite first 9 passed together; final transport 2 and expanded late-hold test passed in targeted final run. Other listed suites each passed in full. git diff --check passed.",
+  "no_actions": [
+    "No task runtime state edited",
+    "No worker restart or task launch",
+    "No game source edits",
+    "No Git staging or commit"
+  ],
+  "api": "POST /api/projects/pawdoku/tasks/<id>/execute with recoveryChoice {id:verify,revision:execution.recoveryChoices.revision} from fresh GET; choices array key is options."
+}

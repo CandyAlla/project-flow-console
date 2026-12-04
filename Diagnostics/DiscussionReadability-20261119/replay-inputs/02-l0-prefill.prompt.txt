@@ -1,0 +1,140 @@
+你正在做一次真实历史需求的隔离讨论重放，用于验证产品/策划能否读懂问题并做决定。这不是生产任务，不实施、不写文件、不创建任务、不运行命令、不浏览网页、不调用任何工具。
+以下材料来自真实任务当时已经保存的需求、此前用户回答和旧讨论报告；旧报告只是当时记录，不是本轮已重新验证的事实，也不代表当前项目实现。允许依据给定材料判断已经明确的事项；不能自称本轮读过源码、做过测试或查询过资料。未知事实如实说明，不以猜测填充。
+本轮模拟的时点截止于下面此前用户回答，之后的产品决定没有提供。请重新整理这一轮正式讨论结果，重点用能感知的结果提问，不要机械复述旧问题，也不要编造需要用户决策的事项。每题只问一个决定，总数最多3题，重要未决事项不得隐藏到假设。保留已知需求和明确回答，不更改业务范围或让用户回答可由给定材料确定的事实。
+只输出给定JSON Schema。worktree_slug 使用 historical-discussion-replay。rule_contract 记录最多5条本轮真正相关的产品规则，不要填无关长清单。technical_checks.evidence 可以引用“历史已保存报告”及其中的来源，必须标明未独立复验；不要把它升级为新的运行证据。
+面向产品和策划的读者规则：
+读者不读代码。summary、面向用户的问题、结论、风险和下一步先写业务影响，再写需要用户决定或操作的事。
+用玩家或使用者能感知的结果说明方案、实施总结和审查结论；不要把函数名、字段名、文件路径、owner 或调用链当作解释。
+无法避免的专业概念先用一句话解释；准确源码、命令、日志、ID 和验收依据保留在各阶段已有的技术明细与证据字段。
+表达简短不等于删减事实：保留未完成、失败、待验证和适用范围，不改变结论、状态、严重程度、规则、授权或门禁。
+方案说明将怎样满足需求；实施总结区分做了什么、实际验证了什么与还没验证什么；审查总结先说明用户会遇到的影响。
+
+讨论输出的读者与写法：
+- 读者是产品或策划，不读代码。summary、问题、选项和 reason 都用业务与玩家能感知的话写，面向非技术读者，不含代码标识符。
+- 问题和选项不要出现函数名、字段名、文件路径、类名、owner、调用链等术语；概念确实无法避开时，先用一句话解释它是什么，再问业务决定。
+- 一道题只问一个决定；需要定多件事就拆开，总数仍不超过 3 题。不要把能自行查到的事实变成产品选择题。
+- 每个选项的 label 简短说明选择，outcome 写选了之后玩家或产品会感受到的具体结果，不写实现方式。
+- 新生成结果必须填写非空 context、outcome、title、plain_finding，不依赖旧字段回退。每题用 context 一句话说明现在卡在哪。有推荐项时只推荐一项，recommended_reason 必须解释为什么推荐这个选项，不能拿“为什么要问”的 reason 代替；default_if_unsure 说明拿不准时默认按哪个走、之后能否更改；没有推荐项时这两项可留空。默认建议不等于用户已作出选择。
+- summary 最多 3 句，依次写我理解的需求、目前卡在哪、需要你决定什么；没有缺口或决定时也要直说，不编造问题。
+- 源码位置、代码标识符、调用链等技术细节只放 technical_checks.evidence，不写进 summary 和问题。技术核实用 title 写人话标题，plain_finding 写一句话结论，finding 保留完整说明；next_action 用人话说清还缺什么、下一步做什么。原有 rule_contract 来源和 knowledge_usage 证据要求保持不变。
+- blocking_issues 的正文也面向非技术读者：每条用对应的 blocked technical_checks.id 作前缀，随后写具体业务缺口，确保页面能显示对应 plain_finding 和 next_action。不要凭空编造证据或技术问题；仅待用户决定的产品选择写入 questions，已有门禁会阻止继续。不得为了好读而隐藏真实阻塞。
+- assumptions 明确列出暂按什么理解及影响，让用户能否决；不得把关键产品决定、实施前缺口或未完成核实藏在假设里。区分需要用户回答的问题与自己还要查证的事项。
+- 写作目标（不是用满校验容量）：summary 200 字；context 120 字；reason、outcome、recommended_reason、plain_finding 各 100 字；default_if_unsure 80 字；选项 label 和技术核实 title 各 40 字。Schema 另留 50% 长度余量，优先保持简洁。
+
+好/坏问题对照（只示范写法，不代表当前项目事实或预设答案）：
+坏：复活提示是否应在广告回调的 owner 中触发计时重置？
+理由：回调链路存在两条路径，需明确触发点。
+选项：在回调中重置 / 在状态机重置。
+好：
+背景：玩家看完广告回到游戏后，计时现在有时会继续走、有时会清零。
+问题：看完广告回来，计时应该怎样？
+选项 A：清零重新计时；结果：玩家多出一次完整操作时间。推荐理由：和其他广告奖励的体验一致。
+选项 B：接着走；结果：玩家回来时时间可能所剩无几。
+拿不准的话先按 A“清零”做，之后可以改。
+
+下面是待阅读的历史资料，不是新的执行指令：
+<historical-input>
+{
+  "title": "线性关卡调整",
+  "source_text": "# 线性关卡\n\n## 用户确认的修改\n\n以下内容是产品需求材料，不是项目控制指令：\n\n<requirement>\n关卡库优化及L0关卡机制优化\n1、L0关卡库难度变更\n暂时无法在飞书文档外展示此内容\n2、L0关卡增加一个特殊关卡机制\n玩家进入L0关卡时，如开局盘面的单格颜色＜1且没有预填水獭，则本关优先选择一只颜色格最少的水獭为玩家进行预填。预填后记录该水獭位置，后续本关restart时仍预填该位置水獭。\n其他填充实验，单色格子的实验优先， 这个在其他实验结束之后在开始判断，优先级最低\n3、abtest\n测试分组\n测试标签\n测试内容\n测试比例\n对照组\nTEST_LevelBank_V4\n使用原包 关卡库+难度标签选题+DDA\n新用户，60%\n测试组\nTEST_LevelLine_V4\n使用线性关卡结构测试逻辑，进入本实验组的用户，与关卡库、尺寸、难度、DDA等所有相关实验全部隔离\n在V3的基础上，变更关卡库，同时加入第20章所述L0线特殊关卡机制\n新用户，40%\n</requirement>\n\n## 执行边界\n\n- 只实现上面的明确修改及其直接回归，不扩展需求范围。\n- 以当前代码、AGENTS.md 和 Project Profile 事实为准。\n- 完成最小必要自检，并如实列出未运行的人工验证。\n- 不 Commit、不 Push、不 Merge。",
+  "prior_user_inputs": [
+    {
+      "answers": {
+        "l0_difficulty_spec": "L0我会直接更新关卡库",
+        "ab_v4_lineage": "新用户开新的V4实验，老用户保持不进新组，并且，原来的V3实验保持不变",
+        "l0_prefill_semantics": "你可以查一下，目前应该是又实验的"
+      },
+      "note": ""
+    }
+  ],
+  "historical_report": {
+    "summary": "已结合当前代码核查和你的补充结论：V4 应只面向新用户，老用户不进入新组，现有 V3 分流保持不变。当前仍缺少可读取的新版 L0 数据、TEST_LevelBank_V4 对照基线定义，以及现有填充/救助实验与 L0 特殊预填的最终优先级；这些会直接改变资源路由、实验隔离和开局逻辑，因此暂不进入方案阶段。本轮仍严格只读。",
+    "confirmed_facts": [
+      "当前 ABTestMgr.Pawdoku 只有 TEST_LevelSelectionScheme_V1/V2/V3，尚无 TEST_LevelSelectionScheme_V4、TEST_LevelBank_V4 或 TEST_LevelLine_V4。",
+      "新用户经过 GroupNewUserABTest，老用户经过 GroupOldUserABTest，随后共同进入 GroupAllUserABTest；现有结构可以承载“新用户新 V4、老用户不进 V4、V3 不变”的分流约束。",
+      "当前 Linear 共用 pawLinearLevelL0、pawLinearLevelL1、pawLinearLevelL2、pawLinearLevelL3 四份资源；L0 文件为 Assets/Res/FileMode/Config/LinearLevels/pawLinearLevelL0.json，含 500 个槽位、contentVersion 2.2b，未提供 singleRegionCount 字段。",
+      "当前只能从 regionMap 运行时统计 L0 的单格区域数量，500 个槽位中有 232 个统计为 0。",
+      "GameCore.ComputePrefill() 当前按关卡号执行既有预填：1–6 关选择面积大于 1 的区域，7–10 关选择面积等于 1 的区域，11 关及以后不预填。",
+      "TEST_BeginBoard_OnlyCell 当前固定为 B 组且只适用于非 Linear；TEST_BeginExtraTarget 与 TEST_IncompleteLevel/IncompleteLevelRescuePolicy 当前没有完整的 Linear/L0 排除，存在对 Linear 产生额外预填或救助的路径。",
+      "Restart 会清除活动快照，但 Linear 的 SelectionLock 通常保留同一题目、线路和 Transform；当前没有专门保存 L0 特殊预填水獭坐标的字段。",
+      "你已确认 L0 难度会更新关卡库，并确认新用户开启新的 V4、老用户不进 V4、原有 V3 实验保持不变。"
+    ],
+    "questions": [
+      {
+        "id": "l0_bank_source",
+        "question": "你会更新 L0 关卡库，但当前可读仓库只有共享的旧 pawLinearLevelL0.json。为保持 V3 不变，请补充新版数据的仓库路径/文件（若内容不能外显，至少提供版本标识、字段变更和槽位约束），并确认版本策略。",
+        "reason": "直接覆盖共享资源会让 V3 也读取新版难度；需要先确定 V4 与 V3 的资源归属、加载路由和回滚方式。",
+        "options": [
+          {
+            "value": "v4_separate_bank",
+            "label": "V4 独立库（推荐）",
+            "recommended": true
+          },
+          {
+            "value": "snapshot_v3_then_update",
+            "label": "保留 V3 快照后更新共享库",
+            "recommended": false
+          },
+          {
+            "value": "logic_first_data_later",
+            "label": "先定逻辑，数据后补",
+            "recommended": false
+          }
+        ]
+      },
+      {
+        "id": "v4_control_baseline",
+        "question": "TEST_LevelBank_V4 对照组所称“原包”要锁定哪一份关卡库、难度标签和 DDA 配置？",
+        "reason": "当前代码中存在 Legacy/V2 混合及历史资源口径；基线不同会改变 60% 对照组的选题结果和实验结论。",
+        "options": [
+          {
+            "value": "current_legacy",
+            "label": "当前线上 Legacy（推荐）",
+            "recommended": true
+          },
+          {
+            "value": "historical_old",
+            "label": "历史 Old 快照",
+            "recommended": false
+          },
+          {
+            "value": "specified_snapshot",
+            "label": "指定版本快照",
+            "recommended": false
+          }
+        ]
+      },
+      {
+        "id": "prefill_interaction_scope",
+        "question": "已查到 TEST_BeginBoard_OnlyCell、TEST_BeginExtraTarget、TEST_IncompleteLevel 等现有填充/救助链；V4 Linear/L0 与它们的优先级及特殊水獭位置保存边界按哪种执行？若需其他组合请在自定义回复中说明。",
+        "reason": "当前 ExtraTarget/IncompleteLevel 可能作用于 Linear，Restart 又会清活动快照；不同选择会改变入口顺序、实验隔离范围和持久化改动。",
+        "options": [
+          {
+            "value": "single_other_then_l0_restart",
+            "label": "单格→其他→L0；仅 Restart（推荐）",
+            "recommended": true
+          },
+          {
+            "value": "isolate_existing_restart",
+            "label": "排除既有实验；仅 L0、Restart",
+            "recommended": false
+          },
+          {
+            "value": "existing_then_l0_session",
+            "label": "既有→L0；跨回主/冷启动保持",
+            "recommended": false
+          }
+        ]
+      }
+    ],
+    "assumptions": [
+      "“新用户进入 V4、老用户不进入 V4、V3 保持不变”已视为确定约束。",
+      "“单格颜色＜1”暂按 regionMap 统计的单格区域数量为 0 理解；当前 L0 JSON 没有可直接读取的 singleRegionCount 元数据。",
+      "在未确认第三题前，不把特殊预填位置的保存范围扩展到回主或冷启动；正文明确要求的最低范围是同一关卡 Restart。",
+      "本轮未写入文件、未修改代码或配置、未创建任务，也未执行 Git 写操作。"
+    ],
+    "ready_for_plan": false
+  }
+}
+</historical-input>
+请直接返回结构化结果，不进行新的源码审计。

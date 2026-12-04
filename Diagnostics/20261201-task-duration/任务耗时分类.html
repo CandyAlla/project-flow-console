@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pawdoku 任务耗时分类与修改建议 · ProjectFlowConsole</title>
+  <style>
+    :root{color-scheme:light;--paper:#faf9f5;--ink:#182e30;--muted:#4d6061;--accent:#006c61;--rule:#cdd5ce;--tint:#e7efea}
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.65 "Source Sans 3","PingFang SC","Microsoft YaHei",system-ui,sans-serif}
+    main{max-width:1020px;margin:auto;padding:30px 48px 52px}
+    p,h1,h2,h3,figure{margin:0}
+    .mast{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid var(--ink);padding-bottom:13px;color:var(--muted);font-size:13px;font-weight:600}
+    .hero{display:grid;grid-template-columns:1fr auto;align-items:center;gap:36px;padding:35px 0}
+    h1,h2,h3{line-height:1.32;text-wrap:balance}
+    h1{font-size:clamp(30px,4.5vw,48px);letter-spacing:-.045em}
+    .hero p{margin-top:12px;max-width:37em;color:var(--muted)}
+    .metric{padding-left:26px;border-left:2px solid var(--accent);white-space:nowrap}
+    .metric small{display:block;color:var(--muted);font-size:13px}
+    .metric strong{color:var(--accent);font-size:38px;line-height:1.4;font-variant-numeric:tabular-nums}
+    .metric strong span{font-size:18px;margin:0 .16em}
+    h2{font-size:23px;letter-spacing:-.03em}
+    .comparison{border-top:2px solid var(--ink)}
+    .colhead,.row{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(120px,.85fr) minmax(94px,.43fr);column-gap:24px;align-items:center}
+    .colhead{border-bottom:1px solid var(--rule);padding:12px 0;color:var(--muted);font-size:13px;font-weight:600}
+    .row{border-bottom:1px solid var(--rule);padding:17px 0}
+    .row h3{font-size:19px}.row p{margin-top:3px;font-size:14px;color:var(--muted)}
+    .row .quick-fix{color:var(--ink)}.quick-fix strong{color:var(--accent)}
+    .pct,.median{font-variant-numeric:tabular-nums}.pct{color:var(--accent);font-weight:700;font-size:19px}
+    .track{height:5px;background:#dce4dd;margin-top:4px;border-radius:1px}
+    .track i{display:block;width:var(--w);height:100%;background:var(--accent)}
+    .median,.colhead span:last-child{text-align:right}.median{font-weight:650}
+    .mobile-label{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+    .note{font-size:13px;color:var(--muted);margin-top:9px}
+    .response .gain{margin-top:6px}.response .gain strong{color:var(--ink)}
+    .estimate{margin:30px 0;border-top:2px solid var(--ink);padding-top:17px}
+    .estimate>p{max-width:49em;margin-top:8px}
+    .estimate form{margin:14px 0;padding:14px 16px;background:var(--tint)}
+    .inputs{display:flex;flex-wrap:wrap;gap:12px 24px}
+    .inputs label{font-size:14px;color:var(--muted)}
+    .inputs input{display:block;font:inherit;font-size:16px;width:5em;margin-top:3px;padding:3px 7px;color:var(--ink);border:1px solid #789789;border-radius:3px;background:var(--paper)}
+    .estimate output{display:block;margin:14px 0 4px;font-weight:700;color:var(--accent)}
+    .wait-actions{margin:12px 0 18px;padding-left:1.5em;max-width:49em}.wait-actions li{margin:8px 0;padding-left:.2em}
+    .wait-budget h3{font-size:17px;margin:15px 0 8px}.wait-table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums}
+    .wait-table th,.wait-table td{padding:7px 5px;border-bottom:1px solid var(--rule);text-align:right}.wait-table th:first-child{text-align:left}
+    .wait-table thead{color:var(--muted);background:var(--tint)}.wait-table strong{color:var(--accent)}
+    @media(max-width:480px){.wait-table{font-size:13px}.wait-table td,.wait-table th{padding:6px 3px}}
+    .cases{margin:34px 0 24px}
+    .intro{max-width:46em;margin:7px 0 16px;color:var(--muted);font-size:15px}
+    .case-group{margin:26px 0;scroll-margin-top:12px}
+    .case-group>h3{font-size:17px;line-height:1.6;color:var(--accent);border-bottom:2px solid var(--accent);padding-bottom:6px}
+    .pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.13fr);gap:26px;align-items:start;padding:16px 0;border-bottom:1px solid var(--rule)}
+    .situation h4{font-size:17px;line-height:1.45;margin:0 0 5px}
+    .situation p,.response p{font-size:14px;line-height:1.65}
+    .situation p,.verify{color:var(--muted)}.evidence{font-size:13px}
+    .response{padding-left:14px;border-left:2px solid var(--rule)}
+    .response strong{margin-right:.7em;color:var(--accent)}.response .verify{margin-top:7px}.response .verify strong{color:var(--muted)}
+    .other{border-top:1px solid var(--ink);padding-top:18px}
+    a{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+    .action-link{display:inline-block;margin-top:4px;font-size:13px}
+    details{border-top:1px solid var(--rule);padding:12px 0;color:var(--muted);font-size:14px}
+    summary{width:fit-content;cursor:pointer;color:var(--ink);font-weight:650}
+    details p{max-width:58em;margin-top:9px}
+    :focus-visible{outline:3px solid var(--accent);outline-offset:4px}
+    @media(max-width:720px){
+      main{padding:20px 22px 32px}.hero{grid-template-columns:1fr;gap:15px;padding:25px 0}
+      .metric{display:flex;align-items:baseline;flex-wrap:wrap;gap:8px;padding-left:12px}.metric strong{font-size:25px}.metric strong span{font-size:14px}
+      .colhead{display:none}.row{grid-template-columns:1fr 1fr;row-gap:7px;column-gap:20px;padding:14px 0}.what{grid-column:1/-1}
+      .mobile-label{position:static;width:auto;height:auto;overflow:visible;clip-path:none;font-size:12px;font-weight:400;color:var(--muted);margin-right:5px}.pct{font-size:16px}
+      .row p{margin-top:4px}.pair{grid-template-columns:1fr;gap:8px}.cases{margin-top:24px}.response{background:var(--tint);padding:10px 12px;border:0}
+    }
+    @media(max-width:400px){main{padding-left:16px;padding-right:16px}.mast{font-size:12px}.row{column-gap:10px}.row h3{font-size:17px}}
+    @media print{
+      @page{margin:13mm}body{background:white;color:black;font-size:10pt}main{padding:0;max-width:none}
+      .hero{padding:15px 0}.row{padding:9px 0}.pair,.row{break-inside:avoid}
+      .cases{margin-top:18px}.case-group>h3{break-after:avoid}.pair{padding:8px 0}.evidence,.action-link{display:none}
+      .track{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="mast"><span>ProjectFlowConsole · Pawdoku</span><time datetime="2026-12-02">更新于 2026 年 12 月 2 日</time></div>
+    <div class="hero">
+      <div><h1>任务耗时的四个去向</h1><p>扣除 Mac 休眠后，<strong>阶段之间的等待、交接与本地处理</strong>占时最多，其次是实施与返修。以下统计覆盖 11 月 25–27 日创建并已走到可交接阶段的 12 项任务。</p></div>
+      <div class="metric"><small>建单至可交接 · 清醒耗时中位数</small><strong>4<span>小时</span>13<span>分</span></strong></div>
+    </div>
+  </header>
+
+  <section class="comparison" aria-label="四类清醒耗时比较">
+    <div class="colhead" aria-hidden="true"><span>时间去向</span><span>占累计清醒时间</span><span>每项中位数</span></div>
+    <div class="row">
+      <div class="what"><h3>阶段间等待、交接与本地处理</h3><p>包括等待产品答复、阻塞处理、准备工作树，以及其他没有 AI 调用记录的间隔。</p><p class="quick-fix"><strong>修改建议</strong>　旧检查与已批准方案冲突时及时更正；缺技术证据时，在首次发现缺口就派发取证或独立审查。</p><a class="action-link" href="#wait-budget">查看把等待中位数压到 75 或 68 分钟的条件</a></div>
+      <div><div class="pct"><span class="mobile-label">占比</span>37.7%</div><div class="track" aria-hidden="true"><i style="--w:94.25%"></i></div></div>
+      <div class="median"><span class="mobile-label">中位数</span>84 分钟</div>
+    </div>
+    <div class="row">
+      <div class="what"><h3>实施与返修</h3><p>首次实施占 14.7%，后续实施占 13.3%。后续工作包括修复审查发现的问题、补做检查和补充证据。</p><p class="quick-fix"><strong>修改建议</strong>　复用仍有效的检查记录，超时后从上轮已完成的修改继续。</p><a class="action-link" href="#repair">查看首次实施、补证和返修的各项建议</a></div>
+      <div><div class="pct"><span class="mobile-label">占比</span>28.0%</div><div class="track" aria-hidden="true"><i style="--w:70%"></i></div></div>
+      <div class="median"><span class="mobile-label">中位数</span>64 分钟</div>
+    </div>
+    <div class="row">
+      <div class="what"><h3>需求澄清与方案</h3><p>讨论、核对规则占 12.2%，生成完整方案占 9.4%。两步都可能读取需求和源码。</p><p class="quick-fix"><strong>修改建议</strong>　带入已确认的答复和资料版本，范围清楚的小改动生成轻量执行单。</p><a class="action-link" href="#plan">查看澄清、取材和方案分流的各项建议</a></div>
+      <div><div class="pct"><span class="mobile-label">占比</span>21.6%</div><div class="track" aria-hidden="true"><i style="--w:54%"></i></div></div>
+      <div class="median"><span class="mobile-label">中位数</span>59 分钟</div>
+    </div>
+    <div class="row">
+      <div class="what"><h3>独立代码审查与阻塞复核</h3><p>审查代码、核实旧检查为何失败，以及现有证据是否足以继续。审查后实际修改代码的时间归入实施与返修。</p><p class="quick-fix"><strong>修改建议</strong>　保留独立审查，按具体发现复审；对历史失败只补缺少的对照证据。</p><a class="action-link" href="#review">查看独立审查和阻塞复核的各项建议</a></div>
+      <div><div class="pct"><span class="mobile-label">占比</span>12.6%</div><div class="track" aria-hidden="true"><i style="--w:31.5%"></i></div></div>
+      <div class="median"><span class="mobile-label">中位数</span>21 分钟</div>
+    </div>
+    <p class="note">横条刻度为 0–40%。占比以 12 项任务的累计清醒时间为分母，四舍五入后合计 99.9%。各类中位数分别计算。</p>
+  </section>
+
+  <section class="estimate wait-budget" id="wait-budget" aria-labelledby="wait-title">
+    <h2 id="wait-title">84 分钟的等待，可以压到多少？</h2>
+    <p><strong>12 月 1 日晚的实测</strong>　同一个免费激励任务两次自动派发独立审查。首次接手旧阻塞后 15 秒派审。返修后，21:25:07 记入新的阻塞，30 秒后派审；21:37:35 登记证据，20 秒后开始复核。交付审查发现一次保存失败可能误扣免费福利，经过返修和复审，任务在 21:54 到达可提交阶段。真机复验仍待打包。<a href="../../.runtime/pawdoku/tasks/ff6c88f4-34f0-4047-85b1-0da33cab6bc0/task.json">查看这项任务的原始时间线</a></p>
+    <p><strong>12 月 2 日进度</strong>　昨晚 22:26，执行服务已加载交接分段计时、首次缺证派审、旧检查自动更正和轻量执行单。上面的 30 秒、11 分 58 秒和 20 秒来自旧任务的真实事件，新计时面板可按同一检查和代码版本还原这三段。截至今早 10:28，110 项任务中最新建单仍在 11 月 27 日。交接计时和轻量分流仍待上线后的自然样本，84 分钟的原批次等待中位数尚无新批次可比。<a href="handoff-timing-live.json">上线与计时回执</a></p>
+    <p><strong>下一项优先改首次澄清。</strong> 首轮逐题查过需求、已有答复和相关代码后，若剩余事项都只能由产品决定，就一次列出并等答复。技术或规则仍有疑点时，仅续查对应问题。历史 7 项任务共有 10 轮追加澄清没有新增用户答复，累计约 90 个清醒分钟；每确认能完整省掉一轮，按历史中位约省 8 分钟。验收时把首轮新增的查证时间一起算入净收益。<a href="#clarification-next">查看两个对照案例与验收条件</a></p>
+    <p><strong>建议把证据准备提前。</strong>12 项任务累计约 1,252 个无 AI 调用的清醒分钟。其中 865 分钟落在阻塞复核结束后，321 分钟落在讨论或规则澄清结束后，其余约 66 分钟。这些是按上一轮活动划分的间隔。12 次从开始准备工作树到创建并绑定方案，中位约 14 秒、合计约 3 分钟。优先处理技术阻塞和证据交接。</p>
+    <p>逐段核对后，最值得试的是 5 项任务里的 7 段长间隔：4 段以检测到新证据结束，合计 328.7 分钟；3 段以补充独立技术审查材料结束，合计 171.7 分钟。两组共 <strong>500.4 个清醒任务分钟</strong>，约占全部无调用间隔的 40%。其中包含必要的取证工作。</p>
+    <ol class="wait-actions">
+      <li><strong>旧检查与已批准方案冲突 → 当场发起更正。</strong> 在批准方案时先比对检查预期。运行中发现冲突时，已有明确授权和原文取舍的，由总监直接走现有更正入口，附上原检查、原失败和批准依据；涉及新的产品取舍时再提问。「插页动态底价预选 3 个 ID」从查明冲突到登记更正经过约 <strong>69 个清醒分钟</strong>，登记后仅 <strong>57 秒</strong>即识别到新证据。<a href="../../.runtime/pawdoku/tasks/0f2222c3-29cf-47fc-9273-506be9ed3d99/task.json">更正时间线</a></li>
+      <li><strong>缺独立报告或历史对照 → 首次发现时就派给能产出证据的人或工具。</strong> 固定需求、代码版本和检查范围后，可提前生成历史基线。当前改动稳定后立即派独立审查；已获授权、互不依赖的本地检查可并行。结果按任务、代码版本与检查项自动归档；候选代码变化时重验受影响部分。<a href="../20261127-director-blockers/relax-v2-independent-review.json">放松关的独立审查材料</a></li>
+      <li><strong>真要等产品决定 → 提早问，答完直接接着走。</strong> 首次读完需求就汇总影响下一步的产品问题，同屏给出选项及影响。按“首次发现、提问、收到答复、下一步启动”四个时间点记录，分别看提问是否够早、答复后是否及时接手。样本中有 3 段长等待由真实产品答复结束，共约 181 分钟，这部分单独核算。</li>
+    </ol>
+    <h3>只优化这 7 段，按原任务逐项重算</h3>
+    <table class="wait-table"><thead><tr><th scope="col">每段净缩短</th><th scope="col">12 项合计节省</th><th scope="col">平均每项节省</th><th scope="col">等待中位数</th></tr></thead>
+    <tbody><tr><th scope="row">历史基线</th><td>—</td><td>—</td><td>84 分钟</td></tr>
+    <tr><th scope="row">25% · 首轮目标</th><td>125 分钟</td><td>10.4 分钟</td><td><strong>75 分钟</strong></td></tr>
+    <tr><th scope="row">50% · 进阶目标</th><td>250 分钟</td><td>20.9 分钟</td><td><strong>68 分钟</strong></td></tr></tbody></table>
+    <p class="note">两档都是目标情景。只对实际命中这 7 段的 5 项任务扣减；其余 7 项保持原值，再取 12 项中位数。11 月 26 日总监重载后接手两项任务的历史间隔另计。并行任务按各任务累计；新增取证、审查或调度成本应扣回净收益。</p>
+    <p><strong>如何验收</strong>在现行版本先取同类任务基线，记录“首次缺证 → 派给负责人 → 证据就绪 → 入队 → 实际启动”。回放旧检查冲突和独立审查两个案例，再对比新任务的技术等待、建单至可交接的清醒总时长以及必需检查覆盖。建议对在线、授权有效且前置条件齐全的任务，以“证据就绪至入队通常在 1 分钟内”为派发目标，排队获槽另计。总耗时也要下降，才能确认节省。</p>
+  </section>
+
+  <section class="estimate" aria-labelledby="estimate-title">
+    <h2 id="estimate-title">另外估算方案和重复调用能省多久</h2>
+    <p>对<strong>确实适合轻量执行单</strong>的小改，排期可先按每项省 <strong>约 22 分钟</strong>。完整流程里，若确认某次工作完全重复，每少一轮澄清约省 <strong>8 分钟</strong>，每少一轮阻塞复核约省 <strong>7 分钟</strong>。这三个数字分别来自不同阶段，可以按实际发生次数估算。</p>
+    <form id="saving-model" aria-label="按一批十二项任务估算清醒耗时节省">
+      <div class="inputs">
+        <label for="light-count">采用轻量方案的任务数<input id="light-count" type="number" min="0" max="12" step="1" value="3" required></label>
+        <label for="discussion-count">可完全省掉的澄清轮数<input id="discussion-count" type="number" min="0" max="10" step="1" value="2" required></label>
+        <label for="recheck-count">可完全省掉的复核轮数<input id="recheck-count" type="number" min="0" max="27" step="1" value="2" required></label>
+      </div>
+      <output id="saving-result" for="light-count discussion-count recheck-count" aria-live="polite">这一批合计约省 96 个任务分钟，平均每项约 8 分钟，约占历史累计清醒任务时间的 2.9%。</output>
+      <p class="note">默认示例为 12 项里有 3 项可走轻量方案，并各省 2 轮澄清和复核。三个数量都是假设，可改为 0。合计为各任务节省的分钟数，并行运行时整批完成时间需另测。</p>
+    </form>
+    <details><summary>估算依据与边界</summary>
+      <p><strong>轻量方案。</strong>逐项扣除休眠后，12 项完整方案阶段中位为 23 分 11 秒。另 6 项历史轻量任务从澄清返回到执行单落盘的墙钟中位为 1 分 13 秒，包含选择和调度。两组中位数相差约 22 分钟。两组来自不同任务和时期，本批 12 项都走过完整方案，记录中没有逐项的轻量适用判定。<a href="../../.runtime/pawdoku/tasks/1b4cf46d-586f-4ec3-8598-1f5baf6013a1/task.json">历史轻量执行单记录</a></p>
+      <p><strong>澄清和复核。</strong>7 项任务共出现 10 轮“没有新增用户回答”的追加澄清，累计约 90 分钟，单轮中位约 8 分钟；有些轮次从已有材料解决了问题。12 项中共有 27 轮阻塞复核，单轮中位约 7 分钟。模型只代入能完整省去的轮数。<a href="../../.runtime/pawdoku/tasks/baf57285-62e2-4d87-bde8-c8ed274db327/discussion-followup-184230242326.json">通过复核解决问题的实例</a></p>
+      <p><strong>计算方法。</strong>轻量项数 × 22 ＋ 省掉的澄清轮数 × 8 ＋ 省掉的复核轮数 × 7。所有分钟均为约数，占比以本批约 3,320 个清醒任务分钟为参照。上方的 7 段技术等待单独测算。若一次改动同时移除了间隔及相邻调用，按端到端时间复核后再合计。这里也排除已修复的接手问题、等产品答复、实际返修和睡眠。重放上线前后的同类任务，才能核实净收益。</p>
+    </details>
+  </section>
+
+  <section class="cases" aria-labelledby="cases-title">
+    <h2 id="cases-title">每种耗时情况，该怎么改？</h2>
+    <p class="intro">第一版优先处理可自动接手的阻塞，并让已澄清的小改动使用轻量执行单。每条建议旁列出验证方法，实际收益用同类新任务的清醒耗时衡量。</p>
+    <section class="case-group" id="handoff" aria-labelledby="handoff-title">
+      <h3 id="handoff-title">等待、交接与本地处理</h3>
+      <article class="pair">
+        <div class="situation"><h4>本地检查被当成外部阻塞</h4><p>「50 关插页」已查清两项历史失败，仍等了约 102 个清醒分钟才由总监接手。旧控制台的这条接手逻辑已修复。</p><a class="evidence" href="../../.runtime/pawdoku/tasks/3d72d519-1c0f-4b5f-9e7f-e63d46e793c2/blocker-recheck-154559050538.json">原复核结论</a></div>
+        <div class="response"><p><strong>修改建议</strong>把这个旧任务作为回归用例。检查可在本地处理时，由总监在授权范围内接手；真包升级单列为待设备验收。</p><p class="gain"><strong>预计收益</strong>历史个案约 102 分钟的清醒等待对应已修复的旧缺陷，本轮新增收益按 0 计。其余任务中可前置的技术等待，见<a href="#wait-budget">7 段清醒时间的专项测算</a>。</p><p class="verify"><strong>怎么验证</strong>回放时应能进入独立审查，同时保留真包待验项。对新任务单独计量从条件满足到派发的时间。</p></div>
+      </article>
+      <article class="pair">
+        <div class="situation"><h4>需要产品决定，开发只能等待</h4><p>「高负担关卡后置」等了 77 个清醒分钟，才确认是否双端开启，以及要不要补入已在 20–100 关的老玩家。</p><a class="evidence" href="../../.runtime/pawdoku/tasks/90ce1116-ccc9-4434-b078-dc6c07e45b7c/task.json">产品答复与时间线</a></div>
+        <div class="response"><p><strong>修改建议</strong>首轮把剩余产品取舍放在一起，写清选项和各自影响。答复到达后从对应步骤继续。</p><p class="gain"><strong>预计收益</strong>77 分钟包含等真实业务答复。提前集中提问的收益取决于答复是否提前，本轮暂不预估。</p><p class="verify"><strong>怎么验证</strong>分别计时“提问到答复”和“答复到恢复”。已回答的两项都应进入执行条件。</p></div>
+      </article>
+      <article class="pair">
+        <div class="situation"><h4>间隔里做了哪些本地操作，旧记录分不清</h4><p>工作树准备、控制器处理和等待都可能落在两次 AI 调用之间。已配对的 12 次工作树创建中位约 14 秒；其余间隔还需要按等待原因拆分。</p></div>
+        <div class="response"><p><strong>修改建议</strong>在“开始本地操作、操作结束、满足派发条件、实际启动”四个位置记时间和原因。</p><p class="gain"><strong>预计收益</strong>补时间戳本身按 0 分钟计。它能量出“已可派发到实际启动”的可优化部分。</p><p class="verify"><strong>怎么验证</strong>抽取一项新任务核对时间线，能分别算出本地操作与等待时长；缺记录的区间保留为未归因。</p></div>
+      </article>
+    </section>
+    <section class="case-group" id="repair" aria-labelledby="repair-title">
+      <h3 id="repair-title">实施与返修</h3>
+      <article class="pair">
+        <div class="situation"><h4>首次实施中多次运行同一检查</h4><p>「30 关后 locate 提示」首次实施约 21 分钟。同一套检查跑了四次，结果依次为失败、通过、通过、通过。首次失败后改过文件。</p><a class="evidence" href="../../.runtime/pawdoku/tasks/012ebc27-a648-41ae-9d82-b00b41939f4e/task.json">首次实施记录</a></div>
+        <div class="response"><p><strong>修改建议</strong>失败或相关代码变化后重跑。命令、依赖、环境均相同且通过记录仍有效时，复用已有结果。</p><p class="gain"><strong>预计收益</strong>示例中的四次脚本都在启动的同一秒返回。仅复用命令结果的直接收益是秒级，模型重新读码和解释结果的耗时待测。</p><p class="verify"><strong>怎么验证</strong>分别在“输入未变”和“修改受检代码”两种情况下验证复用与重跑，再比较清醒耗时。</p></div>
+      </article>
+      <article class="pair">
+        <div class="situation"><h4>真实缺陷直到独立审查才暴露</h4><p>「hint 激励后插页豁免」首审发现普通重开误失豁免，以及迟到的广告回调可能算到下一轮。</p><a class="evidence" href="../../.runtime/pawdoku/tasks/1f9c29ed-b7d1-45ef-b25d-12738db88013/review-000906342749.json">首轮审查发现</a></div>
+        <div class="response"><p><strong>修改建议</strong>把这两个触发场景写进首轮实施的自检用例，独立审查继续核对回调归属和受影响的广告路径。</p><p class="gain"><strong>预计收益</strong>提前检出缺陷可能减少返工。旧记录缺少同一缺陷在首轮被检出时的修复时长，暂不预估。</p><p class="verify"><strong>怎么验证</strong>用历史错误实现回放，两个用例都应能检出对应问题；修复版应通过。</p></div>
+      </article>
+      <article class="pair">
+        <div class="situation"><h4>修复到时限中断，下一轮又要接续</h4><p>同一 hint 任务四轮修复都留下了文件改动，也都碰到 30 分钟上限，合计约 120 个清醒分钟。</p><a class="evidence" href="../../.runtime/pawdoku/tasks/1f9c29ed-b7d1-45ef-b25d-12738db88013/task.json">返修时间线</a></div>
+        <div class="response"><p><strong>修改建议</strong>先复用现有断点和检查回执，只续做未关闭的问题。同一问题连续两次超时且没有可验证的新进展时，记录卡点，等相关输入变化再继续。</p><p class="gain"><strong>预计收益</strong>四轮约 120 分钟均有实际改动。可节省的是恢复上下文和重复验证的部分，本轮预计值暂留空，保留独立复审。</p><p class="verify"><strong>怎么验证</strong>用四轮有改动的记录检查成果能否接续；另用连续无进展的样例确认第三轮相同调用会停下。</p></div>
+      </article>
+      <article class="pair">
+        <div class="situation"><h4>只缺检查证据，却再次进入实施</h4><p>「放松关 v2」有三轮续做合计约 24 个清醒分钟，均未改动文件，主要工作是补验收证据。</p><a class="evidence" href="../../.runtime/pawdoku/tasks/2bfd79b2-2604-4aea-99a7-cd54e36a4529/task.json">实施与检查记录</a></div>
+        <div class="response"><p><strong>修改建议</strong>按缺失的检查项派发补证任务，带上原命令、适用范围及已有结果。补证发现代码缺陷时再转回实施。</p><p class="gain"><strong>预计收益</strong>三轮补证合计 23.7 分钟。若定向补证在同等证据质量下快 25%–50%，该任务可省约 6–12 分钟。此项情景单列，不计入上方合计。</p><p class="verify"><strong>怎么验证</strong>回放时应补齐相应检查记录；另用实际检查失败的输入，确认问题仍能进入修复。</p></div>
+      </article>
+    </section>
+    <section class="case-group" id="plan" aria-labelledby="plan-title">
+      <h3 id="plan-title">需求澄清与方案</h3>
+      <article class="pair" id="clarification-next">
+        <div class="situation"><h4>只剩产品选择，控制台仍会先派一轮 AI 核查</h4><p>「高负担关卡后置」首轮和追加轮都在问开启哪些平台、已过 20 关的老玩家如何加入。追加轮补了两项来源依据，两道题仍须产品答复。把这两项查证放进首轮，才有条件省掉后续调用。</p><a class="evidence" href="../../.runtime/pawdoku/tasks/90ce1116-ccc9-4434-b078-dc6c07e45b7c/discussion-followup-115739101904.json">查看两道产品题及其依据</a></div>
+        <div class="response"><p><strong>修改建议</strong>首轮逐题记录已查来源和剩余选择。输入未变、只差产品决定时直接展示问题。收到答复或材料更新后，续办受影响的题；缺少依据的旧记录仍走核查。</p><p class="gain"><strong>预计收益</strong>省掉一整轮的历史参考约 8 个清醒分钟。比较首轮开始到问题交给产品前的清醒时长，再比较建单到可提交的总清醒时长，计入提前查证的成本。</p><p class="verify"><strong>怎么验证</strong>高负担关卡查齐来源后，两道题都应交给产品。D0 首次会话案例应继续查证，旧记录显示追加核查从现有资料查清了会话结束条件。两例都应在真实答复或相关依据变化后重新判断。<a href="../../.runtime/pawdoku/tasks/baf57285-62e2-4d87-bde8-c8ed274db327/discussion-followup-184230242326.json">查看 D0 核查结果</a></p></div>
+      </article>
+      <article class="pair">
+        <div class="situation"><h4>方案阶段又读一遍相同资料</h4><p>「30 关后 locate 提示」在同一轮方案生成中，两次读取同一 Git 版本的方案模板。</p><a class="evidence" href="../../.runtime/pawdoku/tasks/012ebc27-a648-41ae-9d82-b00b41939f4e/task.json">方案工具记录</a></div>
+        <div class="response"><p><strong>修改建议</strong>向方案阶段传入已读材料及版本、章节索引；相同版本复用已读章节，版本变化或新增问题时读取相关原文。</p><p class="gain"><strong>预计收益</strong>日志记录了重复读取，缺少单独的模型处理时长。在轻量路径中，这部分已包含在省去完整方案的收益内。</p><p class="verify"><strong>怎么验证</strong>对照同版本与模板更新两种输入，核对重复读取次数和方案是否包含最新要求。</p></div>
+      </article>
+      <article class="pair">
+        <div class="situation"><h4>小改动也生成完整方案与 HTML</h4><p>「50 关插页」澄清约 13 分钟，又用约 23 分钟生成 372 行 Markdown 和一份 HTML，两步共约 36 分钟。</p><a class="evidence" href="../../.runtime/pawdoku/tasks/3d72d519-1c0f-4b5f-9e7f-e63d46e793c2/plan-draft.md">实际生成的方案</a></div>
+        <div class="response"><p><strong>修改建议</strong>读完链接并完成澄清后，对范围局部、验收明确的小改动，在授权范围内生成轻量执行单。涉及存档升级、跨端差异或回调归属的需求走完整方案。</p><p class="gain"><strong>预计收益</strong>按两组历史阶段中位数之差，每项符合条件的小改暂估约 22 分钟。原方案本来只需八九分钟的小任务应按自身基线下调。</p><p class="verify"><strong>怎么验证</strong>分别用局部参数调整和存档升级需求验证分流，再比较同类小任务到可交接的清醒耗时；两条路径都核对独立审查记录。</p></div>
+      </article>
+    </section>
+    <section class="case-group" id="review" aria-labelledby="review-title">
+      <h3 id="review-title">独立审查与阻塞复核</h3>
+      <article class="pair">
+        <div class="situation"><h4>独立审查要核对实现和行为边界</h4><p>独立审查占 12 项任务清醒总时长的 6.1%。hint 首审查出的重开和迟到回调问题说明，这部分有真实的质量收益。</p><a class="evidence" href="../../.runtime/pawdoku/tasks/1f9c29ed-b7d1-45ef-b25d-12738db88013/review-000906342749.json">原审查报告</a></div>
+        <div class="response"><p><strong>修改建议</strong>交给审查者明确的需求范围、代码差异和检查结果。复审逐项核对原发现及受影响路径，复用仍适用的检查证据；缺证或输入变化时重新验证。</p><p class="gain"><strong>预计收益</strong>排期按保留完整独立审查计。复用未变证据能减少多少复审时间，需用同等缺陷检出能力的对照回放测量。</p><p class="verify"><strong>怎么验证</strong>回放 hint 的错误版本，审查仍应发现两处问题。用修复版逐项确认关闭，并比较复审耗时。</p></div>
+      </article>
+      <article class="pair">
+        <div class="situation"><h4>同一历史检查多次被送回复核</h4><p>「R4H 渐进解锁」多次返回同一项共享工具检查。日志反复指出缺少起点对照，单凭旧报告无法认定这次改动是否引入了失败。</p><a class="evidence" href="../../.runtime/pawdoku/tasks/dc448f93-156e-4f56-b656-4b9de80a0a58/task.json">历次阻塞复核</a></div>
+        <div class="response"><p><strong>修改建议</strong>第一次出现时就列出缺的基线对照。按检查项保存起点结果与当前结果；收到相关证据后只重核该项，保留真实失败及尚未覆盖的部分。</p><p class="gain"><strong>预计收益</strong>每确认并完全省掉一轮重复复核，典型约 7 分钟。相同检查编号也可能已有新证据，应先比对检查对象、输入和结果。</p><p class="verify"><strong>怎么验证</strong>回放时，原样提交旧报告应保持待补证；提供起点对照后能重新判定；本次修改引入的新失败仍会阻塞。</p></div>
+      </article>
+    </section>
+  </section>
+  <section class="cases other" aria-labelledby="other-title">
+    <h2 id="other-title">另计的三种情况</h2>
+    <p class="intro">下面三例分别涉及仍未交接的任务、交接之后的等待，以及已经扣除的主机休眠。</p>
+      <article class="pair">
+        <div class="situation"><h4>审查已经完成，检查项仍登记不上</h4><p>「快通关免费激励扣除」已有独立报告，旧格式缺少逐项登记所需记录。这是第 13 项，截止时仍受阻。</p><a class="evidence" href="../../.runtime/pawdoku/tasks/ff6c88f4-34f0-4047-85b1-0da33cab6bc0/blocker-recheck-112847560087.json">登记缺口原文</a></div>
+        <div class="response"><p><strong>修改建议</strong>由控制台定位缺失的检查标识及证据引用。可核验的记录直接登记，尚缺证明的项目安排定向补审。</p><p class="gain"><strong>预计收益</strong>可减少的补审轮数尚未实测。该项在原批次截止后于 12 月 1 日 21:54 到达可提交阶段，另列统计。</p><p class="verify"><strong>怎么验证</strong>有对应证据的项可追溯到原报告；缺证项保持待补审。</p></div>
+      </article>
+      <article class="pair">
+        <div class="situation"><h4>已可提交，实际提交仍迟迟未发起</h4><p>「50 关插页」17:50 可提交，19:46 才发起提交。这个阶段在本报告统计终点之后。</p><a class="evidence" href="../../.runtime/pawdoku/tasks/3d72d519-1c0f-4b5f-9e7f-e63d46e793c2/task.json">提交时间线</a></div>
+        <div class="response"><p><strong>修改建议</strong>把“已可提交”明确显示给有权限的提交人，同时呈现尚待真机复验的事项；若已有明确提交授权，才按授权接续。</p><p class="gain"><strong>预计收益</strong>本例这段等待扣休眠约 89 分钟，其中何时获得提交授权尚不明确。可节省的是授权就绪后的延迟，单列测量。</p><p class="verify"><strong>怎么验证</strong>对比“可提交到发起提交”的清醒时长，并确认授权、提交结果和真机验收分别留有记录。</p></div>
+      </article>
+      <article class="pair">
+        <div class="situation"><h4>夜间休眠被算进表面执行时长</h4><p>「30 关后 locate 提示」一次审查看似用了约 187 分钟，其中约 173 分钟 Mac 处于休眠。四类占比已扣除这段时间。</p><a class="evidence" href="../../.runtime/pawdoku/tasks/012ebc27-a648-41ae-9d82-b00b41939f4e/task.json">审查时间线</a></div>
+        <div class="response"><p><strong>修改建议</strong>耗时面板并列展示墙钟时间、已记录的休眠和扣除休眠后的时长。需要夜间连续执行的任务可安排到持续在线的运行机。</p><p class="gain"><strong>预计收益</strong>仅改显示口径，对清醒耗时的收益为 0。若改用持续在线的运行机，墙钟时长可能缩短；173 分钟是历史睡眠重叠量。</p><p class="verify"><strong>怎么验证</strong>用该晚的系统电源日志与审查时间求交，扣除约 173 分钟，保留约 13 分半的清醒区间。</p></div>
+      </article>
+  </section>
+  <details><summary>统计范围与口径</summary>
+    <p>2026 年 11 月 25–27 日共创建 13 项 Pawdoku 任务。12 项已到达可提交或待人工验收阶段，另 1 项在记录截止时仍受阻。统计从创建开始，到首次进入上述任一阶段结束，后续等待提交和真机验收另计。</p>
+    <p>用每项任务的阶段调用时间和 macOS 电源日志逐段求交，扣除系统记录的休眠时间。12 项累计约 3,320 个清醒任务分钟；并发任务各自计时。调用时间含工具与传输，旧记录无法精确拆出模型思考、生成及网络等待。</p>
+    <p>阶段间清醒时间约有七成落在“阻塞复核结束至下一轮调用开始”这一段，相当于全部清醒时间的约 26%。其中可能还在等人或等新证据。只有确定继续条件何时满足，才能估计可节省的时间。</p>
+  </details>
+</main>
+<script>
+  const form = document.getElementById('saving-model');
+  const inputs = Array.from(form.querySelectorAll('input'));
+  function updateSavings() {
+    const output = document.getElementById('saving-result');
+    if (inputs.some(input => !input.validity.valid)) {
+      output.textContent = '请输入各自范围内的非负整数：轻量项数 0–12，澄清轮数 0–10，复核轮数 0–27。';
+      return;
+    }
+    const [light, discussions, rechecks] = inputs.map(input => input.valueAsNumber);
+    const minutes = 22 * light + 8 * discussions + 7 * rechecks;
+    const avg = Number((minutes / 12).toFixed(1));
+    const percent = (minutes * 100 / 3319.57).toFixed(1);
+    output.textContent = `这一批合计约省 ${minutes} 个任务分钟，平均每项约 ${avg} 分钟，约占历史累计清醒任务时间的 ${percent}%。`;
+  }
+  form.addEventListener('submit', event => event.preventDefault());
+  form.addEventListener('input', updateSavings);
+  updateSavings();
+</script>
+</body>
+</html>

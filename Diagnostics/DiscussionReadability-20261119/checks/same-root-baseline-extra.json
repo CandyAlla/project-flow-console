@@ -1,0 +1,28 @@
+{
+  "tests": [
+    "test_knowledge_review_only_updates_runtime_and_aggregates_source_task",
+    "test_missing_codex_is_reported_as_workflow_error",
+    "test_shared_memory_unpublish_keeps_local_state_when_remote_update_fails",
+    "test_structured_codex_error_keeps_the_actionable_stderr_lines",
+    "test_structured_codex_error_prioritizes_json_and_deduplicates_stderr",
+    "test_structured_codex_reports_empty_result_clearly",
+    "test_structured_codex_reports_stdout_error_without_stderr",
+    "test_structured_codex_turn_failed_rejects_output_even_with_zero_exit",
+    "test_structured_codex_uses_agent_message_when_output_file_is_empty"
+  ],
+  "run": 9,
+  "failures": 1,
+  "errors": 10,
+  "error_ids": [
+    "test_knowledge_review_only_updates_runtime_and_aggregates_source_task (test_controller.ControllerTests.test_knowledge_review_only_updates_runtime_and_aggregates_source_task)",
+    "test_missing_codex_is_reported_as_workflow_error (test_controller.ControllerTests.test_missing_codex_is_reported_as_workflow_error)",
+    "test_structured_codex_error_keeps_the_actionable_stderr_lines (test_controller.ControllerTests.test_structured_codex_error_keeps_the_actionable_stderr_lines)",
+    "test_structured_codex_error_prioritizes_json_and_deduplicates_stderr (test_controller.ControllerTests.test_structured_codex_error_prioritizes_json_and_deduplicates_stderr)",
+    "test_structured_codex_reports_empty_result_clearly (test_controller.ControllerTests.test_structured_codex_reports_empty_result_clearly)",
+    "test_structured_codex_reports_stdout_error_without_stderr (test_controller.ControllerTests.test_structured_codex_reports_stdout_error_without_stderr) (error={'message': 'Provider is unavailable.'})",
+    "test_structured_codex_reports_stdout_error_without_stderr (test_controller.ControllerTests.test_structured_codex_reports_stdout_error_without_stderr) (error={'error': {'message': 'Provider is unavailable.'}})",
+    "test_structured_codex_turn_failed_rejects_output_even_with_zero_exit (test_controller.ControllerTests.test_structured_codex_turn_failed_rejects_output_even_with_zero_exit) (error={'message': 'Request failed.'})",
+    "test_structured_codex_turn_failed_rejects_output_even_with_zero_exit (test_controller.ControllerTests.test_structured_codex_turn_failed_rejects_output_even_with_zero_exit) (error={})",
+    "test_structured_codex_uses_agent_message_when_output_file_is_empty (test_controller.ControllerTests.test_structured_codex_uses_agent_message_when_output_file_is_empty)"
+  ]
+}

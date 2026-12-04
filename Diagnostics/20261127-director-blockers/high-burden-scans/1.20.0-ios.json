@@ -1,0 +1,1064 @@
+{
+  "status": "MANUAL_UPGRADE_REQUIRED",
+  "severity": "RED",
+  "required_artifacts": {
+    "detailed_test_cases": "本次变更的详细测试用例：前置样本、逐步操作、精确预期、失败判据",
+    "multi_version_upgrade_review": "多版本升级 Review：历史版本/构建、字段差异、迁移路径、用例与审查结论",
+    "manual_upgrade_evidence": "候选包人工覆盖升级证据：执行人、实际结果、原题与进度前后对比"
+  },
+  "repo": "/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_high-burden-level-deferral_90ce1116",
+  "base": "1ad6af3686564978ce4d3b08bebd0ba0d3f587dd",
+  "head": null,
+  "scope": "base_to_worktree_including_untracked",
+  "changed_files": 1710,
+  "findings": [
+    {
+      "path": "Assets/Editor/MainGame/ChestChoiceInventorySelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/DailyChallengePersistenceSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/DailyTaskConfigEditor.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/DailyTaskConfigSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/HardReturnXSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/PVP/PvpSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/RiverRace/RiverRaceSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/StreakCountRuleSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/WarmBoardColorSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Editor/MainGame/WinStreakChestSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.Android.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.BotPace.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.Finalized.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.InLevelSocial.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.Ios.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.LoadingToast.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.MatchCountry.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.RankUnlock.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.RiverRace.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.RobotInvite.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.SaveV2.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.Shared.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/GameFoundation/SdkAdapter/Ads/Utils/AdsCache.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/GameFoundation/SdkAdapter/Net/IpLocationService.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Analytics/HardReturnXAnalytics.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Analytics/ModelPolicyEventCapture.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Analytics/PawdokuEvents.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Analytics/RiverRaceAnalytics.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Analytics/RiverRaceAnalyticsSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Core/ChooseLevelBankSelfCheck.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Core/PVP/PvpInvitePolicy.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/DailyChallenge/DailyChallengeFlowCoordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/DailyChallenge/DailyChallengeRewardEntryReceipts.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/DailyChallenge/DailyChallengeSaveData.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/DailyChallenge/DailyChallengeSaveService.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/DailyChallenge/DailyChallengeService.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/DailyTask/DailyTaskConfig.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelProgression.cs",
+      "rules": [
+        "RECORD",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/BoardSizeV5Selection.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/ChooseLevelBankSelection.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/HighBurdenLevelPolicy.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/HighBurdenLevelSelection.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/ILevelSelectionScheme.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/LegacyLevelSelectionScheme.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/LegacySelectionPreparation.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/LegacySimilaritySelectionService.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/LevelBankHardNodeSelection.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/LevelSelectionService.cs",
+      "rules": [
+        "ENTRY",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/ModelPolicyDecision.cs",
+      "rules": [
+        "ENTRY",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/ModelPolicyDecisionConverter.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/NewUserReturnSavedLevelSelection.cs",
+      "rules": [
+        "ENTRY",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/OpeningLevelSelection.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/R4ChainDeferralSelection.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/RelaxLevelSelection.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/ReturningSavedLevelSelection.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/SelectionContracts.cs",
+      "rules": [
+        "ENTRY",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/SelectionLockStore.cs",
+      "rules": [
+        "RECORD",
+        "ENTRY",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelection/TiredLevelSelection.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelectionTrace.cs",
+      "rules": [
+        "ENTRY",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LevelSelector.cs",
+      "rules": [
+        "ENTRY",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LinearLevels/LinearActiveLevelConfig.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LinearLevels/LinearLevelProgression.cs",
+      "rules": [
+        "RECORD",
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LinearLevels/LinearLevelSelectionScheme.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LinearLevels/LinearLevelState.cs",
+      "rules": [
+        "SAVE",
+        "ENTRY",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/LinearLevels/ReturningOrdinaryLevelAdapter.cs",
+      "rules": [
+        "ENTRY",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Data/ToolInventory.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Helpers/AndroidTimeCapService.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Helpers/EventHelper.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Helpers/IosMaxFirstRevenueService.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Model/Daily3LevelEasyState.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Model/DailyFirstLevelSizeState.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Model/InLevelSocialBarrageState.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Model/PVP/PvpState.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Model/RiverRace/RiverRaceState.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Model/RiverRace/RiverRaceTelemetry.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Model/Survival/SurvivalState.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Model/WarmBoardColorState.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Rate/RateService.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/AppAbsenceTracker.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/CircleExclusionGuideCoordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/Daily3LevelEasyCoordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/DailyFirstLevelSizeCoordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/FirstInterstitialHintReward/FirstInterstitialHintRewardCoordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/Game.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/GameController.cs",
+      "rules": [
+        "ENTRY",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/HighActivityDifficultyFloorCoordinator.cs",
+      "rules": [
+        "ENTRY",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/InLevelProgressMilestoneState.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/IosParentBankMigration.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/IosParentBankSaveEvidence.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/Level13To20VictoryInterstitialCoordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/LevelSelection/LevelSelectionRequestFactory.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/LevelTransitionCoordinator.cs",
+      "rules": [
+        "ENTRY",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/LinearLevelBankTransitionCoordinator.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/LinearLowActiveAdjustCoordinator.cs",
+      "rules": [
+        "ENTRY"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/ModelLevelPolicy/ModelPolicy448Validation.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/ModelLevelPolicy/ModelPolicyCoordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/ModelLevelPolicy/ModelPolicyDevelopmentProbe.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/ModelLevelPolicy/ModelPolicyEligibility.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/ModelLevelPolicy/ModelPolicyFeatureBuilder.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/ModelLevelPolicy/ModelPolicyFeatureState.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/ModelLevelPolicy/ModelPolicyHistory.cs",
+      "rules": [
+        "RECORD",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/ModelLevelPolicy/ModelPolicyLogicalEvent.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/ModelLevelPolicy/ModelPolicyScheduler.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/ModelLevelPolicy/ModelPolicySchema.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/NormalRankV6Coordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/PVP/PvpInviteCoordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/RepeatedSlideGuideEntryState.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/ResultFlowCoordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/ReturningUserAcceptanceDebug.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/ReturningUserSavedLevelCoordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/RiverRace/RiverRaceDebugTools.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/RiverRace/RiverRaceService.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/Survival/SurvivalFlowCoordinator.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Runtime/WinChestChoiceService.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/AndroidTimeCapStateStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/BoardSizeV5DebugJumpStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/ChooseLevelBankStore.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/D0FirstSessionRewardInterstitialStateStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/Daily3LevelEasyStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/DailyFirstLevelSizeStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/FirstPlaceErrorProtectionReviveStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/GameSnapshot.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/HardReturnXState.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/HardReturnXStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/InLevelSocialBarrageStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/IosMaxFirstRevenueStateStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/LeaderBoardStore.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/LegacySimilaritySelectionStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/Level13To20VictoryInterstitialStateStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/LevelAttemptTimeStageRestartStore.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/LevelBankAreaStore.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/LevelBankUsageStore.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/LevelExperimentAnalyticsStore.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/LevelStreakStateStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/LinearLowActiveAdjustStore.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/LinearV6RecoveryStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/ModelPolicyStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/NormalRankV4ProgressStore.cs",
+      "rules": [
+        "SAVE",
+        "RECORD"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/PVP/PvpInviteStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/PVP/PvpStore.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/RelaxLevelStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/RepeatedSlideGuideStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/ReturnSavedLevelTreatmentContext.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/RiverRace/RiverRaceStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/RiverRace/RiverRaceTelemetryStore.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/SaveData.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/SaveService.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/Survival/SurvivalRewardService.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/Survival/SurvivalStore.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/ToolInventoryLedger.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/WarmBoardColorStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/WinChestChoiceState.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/WinChestStateStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/WinStreakChestStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/Save/WinStreakEncouragementStore.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/UI/DevTools/DebugPanel.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/UI/GameUIFlow.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/UI/LaunchPanel.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/UI/RiverRace/RiverRacePanelOpenArgs.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/UI/WinStreakChestConfig.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/Scripts/MainGame/UI/WinStreakChestFixedLayout.cs",
+      "rules": [
+        "CONTRACT"
+      ]
+    },
+    {
+      "path": "Assets/UDFramework/Plugins/MMKV/Scripts/Core/AndroidMMKV.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/UDFramework/Plugins/MMKV/Scripts/Core/BaseMMKV.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/UDFramework/Plugins/MMKV/Scripts/Core/iOSMMKV.cs",
+      "rules": [
+        "SAVE"
+      ]
+    },
+    {
+      "path": "Assets/UDFramework/Scripts/Utilities/CPlayerPrefs.cs",
+      "rules": [
+        "SAVE",
+        "CONTRACT"
+      ]
+    }
+  ],
+  "limit": "只发现风险；不执行 Unity、不证明兼容、不审批人工结果、不自动接入 CI。"
+}

@@ -1,0 +1,262 @@
+{
+  "from": "2026-11-25T00:00:00+08:00",
+  "cutoff": "2026-11-28T00:00:00+08:00",
+  "limit": null,
+  "eligible": 13,
+  "measured": 12,
+  "excludedTasks": [
+    {
+      "id": "ff6c88f4-34f0-4047-85b1-0da33cab6bc0",
+      "reason": "no_recorded_handoff"
+    }
+  ],
+  "medianWaitMinutes": 83.52,
+  "medianAwakeMinutes": 252.66,
+  "totalAwakeMinutes": 3319.57,
+  "totalWaitingBreakdownMs": {
+    "dispatch": 0,
+    "collection": 0,
+    "resume": 57000,
+    "overlappingStages": 0,
+    "unattributed": 75060498
+  },
+  "tasks": [
+    {
+      "id": "2fb2d33b-8a07-450a-923b-786c1c246a27",
+      "title": "玩家每日前3个关卡避难",
+      "createdAt": "2026-11-25T15:33:04+08:00",
+      "sourceType": "link",
+      "directorManaged": true,
+      "planMode": "full",
+      "handoffAt": "2026-11-25T20:09:45+08:00",
+      "status": "measured",
+      "awakeSeconds": 13815.0,
+      "waitingSeconds": 4291.903,
+      "waitingBreakdownMs": {
+        "dispatch": 0,
+        "collection": 0,
+        "resume": 0,
+        "overlappingStages": 0,
+        "unattributed": 4291903
+      }
+    },
+    {
+      "id": "320a884d-f3b7-4544-965a-cbc15401e7fc",
+      "title": "关卡库 用户每日每个新关卡 必出八尺寸",
+      "createdAt": "2026-11-25T16:32:41+08:00",
+      "sourceType": "link",
+      "directorManaged": true,
+      "planMode": "full",
+      "handoffAt": "2026-11-26T01:51:00+08:00",
+      "status": "measured",
+      "awakeSeconds": 19062.0,
+      "waitingSeconds": 4696.946,
+      "waitingBreakdownMs": {
+        "dispatch": 0,
+        "collection": 0,
+        "resume": 0,
+        "overlappingStages": 0,
+        "unattributed": 4696946
+      }
+    },
+    {
+      "id": "012ebc27-a648-41ae-9d82-b00b41939f4e",
+      "title": "【双端】30关后locate提示效果增加",
+      "createdAt": "2026-11-25T18:32:13+08:00",
+      "sourceType": "link",
+      "directorManaged": true,
+      "planMode": "full",
+      "handoffAt": "2026-11-25T23:35:13+08:00",
+      "status": "measured",
+      "awakeSeconds": 5733.0,
+      "waitingSeconds": 1248.669,
+      "waitingBreakdownMs": {
+        "dispatch": 0,
+        "collection": 0,
+        "resume": 0,
+        "overlappingStages": 0,
+        "unattributed": 1248669
+      }
+    },
+    {
+      "id": "0f2222c3-29cf-47fc-9273-506be9ed3d99",
+      "title": "Delay 【仅iOS】多max id-后续展示基于动态底价请求前选3个id-插页",
+      "createdAt": "2026-11-25T18:32:13+08:00",
+      "sourceType": "link",
+      "directorManaged": true,
+      "planMode": "full",
+      "handoffAt": "2026-11-26T02:50:17+08:00",
+      "status": "measured",
+      "awakeSeconds": 15575.0,
+      "waitingSeconds": 5325.782,
+      "waitingBreakdownMs": {
+        "dispatch": 0,
+        "collection": 0,
+        "resume": 57000,
+        "overlappingStages": 0,
+        "unattributed": 5268782
+      }
+    },
+    {
+      "id": "1f9c29ed-b7d1-45ef-b25d-12738db88013",
+      "title": "【双端】hint激励后插页豁免",
+      "createdAt": "2026-11-25T18:32:13+08:00",
+      "sourceType": "link",
+      "directorManaged": true,
+      "planMode": "full",
+      "handoffAt": "2026-11-26T05:53:29+08:00",
+      "status": "measured",
+      "awakeSeconds": 20841.0,
+      "waitingSeconds": 2110.0,
+      "waitingBreakdownMs": {
+        "dispatch": 0,
+        "collection": 0,
+        "resume": 0,
+        "overlappingStages": 0,
+        "unattributed": 2110000
+      }
+    },
+    {
+      "id": "baf57285-62e2-4d87-bde8-c8ed274db327",
+      "title": "【双端】用户D0首session激励使用插页替代",
+      "createdAt": "2026-11-25T18:32:13+08:00",
+      "sourceType": "link",
+      "directorManaged": true,
+      "planMode": "full",
+      "handoffAt": "2026-11-26T00:26:14+08:00",
+      "status": "measured",
+      "awakeSeconds": 8794.0,
+      "waitingSeconds": 212.798,
+      "waitingBreakdownMs": {
+        "dispatch": 0,
+        "collection": 0,
+        "resume": 0,
+        "overlappingStages": 0,
+        "unattributed": 212798
+      }
+    },
+    {
+      "id": "d5dc7902-5011-4701-949d-cb8c7ac6a1e7",
+      "title": "【仅iOS】多max id-部分国家中高底价设定补充",
+      "createdAt": "2026-11-25T18:32:13+08:00",
+      "sourceType": "link",
+      "directorManaged": true,
+      "planMode": "full",
+      "handoffAt": "2026-11-26T02:36:26+08:00",
+      "status": "measured",
+      "awakeSeconds": 14744.0,
+      "waitingSeconds": 6890.473,
+      "waitingBreakdownMs": {
+        "dispatch": 0,
+        "collection": 0,
+        "resume": 0,
+        "overlappingStages": 0,
+        "unattributed": 6890473
+      }
+    },
+    {
+      "id": "dc448f93-156e-4f56-b656-4b9de80a0a58",
+      "title": "101～150 关的 R4H 渐进解锁（跑到100关的用户）（分层做）",
+      "createdAt": "2026-11-25T20:05:28+08:00",
+      "sourceType": "link",
+      "directorManaged": true,
+      "planMode": "full",
+      "handoffAt": "2026-11-26T11:31:12+08:00",
+      "status": "measured",
+      "awakeSeconds": 26336.0,
+      "waitingSeconds": 14566.258,
+      "waitingBreakdownMs": {
+        "dispatch": 0,
+        "collection": 0,
+        "resume": 0,
+        "overlappingStages": 0,
+        "unattributed": 14566258
+      }
+    },
+    {
+      "id": "a6589420-6149-42c7-a1a8-6e5e0894184c",
+      "title": "【仅安卓，iOSdelay】通关时间分层插页cap",
+      "createdAt": "2026-11-25T20:22:54+08:00",
+      "sourceType": "link",
+      "directorManaged": false,
+      "planMode": "full",
+      "handoffAt": "2026-11-26T01:46:17+08:00",
+      "status": "measured",
+      "awakeSeconds": 7155.0,
+      "waitingSeconds": 269.888,
+      "waitingBreakdownMs": {
+        "dispatch": 0,
+        "collection": 0,
+        "resume": 0,
+        "overlappingStages": 0,
+        "unattributed": 269888
+      }
+    },
+    {
+      "id": "90ce1116-ccc9-4434-b078-dc6c07e45b7c",
+      "title": "高负担关卡后置",
+      "createdAt": "2026-11-26T11:42:50+08:00",
+      "sourceType": "link",
+      "directorManaged": true,
+      "planMode": "full",
+      "handoffAt": "2026-11-27T10:52:22+08:00",
+      "status": "measured",
+      "awakeSeconds": 32934.0,
+      "waitingSeconds": 19210.093,
+      "waitingBreakdownMs": {
+        "dispatch": 0,
+        "collection": 0,
+        "resume": 0,
+        "overlappingStages": 0,
+        "unattributed": 19210093
+      }
+    },
+    {
+      "id": "3d72d519-1c0f-4b5f-9e7f-e63d46e793c2",
+      "title": "Delay 【仅iOS】50 关后高eCPM 用户插页cap优化",
+      "createdAt": "2026-11-26T14:41:46+08:00",
+      "sourceType": "link",
+      "directorManaged": true,
+      "planMode": "full",
+      "handoffAt": "2026-11-26T17:50:28+08:00",
+      "status": "measured",
+      "awakeSeconds": 11184.0,
+      "waitingSeconds": 6374.488,
+      "waitingBreakdownMs": {
+        "dispatch": 0,
+        "collection": 0,
+        "resume": 0,
+        "overlappingStages": 0,
+        "unattributed": 6374488
+      }
+    },
+    {
+      "id": "2bfd79b2-2604-4aea-99a7-cd54e36a4529",
+      "title": "放松关v2",
+      "createdAt": "2026-11-26T15:36:10+08:00",
+      "sourceType": "link",
+      "directorManaged": false,
+      "planMode": "full",
+      "handoffAt": "2026-11-27T12:00:09+08:00",
+      "status": "measured",
+      "awakeSeconds": 23001.0,
+      "waitingSeconds": 9920.2,
+      "waitingBreakdownMs": {
+        "dispatch": 0,
+        "collection": 0,
+        "resume": 0,
+        "overlappingStages": 0,
+        "unattributed": 9920200
+      }
+    },
+    {
+      "id": "ff6c88f4-34f0-4047-85b1-0da33cab6bc0",
+      "title": "【双端】通关时间快的人免费激励扣除-hint-1；复活-3",
+      "createdAt": "2026-11-27T14:44:37+08:00",
+      "sourceType": "link",
+      "directorManaged": true,
+      "planMode": "full",
+      "status": "no_recorded_handoff"
+    }
+  ]
+}

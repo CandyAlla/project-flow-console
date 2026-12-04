@@ -1,0 +1,140 @@
+{
+  "task_id": "a708e124-d77d-4310-b298-399660397a4d",
+  "reviewer": "/root/review_current_l20_repair",
+  "scope": "Independent closure verification of original Review P2: valid integration and negative-control coverage reachable from default checker entries",
+  "worktree": "/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_level13-20-victory-interstitial_a708e124",
+  "head_before": "e8c8cf09c94462ffa31371c11d0ba7e1d285cda8",
+  "head_after": "e8c8cf09c94462ffa31371c11d0ba7e1d285cda8",
+  "started_at": "2026-11-23T02:09:22.842269+00:00",
+  "finished_at": "2026-11-23T02:09:27.056978+00:00",
+  "source_sha256_before": {
+    "Tools/verify_first_session_interstitial.py": "47149e4d2af72e76b7d316db04050747db8e1b51792908b1eb7185da1ecb3cf7",
+    "Tools/verify_ios_min600_cap.py": "be186d8d38be4a5f24716931ca6dd8ea83343f88a070d45930e6a4fe3bab6d7c",
+    "Tools/verify_ios_inter_cap101.py": "3babab5a9ca0adb2f9066262b11de4dfd79cdab89698a4f8832217dee0ff8108",
+    "Tools/verify_level13_20_victory_interstitial.py": "cfe20de5e681817e871d389631b4a360dff12531bc34cdb46dadc2086a08b8d7",
+    "Tools/verify_ios_reward_interstitial_cap.py": "dfd0f341be1989ba15a82fdf6525bb71f7f8c5c5a2a39281d5e80b8573ec6414",
+    "Tools/verify_ios_inter_cap_unit.py": "064bb1422e5160aac64ae58ffeea5ae26c4b72c86fce93bc2cd5ca4d17759c49",
+    "Assets/Scripts/MainGame/UI/DevTools/DebugPanel.cs": "42593cafa18040eae2dba33cd3e54575f4a3b06dfee6bff0b1f0db766ea4648f"
+  },
+  "source_sha256_after": {
+    "Tools/verify_first_session_interstitial.py": "47149e4d2af72e76b7d316db04050747db8e1b51792908b1eb7185da1ecb3cf7",
+    "Tools/verify_ios_min600_cap.py": "be186d8d38be4a5f24716931ca6dd8ea83343f88a070d45930e6a4fe3bab6d7c",
+    "Tools/verify_ios_inter_cap101.py": "3babab5a9ca0adb2f9066262b11de4dfd79cdab89698a4f8832217dee0ff8108",
+    "Tools/verify_level13_20_victory_interstitial.py": "cfe20de5e681817e871d389631b4a360dff12531bc34cdb46dadc2086a08b8d7",
+    "Tools/verify_ios_reward_interstitial_cap.py": "dfd0f341be1989ba15a82fdf6525bb71f7f8c5c5a2a39281d5e80b8573ec6414",
+    "Tools/verify_ios_inter_cap_unit.py": "064bb1422e5160aac64ae58ffeea5ae26c4b72c86fce93bc2cd5ca4d17759c49",
+    "Assets/Scripts/MainGame/UI/DevTools/DebugPanel.cs": "42593cafa18040eae2dba33cd3e54575f4a3b06dfee6bff0b1f0db766ea4648f"
+  },
+  "sources_read_during_counterexample_sha256": {
+    "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.Ios.cs": "a3ee1e792243231d1069d8e4905fd08b4b431b8e33f921254f3a466e16352b2c",
+    "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.Shared.cs": "297f7d0b45be7b42549a7c07ac780866f3caf21d81e2245beb93e1daa5e949e4",
+    "Assets/Scripts/MainGame/Save/IosInterCap101StateStore.cs": "72807758b1656b7e20ec9e417082de2d940cc1ba5dd50d25ea09754b4dd399a0",
+    "Assets/Scripts/MainGame/Runtime/IosInterCap101Coordinator.cs": "8d436f1d107f28603e858c108d3f66c1389ce25dd96e00d89c42dad64792d9aa",
+    "Assets/Scripts/GameFoundation/ABTest/DebugAbTestItem.cs": "b6fc9f950ed42242bf4358806219772d3347affc47520d8323d49c99632b338e",
+    "Assets/Scripts/MainGame/UI/DevTools/AdsDebugPanel.cs": "3397aa028cb165575448bfb3aae783b6c3ac60ed2bd5773c3f8085020b436e23",
+    "Assets/Scripts/MainGame/Helpers/AdsHelper.cs": "5d8184dc47a109d44caf0dada01a59de0f4be5f81d928c875307cc4c3a883610",
+    "Assets/Scripts/MainGame/UI/DevTools/DebugPanel.cs": "42593cafa18040eae2dba33cd3e54575f4a3b06dfee6bff0b1f0db766ea4648f"
+  },
+  "source_and_head_stable_during_review": true,
+  "default_entry_inspection": {
+    "SESSION30": "Default path runs source policy, contracts(historical=False) and 17 negative_controls before additive current_legacy_regression. Only explicit daily-only/restart-only modes scope their entry paths.",
+    "MIN600": "Default path invokes main(historical=False), check_integration, 7 cap controls, TimeCap ordering control, 14 integration controls, and SESSION30 contracts plus 17 controls, before additive current_legacy_regression.",
+    "CAP101": "Default path invokes main(historical=False), integration, 11 negative controls and 6 integration mutations including CAP101 Debug row rebound to SESSION30, before additive current_legacy_regression."
+  },
+  "existing_successful_default_runs": [
+    {
+      "path": "/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_level13-20-victory-interstitial_a708e124/Diagnostics/level13-20-victory-interstitial/renewed-verify_first_session_interstitial.json",
+      "run_kind": "existing recorded execution; not rerun by this reviewer",
+      "exit_code": 0,
+      "finished_at": "2026-11-22T04:25:02.183965+08:00",
+      "recorded_checker_sha256": "47149e4d2af72e76b7d316db04050747db8e1b51792908b1eb7185da1ecb3cf7",
+      "matches_current_checker": true,
+      "stdout": "PASS 52 production-policy source cases (independent EC expectations)\nPASS 48 macro combinations, historical 80/20 and current cohort wiring, lifecycle/store/gate contracts and 14 preserved method bodies\nPASS 17 representative faulty-source controls rejected\nFIXED task baseline: 407398b82d7212027a0076135e055d4900fb538d ; historical invocation: --historical-contract\nPASS SESSION30 source policy: 52\nPASS actual non-target SESSION30/START15 admission: 33798\nPASS Daily admission: 300\nPASS Daily faulty inputs rejected: 6\nPASS preserved non-target ad/event/save methods: 67\nPASS new target source policy: 180 request prefix cases: 1029\nPASS new target connection contracts: 26\nNOT RUN: C# compilation, Unity, device storage/upgrade/SDK/Firebase\nSOURCE ONLY: C# compilation, Editor Self Check, JSON.NET/MMKV, Unity, iOS/Android and Firebase not executed\n"
+    },
+    {
+      "path": "/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_level13-20-victory-interstitial_a708e124/Diagnostics/level13-20-victory-interstitial/renewed-verify_ios_min600_cap.json",
+      "run_kind": "existing recorded execution; not rerun by this reviewer",
+      "exit_code": 0,
+      "finished_at": "2026-11-22T04:43:30.674327+08:00",
+      "recorded_checker_sha256": "be186d8d38be4a5f24716931ca6dd8ea83343f88a070d45930e6a4fe3bab6d7c",
+      "matches_current_checker": true,
+      "stdout": "PASS 480 source-predicate cap cases: valid/invalid groups, qualification, Cap3/Cap170, L20/L21/L30/L31\nPASS 5760 potential MIN600CAP/TimeCap cross cases: low-price override first, TimeCap fallback, incomplete time, threshold boundaries\nPASS 7 platform configurations and 30 scoped method bodies: first-install 50/50/MAX, cohort closure/enrollment and exposure, AdMob exclusion, Debug, paid/save/cap chain\nPASS TimeCap remains closed and unregistered; Debug exposes all four tier boundaries without state writes\nPASS 7 negative controls: wrong L20/L30 boundaries, missing qualification, invalid groups, wrong 170/75/60 values\nPASS negative control: TimeCap-first automatic-merge regression rejected\nPASS 14 integration negative controls: enrollment, split, AdMob, exposure, Debug, save, paid/timer, TimeCap and MAX early return\nPASS SESSION30 52 policy cases; 48 macro combinations, 80/20 wiring and 14 preserved methods\nPASS SESSION30 17 negative controls rejected\nNOT RUN: compilation, Unity, SDK/device callbacks, saved-data cold restart, Firebase delivery\nFIXED task baseline: 407398b82d7212027a0076135e055d4900fb538d ; historical invocation: --historical-contract\nPASS MIN600 source predicate: 480\nPASS MIN600/TimeCap cross: 5760\nPASS MIN600 boundary/qualification negative controls\nPASS preserved non-target ad/event/save methods: 67\nPASS new target source policy: 180 request prefix cases: 1029\nPASS new target connection contracts: 26\nNOT RUN: C# compilation, Unity, device storage/upgrade/SDK/Firebase\n"
+    },
+    {
+      "path": "/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_level13-20-victory-interstitial_a708e124/Diagnostics/level13-20-victory-interstitial/renewed-verify_ios_inter_cap101.json",
+      "run_kind": "existing recorded execution; not rerun by this reviewer",
+      "exit_code": 0,
+      "finished_at": "2026-11-22T02:37:18.975975+08:00",
+      "recorded_checker_sha256": "3babab5a9ca0adb2f9066262b11de4dfd79cdab89698a4f8832217dee0ff8108",
+      "matches_current_checker": true,
+      "stdout": "PASS source-derived cap table: 2240 cases\nPASS source-derived paid guards/transitions: 216 cases + both type orders\nPASS group records: 12 cases; absent vs corrupt, enrollment/resolve use strict reader\nPASS Debug group reading: title/buttons/click guard, unavailable UI, 6 macro sets, other experiments retain legacy reads\nPASS Debug value control: 32 guard cases, force/clear cap boundaries, 4 macros, existing record only, unchanged production store\nPASS Cap diagnostics: exact caller level/scope, 3 result paths, 5 macros, Debug/log gates and failure isolation\nPASS integration: frozen legacy body, 6 macro sets, delayed cohort, shutdown, lifecycle, corruption/write guards, original gates/timer/SDK/routes\nPASS 6 integration mutations: bind/unbind, paid dispatch, timer, Debug registration and startup enrollment\nPASS 11 negative controls: threshold, equality, table, first-slot overwrite, units, HotStart leakage, re-enrollment, empty-group default, Debug buttons/title/click\nNOT RUN: C# compilation, Unity self-check, storage/device lifecycle, SDK paid, Firebase delivery\nFIXED task baseline: 407398b82d7212027a0076135e055d4900fb538d ; historical invocation: --historical-contract\nPASS CAP101 source cap: 2240\nPASS CAP101 first-paid: 216\nPASS CAP101 group corruption: 12\nPASS Debug value control: 32 guard cases, force/clear cap boundaries, 4 macros, existing record only, unchanged production store\nPASS Cap diagnostics: exact caller level/scope, 3 result paths, 5 macros, Debug/log gates and failure isolation\nPASS CAP101 boundary/revenue negative controls\nPASS preserved non-target ad/event/save methods: 67\nPASS new target source policy: 180 request prefix cases: 1029\nPASS new target connection contracts: 26\nNOT RUN: C# compilation, Unity, device storage/upgrade/SDK/Firebase\n"
+    }
+  ],
+  "fresh_independent_counterexample": {
+    "case": "CAP101 DebugPanel row key is replaced with SESSION30 in memory",
+    "entry": "runpy.run_path(Tools/verify_ios_inter_cap101.py, run_name=__main__) with default argv",
+    "mechanism": "Path.read_text patched only during run; source files unchanged",
+    "result": "rejected",
+    "rejected_at_expected_original_binding_assertion": true,
+    "debug_source_mutated_read_count": 3,
+    "stdout": "PASS source-derived cap table: 2240 cases\nPASS source-derived paid guards/transitions: 216 cases + both type orders\nPASS group records: 12 cases; absent vs corrupt, enrollment/resolve use strict reader\nPASS Debug group reading: title/buttons/click guard, unavailable UI, 6 macro sets, other experiments retain legacy reads\nPASS Debug value control: 32 guard cases, force/clear cap boundaries, 4 macros, existing record only, unchanged production store\nPASS Cap diagnostics: exact caller level/scope, 3 result paths, 5 macros, Debug/log gates and failure isolation\n",
+    "traceback": "Traceback (most recent call last):\n  File \"<stdin>\", line 39, in <module>\n  File \"/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/runpy.py\", line 268, in run_path\n    return _run_module_code(code, init_globals, run_name,\n  File \"/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/runpy.py\", line 97, in _run_module_code\n    _run_code(code, mod_globals, init_globals,\n  File \"/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/runpy.py\", line 87, in _run_code\n    exec(code, run_globals)\n  File \"/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_level13-20-victory-interstitial_a708e124/Tools/verify_ios_inter_cap101.py\", line 515, in <module>\n    main(historical=historical)\n  File \"/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_level13-20-victory-interstitial_a708e124/Tools/verify_ios_inter_cap101.py\", line 466, in main\n    integration(ios, shared, store, coord, historical=historical)\n  File \"/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_level13-20-victory-interstitial_a708e124/Tools/verify_ios_inter_cap101.py\", line 302, in integration\n    assert debug.count('ABTestMgr.' + KEY + ',') == section.count('ABTestMgr.' + KEY + ',') == 1\nAssertionError\n",
+    "traceback_frames": [
+      {
+        "file": "<stdin>",
+        "line": 39,
+        "function": "<module>",
+        "source": ""
+      },
+      {
+        "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/runpy.py",
+        "line": 268,
+        "function": "run_path",
+        "source": "return _run_module_code(code, init_globals, run_name,"
+      },
+      {
+        "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/runpy.py",
+        "line": 97,
+        "function": "_run_module_code",
+        "source": "_run_code(code, mod_globals, init_globals,"
+      },
+      {
+        "file": "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/runpy.py",
+        "line": 87,
+        "function": "_run_code",
+        "source": "exec(code, run_globals)"
+      },
+      {
+        "file": "/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_level13-20-victory-interstitial_a708e124/Tools/verify_ios_inter_cap101.py",
+        "line": 515,
+        "function": "<module>",
+        "source": "main(historical=historical)"
+      },
+      {
+        "file": "/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_level13-20-victory-interstitial_a708e124/Tools/verify_ios_inter_cap101.py",
+        "line": 466,
+        "function": "main",
+        "source": "integration(ios, shared, store, coord, historical=historical)"
+      },
+      {
+        "file": "/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_level13-20-victory-interstitial_a708e124/Tools/verify_ios_inter_cap101.py",
+        "line": 302,
+        "function": "integration",
+        "source": "assert debug.count('ABTestMgr.' + KEY + ',') == section.count('ABTestMgr.' + KEY + ',') == 1"
+      }
+    ],
+    "elapsed_seconds": 4.201,
+    "source_files_written": false
+  },
+  "verdict": "P2 closed within source-only checker coverage",
+  "exclusions": [
+    "No game or task-state mutation",
+    "No backend execution started",
+    "No full business review or acceptance approval",
+    "No C# compilation or Unity execution",
+    "No device/storage/upgrade/SDK/Firebase validation",
+    "Existing positive full runs were inspected and checker hashes matched; they were not independently rerun in full",
+    "No ownership or original-authorship assertion",
+    "No commit, publication or review-state mutation"
+  ]
+}

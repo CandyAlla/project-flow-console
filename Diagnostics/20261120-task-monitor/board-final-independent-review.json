@@ -1,0 +1,339 @@
+{
+  "schema_version": 1,
+  "task_id": "a690c6a8-2d28-4917-9447-1c4172d2d5f5",
+  "reviewer": "/root/board_postmerge_review",
+  "independent": true,
+  "performed_at": "2026-11-20T04:40:55.106439+00:00",
+  "verdict": "failed",
+  "status": "requires_repair",
+  "check_id": "BC-CHECK-STRUCTURE-REVIEW",
+  "scope": "运行既有宿主结构检查并从原需求独立复核所有任务改动；结构脚本读取全仓库 C# 差异，Review 还依赖最终变更集合，因此保持全工作区新鲜度。",
+  "worktree": "/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_warm-board-color-experiment_a690c6a8",
+  "head": "ded95a62ed8e23bedae0c03e30dc765c90d9a6bf",
+  "approved_baseline": "5325ccf7be1a55d35e3553e864d58a0496565434",
+  "actual_task_start": "b2a1d666330a0a7c091d50f9fdba6e7100155f1f",
+  "initial_implementation_commit": "149c2ad66",
+  "rule_contract_digest": "f772883a704ed916259c4051b45694d96b6ea34146cd95c32323bde6bd549ea9",
+  "requirements": {
+    "source": "/Users/mac/Leanna/Tools/ProjectFlowConsole/.runtime/pawdoku/tasks/a690c6a8-2d28-4917-9447-1c4172d2d5f5/source/document-1.md",
+    "source_sha256": "3fccd5f7f56f6c8ef43c62604015b2a587f67630345d9f7955545c5ae08cf124",
+    "approved_plan": "/Users/mac/Leanna/Tools/ProjectFlowConsole/.runtime/pawdoku/tasks/a690c6a8-2d28-4917-9447-1c4172d2d5f5/approved-plan-context/2d43f4bab6a6adf89dfcc96151d632e63c3a9efa77c95f5a8bd0ca283c93365a.md",
+    "approved_plan_sha256": "2d43f4bab6a6adf89dfcc96151d632e63c3a9efa77c95f5a8bd0ca283c93365a",
+    "decisions": [
+      "2026-11-19 15:56: iOS+Android, old dark control, independent survival count across runs",
+      "2026-11-19 16:06 supersedes background change: only board cells change; backgrounds and UI keep prior presentation",
+      "Current monitoring endpoint: all implementation and Review complete; manual acceptance owned by user"
+    ]
+  },
+  "findings": [
+    {
+      "id": "BC-FINAL-F01",
+      "priority": "P1",
+      "title": "Same-panel next board never publishes its warm receipt or advances the rotation",
+      "file": "/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_warm-board-color-experiment_a690c6a8/Assets/Scripts/MainGame/Runtime/GamePanelEntry/GamePanelEntryCoordinator.cs",
+      "line": 313,
+      "status": "open",
+      "requirement": [
+        "BC-LIFECYCLE-01",
+        "BC-SAVE-01",
+        "EC03",
+        "EC04",
+        "EC11",
+        "EC15"
+      ],
+      "trigger": "Warm group opens a mainline board, completes it, and proceeds to another board in the existing GamePanel. Daily same-panel restart is also affected by the receipt publication gate.",
+      "expected": "Every newly published eligible board records a mode receipt and consumes one sequence; same-board restart records the reused receipt without incrementing.",
+      "evidence": [
+        "GamePanelEntryCoordinator:308-323 passes PrepareWarmColorPublication only as Initialize onEnterPresentationComplete.",
+        "GameSessionBinding:147 assigns this action to m_OnEnterPresentationComplete.",
+        "GameEntryPresentationCoordinator:146-153 invokes that callback once and then clears it; only m_OnEnterPresentationCompletedRepeating survives.",
+        "GameLevelFlow:175 opens the next mainline board on the same controller; line202 replays entry presentation without Initialize; line163 does the same for Daily restart.",
+        "GameController:785/1576 resets color session for each new board; LevelColorExperimentSession:133 sets m_Ready=false.",
+        "LevelColorExperimentSession:40 returns m_Restored while !m_Ready, so new-board captures omit the prepared receipt; SaveService/Daily cannot confirm it; count remains at first board."
+      ],
+      "counterexample": "/Users/mac/Leanna/Tools/ProjectFlowConsole/Diagnostics/20261120-task-monitor/board-final-repeat-entry-counterexample.json",
+      "observed": "Source-derived model from these callback/gate assignments: three eligible new boards yield count [1,1,1], expected [1,2,3]. This is not an actual C# or device reproduction.",
+      "fix_direction": "Publish through an every-entry completion owner before successful readiness, keep first-entry analytics/request completion one-shot, and route later failure to a live recovery owner rather than the already-completed PanelOpenRequest.Fail. Cover repeated entries, same-board restart, protected-to-normal entry and stale callback ownership."
+    }
+  ],
+  "checks": [
+    {
+      "check_id": "BC-CHECK-PALETTE",
+      "scope": "暖色色表、纯配色算法及最终颜色消费者；覆盖六锚点、同面积区域、阈值边界、长短共享边、灰度备选和锚点顺延。检查器需从旧版契约拆分或扩展，最终文件和题库输入集合尚未确定，故暂不声明完整依赖。",
+      "status": "passed"
+    },
+    {
+      "check_id": "BC-CHECK-ENROLLMENT",
+      "scope": "所选平台的新老用户分组、旧颜色全量策略、配色优先级、正式曝光和调试切组。平台与接入文件待问题收敛，Plan 必须补齐检查器、启动消费者和持久化依赖。",
+      "status": "passed"
+    },
+    {
+      "check_id": "BC-CHECK-NAMES",
+      "scope": "定向人工源码核对本实验 Key、入组方法、两组标签及调试面板标题和组内排序；此项不运行外部检查脚本，不覆盖入组运行行为。",
+      "status": "passed"
+    },
+    {
+      "check_id": "BC-CHECK-STATE",
+      "scope": "四模式的配色身份、生成消费、重开、续局、复活、后台、冷启动和生成中断；覆盖真实保存与读取 owner。Q-SURVIVAL 尚未关闭，新增状态及检查器路径无法完整界定。",
+      "status": "failed"
+    },
+    {
+      "check_id": "BC-CHECK-PRESENTATION",
+      "scope": "普通关卡、PVP、生存的背景及棋盘显示链路，糖果、夜间、教学、预设、纹理与标记颜色交叉。视觉选择和资源尚未确认，故完整资源依赖留待 Plan 收敛。",
+      "status": "pending"
+    },
+    {
+      "check_id": "BC-CHECK-STRUCTURE-REVIEW",
+      "scope": "运行既有宿主结构检查并从原需求独立复核所有任务改动；结构脚本读取全仓库 C# 差异，Review 还依赖最终变更集合，因此保持全工作区新鲜度。",
+      "status": "failed"
+    }
+  ],
+  "coverage": {
+    "task_delta": "All 44 paths of initial task diff reviewed, including 32 C# paths, plus current AB startup/target palette repair and actual callers. Snapshot hashes below bind candidate.",
+    "inherited_scope": "Enumerated approved-baseline changed paths (197 tracked before current repair) and inspected affected AB, GameController, save/ReturnTreatment and debug overlaps. This is not an independent review of every unrelated inherited feature.",
+    "source_and_state": [
+      "Exact 12 HEX, six anchors, max-area tie by smallest region ID, hard/shared-edge thresholds and candidate ordering; unchanged legacy solver against approved baseline",
+      "Four lanes with Current/Previous/Pending, validated/sealed optional receipt, cross-mode rejection, readback and recovery boundaries",
+      "Mainline/Daily save owners, PVP begin/checkpoint, survival staging/commit/save and cross-run lifetime",
+      "Protection and actual Candy config/map predicate, night/tutorial/preset guards, debug preview/formal isolation",
+      "Basic new-save-home-resume and restart-save-resume source walkthrough led to F01; cannot certify end-to-end state success",
+      "Actual target background/bow consumers and survival collection trail; board-bound hints, borders, ColorCross/desalt/break and PVP preview inspected for color dependencies",
+      "Naming: TEST_V210_COLOR and method exact; LIGHT means A/old dark, WARM B; unique titled Debug entry immediately after [2.1.0]"
+    ],
+    "exclusions": [
+      "C# compilation/execution, Unity Editor/SelfCheck runtime, devices, SDK/Firebase delivery, actual JSON serializer round trips, real interrupted storage and upgrade installs",
+      "Unrelated inherited feature behavior not touching board color; exhaustive entire-repository audit",
+      "Two optional visual reference image attachments not read under approved source policy"
+    ]
+  },
+  "closed_prior_findings": [
+    {
+      "id": "postmerge-startup-rng",
+      "status": "closed_in_current_source",
+      "evidence": "Both milestone calls moved after existing full startup draws; preserved full audience+all-user prefix and old eligibility/Key/labels. Original old-HEAD counterexample and restored early-call mutations are rejected."
+    },
+    {
+      "id": "postmerge-target-warm-rgb-leak",
+      "status": "original_warm_leak_repaired_boundary_under_review",
+      "evidence": "All 5 target bind/refresh calls now use LevelTargetPalette and full dark control mapping. Original HEAD warm leakage and mutated consumers rejected. See interpretation question below."
+    },
+    {
+      "id": "pvp-selfcheck-five-argument-reflection",
+      "status": "closed_in_source",
+      "evidence": "5 explicit arguments including preview=true; factory and preview store path reviewed; legacy regression rejects four args/preview=false. Unity menu not run."
+    }
+  ],
+  "open_interpretations": [
+    {
+      "topic": "target prior-presentation baseline",
+      "evidence": "New helper always uses V1160Dark for warm. Existing iOS V1160 can still assign Origin, and control itself overrides the board to Dark. The original requirement confirms old-dark control but also says UI remains prior behavior.",
+      "question_for_parent": "Confirm whether HUD old-dark control equivalence is the intended scope, or literal per-user pre-V210 legacy HUD must be restored. Current helper proves the former, not the latter. No new product assumption silently counted as pass."
+    }
+  ],
+  "validation": [
+    {
+      "command": "python3 Tools/verify_color_v210.py --section all",
+      "exit_code": 0,
+      "artifact": "/Users/mac/Leanna/Tools/ProjectFlowConsole/Diagnostics/20261120-task-monitor/board-final-color-checks.log",
+      "limits": "source/Python only; checker missed F01; its state PASS is superseded by independent finding",
+      "stats": "167 files/167624 records/65054 graphs/390324 anchors/227 shifted;64 RNG cases;16 interruption windows×2;108 target samples"
+    },
+    {
+      "command": "python3 -B Tools/verify_color_v1160.py",
+      "exit_code": 0,
+      "artifact": "/Users/mac/Leanna/Tools/ProjectFlowConsole/Diagnostics/20261120-task-monitor/board-final-legacy-checks.log",
+      "stats": "557 Daily records/6684 anchor combinations; no infeasible anchor or fallback"
+    },
+    {
+      "command": "python3 Doc/Skills/organize-gameplay-code/scripts/check_hotspot_growth.py --base b2a1d666330a0a7c091d50f9fdba6e7100155f1f",
+      "exit_code": 0,
+      "artifact": "/Users/mac/Leanna/Tools/ProjectFlowConsole/Diagnostics/20261120-task-monitor/board-final-structure.log",
+      "stats": "BoardView955/GameView999/GamePanel752, no growth warning"
+    },
+    {
+      "command": "python3 Tools/check_save_upgrade_risks.py --base b2a1d666330a0a7c091d50f9fdba6e7100155f1f --json",
+      "exit_code": 2,
+      "artifact": "/Users/mac/Leanna/Tools/ProjectFlowConsole/Diagnostics/20261120-task-monitor/board-final-upgrade-risk.json",
+      "meaning": "RED/MANUAL_UPGRADE_REQUIRED retained; not release approval"
+    },
+    {
+      "command": "independent raw requirement palette/source/metadata probes",
+      "exit_code": 0,
+      "artifact": "/Users/mac/Leanna/Tools/ProjectFlowConsole/Diagnostics/20261120-task-monitor/board-final-independent-probes.json",
+      "stats": "12 original table colors/6 anchors/66 pair distances, approved baseline legacy solver equivalence, 6 unique new Unity GUIDs"
+    },
+    {
+      "command": "independent source-derived repeated-entry callback model",
+      "exit_code": 1,
+      "artifact": "/Users/mac/Leanna/Tools/ProjectFlowConsole/Diagnostics/20261120-task-monitor/board-final-repeat-entry-counterexample.json",
+      "meaning": "New real source contract defect F01 despite current state checker PASS"
+    },
+    {
+      "command": "git diff --check",
+      "exit_code": 0
+    }
+  ],
+  "remaining_manual_acceptance": [
+    "BC-ACCEPT-VISUAL-FLOW",
+    "BC-ACCEPT-EXPOSURE",
+    "BC-ACCEPT-UPGRADE",
+    "BC-PVP-SELF-CHECK and actual serializer self-check menus"
+  ],
+  "history_preserved": [
+    "Original enrollment checker stale full-block assertion failure",
+    "Original real old RNG and target leakage failures",
+    "Prior PVP reflection failure and prior Daily/Debug/tutorial repairs in task log",
+    "Maintenance historical full scan remains failed; worker reports new merged baseline131/40, reviewer did not relabel full scan passed",
+    "Upgrade RED and all missing runtime/manual evidence"
+  ],
+  "snapshot": {
+    "git_status": "M Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.cs\n M Assets/Scripts/MainGame/Runtime/LevelTargetCoordinator.cs\n M Assets/Scripts/MainGame/UI/SurvivalMode/SurvivalTargetCollectionView.cs\n M Doc/logs/2026-11/20261119-171546-warm-board-color-experiment-60c35417.md\n M Tools/verify_color_v210.py\n?? Assets/Scripts/MainGame/Runtime/LevelTargetPalette.cs\n?? Assets/Scripts/MainGame/Runtime/LevelTargetPalette.cs.meta",
+    "reviewed_paths": [
+      "Assets/Editor/MainGame/PVP/PvpSelfCheck.cs",
+      "Assets/Editor/MainGame/WarmBoardColorSelfCheck.cs",
+      "Assets/Editor/MainGame/WarmBoardColorSelfCheck.cs.meta",
+      "Assets/Res/FolderMode/UI/GamePanel/TargetItem.prefab",
+      "Assets/Scripts/GameFoundation/ABTest/ABTestEvent.cs",
+      "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.Finalized.cs",
+      "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.Shared.cs",
+      "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.cs",
+      "Assets/Scripts/GameFoundation/App/AppVersionMgr.cs",
+      "Assets/Scripts/MainGame/Constants.cs",
+      "Assets/Scripts/MainGame/Core/LevelBoardPalette.cs",
+      "Assets/Scripts/MainGame/Core/LevelColorExperimentEligibility.cs",
+      "Assets/Scripts/MainGame/Core/LevelColorExperimentEligibility.cs.meta",
+      "Assets/Scripts/MainGame/Core/LevelColorExperimentPolicy.cs",
+      "Assets/Scripts/MainGame/Core/LevelColorMap.cs",
+      "Assets/Scripts/MainGame/DailyChallenge/DailyChallengeFlowCoordinator.cs",
+      "Assets/Scripts/MainGame/DailyChallenge/DailyChallengeSaveService.cs",
+      "Assets/Scripts/MainGame/Model/PVP/PvpState.cs",
+      "Assets/Scripts/MainGame/Model/Survival/SurvivalState.cs",
+      "Assets/Scripts/MainGame/Model/WarmBoardColorState.cs",
+      "Assets/Scripts/MainGame/Model/WarmBoardColorState.cs.meta",
+      "Assets/Scripts/MainGame/Runtime/ColorCrossCoordinator.cs",
+      "Assets/Scripts/MainGame/Runtime/Composition/BoardPaletteGeometry.cs",
+      "Assets/Scripts/MainGame/Runtime/Composition/GameLevelFlow.cs",
+      "Assets/Scripts/MainGame/Runtime/Composition/GameSessionBinding.cs",
+      "Assets/Scripts/MainGame/Runtime/EndgameBreakCoordinator.cs",
+      "Assets/Scripts/MainGame/Runtime/GameController.cs",
+      "Assets/Scripts/MainGame/Runtime/GamePanelEntry/GameEntryPresentationCoordinator.cs",
+      "Assets/Scripts/MainGame/Runtime/GamePanelEntry/GamePanelEntryCoordinator.cs",
+      "Assets/Scripts/MainGame/Runtime/GameSessionContext.cs",
+      "Assets/Scripts/MainGame/Runtime/InLevelThemeCoordinator.cs",
+      "Assets/Scripts/MainGame/Runtime/LevelColorBoardIdentity.cs",
+      "Assets/Scripts/MainGame/Runtime/LevelColorBoardIdentity.cs.meta",
+      "Assets/Scripts/MainGame/Runtime/LevelColorExperimentSession.cs",
+      "Assets/Scripts/MainGame/Runtime/LevelTargetCoordinator.cs",
+      "Assets/Scripts/MainGame/Runtime/LevelTargetPalette.cs",
+      "Assets/Scripts/MainGame/Runtime/LevelTargetPalette.cs.meta",
+      "Assets/Scripts/MainGame/Runtime/LevelTransitionCoordinator.cs",
+      "Assets/Scripts/MainGame/Runtime/PVP/PvpFlowCoordinator.cs",
+      "Assets/Scripts/MainGame/Runtime/Survival/SurvivalFlowCoordinator.cs",
+      "Assets/Scripts/MainGame/Runtime/Survival/SurvivalRunCoordinator.cs",
+      "Assets/Scripts/MainGame/Runtime/TargetAreaDesaltCoordinator.cs",
+      "Assets/Scripts/MainGame/Save/GameSnapshot.cs",
+      "Assets/Scripts/MainGame/Save/PVP/PvpStore.cs",
+      "Assets/Scripts/MainGame/Save/SaveData.cs",
+      "Assets/Scripts/MainGame/Save/SaveService.cs",
+      "Assets/Scripts/MainGame/Save/Survival/SurvivalStore.cs",
+      "Assets/Scripts/MainGame/Save/WarmBoardColorStore.cs",
+      "Assets/Scripts/MainGame/Save/WarmBoardColorStore.cs.meta",
+      "Assets/Scripts/MainGame/UI/BoardLight/BoardLightEffectPlayer.cs",
+      "Assets/Scripts/MainGame/UI/BoardRendering/BoardCellRenderer.cs",
+      "Assets/Scripts/MainGame/UI/Composition/GamePanelSessionRefresh.cs",
+      "Assets/Scripts/MainGame/UI/DevTools/DebugInitialColorPreviewView.cs",
+      "Assets/Scripts/MainGame/UI/DevTools/DebugPanel.cs",
+      "Assets/Scripts/MainGame/UI/GamePanel.cs",
+      "Assets/Scripts/MainGame/UI/HintOverlay/HintExplanationView.cs",
+      "Assets/Scripts/MainGame/UI/HintOverlay/HintOverlayView.cs",
+      "Assets/Scripts/MainGame/UI/LevelPage/LevelTargetItemView.cs",
+      "Assets/Scripts/MainGame/UI/RegionBorder/RegionBorderGraphic.cs",
+      "Assets/Scripts/MainGame/UI/SurvivalMode/SurvivalGamePanel.cs",
+      "Assets/Scripts/MainGame/UI/SurvivalMode/SurvivalTargetCollectionView.cs",
+      "Assets/UDFramework/Scripts/Framework/UIModule/Core/PanelOpenRequest.cs",
+      "Doc/logs/2026-11/20261119-171546-warm-board-color-experiment-60c35417.md",
+      "Doc/maps/code-map.md",
+      "Doc/plans/active/2026-11-19-warm-board-color-experiment.md",
+      "Doc/wiki/features/ab-test.md",
+      "Doc/wiki/gameplay-pawdoku/board-rendering.md",
+      "Tools/verify_color_v1160.py",
+      "Tools/verify_color_v210.py"
+    ],
+    "hashes": {
+      "Assets/Editor/MainGame/PVP/PvpSelfCheck.cs": "538e7149c8971943e0f05b6bbc154e6ceb20b89579013398ec607e56ab9137d0",
+      "Assets/Editor/MainGame/WarmBoardColorSelfCheck.cs": "649f3ca66ba0c84ca7b192ad02bd4fdf5bc71a4b4ea0c38bb7c2fbb20e75f096",
+      "Assets/Editor/MainGame/WarmBoardColorSelfCheck.cs.meta": "52b78523adfc3b7301720c8d546bcd7d628d95d93242bd0e5bdd69916fb16fde",
+      "Assets/Res/FolderMode/UI/GamePanel/TargetItem.prefab": "75e05a524fc1834dd27ddc5554ead39bc39838a85ff2249cf4d71406a8ba3a9d",
+      "Assets/Scripts/GameFoundation/ABTest/ABTestEvent.cs": "f121c2dc1349dfc23d3e9a46a8d193af897c5c1914cc761e2bf4d39ce7a3e006",
+      "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.Finalized.cs": "5b4a300ff678ea677a3d4625f34fabbfa1faac2fd31b02475c48d47badb26b5e",
+      "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.Shared.cs": "d9b1abc519ccc78ca0e3759fd86bd708212bf8e42ae7051e8bcd5e4dc76a0d68",
+      "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.cs": "f86c85e0a4343aa8ef8de4ad4798dc497b68a5b231675632368ed7483cf88dd7",
+      "Assets/Scripts/GameFoundation/App/AppVersionMgr.cs": "a3cecac9407c3a1c0ff18b707c3fa4c73cfcf6aa1c285a7d0d6ab1abc7ecf01d",
+      "Assets/Scripts/MainGame/Constants.cs": "e0d5a49b7c1323288046f1ad05ba05c95b967f137df2416c3af5a4783f6f82ad",
+      "Assets/Scripts/MainGame/Core/LevelBoardPalette.cs": "9b5a59d61223505ae85450840c69d0b7c1a2969496e35bcc08eb751dbb1e3cb4",
+      "Assets/Scripts/MainGame/Core/LevelColorExperimentEligibility.cs": "60c9ad65b170bb1bd5660f5ee7fc4425243bcb36e9a4a2f51ede66206a81b0fe",
+      "Assets/Scripts/MainGame/Core/LevelColorExperimentEligibility.cs.meta": "b58a98713d51431b32ea0030ceaac2b2b4beff6fe6bbb3cc97a0441b476513d5",
+      "Assets/Scripts/MainGame/Core/LevelColorExperimentPolicy.cs": "9a600d85e803d249a76263a17d72bc5d0d2acba47ade7e6e2ee68c1256c094e3",
+      "Assets/Scripts/MainGame/Core/LevelColorMap.cs": "b17d3fd4ddbc83fd525a6dbe4d2cfaa2f58ab6e20da9bd6dca621f5d16b3f7f5",
+      "Assets/Scripts/MainGame/DailyChallenge/DailyChallengeFlowCoordinator.cs": "7639844964931ff5362449414f7e218172d00d61ef94e47df8447ffca70922d6",
+      "Assets/Scripts/MainGame/DailyChallenge/DailyChallengeSaveService.cs": "9ff8ac67429a8705e4aa7a528ffdfa975e2ea4e1359ee4cd34abf539ba14806e",
+      "Assets/Scripts/MainGame/Model/PVP/PvpState.cs": "37c0676a4d1696a0ae64ad386af84e31c6971c398e43d7bed7ea923b271839fe",
+      "Assets/Scripts/MainGame/Model/Survival/SurvivalState.cs": "5cbe9ab6322ed7ec7e494be9c43b3d0eb38a4bcec4cb001b563d664bdcf188dd",
+      "Assets/Scripts/MainGame/Model/WarmBoardColorState.cs": "6bf7db1540e62c6c880bca7af516217edead9f6168ffcd30e22ba0e226cf15c5",
+      "Assets/Scripts/MainGame/Model/WarmBoardColorState.cs.meta": "0de3d7bd6b1d78a099dbdaa5ddedb716369def296a860642b71e2dfc5cd527c7",
+      "Assets/Scripts/MainGame/Runtime/ColorCrossCoordinator.cs": "ef5048686a0086a134782b8f1670f4e6c0bd519de3c43eda31e2f52e2adf3e22",
+      "Assets/Scripts/MainGame/Runtime/Composition/BoardPaletteGeometry.cs": "8b85d8add005ddc84d3ff5b91340ac9159fabde48b2f9f45df47e0117005f221",
+      "Assets/Scripts/MainGame/Runtime/Composition/GameLevelFlow.cs": "7020f1f564d5816108e6e9a8f565d215ce6cdd2942be9b585de4829a88a043a6",
+      "Assets/Scripts/MainGame/Runtime/Composition/GameSessionBinding.cs": "d803fe575c1cb9dd4d8b8203a3f3790e933db809ebd19ead7f6f00ad50ba6c8c",
+      "Assets/Scripts/MainGame/Runtime/EndgameBreakCoordinator.cs": "748b16c6223ddda0006c0701e8ecc857ddd1121b52d9b5276722515e5bb96c12",
+      "Assets/Scripts/MainGame/Runtime/GameController.cs": "d4727d650ce219c6518aae82ba1c8fd714f767142c0b51bd9bbbdcc9ee50783b",
+      "Assets/Scripts/MainGame/Runtime/GamePanelEntry/GameEntryPresentationCoordinator.cs": "b25e3294e43ffe422465dd97a87165d17cec988f12aa827d40a5f686870705ea",
+      "Assets/Scripts/MainGame/Runtime/GamePanelEntry/GamePanelEntryCoordinator.cs": "91d5b12c399e72dc8c59137db494d8e131b4300a9eccab3e3dd85c4f79d6731d",
+      "Assets/Scripts/MainGame/Runtime/GameSessionContext.cs": "8daf4ac4c4a45da9f3e017ad36cea3f51fab14db0a15f2a53bd612fe712a1e56",
+      "Assets/Scripts/MainGame/Runtime/InLevelThemeCoordinator.cs": "928fab6c7945d660ac50dbdd73788dfc498386751d4925f7127b260f63e7bcb6",
+      "Assets/Scripts/MainGame/Runtime/LevelColorBoardIdentity.cs": "7196dfadc0a06115de1e089e1cf940dda51ab487ba8db9b319f2d92b748a0cc1",
+      "Assets/Scripts/MainGame/Runtime/LevelColorBoardIdentity.cs.meta": "2983188b5fd0e8a75c82cb8cd53334f09fbf7bf0bc44d465bfdf2024ace0ce77",
+      "Assets/Scripts/MainGame/Runtime/LevelColorExperimentSession.cs": "70a7f8989647d0757fc2072f574ad0db0ba3cf844e45d2f16a7100d43efe349c",
+      "Assets/Scripts/MainGame/Runtime/LevelTargetCoordinator.cs": "d3a29125162ee7fbfc5b9cd20ae4a44671939d3cd25178ef01349e8f21350064",
+      "Assets/Scripts/MainGame/Runtime/LevelTargetPalette.cs": "5a0447728b62970224dd85d06a5ad963f0a7d00c6d75b5817f8624888482c72f",
+      "Assets/Scripts/MainGame/Runtime/LevelTargetPalette.cs.meta": "27c5b7172d13cc4f0c36c853f957668502ee776d77e3d98008e1e7a2920cc6f7",
+      "Assets/Scripts/MainGame/Runtime/LevelTransitionCoordinator.cs": "8ea23ebd0307fa4821ed86ebe36c3507184943eba0f55e7150082228b043123c",
+      "Assets/Scripts/MainGame/Runtime/PVP/PvpFlowCoordinator.cs": "a45157cf620a67b02c88be07ae05f326f382046cd44a2cd19f8c83e3939f8654",
+      "Assets/Scripts/MainGame/Runtime/Survival/SurvivalFlowCoordinator.cs": "54ae160b8a398230bb80b80f3d396120624540f9112864026ccb963c63ffd324",
+      "Assets/Scripts/MainGame/Runtime/Survival/SurvivalRunCoordinator.cs": "0b0b90dc4215388eebcf02830cdbe93d5832207792b29aabb1334a451faa523f",
+      "Assets/Scripts/MainGame/Runtime/TargetAreaDesaltCoordinator.cs": "0e4c3a9bbca0c7c37eedb8560d5746999d4f82b735ea3715c6080b149caf103d",
+      "Assets/Scripts/MainGame/Save/GameSnapshot.cs": "a51ec34b7782867d8ed2518af907ac3cf78ddcf05b77c240d172561a11ddafbf",
+      "Assets/Scripts/MainGame/Save/PVP/PvpStore.cs": "a958d71ad579766f8561050ef15b48643f428c7cb79e54d514987e9ff6305e77",
+      "Assets/Scripts/MainGame/Save/SaveData.cs": "9dfa7a7e4032e0dc5041c1b081b791d495f2e606c1b1f9e7a6f11eb884c5de8b",
+      "Assets/Scripts/MainGame/Save/SaveService.cs": "d69a1cba89b4185ad4bfb788b3070906289be6a788ea12466f9e9a77f85e01a4",
+      "Assets/Scripts/MainGame/Save/Survival/SurvivalStore.cs": "716b4bc897b32a6bb70cc460fbe5af84ebf0120f0d5e8a0c90a839b5c1ac1e5b",
+      "Assets/Scripts/MainGame/Save/WarmBoardColorStore.cs": "ba3a6253e80cc7d7c958448eb12eb96e1984a30316b35deb2460837f72706a52",
+      "Assets/Scripts/MainGame/Save/WarmBoardColorStore.cs.meta": "d28d55bf6c33b1209905ddd34bf5c16d3194f098fd6312e29a2fddd1f54e221e",
+      "Assets/Scripts/MainGame/UI/BoardLight/BoardLightEffectPlayer.cs": "85e0a062fd6b5b16e0c8d86a3bf81c47437516f9f7ecedcabb6ecc7d7c5a53e2",
+      "Assets/Scripts/MainGame/UI/BoardRendering/BoardCellRenderer.cs": "dfd114bb3d5d47ace7d018e1d482d07a71d926a3dba20a3a8f24c9796626daf8",
+      "Assets/Scripts/MainGame/UI/Composition/GamePanelSessionRefresh.cs": "b03ae557dad49a3dc406d8943a8f3c1d82021ecb148233fe868c66c0db55f597",
+      "Assets/Scripts/MainGame/UI/DevTools/DebugInitialColorPreviewView.cs": "7ccd86e820418f9f57cc2b642e7047587e10a9265ca1265397f3259142bde53c",
+      "Assets/Scripts/MainGame/UI/DevTools/DebugPanel.cs": "10fee2a3379e05fc193ba715b545cc5ad5bf9fc1f81400b01e8cc44f7b14e1dc",
+      "Assets/Scripts/MainGame/UI/GamePanel.cs": "6eb53ab31ab5819e114e8cfff2fdb0d36e50e0ce6aabd1de1956219139dcaa28",
+      "Assets/Scripts/MainGame/UI/HintOverlay/HintExplanationView.cs": "0bab1805f0fd5dfdda0c2d4e2e23950b6b0612c91330eda701677a432260882f",
+      "Assets/Scripts/MainGame/UI/HintOverlay/HintOverlayView.cs": "b891612eb7b2742bc732e537da3f5da923435ac999ebbfd25cac22b2bdfd2836",
+      "Assets/Scripts/MainGame/UI/LevelPage/LevelTargetItemView.cs": "ff42a6d5dc217587292f576ec7d56ac92a175f59142350b7663ec8d963d8b366",
+      "Assets/Scripts/MainGame/UI/RegionBorder/RegionBorderGraphic.cs": "5f03ddc14046f93dfcec9d640a31b9894b0830fcda1e48bd5506649179588ea9",
+      "Assets/Scripts/MainGame/UI/SurvivalMode/SurvivalGamePanel.cs": "5502c4b6a681071052100b3aae49ccb97d90f2570d843698bc308992c6a57e51",
+      "Assets/Scripts/MainGame/UI/SurvivalMode/SurvivalTargetCollectionView.cs": "b94eb79e1e92cc2e2c2826f8c188527f21a8ea5ffc6eb2382168aa0ba1aa8e46",
+      "Assets/UDFramework/Scripts/Framework/UIModule/Core/PanelOpenRequest.cs": "b770bd407c104c8b4a8825b308e087db5c44deb2c4ac81cc66d7f5d141047118",
+      "Doc/logs/2026-11/20261119-171546-warm-board-color-experiment-60c35417.md": "83655f5a948605e56fef9a99fc6ff61606b4faddd558139ea7638fc1690371a5",
+      "Doc/maps/code-map.md": "c17310305a855050af17b973147eac09c9687356494be089e1846ee5e86715fd",
+      "Doc/plans/active/2026-11-19-warm-board-color-experiment.md": "6aebdb51ddba08f053a0ecba18449a94474e482ce63a97cc9e2191a33862cf89",
+      "Doc/wiki/features/ab-test.md": "0bcffaa6552af361281890cac5b053886dae553bce678276ec1c0af216f00238",
+      "Doc/wiki/gameplay-pawdoku/board-rendering.md": "39fa9984e342fa48ab61ea0047f1c942316e759bc40e02f5a8ed120dbcad7b28",
+      "Tools/verify_color_v1160.py": "09887c656ab485050b5725609b3cbc66c1ec5768e6710e138b80d0d1cad54dbd",
+      "Tools/verify_color_v210.py": "813700a554093bdc28a9957e0db72994842754b488e87c79ea2ed316b0d3dffb"
+    },
+    "full_scope_manifest": "/Users/mac/Leanna/Tools/ProjectFlowConsole/Diagnostics/20261120-task-monitor/board-review-start-manifest.json",
+    "initial_to_current_drift": [
+      "Doc/logs/2026-11/20261119-171546-warm-board-color-experiment-60c35417.md"
+    ]
+  },
+  "release_ready": false
+}

@@ -1,0 +1,36 @@
+{
+  "revision": "recovery-v1-c6e927dce0a399d6a1f74e7c70278c7af2005e85a87c15f7eb8418a38fb57eed",
+  "context": "implementation",
+  "recommended": "repair",
+  "flowMode": "standard",
+  "options": [
+    {
+      "id": "repair",
+      "label": "按建议修复并继续",
+      "noteRequired": false,
+      "description": "修复本任务中已明确的问题，再检查结果；确实缺资料的继续列出。",
+      "submitLabel": "修复并继续"
+    },
+    {
+      "id": "verify",
+      "label": "已修复，检查后恢复验收",
+      "noteRequired": false,
+      "description": "核对已有修改并运行必要检查；满足条件后进入人工验收。",
+      "submitLabel": "检查并继续"
+    },
+    {
+      "id": "supplement",
+      "label": "补充资料或说明后继续",
+      "noteRequired": true,
+      "description": "补充新日志、材料位置或具体规则，再继续处理。",
+      "submitLabel": "提交补充并继续"
+    },
+    {
+      "id": "scope_check",
+      "label": "这是正常情况，核对适用范围",
+      "noteRequired": true,
+      "description": "按现有规则核对是否适用；有证据的正常情况不再阻塞，真实问题保留。",
+      "submitLabel": "核对范围并继续"
+    }
+  ]
+}

@@ -1,0 +1,391 @@
+{
+  "task_id": "460d4124-9a83-4f5f-b8c9-33119d32c78e",
+  "worktree": "/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_ios-ad-floor-queue-experiments_460d4124",
+  "reviewed_head": "2414825a57d45821dc2f2827a910e8f66a1a29e2",
+  "generated_utc": "2026-11-20T03:05:24.350268+00:00",
+  "mode": "Read-only independent source review; only this diagnostic artifact written. Task state may advance concurrently under parent monitoring.",
+  "worktree_clean_at_report": true,
+  "approved_plan_sha256": "593736bf4862afaf1aee85ae7b92f5bbb551b5ba422d8bcac6b438a0b874654d",
+  "verdict": "Confirmed V7 trigger-priority defect and inherited shared RNG interference; failed checks need real repair and fresh independent Review. No Unity/runtime acceptance claimed.",
+  "confirmed_findings": [
+    {
+      "id": "V7-FIRST-TRIGGER-PRIORITY",
+      "severity": "P1",
+      "source": "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/IosMax3InterstitialPreselectCoordinator.cs",
+      "lines": [
+        64,
+        67,
+        68,
+        69
+      ],
+      "fact": "Retained cache/native pending returns while _first remains true. First actual selection may therefore be periodic/resume. _first currently overrides their missing/cache-dependent delay.",
+      "requirement": "Saved approved Plan lines 222 and 244: first 0/5 applies only nonperiodic first path; periodic/resume double-empty waits 5 seconds, no-floor retained starts dynamic immediately.",
+      "callers": [
+        "StrategyMax3Adapter.cs:859-864 periodic Check(\"periodic\", true)",
+        "StrategyMax3Adapter.ResumeRecovery.cs:13-20 Check(\"resume\", lease, context)"
+      ],
+      "repair": "Prioritize periodic || trigger == \"resume\" before _first; preserve all admission, cache, request, lease and round logic.",
+      "suggested_expression": "(periodic || trigger == \"resume\") ? (noFloorMissing ? 5f : 0f) : _first ? (_immediateFirst ? 0f : 5f) : 0f"
+    },
+    {
+      "id": "HINT-NEW-DRAW-OLD-STREAM",
+      "severity": "P1",
+      "source": "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.cs",
+      "lines": [
+        1330,
+        1332
+      ],
+      "fact": "Reopened Hint call precedes existing TapWord2 and consumes UnityEngine.Random.value in Ios.cs:137 for eligible first installs with no persisted group. TapWord2 also consumes same global stream. Inherited commit 94a7044f83ecb38b29859ea06776ef346eb29800 introduced call.",
+      "requirement": "C210 approved R210-AB preserves existing experiment random call order. Hint plan original constraints likewise preserve old draws; current reopening requires iOS 50/50 and existing groups retained.",
+      "repair": "Use independent local RNG for reopened Hint while retaining platform/first-open/writes/existing-group guards, exact key, 50/50 threshold, persistence before exposure and labels. Moving only to GroupNewUser tail still shifts old GroupAll draws."
+    }
+  ],
+  "v7_expression_validation": {
+    "method": "Extracted exact C# seconds expression, verified canonical syntax, enumerated truth table independently from saved Plan semantics; no C# execution.",
+    "source_expression": "_first ? (_immediateFirst ? 0f : 5f) : noFloorMissing && (periodic || trigger == \"resume\") ? 5f : 0f",
+    "case_count": 24,
+    "failed_count": 4,
+    "mismatches": [
+      {
+        "first": true,
+        "immediate": false,
+        "no_floor_missing": false,
+        "trigger": "periodic",
+        "actual_seconds": 5,
+        "expected_seconds": 0,
+        "pass_": false
+      },
+      {
+        "first": true,
+        "immediate": false,
+        "no_floor_missing": false,
+        "trigger": "resume",
+        "actual_seconds": 5,
+        "expected_seconds": 0,
+        "pass_": false
+      },
+      {
+        "first": true,
+        "immediate": true,
+        "no_floor_missing": true,
+        "trigger": "periodic",
+        "actual_seconds": 0,
+        "expected_seconds": 5,
+        "pass_": false
+      },
+      {
+        "first": true,
+        "immediate": true,
+        "no_floor_missing": true,
+        "trigger": "resume",
+        "actual_seconds": 0,
+        "expected_seconds": 5,
+        "pass_": false
+      }
+    ],
+    "all_cases": [
+      {
+        "first": false,
+        "immediate": false,
+        "no_floor_missing": false,
+        "trigger": "close",
+        "actual_seconds": 0,
+        "expected_seconds": 0,
+        "pass_": true
+      },
+      {
+        "first": false,
+        "immediate": false,
+        "no_floor_missing": false,
+        "trigger": "periodic",
+        "actual_seconds": 0,
+        "expected_seconds": 0,
+        "pass_": true
+      },
+      {
+        "first": false,
+        "immediate": false,
+        "no_floor_missing": false,
+        "trigger": "resume",
+        "actual_seconds": 0,
+        "expected_seconds": 0,
+        "pass_": true
+      },
+      {
+        "first": false,
+        "immediate": false,
+        "no_floor_missing": true,
+        "trigger": "close",
+        "actual_seconds": 0,
+        "expected_seconds": 0,
+        "pass_": true
+      },
+      {
+        "first": false,
+        "immediate": false,
+        "no_floor_missing": true,
+        "trigger": "periodic",
+        "actual_seconds": 5,
+        "expected_seconds": 5,
+        "pass_": true
+      },
+      {
+        "first": false,
+        "immediate": false,
+        "no_floor_missing": true,
+        "trigger": "resume",
+        "actual_seconds": 5,
+        "expected_seconds": 5,
+        "pass_": true
+      },
+      {
+        "first": false,
+        "immediate": true,
+        "no_floor_missing": false,
+        "trigger": "close",
+        "actual_seconds": 0,
+        "expected_seconds": 0,
+        "pass_": true
+      },
+      {
+        "first": false,
+        "immediate": true,
+        "no_floor_missing": false,
+        "trigger": "periodic",
+        "actual_seconds": 0,
+        "expected_seconds": 0,
+        "pass_": true
+      },
+      {
+        "first": false,
+        "immediate": true,
+        "no_floor_missing": false,
+        "trigger": "resume",
+        "actual_seconds": 0,
+        "expected_seconds": 0,
+        "pass_": true
+      },
+      {
+        "first": false,
+        "immediate": true,
+        "no_floor_missing": true,
+        "trigger": "close",
+        "actual_seconds": 0,
+        "expected_seconds": 0,
+        "pass_": true
+      },
+      {
+        "first": false,
+        "immediate": true,
+        "no_floor_missing": true,
+        "trigger": "periodic",
+        "actual_seconds": 5,
+        "expected_seconds": 5,
+        "pass_": true
+      },
+      {
+        "first": false,
+        "immediate": true,
+        "no_floor_missing": true,
+        "trigger": "resume",
+        "actual_seconds": 5,
+        "expected_seconds": 5,
+        "pass_": true
+      },
+      {
+        "first": true,
+        "immediate": false,
+        "no_floor_missing": false,
+        "trigger": "close",
+        "actual_seconds": 5,
+        "expected_seconds": 5,
+        "pass_": true
+      },
+      {
+        "first": true,
+        "immediate": false,
+        "no_floor_missing": false,
+        "trigger": "periodic",
+        "actual_seconds": 5,
+        "expected_seconds": 0,
+        "pass_": false
+      },
+      {
+        "first": true,
+        "immediate": false,
+        "no_floor_missing": false,
+        "trigger": "resume",
+        "actual_seconds": 5,
+        "expected_seconds": 0,
+        "pass_": false
+      },
+      {
+        "first": true,
+        "immediate": false,
+        "no_floor_missing": true,
+        "trigger": "close",
+        "actual_seconds": 5,
+        "expected_seconds": 5,
+        "pass_": true
+      },
+      {
+        "first": true,
+        "immediate": false,
+        "no_floor_missing": true,
+        "trigger": "periodic",
+        "actual_seconds": 5,
+        "expected_seconds": 5,
+        "pass_": true
+      },
+      {
+        "first": true,
+        "immediate": false,
+        "no_floor_missing": true,
+        "trigger": "resume",
+        "actual_seconds": 5,
+        "expected_seconds": 5,
+        "pass_": true
+      },
+      {
+        "first": true,
+        "immediate": true,
+        "no_floor_missing": false,
+        "trigger": "close",
+        "actual_seconds": 0,
+        "expected_seconds": 0,
+        "pass_": true
+      },
+      {
+        "first": true,
+        "immediate": true,
+        "no_floor_missing": false,
+        "trigger": "periodic",
+        "actual_seconds": 0,
+        "expected_seconds": 0,
+        "pass_": true
+      },
+      {
+        "first": true,
+        "immediate": true,
+        "no_floor_missing": false,
+        "trigger": "resume",
+        "actual_seconds": 0,
+        "expected_seconds": 0,
+        "pass_": true
+      },
+      {
+        "first": true,
+        "immediate": true,
+        "no_floor_missing": true,
+        "trigger": "close",
+        "actual_seconds": 0,
+        "expected_seconds": 0,
+        "pass_": true
+      },
+      {
+        "first": true,
+        "immediate": true,
+        "no_floor_missing": true,
+        "trigger": "periodic",
+        "actual_seconds": 0,
+        "expected_seconds": 5,
+        "pass_": false
+      },
+      {
+        "first": true,
+        "immediate": true,
+        "no_floor_missing": true,
+        "trigger": "resume",
+        "actual_seconds": 0,
+        "expected_seconds": 5,
+        "pass_": false
+      }
+    ]
+  },
+  "related_startup_rng_scope": [
+    {
+      "source": "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.RankUnlock.cs",
+      "lines": [
+        41,
+        50,
+        60
+      ],
+      "status": "Confirmed additional inherited consumer; independently identified by NUR reviewer",
+      "fact": "RankUnlock consumes Random.value in GroupAll before preexisting LocateOpen2. Use independent RNG for this new consumer; preserve call/freeze order."
+    },
+    {
+      "source": "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.VictorySettlement.cs",
+      "lines": [
+        26,
+        35,
+        36
+      ],
+      "status": "Confirmed reachable additional consumer relevant to whole-startup preservation; not one of the original requested failed-check examples",
+      "fact": "Reopened VictorySettlement uses ResolveVictorySettlementGroup(Random.value) on true first install, and GroupNewUser call at ABTestMgr.Pawdoku.cs:1346 precedes AppVersionMgr.cs:59 GroupAll. Existing LocateOpen2 also qualifies on same first boot and consumes shared Random.value (Shared.cs:5837). Therefore isolating Hint and RankUnlock alone does not prove every old startup draw receives the same random value.",
+      "scope_recommendation": "Repair owner should examine approved upstream scope for this new 42/29/29 draw and isolate if retaining old stream is required; do not rewrite preexisting historical experiments or relabel the entire startup stream as verified."
+    },
+    {
+      "status": "Not exhaustively audited",
+      "fact": "Other appended/new/reopened consumers and deferred ad startup may need scoped audit before a global old-RNG-invariance claim. This report does not assert every such consumer is a product defect."
+    }
+  ],
+  "actual_validator_failure": {
+    "command": "python3 -B Tools/verify_ios_dynamic_reward_v2.py",
+    "exit_code": 1,
+    "failure": "preserved():137 AssertionError: unchanged Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.cs",
+    "baseline_commit": "1ad6af3686564978ce4d3b08bebd0ba0d3f587dd",
+    "cause": "Whole-file equality in lifecycle AB file is stale after approved concurrent additions; other files and existing scoped method checks require separate preservation.",
+    "repair": "Replace only obsolete whole-file lifecycle equality with precise V2-relevant entrypoint/qualification/order invariants plus independent stream isolation checks. Retain original failed evidence; do not merely pin current HEAD."
+  },
+  "validator_gaps": [
+    {
+      "source": "Tools/verify_ios_commercialization_210.py",
+      "lines": [
+        113,
+        114,
+        115,
+        178,
+        290
+      ],
+      "fact": "Startup order check only inspects AdStartupAdsInitializer; misses GroupNew/GroupAll consumers. Token check explicitly expects _first-first expression; prose logical_examples does not execute delay semantics."
+    },
+    {
+      "source": "Tools/verify_ios_commercialization_210_resume.py",
+      "lines": [
+        55
+      ],
+      "fact": "Check body is split before if (_roundOpen); existing resume proof omits priced-lane delay. Its 68 states do not prove first/periodic/resume delay precedence."
+    }
+  ],
+  "recommended_validation": [
+    "Independently interpret actual repaired delay expression for all first/immediate/noFloorMissing/close-periodic-resume combinations; retain counterexamples and add retained cache/native pending then first periodic/resume transition.",
+    "Mutation restoring original _first priority must be rejected by semantic verifier.",
+    "Check new Hint/RankUnlock local RNG source and preserved eligibility, threshold, key, labels and persistence; mutation reintroducing Unity global RNG must fail.",
+    "Treat AppVersionMgr InitAbTest -> GroupNew/Old -> GroupAll -> ad startup as one sequence for any broad old-stream preservation assertion; explicitly bound exclusions.",
+    "Rerun V2 preservation suite and C210 business checks after repair; independent Review required. Manual device/upgrade/backend evidence remains user-owned."
+  ],
+  "verification_performed": [
+    "Read approved saved Plan and original request evidence, inspected actual sources and inherited Hint change.",
+    "Ran extracted-expression deterministic truth table; current corrected enumeration confirms four mismatches across 24 cases.",
+    "Executed V2 checker and retained its actual nonzero failure.",
+    "Verified reviewed HEAD and clean worktree."
+  ],
+  "not_performed": [
+    "No game/controller/task state or Git mutation",
+    "No C# compiler, Unity Editor, SDK, device, external communications or acceptance execution"
+  ],
+  "file_sha256": {
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/IosMax3InterstitialPreselectCoordinator.cs": "2fa9123e257c5f230058eda1c01fb47cdbb1efa845ab1f1345c6795d37005e05",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/StrategyMax3Adapter.cs": "645d51b0401123383c05f40ab46f0971a22cb76a2057a473588622841a57df5a",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/StrategyMax3Adapter.ResumeRecovery.cs": "1f4a72aabadf9656715574a4ae15d3f395aef246a681251684854472b4695eb9",
+    "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.cs": "6b60d4fbdc6860ee931a939374196315674643f5fd1643622c9e1d2fae2fd4cc",
+    "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.Ios.cs": "b44e9e44bba5940d2354e18fe121ef8a64c6b953aec671ab469197482652c0ad",
+    "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.Shared.cs": "86390a7ae828cac114e3e74aee2b4340a2cd103fcc439f5f53ecf4af06049236",
+    "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.RankUnlock.cs": "4d6d535b15953482fe508b4c45eb91445040dadc33c3efb92be4c06d29c40e54",
+    "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.VictorySettlement.cs": "af23dc1fc06644292eff5588812d9cefc1d9f044d68d7d7aadba94383e2240a0",
+    "Assets/Scripts/GameFoundation/App/AppVersionMgr.cs": "a3cecac9407c3a1c0ff18b707c3fa4c73cfcf6aa1c285a7d0d6ab1abc7ecf01d",
+    "Tools/verify_ios_dynamic_reward_v2.py": "7544b3839ff0f66b31b18c8baddc63bf009c9f1bf7ccb48cd2ffc16d7e029a06",
+    "Tools/verify_ios_commercialization_210.py": "b259c811e6ee301fd43cf8c8a8babd615a19471949813f6d5a536f07ec911197",
+    "Tools/verify_ios_commercialization_210_resume.py": "97672caaf83b68d96cd66babb5cb179256dc72f6f83fc8de8f37f3f7c38431ab"
+  }
+}

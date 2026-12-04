@@ -1,0 +1,496 @@
+{
+  "checkedAt": "2026-12-04T17:58:42+08:00",
+  "scope": "ProjectFlowConsole / Pawdoku",
+  "serviceReload": {
+    "oldHub": 76851,
+    "hub": 90006,
+    "oldWorkers": [
+      2478
+    ],
+    "workers": [
+      90319
+    ],
+    "healthBefore": {
+      "ok": true,
+      "codexReady": true,
+      "codexPath": "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex",
+      "warnings": 0
+    },
+    "healthAfter": {
+      "ok": true,
+      "codexReady": true,
+      "codexPath": "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex",
+      "warnings": 0
+    },
+    "sameTaskStageCommitAcceptance": true,
+    "tasks": 115,
+    "schedulerAfter": {
+      "globalMaxConcurrentJobs": 16,
+      "projectMaxConcurrentJobs": 8,
+      "runningJobs": 0,
+      "queuedJobs": 0
+    }
+  },
+  "priorWorkerReload": {
+    "hub": 90006,
+    "oldWorker": 90319,
+    "worker": 38811,
+    "tasks": 115,
+    "sameTaskStageCommitAcceptance": true,
+    "schedulerAfter": {
+      "globalMaxConcurrentJobs": 16,
+      "projectMaxConcurrentJobs": 8,
+      "runningJobs": 0,
+      "queuedJobs": 0
+    }
+  },
+  "finalWorker": {
+    "hub": 90006,
+    "oldWorker": 38811,
+    "worker": 49349,
+    "tasks": 115,
+    "sameTaskStageCommitAcceptance": true,
+    "schedulerAfter": {
+      "globalMaxConcurrentJobs": 16,
+      "projectMaxConcurrentJobs": 8,
+      "runningJobs": 0,
+      "queuedJobs": 0
+    }
+  },
+  "liveReadback": {
+    "paul": {
+      "raw": 24,
+      "currentRequired": 22,
+      "historical": [
+        12,
+        18
+      ],
+      "checked": 0,
+      "approved": false
+    },
+    "iOS": {
+      "commits": [
+        "6dba56af20e3137e28af3fae80c2fb4ea75bfe06",
+        "663e457f58162c0fe0cdd477efb1700d8e42c29d"
+      ],
+      "paths": 56,
+      "changes": {
+        "same": 46,
+        "modified": 10
+      },
+      "roles": {
+        "task_owned": 55,
+        "approved_plan_evidence": 1
+      },
+      "reviewPaths": 10,
+      "perCommitReadScope": [
+        7,
+        4
+      ]
+    },
+    "recoveryRouteInvalidProject": 404,
+    "analysisReadOK": true,
+    "taskRowsSha256": "bcff8c50867598a74e69b9f5d015970cc61df09c2cbbebebbef3eac2d43dab00"
+  },
+  "materialAcceptance": {
+    "sourceAndConfig": {
+      "taskId": "946d77a4-8988-477c-bebd-fb85ba0ebd4a",
+      "taskFileSha256": "88f8c76c1b822110bec3a992e4de1054fd608fe6d57478e94d1c3441c87a8c26",
+      "sourceRevision": 152,
+      "sourceRows": 57,
+      "configRows": 57,
+      "distinctIds": 57,
+      "rowwiseMatch": true,
+      "materialHashes": {
+        "sourceSha256": "b5405d589460f82c71d01018f12ff85d3112af9327ae2485e70730ddb1081813",
+        "configSha256": "ba6c86953b92a6365b37c742023f6fd66b993132b174b7c5a0243e325128464f"
+      },
+      "before": 24,
+      "currentRequired": 22,
+      "archived": [
+        12,
+        18
+      ],
+      "checked": 0,
+      "approved": false,
+      "rawTaskChanged": false,
+      "rejectsUncheckedRealAdvertising": true
+    },
+    "browser": {
+      "liveRequiredCases": 22,
+      "activeRows": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        13,
+        14,
+        15,
+        16,
+        17,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24
+      ],
+      "archiveRows": [
+        12,
+        18
+      ],
+      "navigationRows": 22,
+      "checked": 0,
+      "approvalDisabled": true,
+      "writes": 0
+    },
+    "historicalRule": "Only two frozen obsolete requests can move to history when the independently verified materials and the approved task bindings still match. The new case-generation rule applies across tasks."
+  },
+  "versionAnalysis": {
+    "historicalReplay": [
+      "bef95a4c-2e7b-4d65-ac37-5832b33c7bc2 waiting_materials 11 0 14",
+      "c6fb [('document', 'D009', 0), ('code', 'Assets/Scripts/MainGame/Runtime/ResultFlowCoordinator.cs', 406)]",
+      "85ff [('document', 'D008', 0), ('document', 'D008', 0), ('document', 'D008', 0)]",
+      "f074 [('document', 'D003', 0), ('document', 'D003', 0)]",
+      "543c []",
+      "946d []"
+    ],
+    "failureReading": {
+      "requirements": 14,
+      "unreadableURLs": 11,
+      "modelStarts": 0,
+      "state": "waiting_materials"
+    },
+    "firstDiscussionReferenceCounts": {
+      "逢10": {
+        "document": 1,
+        "code": 1
+      },
+      "回流动画": {
+        "document": 3
+      },
+      "iOS快捷": {
+        "document": 2
+      },
+      "CloudX": {},
+      "Paul": {}
+    }
+  },
+  "iosExternalChain": {
+    "taskId": "f0742ad1-f749-431c-beb9-a4c71e741d27",
+    "base": "1fc078003b95136fcb1da31369d196c502500941",
+    "head": "663e457f58162c0fe0cdd477efb1700d8e42c29d",
+    "originalRun": "eafadfe1-3193-489b-89be-a349c5724dbc",
+    "branch": "worktree/Pawdoku_ios-home-screen-quick-actions_f0742ad1",
+    "digest": "8735d173a680cb36138149536fcd252104fe27534e554e0e3130cd54cbdc00b0",
+    "inputs": {
+      "task": "/Users/mac/Leanna/Tools/ProjectFlowConsole/.runtime/pawdoku/tasks/f0742ad1-f749-431c-beb9-a4c71e741d27/task.json",
+      "taskSha256": "c1312b2c54e175bc631e267b2c738aa771545ebd0728a29133ba03dd0082f622"
+    },
+    "mode": "Read-only replay of original review artifact, Git refs, committed blobs and checkout; no model, registration, commit or live task mutation",
+    "comparisons": {
+      "same": 46,
+      "modified": 10
+    },
+    "chain": [
+      {
+        "sha": "6dba56af20e3137e28af3fae80c2fb4ea75bfe06",
+        "parent": "1fc078003b95136fcb1da31369d196c502500941",
+        "pathCount": 14,
+        "metadataCount": 14,
+        "requiredPatchPathCount": 7
+      },
+      {
+        "sha": "663e457f58162c0fe0cdd477efb1700d8e42c29d",
+        "parent": "6dba56af20e3137e28af3fae80c2fb4ea75bfe06",
+        "pathCount": 43,
+        "metadataCount": 43,
+        "requiredPatchPathCount": 4
+      }
+    ],
+    "differences": [
+      {
+        "path": "Assets/Plugins/iOS/QuickActions/qa_gift.png",
+        "role": "task_owned",
+        "change": "modified",
+        "reviewed": "b819248fa0eb0e71554740a55db30c5234792696a069d3fc5b62bef8329312db",
+        "committed": "317c39c3703355bad8d81dad2ed8a838086f956fbe44b152443fb5cbb43d4ab2",
+        "touches": 1
+      },
+      {
+        "path": "Assets/Plugins/iOS/QuickActions/qa_gift@2x.png",
+        "role": "task_owned",
+        "change": "modified",
+        "reviewed": "4eca757afd11a623e3cd06a43a9d9d00fc013271378f07c3526823204f4510f4",
+        "committed": "b8ba20473f2ccaa9e7d85625e8f9b6f2c1213f2ec1d623baceebf77784414114",
+        "touches": 1
+      },
+      {
+        "path": "Assets/Plugins/iOS/QuickActions/qa_gift@3x.png",
+        "role": "task_owned",
+        "change": "modified",
+        "reviewed": "e25e578a2af6277916ce1bc3ebbb1a03de7c0584c31c5840832b857df9b1ccaf",
+        "committed": "f333f4ee30a58876a1dcadb0e57a05cadd3b9216750a7d182fbb777723639762",
+        "touches": 1
+      },
+      {
+        "path": "Assets/Plugins/iOS/QuickActions/qa_mailbox.png",
+        "role": "task_owned",
+        "change": "modified",
+        "reviewed": "63196aff4dc9d36145fb815d99545be7ac30d45a09a3927797495a9846ff4192",
+        "committed": "b5290792fca80036b2c741d5bf4e0641131a6c32fb90bc6d4a30614716240b2b",
+        "touches": 1
+      },
+      {
+        "path": "Assets/Plugins/iOS/QuickActions/qa_mailbox@2x.png",
+        "role": "task_owned",
+        "change": "modified",
+        "reviewed": "87ddab143ffab16c5d301db33fe60a0ea5a9abeb01bb47150679f62be6232b33",
+        "committed": "3f3e7225b3ef66ad49e96bb6f70f3f51618a34d268567ab609aa42dcd299f5cf",
+        "touches": 1
+      },
+      {
+        "path": "Assets/Plugins/iOS/QuickActions/qa_mailbox@3x.png",
+        "role": "task_owned",
+        "change": "modified",
+        "reviewed": "46e9cd1bfa66db0fa6a9ef8208e43ea4a86b124cbb76e90d9d933806e6d1f7c8",
+        "committed": "5a41e3cb45fa6919884426637cb6315fc164c59cbae435437df3873e8029e86c",
+        "touches": 1
+      },
+      {
+        "path": "Doc/logs/2026-12/20261203-194213-ios-home-screen-quick-actions-7163a48b.md",
+        "role": "task_owned",
+        "change": "modified",
+        "reviewed": "75bc29412b2efa28e7409bdd22b5f6e606db012877846332d6af737c1f78fbba",
+        "committed": "f8c2502da54dccb21d6820ba57e25d8e49959daa44f718361153205a38d394a5",
+        "touches": 2
+      },
+      {
+        "path": "Doc/maps/sdk-map.md",
+        "role": "task_owned",
+        "change": "modified",
+        "reviewed": "bf09031ad5f39248b86d09cf28fdf45b68b64464fe96cfa8b5b7b61d79c465b1",
+        "committed": "87e20b8321bdb8c7bf2edd10aeddf04703c571d650028b7dbe35582e03685b53",
+        "touches": 1
+      },
+      {
+        "path": "Doc/plans/active/2026-12-03-ios-home-screen-quick-actions.md",
+        "role": "approved_plan_evidence",
+        "change": "modified",
+        "reviewed": "9315edd63e60720184c1414eface119a43dce5bb93ad53854c3a4e303a475527",
+        "committed": "5569bd55ca3bf04b2f71fec76d6ab828d189855bad5e556ac5c19165777d9055",
+        "touches": 1
+      },
+      {
+        "path": "Tools/IOSQuickActions/historical-checks.txt",
+        "role": "task_owned",
+        "change": "modified",
+        "reviewed": "a7fc3e203421c5f0f69d942ba55982220b4dcf4633a8f852698b641adab068b6",
+        "committed": "5cd1907d97f91f300fbc32935ad52d6e73c1defcfe4770739a0bc33f44ae0b97",
+        "touches": 1
+      }
+    ],
+    "unowned": {},
+    "manualApproved": false,
+    "roles": {
+      "task_owned": 55,
+      "approved_plan_evidence": 1
+    },
+    "offlineGitPatchReads": [
+      {
+        "sha": "6dba56af20e3137e28af3fae80c2fb4ea75bfe06",
+        "paths": [
+          "Assets/Plugins/iOS/QuickActions/qa_gift.png",
+          "Assets/Plugins/iOS/QuickActions/qa_gift@2x.png",
+          "Assets/Plugins/iOS/QuickActions/qa_gift@3x.png",
+          "Assets/Plugins/iOS/QuickActions/qa_mailbox.png",
+          "Assets/Plugins/iOS/QuickActions/qa_mailbox@2x.png",
+          "Assets/Plugins/iOS/QuickActions/qa_mailbox@3x.png",
+          "Doc/logs/2026-12/20261203-194213-ios-home-screen-quick-actions-7163a48b.md"
+        ],
+        "command": "git --no-replace-objects show --no-color --no-ext-diff --no-textconv --no-renames --format= --patch --unified=0 6dba56af20e3137e28af3fae80c2fb4ea75bfe06 -- ':(literal)Assets/Plugins/iOS/QuickActions/qa_gift.png' ':(literal)Assets/Plugins/iOS/QuickActions/qa_gift@2x.png' ':(literal)Assets/Plugins/iOS/QuickActions/qa_gift@3x.png' ':(literal)Assets/Plugins/iOS/QuickActions/qa_mailbox.png' ':(literal)Assets/Plugins/iOS/QuickActions/qa_mailbox@2x.png' ':(literal)Assets/Plugins/iOS/QuickActions/qa_mailbox@3x.png' ':(literal)Doc/logs/2026-12/20261203-194213-ios-home-screen-quick-actions-7163a48b.md'",
+        "outputSha256": "be2b7be49f5d49da3467ad242bf1308b5aed1da09a19cb4c89e734c999850b8f",
+        "outputBytes": 10579,
+        "observedPaths": 7
+      },
+      {
+        "sha": "663e457f58162c0fe0cdd477efb1700d8e42c29d",
+        "paths": [
+          "Doc/logs/2026-12/20261203-194213-ios-home-screen-quick-actions-7163a48b.md",
+          "Doc/maps/sdk-map.md",
+          "Doc/plans/active/2026-12-03-ios-home-screen-quick-actions.md",
+          "Tools/IOSQuickActions/historical-checks.txt"
+        ],
+        "command": "git --no-replace-objects show --no-color --no-ext-diff --no-textconv --no-renames --format= --patch --unified=0 663e457f58162c0fe0cdd477efb1700d8e42c29d -- ':(literal)Doc/logs/2026-12/20261203-194213-ios-home-screen-quick-actions-7163a48b.md' ':(literal)Doc/maps/sdk-map.md' ':(literal)Doc/plans/active/2026-12-03-ios-home-screen-quick-actions.md' ':(literal)Tools/IOSQuickActions/historical-checks.txt'",
+        "outputSha256": "50414a8ad40ce61500cc14ec33db152a62ad6641810d2abb8f4cf8619a953b89",
+        "outputBytes": 77143,
+        "observedPaths": 4
+      }
+    ],
+    "requiredPatchDistinctPaths": 10,
+    "controllerOnlyPaths": 46
+  },
+  "firstImplementation": {
+    "source": "server.py::execution_prompt",
+    "entryPointRegression": "test_controller.ControllerTests.test_first_implementation_checks_observable_async_completion",
+    "entryPoints": [
+      "execution_job → run_implementation",
+      "quick_execution_job → run_app_server_structured"
+    ],
+    "mode": "Isolated normal job entry through the captured model request. No model or player device was started."
+  },
+  "abInventory": {
+    "currentWorkingTree": {
+      "summary": "source_inventory source=working-tree revision=working-tree keys=594 random=113 fixed=413 history=68",
+      "timeout10": "RANDOM\t只有 iOS\tTEST_PAW_timeout10\tlabels=TEST_PAW_timeout10_NEW,TEST_PAW_timeout10_OLD",
+      "stdoutSha256": "df86a5c41fe0f2d7a0849bc6ef3dc9455619fbd05b69c111c52055770d3be999"
+    },
+    "frozenRevision": {
+      "summary": "source_inventory source=revision revision=206cd14385935289e790f7770c05d068df623060 keys=593 random=113 fixed=413 history=67",
+      "timeout10": "RANDOM\t只有 iOS\tTEST_PAW_timeout10\tlabels=TEST_PAW_timeout10_NEW,TEST_PAW_timeout10_OLD",
+      "stdoutSha256": "87a8b660d0a5f075d5145bef7bbeec7ad3353824adf7ba7e4a70a9e95c4f0af4"
+    },
+    "androidBaselineWorkingTree": {
+      "summary": "source_inventory source=working-tree revision=working-tree keys=595 random=113 fixed=413 history=69",
+      "timeout10": "RANDOM\t只有 iOS\tTEST_PAW_timeout10\tlabels=TEST_PAW_timeout10_NEW,TEST_PAW_timeout10_OLD",
+      "stdoutSha256": "1c72d77bc8abda60778ddd796644c484f8eaa48c004db5d80338d70b26915287"
+    },
+    "frozenSha": "206cd14385935289e790f7770c05d068df623060",
+    "androidBaselineHead": "5ffa1fe376bc50519cd40d25e145b067fa990ba9",
+    "releaseFiles": {
+      "Doc/Skills/pawdoku-abtest-audit/scripts/validate_inventory.py": "c82b8de104c9ef90be873254e26440d9f869aa651308a9969dd255f611d0cb80",
+      "Doc/Skills/pawdoku-abtest-audit/scripts/test_deferred_finalized_guard.py": "1ad055124a0b170e43ba9c74ccd3b42de6c3eb147f0178dac79e4f165ce2bbcb"
+    },
+    "cloudxTaskHead": "8b044da4e6c359605b551eb229b008d9dd2e3447",
+    "releaseCheckerAgainstRegisteredCloudx": {
+      "workingTree": {
+        "summary": "source_inventory source=working-tree revision=working-tree keys=594 random=113 fixed=413 history=68",
+        "timeout10": "RANDOM\t只有 iOS\tTEST_PAW_timeout10\tlabels=TEST_PAW_timeout10_NEW,TEST_PAW_timeout10_OLD",
+        "stdoutSha256": "df86a5c41fe0f2d7a0849bc6ef3dc9455619fbd05b69c111c52055770d3be999"
+      },
+      "revision": {
+        "summary": "source_inventory source=revision revision=206cd14385935289e790f7770c05d068df623060 keys=593 random=113 fixed=413 history=67",
+        "timeout10": "RANDOM\t只有 iOS\tTEST_PAW_timeout10\tlabels=TEST_PAW_timeout10_NEW,TEST_PAW_timeout10_OLD",
+        "stdoutSha256": "87a8b660d0a5f075d5145bef7bbeec7ad3353824adf7ba7e4a70a9e95c4f0af4"
+      }
+    },
+    "registeredCloudxSourceClean": true,
+    "registeredCloudxCommit": "8b044da4e6c359605b551eb229b008d9dd2e3447",
+    "sourceScope": "The release checkout owns the updated checker. The already registered CloudX checkout is clean at its delivery SHA so it can pass Git integrity checks for device acceptance.",
+    "negativeChecks": [
+      "alternate or missing audience guard",
+      "country string literal changes",
+      "unguarded and aliased second writers",
+      "untracked or frozen C# outside the original enrollment inventory",
+      "DebugPanel callback writes",
+      "second switch with an unrelated discriminator"
+    ],
+    "skillManifestValidation": "passed",
+    "skillHealthStrict": {
+      "errors": 0,
+      "warnings": 18,
+      "ok": 77,
+      "beforeOnUnmodifiedRelease": {
+        "errors": 0,
+        "warnings": 18,
+        "ok": 77
+      }
+    },
+    "registeredCheckoutResultsMatch": true,
+    "committedPaths": [
+      "Doc/Skills/pawdoku-abtest-audit/scripts/test_deferred_finalized_guard.py",
+      "Doc/Skills/pawdoku-abtest-audit/scripts/validate_inventory.py"
+    ],
+    "otherWorkingChangesAtClose": [
+      "Doc/wiki/verification/android-build.md",
+      "Tools/ModelPolicy448/CMakeLists.txt",
+      "Tools/ModelPolicy448/build_android.sh",
+      "Tools/ModelPolicy448/test_android_build.py"
+    ]
+  },
+  "regressionSets": {
+    "abAll": {
+      "cases": 257,
+      "result": "OK"
+    },
+    "consoleEntrySmoke": {
+      "cases": 8,
+      "result": "OK"
+    },
+    "materialExtended": {
+      "cases": 114,
+      "result": "FAILED (failures=4)"
+    },
+    "materialExtendedPriorHEAD": {
+      "cases": 4,
+      "result": "FAILED (failures=4)"
+    },
+    "versionMaterialsAndUI": {
+      "cases": 115,
+      "result": "OK"
+    },
+    "versionAnalysisLifecycleAndDispatch": {
+      "cases": 88,
+      "result": "OK"
+    },
+    "versionEvidenceFinal": {
+      "cases": 37,
+      "result": "OK"
+    },
+    "externalChainAndUI": {
+      "cases": 8,
+      "result": "OK"
+    },
+    "registeredGitRefreshAndDeviceGate": {
+      "cases": 1,
+      "result": "OK"
+    },
+    "externalChainNativeScopeBoundary": {
+      "cases": 1,
+      "result": "OK"
+    },
+    "existingBusinessRecheckLifecycleEvidence": {
+      "cases": 40,
+      "result": "OK"
+    },
+    "nativeRuntimePromptMaterialAndUI": {
+      "cases": 5,
+      "result": "OK"
+    },
+    "existingSingleExternalRegistration": {
+      "cases": 24,
+      "result": "OK"
+    },
+    "commitAndNavigationUI": {
+      "cases": 41,
+      "result": "OK"
+    }
+  },
+  "knownBaseline": {
+    "browserRecoveryPayload": "Four extended UI assertions about empty images also fail in isolated HEAD, see regressionSets.",
+    "staticRuntimeContract": "test_execution_prompt_requires_minimum_steps_detailed_cases_and_logs still expects P0/P1/P2 in the static contract. Its matching initial baseline failure was recorded in verification.json.",
+    "globalSuite": "This follow-up reran the affected suites, not the full console suite."
+  },
+  "limits": [
+    "Batch wall time after this rollout has not been measured.",
+    "No physical device, backend business acceptance, or live iOS external registration was run."
+  ],
+  "implementationFileSha256": {
+    "external_chain_review.py": "3e7ee0f5fec0e2a38c73e579378b5b47ce8cc22e9edbcc2d28eb07edecf19c30",
+    "director_analysis_evidence.py": "7f4d734345f2369ac15b1c4a82e3f72dc06ee99fcd048fec9dbd718f3391e713",
+    "material_case_supersession.py": "7f5a6bc74742f5cf87cc1c1f90c291c8db68469bc20ee9d1e79a797d790af3cf",
+    "task_manager_analysis.py": "2fb0ac5e8b9eb9af7944036ecca2f8243c4e162f47e09a6d0de64863f1b1447d",
+    "commit_business_recheck.py": "c43007b054ee7cd3e67cfd98f3a8dcc34dfafb05fc29d1c087f5c6dec16a9fe1",
+    "server.py": "7317603e0987087b68e4e7ab8bf5d58f45bff8330741fc3805d05f497a06c295",
+    "app.js": "61d5b7365dffe453899360a0119a0b856311884d8253b3d1881ff1347f3e228d",
+    "task-manager-analysis.js": "314e3dad13c029606e4d89631f68d3af3e38e6b63c7d6989799a6830dbe12c07",
+    "task-manager.js": "c41584442e1b8af5d80bddcd9794e62bc97a21090cb28d4abfb3a8c070b200af"
+  }
+}

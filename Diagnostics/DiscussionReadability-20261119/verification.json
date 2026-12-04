@@ -1,0 +1,136 @@
+{
+  "date": "2026-11-19",
+  "branch": "main",
+  "head": "55ffafffa5ef6969d5487634be305d10b44476b3",
+  "protected_files": {
+    "workflow_gates.py": {
+      "unchanged": true,
+      "sha256": "4370bf107eeb1afa23a7ff48b50590fe006fd2042ec7ed66bf16612b64898349"
+    },
+    "task_rules.py": {
+      "unchanged": true,
+      "sha256": "2e5a04de15f1b41d75266f7f80a4ebf833d54d73d38abe556c4348fc7843cf58"
+    },
+    "discussion_rule_repair.py": {
+      "unchanged": true,
+      "sha256": "454c1182a088be3a759d85902a7cea452e40da972d6ffbd687a1baf5be08294f"
+    }
+  },
+  "passed": {
+    "workflow_gate_ui": 29,
+    "source_read_ui": 40,
+    "task_rules_ui": 18,
+    "discussion_presentation": 13,
+    "discussion_contract": 8,
+    "native_check_schema": 12,
+    "discussion_rule_repair": 21,
+    "discussion_rule_repair_pure": 15,
+    "presentation_contract_schema_after_business_label_rule": 33
+  },
+  "workflow_gates": {
+    "tests": 33,
+    "errors": 1,
+    "baseline_reproduced": true
+  },
+  "controller": {
+    "tests": 216,
+    "failures": 9,
+    "errors": 16,
+    "note": "Failures reproduced with the frozen pre-change source; extra environment-dependent errors were checked with original server.py under the same source root. See checks logs."
+  },
+  "real_replay": {
+    "status": "completed_with_content_validation_gap",
+    "started": true,
+    "cases": [
+      "每日挑战优化V1",
+      "线性关卡调整",
+      "线性关卡结构测试"
+    ],
+    "destination": "当前默认 Codex 模型服务",
+    "data": "原需求、当轮此前回答、当时讨论报告（含已有代码路径和实验名），不含后续答案、完整任务对象、日志或凭据",
+    "reason": "用户明确批准后执行的三条只读重放均有有效结果；Daily 质量修复轮超时无新输出，修正规则的效果仍待验证。",
+    "authorization": "用户已明确允许这三条只读重放；不发送后续答案或凭据，不修改生产任务。",
+    "valid_cases": 3,
+    "production_tasks_modified": false,
+    "summary_path": "replay-results/replay-summary.json",
+    "attempts": 5
+  },
+  "browser": {
+    "questions": 3,
+    "recommendationSynchronized": true,
+    "assumptionsVisible": true,
+    "gatesRemainClosed": true,
+    "scrollHeight": 2626
+  },
+  "screenshot_note": "real-replay-l0.png 使用本次真实模型返回的线性关卡调整结果，由当前 app.js 本地渲染；只依据历史材料，未重新核对当前源码，不连接生产任务。historical-discussion*.png 为此前历史报告预览。",
+  "automatic_cleanup_limit": "只接受明确源码括注和反引号清理；其余业务文字必须逐字保留，无法安全处理则记日志并继续，不修改门禁或证据。",
+  "browser_replay": {
+    "questions": 1,
+    "recommendationSynchronized": true,
+    "savedAnswers": {
+      "v4_control_baseline": "本次调整前的线上版本"
+    },
+    "gatesRemainClosed": true,
+    "contextVisible": true,
+    "outcomeVisible": true,
+    "recommendedReasonVisible": true,
+    "scrollHeight": 2263
+  },
+  "content_review": {
+    "01-daily-routing": {
+      "first_attempt": "基本符合一题一决定，未重问已定规则；业务分组 L0 被模糊化成指定的一条路线，已补提示词并安排一次质量修复重放。",
+      "effective_result_attempt": 1,
+      "quality_retry": "240秒期限后终止，未生成新JSON；canonical仍是首轮真实原文。",
+      "remaining_gap": "首轮将 L0 用第二套、L1/L2/L3 用原库的精确映射泛化为指定的一条路线/其余三条。已在共享提示词要求保留并解释业务分组名称，但本轮没有取得修正后真实输出。"
+    },
+    "02-l0-prefill": {
+      "questions": 1,
+      "findings": "背景、选项结果、推荐理由和默认方向明确；未改变新老用户、原有实验、预填优先级、同关重开规则。",
+      "limitation": "顶部待查项没有按责任划分；补新关卡库仍需用户按既有分工提供，summary 和具体下一步已说明。"
+    },
+    "03-low-active-control": {
+      "status": "唯一重试成功，3 题；Schema/normalize 通过。",
+      "findings": "分别问对照体验、平台、上线版本，已确认的人群、50/50比例、完整活跃日、保护名额和原线评价保留；没有将历史源码依据冒充本轮验证。",
+      "limitation": "此前“采用完整口径”所指的更早问题全文未保存在样本中，部分细则只能与历史报告对照。",
+      "transport": "首次连接中断超时未产出；第二次176.8秒内成功。"
+    }
+  },
+  "static_checks": {
+    "git_diff_check": "passed",
+    "protected_gate_files_match_start": true,
+    "head_unchanged": true,
+    "staged_paths": []
+  },
+  "request_coverage": {
+    "推荐理由": "只读取 recommended_reason；缺失时仅显示推荐，不混用提问原因。",
+    "新结果必填与旧任务兼容": "请求用 Schema 要求 context/outcome/title/plain_finding 非空；存储 Schema 仍可缺省，旧任务走原有回退。native 与 prompt 两种模式均有测试。",
+    "阻塞文字": "Schema 和提示词要求面向非技术读者，技术阻塞关联 technical_checks；旧未匹配自由文本仍如实保留。",
+    "假设": "有内容时默认展开，提示可直接纠正。",
+    "顶部计数": "分别显示待回答问题与待查事项；具体下一步说明所需材料。",
+    "推荐按钮": "实际浏览器确认同步单选，未提交回答或放行门禁。",
+    "回答记录": "新提交保存选项 label；过期选项须重新选择。历史记录保持原文，不用新一轮问题猜测旧选项。",
+    "长度": "提示词保持简短目标，Schema 上限留 50% 余量；summary 有 maxLength=300。",
+    "折叠与示例": "问题前置，事实、技术依据、本任务规则默认折叠；提示词好坏例子完整。",
+    "后续阶段": "共用读者规则接入 Plan、Review、执行及修复摘要的结构化输出入口，summary Schema 增加读者说明；部分按钮文案替换。",
+    "轻量检查": "在现有归一化后的发布路径扫描，只尝试一次表达整理；仅可移除明确源码括注和反引号，业务文字必须保留。失败记日志，不改变门禁。",
+    "真实验收": "三条获明确授权的历史需求只读重放；状态与逐条评价见 real_replay/content_review。"
+  },
+  "remaining_validation": [
+    "Daily 业务分组映射提示词修正后的真实输出效果尚未验证。",
+    "真实重放仅基于历史材料，不代表当前源码、实现、设备或业务验收；用户是否能独立读懂并选择仍需用户判断。",
+    "完整 workflow_gates 与 controller 回归未全绿，失败已在修改前复现，详见 checks。",
+    "自动表达整理只接受明确源码括注和反引号清理；需要业务重述的工程话保留并记日志，不能保证所有输出都无需人工理解。"
+  ],
+  "cleanup": {
+    "replay": {
+      "owned_codex_processes_found": [],
+      "owned_log_holders_found": [],
+      "terminated_only_owned_pids": [],
+      "owned_log_holders_after_cleanup": [],
+      "temporary_log_directory": "/var/folders/6d/prldghm56qb2qdxmvgmq0qwc0000gn/T/discussion-replay-authorized-bk1b6aph",
+      "temporary_log_directory_removed": true,
+      "browser_directories_created_by_this_agent": []
+    },
+    "browser": "已删除本轮临时页面、浏览器配置及原始日志；保留截图与交互检查。"
+  }
+}

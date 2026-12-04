@@ -1,0 +1,24 @@
+{
+  "scope": "Enable current failed committed verify/device_after_commit business rechecks to enter the existing standard repair/Review workflow.",
+  "files": {
+    "commit_business_repair.py": "cf251712b07ef7eb16d3bb9ef11f98906881ad3f8dd089ae533f4ffa014fb661",
+    "tests/test_commit_business_repair.py": "7085abfec4fda9886cf05bc017f622dd5b9d598a8e6a155fb32bc81e852bd9e6"
+  },
+  "verification": {
+    "new_tests": 4,
+    "new_request_rejection_subcases": 7,
+    "existing_regression_tests": 4,
+    "independent_review_tests": 3,
+    "independent_review": "No actionable findings; parent child /root/committed_repair_route/review_patch"
+  },
+  "api": {
+    "method": "POST",
+    "path": "/api/projects/pawdoku/tasks/{id}/commit/repair",
+    "payload": [
+      "runId from current execution.commitBusinessRecheck",
+      "current git digest"
+    ]
+  },
+  "completion": "stage=bugfix; bugfix.status=commit; execution.status=complete; execution.review.verdict=pass; execution.commitBusinessRepair.status=complete; original commit remains bugfix.fromCommit; no automatic Git write or acceptance",
+  "production_actions": "No production task or Pawdoku source modified; no Git commit, merge, push, Unity or device operation."
+}

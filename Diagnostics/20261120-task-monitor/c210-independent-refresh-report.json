@@ -1,0 +1,120 @@
+{
+  "kind": "bounded_production_source_interpretation",
+  "wrapper_sha256": "176902d89ecf2b6fc31e494549fa45eb8ef1a469f9ebf26d48540df4838b4e3e",
+  "attempt_sha256": "38ee3af05d13371442428854b22f85b407288a685ef7367c84bceba8fe13acce",
+  "phases": [
+    {
+      "phase": "before_handoff",
+      "pending_result": false,
+      "late_result": false,
+      "refresh_handler": true,
+      "duplicate_handler": false,
+      "reads_and_claims": [
+        "ready",
+        "claim"
+      ],
+      "expected_refresh_handler": true,
+      "expected_duplicate_handler": false
+    },
+    {
+      "phase": "active",
+      "pending_result": false,
+      "late_result": false,
+      "refresh_handler": true,
+      "duplicate_handler": false,
+      "reads_and_claims": [
+        "ready",
+        "claim"
+      ],
+      "expected_refresh_handler": true,
+      "expected_duplicate_handler": false
+    },
+    {
+      "phase": "locked_fallback",
+      "pending_result": false,
+      "late_result": false,
+      "refresh_handler": true,
+      "duplicate_handler": false,
+      "reads_and_claims": [
+        "ready",
+        "claim"
+      ],
+      "expected_refresh_handler": true,
+      "expected_duplicate_handler": false
+    }
+  ],
+  "late_phases": [
+    {
+      "phase": "before_handoff",
+      "waiting_blocks_retry": true,
+      "late_handlers": [
+        true
+      ],
+      "late_settled": [
+        true
+      ],
+      "late_success_armed": true,
+      "refresh_handler": true,
+      "duplicate_handler": false,
+      "ready_failure_ignored": true,
+      "duplicate_success_handlers": [],
+      "failure_after_duplicate_success": false,
+      "result_notifications_after_late": 1,
+      "attempt_result_notifications": 2,
+      "native_terminal_observations": 1
+    },
+    {
+      "phase": "active",
+      "waiting_blocks_retry": true,
+      "late_handlers": [
+        true
+      ],
+      "late_settled": [
+        true
+      ],
+      "late_success_armed": true,
+      "refresh_handler": true,
+      "duplicate_handler": false,
+      "ready_failure_ignored": true,
+      "duplicate_success_handlers": [],
+      "failure_after_duplicate_success": false,
+      "result_notifications_after_late": 1,
+      "attempt_result_notifications": 2,
+      "native_terminal_observations": 1
+    },
+    {
+      "phase": "locked_fallback",
+      "waiting_blocks_retry": true,
+      "late_handlers": [
+        true
+      ],
+      "late_settled": [
+        true
+      ],
+      "late_success_armed": true,
+      "refresh_handler": true,
+      "duplicate_handler": false,
+      "ready_failure_ignored": true,
+      "duplicate_success_handlers": [],
+      "failure_after_duplicate_success": false,
+      "result_notifications_after_late": 1,
+      "attempt_result_notifications": 2,
+      "native_terminal_observations": 1
+    }
+  ],
+  "not_run": [
+    "C# compilation/execution",
+    "Unity",
+    "device/MAX",
+    "Firebase"
+  ],
+  "wrapper_states": 512,
+  "attempt_states": 32,
+  "show_owner_combinations": 4,
+  "late_attempt_states": 128,
+  "late_owner_combinations": 4,
+  "late_consumption_sequences": 4,
+  "rejected_mutations": 20,
+  "harmless_comment_accepted": true,
+  "status": "passed"
+}

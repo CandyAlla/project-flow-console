@@ -1,0 +1,5 @@
+HOST: Assets/Scripts/MainGame/Runtime/BoardView.cs: 955 physical lines
+HOST: Assets/Scripts/MainGame/Runtime/GameView.cs: 999 physical lines
+HOST: Assets/Scripts/MainGame/UI/GamePanel.cs: 752 physical lines
+OK: host line limits passed; no gameplay hotspot growth warnings
+

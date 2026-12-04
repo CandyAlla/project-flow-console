@@ -1,0 +1,13 @@
+{"phase": "corpus", "records": 167624, "graphs": 65054, "sizes": {"10": 59812, "12": 9778, "4": 248, "5": 369, "6": 4828, "7": 13609, "8": 35037, "9": 38716, "11": 5227}, "excluded": {"preset/tutorial": 74}}
+palette graphs 10000
+palette graphs 20000
+palette graphs 30000
+palette graphs 40000
+palette graphs 50000
+palette graphs 60000
+{"section": "palette", "status": "PASS", "evidence": {"records": 167624, "files": 167, "unique_graphs": 65054, "anchor_combinations": 390324, "max_search_nodes": 45, "shifted_slots": 227, "excluded": {"preset/tutorial": 74}, "boundary_and_negative_fixtures": "passed", "execution": "Python logic; C# not executed"}}
+{"section": "enrollment", "status": "PASS", "evidence": {"platforms": ["iOS", "Android", "iOS Editor", "Android Editor", "other excluded"], "random_prefix": "new/old phase + all-user prefix preserved; milestone appended after warm", "random_stream_cases": 64, "negative_fixtures": "early new/old milestone and duplicate draw rejected", "first_restart_upgrade_debug": "source and logical boundary fixtures passed"}}
+{"section": "state", "status": "PASS", "evidence": {"interruption_cases": 16, "replays_per_case": 2, "modes": 4, "serializers": "not run; acceptance only", "source_owner_connections": "inspected", "negative_state_fixtures": "duplicate/reset/cross-mode rejected"}}
+{"section": "presentation", "status": "PASS", "evidence": {"background_input_geometry": "unchanged", "protection": "same complete theme/mapping predicate", "target_hud": {"samples": 108, "modes": ["mainline", "Daily", "Survival"], "negative_fixtures": "bind/restore leaks, warm index/sequence reuse and theme override rejected", "protection": "non-warm and fixed theme delegate original display; cache belongs to target binding"}, "final_consumer": "shared RGB source; supported variant bypasses color confusion", "device": "not run"}}
+{"status": "PASS", "seconds": 135.25, "CSharpExecuted": false}
+

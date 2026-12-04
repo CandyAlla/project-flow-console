@@ -1,0 +1,43 @@
+{
+  "at": "2026-11-20T05:02:52.541758+00:00",
+  "task_id": "460d4124-9a83-4f5f-b8c9-33119d32c78e",
+  "python": "3.9.6",
+  "path": "/usr/bin:/bin",
+  "runtime_seconds": 21.254225375,
+  "module_sha256": "5431e6489f65e1dd6e3b4d61c38d6462206a42a22547300b4e8d1fb6dc22faf2",
+  "tests": {
+    "command": "/Applications/Xcode.app/Contents/Developer/usr/bin/python3 -B -m unittest tests.test_baseline_c210_compound_checks",
+    "count": 12,
+    "status": "passed"
+  },
+  "observed": {
+    "raw_tables": [
+      13,
+      22
+    ],
+    "price_cases": 78,
+    "protected_owners": 12,
+    "history_versions": 7,
+    "manifest_inputs": 4078,
+    "reviewed_inputs": 971,
+    "companion_status": "passed",
+    "log_status": "failed"
+  },
+  "historical_log_errors": 117,
+  "historical_log_files": 37,
+  "business_checks": 7,
+  "task_unchanged": true,
+  "inputs_current": true,
+  "task_current": true,
+  "exact_compound_route": {
+    "status": "failed",
+    "route": "notice"
+  },
+  "limits": [
+    "No game/Unity/C#/native/device/build execution",
+    "Original full scan remains failed",
+    "No task JSON writes, Git writes, commit/push/merge",
+    "No arbitrary /tmp helper or worktree Python module execution",
+    "Independent code review of this assessor still required"
+  ]
+}

@@ -1,0 +1,91 @@
+{
+  "task_id": "345691c6-413c-41f5-9ec0-3bb7c82b3004",
+  "python": "3.9.6 (default, May 22 2026, 11:13:45) \n[Clang 21.0.0 (clang-2100.1.1.101)]",
+  "launch_path": "/usr/bin:/bin",
+  "classified": true,
+  "kind": "unrelated_hrx_legacy_structure",
+  "fresh": true,
+  "basis": {
+    "worktree": "/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_hard-level-return-cross-cleanup_345691c6",
+    "head": "5325ccf7be1a55d35e3553e864d58a0496565434",
+    "code_digest": "a518fd0ccf6cc2c28c93eaa5e171f58e585272bb6019646ffc6cb63289a65cec",
+    "plan_digest": "f2ff2da9b70ccc7788f2d6626f546f8e7927d4811ef7d74aa30fbb92ba09e462",
+    "attachment_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  "runner_sha256": "800ac0e8599de5c4ce6ddc14af695bfb41a6dbfee4220aaa140218b1c82e2195",
+  "trusted_seam_scripts": {
+    "Tools/HardReturnX/verify_legacy_adaptations.py": "e03b48192942906afe685153edb884f11073826ceb7fab24697bd64ea97c48b7",
+    "Tools/HardReturnX/verify_task_seams.py": "31c9952b52496cee57ca086833fccc1b3f8207b15d1fac6fcfc40271391cfcdf"
+  },
+  "checks": [
+    {
+      "name": "source-contracts",
+      "status": "FAIL"
+    },
+    {
+      "name": "tool-locations",
+      "status": "FAIL"
+    },
+    {
+      "name": "production-scope",
+      "status": "FAIL"
+    },
+    {
+      "name": "meta",
+      "status": "PASS"
+    },
+    {
+      "name": "frozen-evidence",
+      "status": "PASS"
+    },
+    {
+      "name": "negative-controls",
+      "status": "BLOCKED"
+    }
+  ],
+  "counts": {
+    "protected": 685,
+    "historical_input_drift": 281,
+    "current_drift": 282,
+    "unchanged_inherited": 271,
+    "task_overlap": 11,
+    "additional_drift": 1,
+    "removed_drift": 0
+  },
+  "task_overlap": [
+    "Assets/Scripts/MainGame/App/ApplicationMgr.cs",
+    "Assets/Scripts/MainGame/DailyChallenge/DailyChallengeSaveService.cs",
+    "Assets/Scripts/MainGame/Runtime/Composition/GameBoardRefresh.cs",
+    "Assets/Scripts/MainGame/Runtime/Composition/GameHostLifecycle.cs",
+    "Assets/Scripts/MainGame/Runtime/Composition/GameViewModules.cs",
+    "Assets/Scripts/MainGame/Runtime/GameController.cs",
+    "Assets/Scripts/MainGame/Runtime/HighActivityDifficultyFloorCoordinator.cs",
+    "Assets/Scripts/MainGame/Runtime/ReturningUserSavedLevelCoordinator.cs",
+    "Assets/Scripts/MainGame/Runtime/SkillScore/SkillScoreCoordinator.cs",
+    "Assets/Scripts/MainGame/Save/GameSnapshot.cs",
+    "Assets/Scripts/MainGame/UI/Composition/GameToolBindingsFactory.cs"
+  ],
+  "seam_log": [
+    "PASS task preservation: 11 exact owners, 22 seam/remainder mutations rejected; comments accepted",
+    "PASS bounded adaptations: 5 relocated policies + pipeline core; 6 semantic mutations rejected; comments accepted",
+    "PASS applicable migration contracts: 23 policies/methods + 3 pipeline stages; 10 DDA source/priority/freeze mutations rejected; comments accepted"
+  ],
+  "source_review": [
+    "Expected complete files are derived from the immutable task creation ref plus individually specified additions; no candidate hash/text oracle.",
+    "Hint factory modifies only HintUse ReadCanAcceptFeatureInput. Existing PendingHint blocks UseHint new consumption and replacement.",
+    "Narrow Apply gate requires existing PendingHint, awaiting return check, no sweep lock, no other lock and no deferred operation; factory retains guide, end review, SuperHint, feature and Draft gates.",
+    "GameView.cs is outside the original historical protected set, not newly exempted; its intermediate addition was removed and it has no current diff.",
+    "Original p12 checks and references are unchanged; original 36 negative controls remain unexecuted; C07 Review is not classified by this assessor."
+  ],
+  "tests": {
+    "command": "/Applications/Xcode.app/Contents/Developer/usr/bin/python3 -B -m unittest tests.test_baseline_hrx_structure_checks",
+    "passed": 18
+  },
+  "evidence": [
+    "服务端固定 p12 扫描器重跑六项：三项失败、两项通过、原负例因前置失败仍未执行；原失败未改写为通过。",
+    "source-contracts 与 R4 首错在 current 和工作树创建起点重现；其非任务接缝输入保持任务起点内容。",
+    "范围归因：任务起点 281 项偏差；当前 282 项，其中 271 项未变，11 项为获批接缝（新增旧映射偏差 1 项）。",
+    "11 个接缝与任务前完整文件余部独立比对通过，22 个接缝/余部反例被拒；局部迁移适配 6 个及 DDA 10 个反例被拒。",
+    "依据批准 Plan 的旧结构历史映射适用范围单独记录；后续旧映射断言、原 36 个负例、独立 Review 和人工验收不宣称通过。"
+  ]
+}

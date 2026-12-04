@@ -1,0 +1,47 @@
+{
+  "checked_at": "2026-11-23T11:26:28.311394+08:00",
+  "task_id": "a708e124-d77d-4310-b298-399660397a4d",
+  "title": "【双端】13-20关分场景插页展示",
+  "outcome": "automatic_blockers_cleared_and_standard_review_passed",
+  "stage": "verify",
+  "active_job": null,
+  "execution_status": "complete",
+  "review": "pass",
+  "counts": {
+    "blocking": 0,
+    "verification": 2,
+    "notice": 1,
+    "passed": 8
+  },
+  "completion_blockers": [],
+  "owned_files": 77,
+  "mixed_files": [],
+  "manual_acceptance_approved": false,
+  "committed": false,
+  "changes": [
+    "Explicit reviewed candidate adoption repaired interrupted ownership without altering gates",
+    "Three default checkers restored valid integration and negative controls",
+    "Milestone enrollment order restored to approved407398b82; fixed baseline and negative controls restored",
+    "Explicit read-only verify carries Review findings, refreshes receipt-backed evidence, and does not fall back to implementation; transport and cancel guards retained"
+  ],
+  "controller_validation": {
+    "related_tests_passed": 104,
+    "independently_rerun_tests_passed": 36,
+    "reviewed_sources_still_match": true,
+    "loaded_via_idle_worker_restart": true,
+    "real_verify_route_reached_standard_review": true
+  },
+  "remaining": [
+    "Two required acceptance checks: dual-platform compilation/Unity/device/SDK/storage/upgrade, and Firebase exposure/events",
+    "Historical40-log/131-error scan retained failed as one out-of-scope notice",
+    "No commit/push/merge or runtime acceptance approval"
+  ],
+  "evidence": [
+    "latest.json",
+    "controller-route-review.json",
+    "route-implementation-result.json",
+    "checker-review.json",
+    "scope-review.json",
+    "ab-order-diagnosis.json"
+  ]
+}

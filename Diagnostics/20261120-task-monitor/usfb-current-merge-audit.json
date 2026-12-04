@@ -1,0 +1,183 @@
+{
+  "task_id": "2c378342-a2c0-4f0c-9261-60db58f630bf",
+  "kind": "read_only_merge_readiness_audit",
+  "at": "2026-11-20T11:55:10.245992+08:00",
+  "verdict": "needs_current_business_checks_and_full_review",
+  "full_independent_review": false,
+  "scope": "Current merge state, original core business requirements and approved Plan cross-experiment contract, direct conflicting integration points, checker applicability. Not a complete 448-feature or multi-version implementation Review.",
+  "worktree": "/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_us-fb-model-level-difficulty_2c378342",
+  "current_head": "94966a7e2cd5b1251cd90874e5867d7cf35d770e",
+  "registered_commit": "b1435cee746cbd1b6b186aa59f9c6c442dcadbe0",
+  "previous_review_head": "615898a64051277f2dbd2db479be7b1233d58ef6",
+  "merge_parent_observed": "ded95a62ed8e23bedae0c03e30dc765c90d9a6bf",
+  "timeline": [
+    {
+      "at": "2026-11-20T11:48:57+08:00",
+      "head": "76ebea8628348fdc963a5a968ea8a855bccd1897",
+      "unmerged_count": 4
+    },
+    {
+      "at": "2026-11-20T11:49:32+08:00",
+      "unmerged_count": 0,
+      "merge_head_present": true
+    },
+    {
+      "at": "2026-11-20T11:50:52+08:00",
+      "staged_paths": 202,
+      "unstaged_paths": 0
+    },
+    {
+      "at": "2026-11-20T11:52:28+08:00",
+      "staged_paths": 203,
+      "unstaged_paths": 0
+    },
+    {
+      "at": "2026-11-20T11:53:55+08:00",
+      "head": "94966a7e2cd5b1251cd90874e5867d7cf35d770e",
+      "merge_head_present": false,
+      "dirty_paths": 0
+    }
+  ],
+  "current_git": {
+    "dirty": "",
+    "merge_head_present": false,
+    "parents": [
+      "76ebea8628348fdc963a5a968ea8a855bccd1897",
+      "ded95a62ed8e23bedae0c03e30dc765c90d9a6bf"
+    ]
+  },
+  "changed_paths_count": 203,
+  "overlap_with_original_task_paths": [
+    "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.Shared.cs",
+    "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.cs",
+    "Assets/Scripts/MainGame/Analytics/PawdokuEvents.cs",
+    "Assets/Scripts/MainGame/Data/LevelSelection/SelectionContracts.cs",
+    "Assets/Scripts/MainGame/Runtime/Game.cs",
+    "Assets/Scripts/MainGame/Runtime/GameController.cs",
+    "Assets/Scripts/MainGame/Save/GameSnapshot.cs",
+    "Assets/Scripts/MainGame/UI/DevTools/DebugPanel.cs",
+    "Doc/logs/2026-11/20261119-170746-us-fb-model-level-difficulty-930daf98.md"
+  ],
+  "requirements_consulted": {
+    "source_title": "Pawdoku｜20-49关胜利后双模型选关机制与埋点方案",
+    "source_url": "https://pf6xrzskv9.feishu.cn/docx/BLkOdHfoUoy6Nvx8Te9clE3Rnnb",
+    "source_scope_read": "Core selection/eligibility/analytics sections; not complete appendix B field-by-field in this audit",
+    "approved_snapshot": "132795e2019ddc00738017492a60c6c445d987ae1d45e18571a37a9fcb51e85f",
+    "approved_code_baseline": "70b1199841187012b3f9c24401b4d0f18ae44062",
+    "current_rule_digest": "e23ff623fc52dbc53076d668a30a886cadca605cb192c4047c71bb8a55b1b3a9",
+    "decisions": [
+      "Both platforms; valid US IP plus Facebook new install; 50/50, cutoff first committed win 20",
+      "Preserve existing enrollment relative order and callbacks; no full-file equality contract",
+      "Legal R2/R3 only, freeze win features, no waits, old puzzle and recovery priority",
+      "Shared optional model snapshot and existing original events must survive cross-experiment merge"
+    ]
+  },
+  "findings": [
+    {
+      "id": "USFB-AUDIT-CHECKER-01",
+      "priority": "P2",
+      "kind": "checker_defect",
+      "path": "Tools/verify_us_fb_model_policy.py",
+      "line": 103,
+      "summary": "Post-commit checker compares HEAD whole AB file with current file minus RegistrationReady, so the task cannot pass after its own commit.",
+      "evidence": [
+        "Actual full checker exit 1 at all existing AB enrollment order retained",
+        "HEAD contains exactly one RegistrationReady; comparing HEAD to HEAD with that call removed is false even without any working-tree change",
+        "Incoming approved experiments legitimately extend the enrollment list; whole-file equality also rejects these additions"
+      ],
+      "fix_direction": "Bind a stable approved baseline and assert original order, platform guards, one eligible registration and actual random-source behavior; preserve negative controls for removal/reorder/duplicates/early global draws and accept legitimate later additions. Do not simply omit the requirement or mark the full suite passed."
+    }
+  ],
+  "evidence_gaps": [
+    {
+      "check": "USFB-X-HOST-PROJECTION",
+      "reason": "Old 44-input applicability receipt is stale: GamePanelSessionRefresh.cs and GamePanel.cs differ from approved baseline after warm-color merge.",
+      "next": "Reassess exact task vs inherited merged changes using current immutable inputs; preserve old original host-projection failure and unexecuted assertions."
+    },
+    {
+      "check": "USFB-C-REVIEW",
+      "reason": "Previous Review source fingerprint binds pre-merge candidate; eight original task paths changed plus direct SaveService/UI consumers.",
+      "next": "Run current complete independent review after current required checks, keeping manual/device/upgrade acceptance open."
+    }
+  ],
+  "source_observations": [
+    "AB new RegistrationReady remains after incoming WinStreak and Color registration; NewUserReturnSave uses independent System.Random at its early call. No full global RNG stream proof claimed.",
+    "Conflict resolution retains ModelPolicyEligibility.PrepareWin/ResolveWin around authoritative commit and CommittedVictory after original OnLevelWon; incoming warm color and milestone code do not delete these calls.",
+    "GameSnapshot.FromJson retains independent ModelPolicy payload extraction/removal/reattachment and combines ReturnTreatment into optional-field JSON rewrite predicate.",
+    "Merged snapshot, SaveService, Returning treatment and warm-color lifecycle still need complete current shared-caller review; local token checks do not prove runtime serialization.",
+    "PawdokuEvents incoming streak value feeds the captured win event; first look did not establish a definite source-level business defect."
+  ],
+  "checks_executed": [
+    {
+      "command": "python3 -B Tools/verify_us_fb_model_policy.py --self-test",
+      "exit": 1,
+      "failure": "all existing AB enrollment order retained",
+      "unexecuted_in_full_run": [
+        "feature_names",
+        "fixtures",
+        "selection_analytics",
+        "all 5 source mutation controls"
+      ]
+    },
+    {
+      "command": "Read-only import; call package, feature_names, fixtures(False), selection_analytics separately without overriding any assertion",
+      "result": "All four local scopes passed",
+      "counts": {
+        "package": 63,
+        "feature_names": 30,
+        "fixtures": 93,
+        "selection_analytics": 64,
+        "event_streams": 22
+      },
+      "not_full_suite_pass": true
+    },
+    {
+      "command": "python3 -B Tools/verify_choose_level_bank.py",
+      "exit": 0,
+      "evidence": [
+        "48 independent policy fixtures",
+        "167958 candidate comparisons",
+        "310 resumed target-slot assertions",
+        "6060 resource-score comparisons",
+        "10 platform projections and 11 AB counterexamples",
+        "actual resource exports and old save/selection source guards"
+      ],
+      "limitations": "Extracted source/logic and resource checks only; no actual C#/Unity/serialization/device acceptance"
+    },
+    {
+      "command": "Compare original host projection receipt 44 input paths against immutable approved baseline",
+      "result": "2 changed",
+      "paths": [
+        "Assets/Scripts/MainGame/UI/Composition/GamePanelSessionRefresh.cs",
+        "Assets/Scripts/MainGame/UI/GamePanel.cs"
+      ]
+    },
+    {
+      "command": "git diff --cached --check while merge was staged",
+      "exit": 2,
+      "result": "Incoming Unity serialized assets/meta trailing whitespace and existing incoming Plan EOF blank line; not modified during this audit"
+    }
+  ],
+  "current_input_sha256": {
+    "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.cs": "17194049ff3c8e1296ef15a478b51f42ff63c6d3ffad807932a70a64b462645f",
+    "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.Shared.cs": "bb9e857f703e4d63bab3fa99999ef738843edf0ac88b1fc81737c2bb85ad0f8b",
+    "Assets/Scripts/MainGame/Runtime/GameController.cs": "e691657377d2e9a6067d310281322d5213eca4300da9bd3411c06f782f5b3fd4",
+    "Assets/Scripts/MainGame/Save/GameSnapshot.cs": "7efebfdae9e7d1052da12fa3a59eeba80bc32358ee3ab2a6dd4ec873741776ca",
+    "Assets/Scripts/MainGame/Save/SaveService.cs": "d69a1cba89b4185ad4bfb788b3070906289be6a788ea12466f9e9a77f85e01a4",
+    "Assets/Scripts/MainGame/Analytics/PawdokuEvents.cs": "08e1fbf91ed81897de0dae8e9701fc23d7dd3e15c011a2e955cef352949c4416",
+    "Assets/Scripts/MainGame/Data/LevelSelection/SelectionContracts.cs": "c437817562436d236182069e8086a4b47f333ba01464ac4c7ba6f8dff3b358be",
+    "Assets/Scripts/MainGame/Runtime/Game.cs": "d3d36c3d31ae6c44d684dd231a449d2d10a42a1436c78a22ffa83d5db639c1e7",
+    "Assets/Scripts/MainGame/UI/DevTools/DebugPanel.cs": "4391218eb8117a328a507cc60c79ead55417adfbf17d0746fa40e9135268a06f",
+    "Assets/Scripts/MainGame/UI/Composition/GamePanelSessionRefresh.cs": "b03ae557dad49a3dc406d8943a8f3c1d82021ecb148233fe868c66c0db55f597",
+    "Assets/Scripts/MainGame/UI/GamePanel.cs": "6eb53ab31ab5819e114e8cfff2fdb0d36e50e0ce6aabd1de1956219139dcaa28",
+    "Tools/verify_us_fb_model_policy.py": "2ea1274f0ef5001db58f73352adb474052d0c7b999e2a3e6a74ef5907c9dfd99",
+    "Tools/verify_choose_level_bank.py": "26255266ff7392424fdc95281c4c45fb3319b9755a880b56dd121e6ee23a1c42"
+  },
+  "next_steps": [
+    "Now clean HEAD is eligible for normal current-commit read-only business recheck",
+    "Route real checker/applicability failures through ordinary repair; preserve original failed reports",
+    "Complete required business checks and independent Review on final candidate",
+    "User owns C#/Unity/native/device/Firebase and real upgrade acceptance"
+  ],
+  "mutations_performed": "Only this diagnostic report in controller workspace; no worktree writes, Git writes, task JSON mutations, HTTP calls, build, native or device execution."
+}

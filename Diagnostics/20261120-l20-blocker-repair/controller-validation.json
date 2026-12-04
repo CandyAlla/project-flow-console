@@ -1,0 +1,60 @@
+{
+  "at": "2026-11-20T18:38:57+08:00",
+  "tests": [
+    {
+      "suite": "test_write_ownership.py",
+      "count": 16,
+      "status": "passed"
+    },
+    {
+      "suite": "test_interrupted_candidate_adoption.py",
+      "count": 3,
+      "status": "passed"
+    },
+    {
+      "suite": "test_interrupted_execution_ownership.py",
+      "count": 8,
+      "status": "passed"
+    },
+    {
+      "suite": "test_baseline_log_checks.py",
+      "count": 60,
+      "status": "passed"
+    },
+    {
+      "suite": "test_baseline_log_flow.py",
+      "count": 11,
+      "status": "passed"
+    }
+  ],
+  "independent_review": {
+    "agent": "review_adoption_fix",
+    "verdict": "pass",
+    "scope": [
+      "candidate adoption function",
+      "controller wrapper and API",
+      "ownership and adoption tests"
+    ],
+    "excluded": [
+      "L20 full business Review",
+      "Unity and device acceptance"
+    ]
+  },
+  "actual_candidate_private_copy_check": {
+    "adopted_paths": 41,
+    "delivery_paths": 41,
+    "baseline_log_assessment": {
+      "check_id": "CK-L20-MAINTENANCE",
+      "errors": 131,
+      "affected_paths": 40,
+      "original_check_status": "failed"
+    }
+  },
+  "source_changes": [
+    "server.py",
+    "write_ownership.py",
+    "tests/test_write_ownership.py",
+    "tests/test_interrupted_candidate_adoption.py"
+  ],
+  "git_diff_check": "passed"
+}

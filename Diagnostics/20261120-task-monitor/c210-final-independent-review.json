@@ -1,0 +1,211 @@
+{
+  "task_id": "460d4124-9a83-4f5f-b8c9-33119d32c78e",
+  "check_id": "C210-INDEPENDENT-REVIEW",
+  "reviewer": "independent Codex sub-agent /root/c210_final_review",
+  "generated_utc": "2026-11-20T03:52:22.061606+00:00",
+  "worktree": "/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_ios-ad-floor-queue-experiments_460d4124",
+  "baseline": "1ad6af3686564978ce4d3b08bebd0ba0d3f587dd",
+  "reviewed_head": "2414825a57d45821dc2f2827a910e8f66a1a29e2",
+  "worktree_dirty": true,
+  "verdict": "pass",
+  "findings": [],
+  "conclusion": "Current C210 candidate has no unresolved code-level finding within the approved implementation and independent-source-review scope. Original random-stream, V7 trigger-precedence and stale V2 checker findings are repaired and revalidated. This does not certify device/upgrade/backend acceptance or release.",
+  "approved_plan_sha256": "593736bf4862afaf1aee85ae7b92f5bbb551b5ba422d8bcac6b438a0b874654d",
+  "source_sha256": "4a2f552e28e06cfd6fef4a293e3e2d059a44ac43c0e3c250d01cbdec050a8fc7",
+  "current_plan_sha256": "215a564fa48c04afe0ef76d08c209f02d1dd8c59e6be2e46fe1f41e2fed1a717",
+  "confirmed_decisions": {
+    "BD-210-01": "全球入组，保留旧分流",
+    "BD-210-02": "用户首次，跨启动保留",
+    "BD-210-03": "空轮计失败，满两轮回退"
+  },
+  "coverage": [
+    {
+      "rule": "R210-SCOPE",
+      "conclusion": "pass",
+      "evidence": "Read four original requirement documents and saved approved Plan. Inspected complete task production/configuration changes versus fixed 1ad6af3 baseline and current repair diff; upstream unrelated gameplay changes are excluded. ProjectSettings, manifest, original reward table, public strategy, paid reporter and reward wrapper byte-equal baseline. Current RNG repair uses original Random.value on Android; iOS helper is isolated."
+    },
+    {
+      "rule": "R210-AB / AB-NAME-01 / AB-NAME-08",
+      "conclusion": "pass",
+      "evidence": "User answers BD-210-01/02/03 independently read from task userInputHistory (2026-11-19T10:49:46+08:00). Four exact keys/labels/50-50 methods after old ad startup draws, first-install/write/group guards, V5 parent gate, persistence before exposure, single attempt and failed-cache clearing, frozen fingerprint, contiguous full-title Debug rows inspected. Six new/reopened iOS startup draws use independent System.Random, existing eligibility/labels/weights preserved; 30 macro projections and all 64 subsets checked. GroupNew -> GroupAll -> ad initialization examined. Old-user Japanese-only upstream draw is outside these first-install C210 cohorts."
+    },
+    {
+      "rule": "R210-RV-POOL",
+      "conclusion": "pass",
+      "evidence": "Independently compared original raw CSV rows to current 13 reward and 22 interstitial configurations. Original eight reward units unchanged. Config loader validates expected 8/13 version/count and scope collisions; effective config/register/normal+FIX threshold consumers and V2 two/three layers, V3 close reselection inspected. Expanded threshold 87 does not leak into close selection."
+    },
+    {
+      "rule": "R210-V6",
+      "conclusion": "pass_static_review",
+      "evidence": "AdsHelper -> existing public paid fanout -> IosMaxFirstRevenueService -> independent StateStore key inspected. Filters MAX/USD/interstitial-or-reward/positive finite and conversion; claim before dispatch, same-session guard, readback and write-suspend/failure fallback, no replacement of saved value. Shared 650/750 admission reaches initial/preload, retry, periodic, resume and wrapper dispatch; reward combines with current NOMH admission. Dynamic triggers use no-floor price when suppressed, retain cache/inflight and complete FIX scheduling. Independent 7-version source review and U210-01..10 detailed cases reviewed; actual MMKV/upgrade pending."
+    },
+    {
+      "rule": "R210-V5",
+      "conclusion": "pass",
+      "evidence": "DualQueueCoordinator initial CheckCore reads configured first delay only on nonperiodic initial path; _started prevents reuse, periodic keeps 5 seconds, Resume remains original 5-second contract and close is direct. Effective V5 requires parent dual queue. NormalAdStrategy cross-type order and PRE5 gating preserved. V7 fixed periodic/resume trigger precedence independently verified in 24 reachable states."
+    },
+    {
+      "rule": "R210-V7-SELECTION",
+      "conclusion": "pass",
+      "evidence": "Exact descending 22-source table, nearest floor <= actual displayed price plus two upper adjacent floors, 85 -> 142/110/85, top truncation, invalid/low price pause inspected. Session monotonic show token and current-only hidden update protect latest price; paid does not drive V7. All-ready-price picks highest; any-missing-price sorts dynamic floor then ordinary priority. Underlying price is not overwritten by floor."
+    },
+    {
+      "rule": "R210-V7-HANDOFF",
+      "conclusion": "pass",
+      "evidence": "Single wrapper registry, SuspendLegacyDispatch and SuspendPricedDispatch preserve native/cache ownership. Check/BeginRound/Advance admission, show wait, delayed epoch/lease, cache and per-ID native guards traced through normal close/show failure, legacy terminal, native settle, resume and network entry. Initial retained-cache/native wait leaves _first intact; first actual periodic/resume now uses lane-dependent delay. Fallback reinstates original frozen route and V6/country restrictions. Stop/removal blocks retired owner without resetting static session."
+    },
+    {
+      "rule": "R210-V7-FAILURE",
+      "conclusion": "pass",
+      "evidence": "Serial failure/session-disabled IDs, success resets consecutive failures without unlocking, empty rounds only on new real triggers, 2-round fallback lock, no-floor six-step retry and exhaustion, late success cache, subsequent failure on another owned ID, duplicate/refresh results and no-floor network recovery checked. Actual refreshed check exercises 512 wrapper gates +32 attempt states +128 late states and rejects 20 representative mutations."
+    },
+    {
+      "rule": "AP-05 / C210-PRICE-AND-CALLBACK-REVIEW",
+      "conclusion": "pass_static_review",
+      "evidence": "Public StrategyAdsMgr and PaulAdEvent equal baseline, interstitial OnPaidEvent equal baseline, reward wrapper equal baseline. AdsHelper changes only initialize/observe new service; original business reward/close/failure handling compared and read. Dynamic close/failure fans out base handler before refill, original owner/reward completion maintained. New V7 late cache observation suppresses previously absent load_succeed while DOWN opt-in retains prior event. Resume context records actual no-floor dispatch once. Real native callback order and backend receipt remain unverified."
+    },
+    {
+      "rule": "C210-CHECKER-VALIDITY",
+      "conclusion": "pass",
+      "evidence": "Read modified checker diffs and new postcommit checker. Obsolete full lifecycle equality replaced by original startup order and isolated-draw contract; original V2 qualification, labels, scopes, layers, close semantics, callbacks, old immutable owners retained. Executed original pre-repair HEAD: shared RNG and delay checks fail; repaired code passes, all 9 repair mutations rejected and unrelated comment accepted. Four legacy suites and 227 inventory parser tests passed; semantic negative controls preserved. Runtime rule contract retains null/full dependencies for all C210 semantic checks, so new imports are not omitted from a bounded receipt."
+    },
+    {
+      "rule": "R210-DELIVERY / C210-INDEPENDENT-REVIEW",
+      "conclusion": "pass_with_manual_acceptance_pending",
+      "evidence": "Review independently derives expectations from source documents and explicit three answers; before/after source manifests bind 971 stable source/config/checker files at unchanged HEAD. Original failed checks retained, fix evidence linked. Detailed multiversion source review is complete within local source scope; device/compiled/serialization/backend/actual-package mapping are explicitly not asserted. Historical maintenance scan remains failed and requires controller attribution; it is not fabricated as passed."
+    }
+  ],
+  "executed_checks": [
+    {
+      "command": "python3 -B Tools/verify_ios_commercialization_210_postcommit.py --ref 2414825a57d45821dc2f2827a910e8f66a1a29e2 --report <diagnostic>/c210-independent-before-report.json",
+      "exit_code": 1,
+      "expected": "old candidate reproduces shared RNG and V7 delay defects"
+    },
+    {
+      "command": "python3 -B Tools/verify_ios_commercialization_210_postcommit.py --report <diagnostic>/c210-independent-postcommit-report.json",
+      "exit_code": 0,
+      "result": "30 macro projections; 64 subset traces; 48 general delay combinations; 9 mutations rejected; enrollment regressions 360 +1800 +5400"
+    },
+    {
+      "command": "python3 -B Tools/verify_ios_commercialization_210.py --report <diagnostic>/c210-independent-main-report.json",
+      "exit_code": 0,
+      "result": "75 boundary samples,192 admission combinations,24 empty-round cases,41 mutations,14 lifecycle/paid traces,42 network cases,40 late cases,16 identity cases,6 cache timelines"
+    },
+    {
+      "command": "python3 -B Tools/verify_ios_dynamic_reward_v2.py --report <diagnostic>/c210-independent-v2-report.json",
+      "exit_code": 0,
+      "result": "3209 assertions,1200 cross fixtures,80 slot traces,11 mutations"
+    },
+    {
+      "command": "python3 -B Tools/verify_ios_commercialization_210_resume.py --report <diagnostic>/c210-independent-resume-report.json",
+      "exit_code": 0,
+      "result": "68 source-interpreted states,6 mutations"
+    },
+    {
+      "command": "python3 -B Tools/verify_ios_commercialization_210_refresh_failure.py --report <diagnostic>/c210-independent-refresh-report.json",
+      "exit_code": 0,
+      "result": "512 wrapper states,32 attempt states,128 late states,20 mutations"
+    },
+    {
+      "command": "python3 -B Tools/verify_ios_dynamic_reward.py --integration-baseline 1ad6af3686564978ce4d3b08bebd0ba0d3f587dd",
+      "exit_code": 0,
+      "result": "299 static/data checks,48 scope fixtures; FIX 311 independent trace/cohort/price fixtures,20 enrollment and40 semantic mutations"
+    },
+    {
+      "command": "python3 -B Tools/verify_ios_interstitial_first_load.py --self-test",
+      "exit_code": 0,
+      "result": "12 delay combinations,2400 gate prefixes,390 lifecycle cases,32 legacy comparisons,15 mutations"
+    },
+    {
+      "command": "python3 -B Tools/verify_ios_max_seven_country.py --self-test",
+      "exit_code": 0,
+      "result": "330 enrollment fixtures,13200 policy fixtures,7 macros,12 configs +54 extension IDs,15 mutations"
+    },
+    {
+      "command": "python3 -B -m unittest discover -s Doc/Skills/pawdoku-abtest-audit/scripts -p 'test_*.py'",
+      "exit_code": 0,
+      "result": "227 tests"
+    },
+    {
+      "command": "git diff --check",
+      "exit_code": 0
+    },
+    {
+      "command": "independent raw-table/history/protected-owner/asset-meta/source-hash check",
+      "exit_code": 0,
+      "result": "13/22 rows,7 source versions,9 baseline-equal protected inputs,7 added asset metas,971 stable source hashes"
+    },
+    {
+      "command": "independent exact-expression table from approved Plan",
+      "exit_code": 0,
+      "result": "24 reachable trigger combinations; retained-cache guard precedes first-consumption"
+    },
+    {
+      "command": "python3 -B Tools/Docs/search_maintenance_logs.py --scope task --query ios-ad-floor-queue-experiments --format json",
+      "exit_code": 1,
+      "result": "117 errors in37 unchanged inherited files; task log found and not an error source; preserved failed evidence"
+    }
+  ],
+  "source_stability": {
+    "before": "c210-review-before.json",
+    "after": "c210-review-after.json",
+    "count": 971,
+    "unchanged": true,
+    "candidate_diff": "c210-reviewed-candidate.diff",
+    "candidate_diff_sha256": "4f9227d27bf90709e930b6803cb05a73ac8cc3f0672807c35f84e02cf2761d92"
+  },
+  "closed_findings": [
+    {
+      "id": "HINT-NEW-DRAW-OLD-STREAM",
+      "fix": "Six early iOS added/reopened draws isolated; Android call returns original Random.value; original group/threshold/eligibility/exposure unchanged."
+    },
+    {
+      "id": "V7-FIRST-TRIGGER-PRIORITY",
+      "fix": "periodic/resume checked before _first; no-floor-missing selects5 otherwise0; initial nonperiodic remains V5 0/5."
+    },
+    {
+      "id": "V2-OBSOLETE-LIFECYCLE-EQUALITY",
+      "fix": "Old full-file guard removed only for evolving AB lifecycle; scoped contracts and source-derived semantic negatives retain original obligations."
+    }
+  ],
+  "remaining_non_code_items": [
+    {
+      "kind": "manual_acceptance",
+      "status": "pending_user",
+      "items": [
+        "C# compilation and Unity execution",
+        "MAX device loading/display/callback timing and SDK failure behavior",
+        "Firebase/backend event receipt",
+        "Actual MMKV persistence/interruption and historical package upgrade mapping; U210-01 through U210-10",
+        "Published package mapping is not inferred from source tags"
+      ]
+    },
+    {
+      "kind": "controller_attribution",
+      "status": "pending_controller",
+      "evidence": "c210-independent-maintenance.json",
+      "description": "Fresh scan exit1,117 errors/37 HEAD-equal unrelated files. Preserve failure; controller determines attribution and required-check receipt."
+    }
+  ],
+  "excluded_scope": [
+    "Unrelated upstream gameplay/asset changes outside C210 production owners and shared enrollment interactions; not a review of the entire merged release",
+    "Unread external embedded images/whiteboards already excluded by approved Plan",
+    "C# production execution, Unity/editor tests, SDK/device, real serialization and upgrades",
+    "Git mutation, controller task mutation, external communications"
+  ],
+  "artifacts": [
+    "c210-independent-before-report.json",
+    "c210-independent-postcommit-report.json",
+    "c210-independent-main-report.json",
+    "c210-independent-v2-report.json",
+    "c210-independent-resume-report.json",
+    "c210-independent-refresh-report.json",
+    "c210-independent-source-facts.json",
+    "c210-independent-delay-truth-table.json",
+    "c210-independent-maintenance.json",
+    "c210-review-before.json",
+    "c210-review-after.json",
+    "c210-reviewed-candidate.diff"
+  ],
+  "read_only_review": true
+}

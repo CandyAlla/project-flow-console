@@ -1,0 +1,16 @@
+{
+  "started_at": "2026-11-19T07:12:03.233877+00:00",
+  "source_root": "/Users/mac/Leanna/Tools/ProjectFlowConsole",
+  "isolated_root": "/var/folders/6d/prldghm56qb2qdxmvgmq0qwc0000gn/T/discussion-followup-1y4skqg3/baseline-suite",
+  "hashes": {
+    "server.py": "47d6524fdda5b7155774c7eb1ff539a9cbc4b122ec3dc457f3745be354e70a9c",
+    "app.js": "9f64d02bb9e529c5c9f474ffff933003068a223064caa7869e6ae8da89a91e9e",
+    "workflow_gates.py": "4370bf107eeb1afa23a7ff48b50590fe006fd2042ec7ed66bf16612b64898349",
+    "task_rules.py": "2e5a04de15f1b41d75266f7f80a4ebf833d54d73d38abe556c4348fc7843cf58",
+    "discussion_rule_repair.py": "454c1182a088be3a759d85902a7cea452e40da972d6ffbd687a1baf5be08294f",
+    "discussion_presentation.py": "008febaf5870881f8658edcca84b954c5e02f6e5ed97c07cc829c40d83fd3688",
+    "schemas/discussion.schema.json": "b920dd02421024556c630f21320242697dbd264b726f6f7614cc112cb94b2709",
+    "tests/test_workflow_gates.py": "b076f49f786ab094a65b24e38087e12a1cd0814c0c41baa353b90c4bb3ad57bb",
+    "tests/test_controller.py": "298096de7c33b386bcf688c7c7e5f66a4b8327b22bf1b2ad3e6f9c08bd9f4717"
+  }
+}

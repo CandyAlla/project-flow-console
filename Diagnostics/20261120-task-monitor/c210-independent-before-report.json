@@ -1,0 +1,29 @@
+{
+  "results": {
+    "ab": {
+      "status": "failed",
+      "error": "shared random draw: TEST_V120_hint_mov_Event"
+    },
+    "delay": {
+      "status": "failed",
+      "error": "delay counterexamples: [{\"_first\": true, \"_immediateFirst\": false, \"noFloorMissing\": false, \"periodic\": false, \"trigger\": \"resume\", \"expected\": 0, \"actual\": 5}, {\"_first\": true, \"_immediateFirst\": false, \"noFloorMissing\": false, \"periodic\": true, \"trigger\": \"initial\", \"expected\": 0, \"actual\": 5}, {\"_first\": true, \"_immediateFirst\": false, \"noFloorMissing\": false, \"periodic\": true, \"trigger\": \"periodic\", \"expected\": 0, \"actual\": 5}, {\"_first\": true, \"_immediateFirst\": false, \"noFloorMissing\": false, \"periodic\": true, \"trigger\": \"resume\", \"expected\": 0, \"actual\": 5}, {\"_first\": true, \"_immediateFirst\": true, \"noFloorMissing\": true, \"periodic\": false, \"trigger\": \"resume\", \"expected\": 5, \"actual\": 0}, {\"_first\": true, \"_immediateFirst\": true, \"noFloorMissing\": true, \"periodic\": true, \"trigger\": \"initial\", \"expected\": 5, \"actual\": 0}, {\"_first\": true, \"_immediateFirst\": true, \"noFloorMissing\": true, \"periodic\": true, \"trigger\": \"periodic\", \"expected\": 5, \"actual\": 0}, {\"_first\": true, \"_immediateFirst\": true, \"noFloorMissing\": true, \"periodic\": true, \"trigger\": \"resume\", \"expected\": 5, \"actual\": 0}]"
+    }
+  },
+  "rejected_mutations": [],
+  "enrollment_regressions": {},
+  "source_ref": "2414825a57d45821dc2f2827a910e8f66a1a29e2",
+  "sha256": {
+    "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.Ios.cs": "b44e9e44bba5940d2354e18fe121ef8a64c6b953aec671ab469197482652c0ad",
+    "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.RankUnlock.cs": "4d6d535b15953482fe508b4c45eb91445040dadc33c3efb92be4c06d29c40e54",
+    "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.Shared.cs": "86390a7ae828cac114e3e74aee2b4340a2cd103fcc439f5f53ecf4af06049236",
+    "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.VictorySettlement.cs": "af23dc1fc06644292eff5588812d9cefc1d9f044d68d7d7aadba94383e2240a0",
+    "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.cs": "6b60d4fbdc6860ee931a939374196315674643f5fd1643622c9e1d2fae2fd4cc",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/IosMax3InterstitialPreselectCoordinator.cs": "2fa9123e257c5f230058eda1c01fb47cdbb1efa845ab1f1345c6795d37005e05"
+  },
+  "not_run": [
+    "C# compilation/execution",
+    "Unity",
+    "device",
+    "Firebase"
+  ]
+}

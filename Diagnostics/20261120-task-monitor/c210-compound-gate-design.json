@@ -1,0 +1,80 @@
+{
+  "task_id": "460d4124-9a83-4f5f-b8c9-33119d32c78e",
+  "at": "2026-11-20T04:24:41.580315+00:00",
+  "kind": "read_only_compound_diagnostic_gate_design",
+  "production_changes": false,
+  "root_cause": {
+    "exact_pair": "C210-MAINTENANCE-LOG | 任务日志查询ios-ad-floor-queue-experiments及扫描发现的全库日志格式错误归属。",
+    "new_request": "known maintenance_log_scan",
+    "old_request": null,
+    "reason": "Old command contains a newline and a second business verifier, so check_specs.request correctly rejects maintenance-only classification. verification_results._same_check correctly refuses replacement by the narrower single scanner row.",
+    "source": [
+      "check_specs.py::_legacy_words",
+      "check_specs.py::request",
+      "verification_results.py::_same_check",
+      "baseline_log_checks.py::classify"
+    ]
+  },
+  "observed_inputs": {
+    "helper": "/tmp/postcommit_facts.py",
+    "helper_sha256": "40909ffd37b1a20926f9e083a66b7d754f1f0fdad324447a8c869d9107cf9d22",
+    "helper_in_source_manifest": false,
+    "manifest_current_inputs": 4078,
+    "current_manifest_inputs_match": true,
+    "separate_business_checks_using_helper": [
+      "C210-PRICE-AND-CALLBACK-REVIEW",
+      "C210-POOL-AND-SELECTION"
+    ],
+    "old_run": "e8678ea8-20a5-422f-b88b-403b0d183d02",
+    "old_run_tool_completions": 103,
+    "helper_success_record": "postcommit-validation.json commands.postcommit-facts-final-command exit_code=0; controller run includes successful facts-final wrapper",
+    "warning": "Current helper content is not covered by the 4078 source manifest or its external_sha256 map. Model-authored postcommit-validation.json is evidence to inspect, not sole controller authority."
+  },
+  "helper_assertion_scope": [
+    "Approved Plan hash and merge packet canonical hash",
+    "Original raw tables exactly match 13 reward and 22 interstitial units",
+    "78 price-boundary selections including 85 -> 142/110/85",
+    "Seven original protected owners plus five start-version protected files",
+    "OnPaidEvent method equals baseline",
+    "Seven historical tags retain MMKV and first-open source behavior and lack new keys",
+    "All reported log errors and scanner equal HEAD; isolated HEAD scan produces identical errors; task log valid",
+    "4078 manifest source inputs plus current Plan hash unchanged"
+  ],
+  "recommended_minimum": {
+    "strategy": "Narrow server-owned compound diagnostic assessor; leave generic command parser and merge identity protection unchanged.",
+    "preserve": "Keep both original failed records; return notice only for the exact original compound record signature when every predicate succeeds. Never mark full scan passed.",
+    "admission": [
+      "Original check is optional diagnostic with exact approved-scope context, not a required implementation obligation.",
+      "Original compound has exactly the known scanner command plus one reviewed companion command; reject extra commands, redirections, shell substitutions or invalid explicit spec.",
+      "Pin and independently review companion script bytes (sha256 above), including imports and external input assumptions. Do not trust only its filename or a model-provided digest.",
+      "Current normal fixed-runner baseline_log_checks classification must succeed for the scanner portion; preserve 117 historical errors.",
+      "Require fresh completed controller receipt for the companion on current source/Plan/requirement basis, with exit 0 and no newer failure; retain original wrapper execution history, including earlier failed helper development.",
+      "Bind companion bytes and all external/historical input objects before/after observation; current 4078 manifest alone is insufficient because /tmp helper itself and Git tags are outside it.",
+      "Require current exact full business checks and independent Review covering companion assertions; string occurrence of helper command in passed text is insufficient.",
+      "Assessor signature binds whole original failed row, source/Plan/rules, helper hash, historical refs, fresh controller run, and log observation. Re-read these for current_inputs_match."
+    ],
+    "preferred_execution": "Avoid executing arbitrary /tmp text through a generic adapter. Either replay the independently inspected hash-pinned helper under a fixed read-only runner that only permits its known Git/scanner reads and private scratch writes, or implement the equivalent bounded companion assertions in a controller-owned fixed observer. This is a real current observation, not rewriting task JSON.",
+    "follow_through": "After tests and idle worker restart, run normal blocker recheck. It should classify exact compound failed as notice, then normal independent controller Review can continue."
+  },
+  "alternative_more_general": "A server-owned decomposition receipt can split a simple multiline diagnostic into exact component results only after fresh controller execution of every component with bound external inputs. Preserve the original record in immutable history and all failed component rows. This is broader than the current narrow repair and should not be implemented by generic string stripping.",
+  "reject": [
+    "Do not teach check_specs.request to silently take only first line.",
+    "Do not change verification_results._same_check to ID+scope matching when one row is a known maintenance spec and other is unknown.",
+    "Do not attach a spec to the old compound without validating its companion.",
+    "Do not accept current helper hash + old model report as current execution proof.",
+    "Do not simply mark the compound passed because shell final exit is 0 while scanner failed.",
+    "Do not remove the old row or mutate task JSON manually."
+  ],
+  "representative_negative_tests": [
+    "Companion script changes but filename same -> blocked",
+    "Companion exit nonzero or newer failed receipt -> blocked",
+    "Companion absent from exact current source/Plan basis -> blocked",
+    "Git tag resolves differently or source/approved Plan content changes -> blocked",
+    "Required implementation check relabeled as log -> blocked",
+    "Extra third command or arbitrary business checker -> blocked",
+    "Scanner has task-owned log error, changed scanner, or changed historical error file -> blocked",
+    "Missing current independent Review / missing companion assertion coverage -> blocked",
+    "Positive exact current observation -> original failed remains failed and only route becomes notice"
+  ],
+  "limits": "This review inspected code and existing controller/artifact evidence only; no helper execution, Git writes, task-state edits, Unity or device work was performed."
+}

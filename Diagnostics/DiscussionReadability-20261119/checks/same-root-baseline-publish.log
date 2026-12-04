@@ -1,0 +1,19 @@
+test_shared_memory_publish_requires_approval_and_redacts_local_roots (test_controller.ControllerTests.test_shared_memory_publish_requires_approval_and_redacts_local_roots) ... ERROR
+
+======================================================================
+ERROR: test_shared_memory_publish_requires_approval_and_redacts_local_roots (test_controller.ControllerTests.test_shared_memory_publish_requires_approval_and_redacts_local_roots)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/tests/test_controller.py", line 4619, in test_shared_memory_publish_requires_approval_and_redacts_local_roots
+    published = server.publish_knowledge_candidate(task_id, candidate["id"])
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 11255, in publish_knowledge_candidate
+    cwd,
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 10780, in manage_knowledge_entry
+    if len(parts) == 3 and parts[0] == "task":
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+baseline_controller_same_root_publish.WorkflowError: 请先保留项目经验到仓库，再从仓库条目发布；不会发布到远端 Memory Hub。
+
+----------------------------------------------------------------------
+Ran 1 test in 0.343s
+
+FAILED (errors=1)

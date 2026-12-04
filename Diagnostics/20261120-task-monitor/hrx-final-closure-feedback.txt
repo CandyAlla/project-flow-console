@@ -1,0 +1,9 @@
+用户明确终点是本任务实施和 Review 完成；人工验收由用户执行，待测试不属于阻塞，不扩大到其他已完成任务。本次仅继续尚未完成的困难关回流白叉梳理任务。
+
+F03 修复后完整独立复核已完成，材料：/Users/mac/Leanna/Tools/ProjectFlowConsole/Diagnostics/20261120-task-monitor/hrx-f03-independent-review.json。请实际读取并核对最新源码哈希；它引用原完整审查并复核全部变动与直接调用者，覆盖 F01/F02 保持、F03 目标双击、Apply、普通 Hint 消费和关闭、Mainline/Daily 回流及输入互斥。原失败报告保留，不把未执行的 Unity/真机/升级写成通过。
+
+最新服务端结构评估证据：/Users/mac/Leanna/Tools/ProjectFlowConsole/Diagnostics/20261120-task-monitor/hrx-final-seams-validation.json；13 个完整文件接缝、26 个反例，19 个控制器测试，实际 classify/freshness 通过。仅在本轮代码摘要提供的最新 baseline_hrx_structure_assessment 明确覆盖时解除精确历史 p12 的任务阻塞，原 failed、3 FAIL/2 PASS/1 BLOCKED 及未执行36个旧反例保留。
+
+请将有效独立复核作为 HRX-C07-independent-review 的完整范围执行证据重新核实入账，核对同 ID 原 failed/skipped 的精确 scope/命令身份；不要以“尚未进行后续控制台 Review”作为此静态独立检查的循环前置。其 scope 为“最终改动及直接受影响调用者；从需求重新推导预期，复核owner、退出取消、原Hint/复活/计分/续局回归和旧检查器适用性。”通过正常流程继续控制台独立 Review，不直接改 task.json，不伪造通过。其余当前有效检查不重复执行。
+
+仅当本任务仍有经源码确认的实际缺陷时才定向修复；没有实际缺陷时不再改业务源码。完成实施和 Review 后停止。编译、Unity、真机、升级、后台收件全部留给用户；不 Commit/Push/Merge。

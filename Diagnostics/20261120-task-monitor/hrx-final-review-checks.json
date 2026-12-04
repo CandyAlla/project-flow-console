@@ -1,0 +1,150 @@
+[
+  {
+    "command": [
+      "python3",
+      "-B",
+      "Tools/HardReturnX/verify_board_rules.py"
+    ],
+    "exit_code": 0,
+    "duration": 0.35406366689130664,
+    "stdout": "PASS C01: 345 independent geometry cases; 4 incorrect source mutations rejected; harmless comment accepted.\nExtracted-source logic only; CLR, Unity model/view and serialization NOT RUN. Consumer wiring reviewed separately.\n",
+    "stderr": "",
+    "csharp_executed": false
+  },
+  {
+    "command": [
+      "python3",
+      "-B",
+      "Tools/HardReturnX/verify_technique.py"
+    ],
+    "exit_code": 0,
+    "duration": 0.9530529580079019,
+    "stdout": "bank-L0-5-R1-with-red: bank=pawLinearLevelL0_FtueV1170OnlySkill:5 actions=2 candidates=53 tiers=R1,R2,R3,R4,R4_chain,R5_chain selected=R1 added=15\nbank-L0-5-marks-0: bank=pawLinearLevelL0_FtueV1170OnlySkill:5 actions=6 candidates=60 tiers=R3,R4,R5_chain,R4_chain selected=R3 added=12\nbank-L0-5-marks-3: bank=pawLinearLevelL0_FtueV1170OnlySkill:5 actions=36 candidates=49 tiers=R2,R3,R4,R4_chain selected=R2 added=3\nbank-L0-231-marks-0: bank=pawLinearLevelL0_FtueV1170OnlySkill:231 actions=4 candidates=53 tiers=R4,R4_chain,R5_chain selected=R4 added=6\nbank-L0-247-marks-5: bank=pawLinearLevelL0_FtueV1170OnlySkill:247 actions=11 candidates=38 tiers=R4_chain,R5_chain selected=R4_chain added=1\nbank-L0-175-step-16: bank=pawLinearLevelL0_FtueV1170OnlySkill:175 actions=84 candidates=5 tiers=R5_chain selected=R5_chain added=1\nbank-L0-5-zero: bank=pawLinearLevelL0_FtueV1170OnlySkill:5 actions=56 candidates=0 tiers= selected=none added=0\nbank-L0-5-r2a_row: bank=pawLinearLevelL0_FtueV1170OnlySkill:5 actions=10 candidates=68 tiers=R2,R3,R4,R5_chain,R4_chain selected=R2 added=4\nbank-L0-5-r2a_col: bank=pawLinearLevelL0_FtueV1170OnlySkill:5 actions=11 candidates=68 tiers=R2,R3,R4,R4_chain,R5_chain selected=R2 added=5\nbank-L0-5-r2b_row: bank=pawLinearLevelL0_FtueV1170OnlySkill:5 actions=4 candidates=69 tiers=R2,R3,R4,R5_chain,R4_chain selected=R2 added=10\nbank-L0-5-r2a_row-protected-red: bank=pawLinearLevelL0_FtueV1170OnlySkill:5 actions=11 candidates=69 tiers=R2,R3,R4,R5_chain,R4_chain selected=R2 added=3\nbank-L0-5-post-basic-with-otter: bank=pawLinearLevelL0_FtueV1170OnlySkill:5 actions=23 candidates=52 tiers=R2,R3,R4,R4_chain,R5_chain selected=R2 added=3\nPASS reachable source logic: {\"samples\":12,\"candidates\":584,\"multi\":10,\"zero\":11} ; 9 semantic mutations rejected; unrelated comment accepted.\nLIMIT: JavaScript projection of current candidate/apply expressions with independent geometric oracle; C#/Unity/device NOT RUN. R1 is a unit candidate; basic cleanup fills its range before extra-technique selection.\nPASS C02: 726 priority/zero/action/tie cases; 5 source mutations rejected; actual collector/apply/score seams audited; original Hint unchanged.\nReachable-board candidate discovery/application source projection also passed; actual C#/Unity execution NOT RUN.\n",
+    "stderr": "",
+    "csharp_executed": false
+  },
+  {
+    "command": [
+      "python3",
+      "-B",
+      "Tools/HardReturnX/verify_integration.py"
+    ],
+    "exit_code": 0,
+    "duration": 1.300833832938224,
+    "stdout": "PASS C03/C04/C05/C08: 84 source contracts, 3584 extracted threshold cases, 144 publication/audience combinations, 14 negative controls; unrelated Debug addition accepted.\nSource and independent logical checks only; actual persistence, callbacks, devices and Firebase NOT RUN.\n",
+    "stderr": "",
+    "csharp_executed": false
+  },
+  {
+    "command": [
+      "python3",
+      "-B",
+      "Tools/HardReturnX/verify_return_compat.py"
+    ],
+    "exit_code": 0,
+    "duration": 0.10753487492911518,
+    "stdout": "PASS C08 overlap logic: 13824 extracted old/new combinations; old A/B/C, new Ctrl/Exp, age/upgrade, both mainline schemes/Daily, R2-R5, missing time/empty branch, 24/48h edges; 2 threshold mutations detected.\nPublication/tombstone/identity consumers are covered by verify_integration.py; actual cold start, background and upgrade NOT RUN.\n",
+    "stderr": "",
+    "csharp_executed": false
+  },
+  {
+    "command": [
+      "python3",
+      "-B",
+      "Tools/HardReturnX/verify_lifecycle.py"
+    ],
+    "exit_code": 2,
+    "duration": 0.0234995000064373,
+    "stdout": "",
+    "stderr": "/opt/homebrew/Cellar/python@3.14/3.14.5/Frameworks/Python.framework/Versions/3.14/Resources/Python.app/Contents/MacOS/Python: can't open file '/Users/mac/Leanna/Pawdoku/worktrees/Pawdoku_hard-level-return-cross-cleanup_345691c6/Tools/HardReturnX/verify_lifecycle.py': [Errno 2] No such file or directory\n",
+    "csharp_executed": false
+  },
+  {
+    "command": [
+      "python3",
+      "-B",
+      "Tools/HardReturnX/verify_task_seams.py"
+    ],
+    "exit_code": 0,
+    "duration": 0.39952366682700813,
+    "stdout": "PASS task preservation: 11 exact owners, 22 seam/remainder mutations rejected; comments accepted\nLIMIT: pre-task preservation only; original historical p12 status is not changed or waived.\n",
+    "stderr": "",
+    "csharp_executed": false
+  },
+  {
+    "command": [
+      "python3",
+      "-B",
+      "Tools/verify_hint_priority_contract.py"
+    ],
+    "exit_code": 0,
+    "duration": 1.8341915828641504,
+    "stdout": "PASS: Hint V1170 source integration contracts and 27 negative controls. C#/Unity not executed.\n",
+    "stderr": "",
+    "csharp_executed": false
+  },
+  {
+    "command": [
+      "python3",
+      "-B",
+      "Tools/verify_skill_score_contract.py"
+    ],
+    "exit_code": 0,
+    "duration": 3.305319417035207,
+    "stdout": "PASS: singleton screenshot/partial-target fixtures verified against exhaustive valid placements (independent geometry only).\nPASS: 122 integration contracts, 28 score-table cases, 108 timeout-predicate cases, 1152 suppression-predicate cases, 245 R1 coverage-predicate cases, 89 negative mutations; solver baseline and Unity meta intact.\nPASS: level 21 source-map/fixture parity and 24 independent R1-order geometry cases (not real Hint execution).\nPASS: 128 independent R2A row/column prerequisite state cases and fixture-map parity (not C# execution).\nPASS: 288 V4 ordinary prerequisite direction/state geometry cases (extracted predicates, not C# execution).\nPASS: 5760 V5 independent candidate permutation/admission cases (not C# execution).\nC# / Unity real-policy fixture execution, visuals, Firebase delivery and device performance were NOT run.\n",
+    "stderr": "",
+    "csharp_executed": false
+  },
+  {
+    "command": [
+      "python3",
+      "-B",
+      "Tools/verify_returning_snapshot_compatibility.py"
+    ],
+    "exit_code": 0,
+    "duration": 0.24395333393476903,
+    "stdout": "PASS 236 raw-context source-predicate cases; frozen-intent/identity contracts; 9 rejected mutations\nSTATIC ONLY: Unity JsonUtility self-check, builds and Android/iOS upgrade/recovery are NOT run.\n",
+    "stderr": "",
+    "csharp_executed": false
+  },
+  {
+    "command": [
+      "python3",
+      "-B",
+      "Tools/verify_returning_size_arbitration.py"
+    ],
+    "exit_code": 0,
+    "duration": 0.1849186250474304,
+    "stdout": "PASS returning size: 14 source-expression cases, 10 invalid decisions, 4 count cases, freeze/compatibility/fallback contracts, 7 regressions rejected\nNOT RUN: C# compilation, Unity, real serialization/MMKV, device events or over-install acceptance\n",
+    "stderr": "",
+    "csharp_executed": false
+  },
+  {
+    "command": [
+      "python3",
+      "-B",
+      "Doc/Skills/organize-gameplay-code/scripts/check_hotspot_growth.py",
+      "--project-root",
+      ".",
+      "--base",
+      "5325ccf7be1a55d35e3553e864d58a0496565434"
+    ],
+    "exit_code": 0,
+    "duration": 0.18610212509520352,
+    "stdout": "HOST: Assets/Scripts/MainGame/Runtime/BoardView.cs: 955 physical lines\nHOST: Assets/Scripts/MainGame/Runtime/GameView.cs: 999 physical lines\nHOST: Assets/Scripts/MainGame/UI/GamePanel.cs: 751 physical lines\nOK: host line limits passed; no gameplay hotspot growth warnings\n",
+    "stderr": "",
+    "csharp_executed": false
+  },
+  {
+    "command": [
+      "git",
+      "diff",
+      "--check"
+    ],
+    "exit_code": 0,
+    "duration": 0.12108900002203882,
+    "stdout": "",
+    "stderr": "",
+    "csharp_executed": false
+  }
+]

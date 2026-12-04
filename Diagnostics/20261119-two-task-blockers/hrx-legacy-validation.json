@@ -1,0 +1,56 @@
+{
+  "module": "baseline_hrx_structure_checks.py",
+  "tests": "tests/test_baseline_hrx_structure_checks.py",
+  "test_command": "python3 -B -m unittest tests.test_baseline_hrx_structure_checks -v",
+  "tests_passed": 15,
+  "test_seconds": 5.112,
+  "live_classification_seconds": 38.7052357501816,
+  "live_freshness": true,
+  "live_freshness_seconds": 2.390491083962843,
+  "counts": {
+    "pre_task_drift": 281,
+    "current_drift": 282,
+    "unchanged_inherited": 272,
+    "task_overlap": 10,
+    "additional_mapping_drift": 1
+  },
+  "additional_mapping_drift": [
+    "Assets/Scripts/MainGame/Runtime/Composition/GameViewModules.cs"
+  ],
+  "original_results": {
+    "source-contracts": "FAIL",
+    "tool-locations": "FAIL",
+    "production-scope": "FAIL",
+    "meta": "PASS",
+    "frozen-evidence": "PASS",
+    "negative-controls": "BLOCKED"
+  },
+  "actual_semantic_negatives": {
+    "task_seam_and_full_file_remainder": 20,
+    "bounded_adaptations": 6,
+    "dda": 10
+  },
+  "scope": "Approved saved Plan expressly excludes historical mapping as HRX feature gate; no original check rewritten or waived.",
+  "limitations": [
+    "Original 36 p12 negative controls remain blocked; later assertions after first failure remain unexecuted.",
+    "Independent HRX-C07 Review remains required; task business checks and manual acceptance remain in force.",
+    "No Pawdoku sources or task state changed; no Unity, compiler, device, or Git writes."
+  ],
+  "unit_negative_coverage": [
+    "wrong identity/command/status/spec",
+    "mandatory p12 repair scope or missing exclusion",
+    "missing immutable creation receipt",
+    "changed checker dependencies",
+    "new or changed subcheck error/status",
+    "unaccounted overlap/additional drift",
+    "missing semantic negative evidence",
+    "staged changes",
+    "concurrent changes",
+    "new ignored C# or meta inputs",
+    "file modes, symlinks, deletions",
+    "stale runner/context",
+    "unpinned repository imports, forbidden writes, direct subprocess attempts",
+    "Assets root symlink and mixed positive/negative repair statements"
+  ],
+  "runner_sha256": "410e589900e3d8848bb471a1da87f904e4f4345d2447669a09156beeabd4f4f9"
+}

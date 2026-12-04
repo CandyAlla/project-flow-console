@@ -1,0 +1,6 @@
+实际修复已完成主体，可并行独立review。改动范围：blocker_recovery.py新增readonly_verification/review_blockers，review纳入fingerprint；server.py verify generation只读标记、current/originals纳入Review、standard+fast无实施回退、automatic和direct-check拦截；recovery_choices.py停止后needs_fix可选+verify只读文案。tests/test_verify_review_recovery.py新增8测试（仍在跑），test_recovery_choices_flow.py原bugfix prompt测试由verify改repair以保留原实施prompt验证。已通过choices25、blocker24。尚待新8、fresh evidence及review相关回归完成。
+新增6项首次已通过；choices25、blocker24、fresh11、UI15全部通过。新增2项fast/反复source drift及Review回归仍在跑。正在补最终generation/cancel late-hold守卫，几分钟内收口。
+已通过新增8、choices25、blocker24、fresh11、UI15、Review16，共99项。补late-hold guard后新增第9项在跑。代码主体可审查。注意主control.py当前verify选项读取 choices.get(choices,[]) 是错key，应读取 options；恢复API参数仍 recoveryChoice:{id:verify,revision:GET execution.recoveryChoices.revision}。
+已读取reviewer P2：Review retry被hold吞已在前轮修复(not retry_review_only)，blocker_recheck transport retry现在专门调用execution_job（只读标记继续防实施），新增两阶段真实fixture重试测试。hold增加disabled/shutdown/cancel/pause/generation守卫。未动运行任务或重启。
+Review传输续接P2与暂停竞态已修复，新增两阶段transport + late hold 3项实际fixture通过（25.7秒）。此前9项通过，累计独立新测试11项全部至少执行一次通过。choices25/blocker24/fresh11/UI15/Review16已通过，共102 unique tests；追加blocker transport2正在收尾。可按当前代码进行独立复核，不再有已知实施缺口。
+最终交付：104项通过，git diff --check通过；传输重试P2和暂停竞态已按review要求修复并验证。无运行任务/服务操作。详情 route-implementation-result.json。

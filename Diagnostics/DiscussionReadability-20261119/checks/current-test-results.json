@@ -1,0 +1,27 @@
+[
+  {
+    "module": "test_discussion_presentation",
+    "exit": 0,
+    "seconds": 7.6
+  },
+  {
+    "module": "test_discussion_rule_repair",
+    "exit": 0,
+    "seconds": 19.4
+  },
+  {
+    "module": "test_discussion_rule_repair_pure",
+    "exit": 0,
+    "seconds": 0.4
+  },
+  {
+    "module": "test_workflow_gates",
+    "exit": 1,
+    "seconds": 4.0
+  },
+  {
+    "module": "test_controller",
+    "exit": 1,
+    "seconds": 84.4
+  }
+]

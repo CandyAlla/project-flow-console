@@ -1,0 +1,90 @@
+test_comments_quotes_and_indented_examples_are_not_current_contract (test_workflow_gates.PlanMarkerParsingTests.test_comments_quotes_and_indented_examples_are_not_current_contract) ... ok
+test_current_subsection_inside_history_is_still_enforced (test_workflow_gates.PlanMarkerParsingTests.test_current_subsection_inside_history_is_still_enforced) ... ok
+test_explicit_history_sections_and_nested_subsections_are_ignored (test_workflow_gates.PlanMarkerParsingTests.test_explicit_history_sections_and_nested_subsections_are_ignored) ... ok
+test_fence_closing_rules_do_not_hide_a_later_current_blocker (test_workflow_gates.PlanMarkerParsingTests.test_fence_closing_rules_do_not_hide_a_later_current_blocker) ... ok
+test_fenced_examples_do_not_supply_any_current_gate (test_workflow_gates.PlanMarkerParsingTests.test_fenced_examples_do_not_supply_any_current_gate) ... ok
+test_frontmatter_blocked_remains_current_even_with_history_or_body_pass (test_workflow_gates.PlanMarkerParsingTests.test_frontmatter_blocked_remains_current_even_with_history_or_body_pass) ... ok
+test_history_word_in_current_topic_does_not_disable_hard_gates (test_workflow_gates.PlanMarkerParsingTests.test_history_word_in_current_topic_does_not_disable_hard_gates) ... ok
+test_pass_never_clears_current_gate_table_or_structured_blockers (test_workflow_gates.PlanMarkerParsingTests.test_pass_never_clears_current_gate_table_or_structured_blockers) ... ok
+test_setext_history_ends_at_the_next_peer_heading (test_workflow_gates.PlanMarkerParsingTests.test_setext_history_ends_at_the_next_peer_heading) ... ok
+test_current_contract_new_blocker_cannot_use_old_cached_pass (test_workflow_gates.WorkflowGateTests.test_current_contract_new_blocker_cannot_use_old_cached_pass) ... ok
+test_current_explicitly_closed_contract_supersedes_old_blocked_snapshot (test_workflow_gates.WorkflowGateTests.test_current_explicitly_closed_contract_supersedes_old_blocked_snapshot) ... ok
+test_current_pass_with_historical_blockers_can_supersede_old_snapshot (test_workflow_gates.WorkflowGateTests.test_current_pass_with_historical_blockers_can_supersede_old_snapshot) ... ok
+test_different_ids_and_unmatched_findings_are_not_fuzzily_merged (test_workflow_gates.WorkflowGateTests.test_different_ids_and_unmatched_findings_are_not_fuzzily_merged) ... ok
+test_direct_execution_keeps_technical_evidence_and_pending_acceptance (test_workflow_gates.WorkflowGateTests.test_direct_execution_keeps_technical_evidence_and_pending_acceptance) ... ok
+test_explicit_gate_text_and_decision_table_are_legacy_blockers (test_workflow_gates.WorkflowGateTests.test_explicit_gate_text_and_decision_table_are_legacy_blockers) ... ok
+test_followup_preserves_blocker_and_supplies_evidence_policy (test_workflow_gates.WorkflowGateTests.test_followup_preserves_blocker_and_supplies_evidence_policy) ... ok
+test_historical_pass_cannot_supersede_cached_blocked_contract (test_workflow_gates.WorkflowGateTests.test_historical_pass_cannot_supersede_cached_blocked_contract) ... ok
+test_invalid_delivery_kind_is_rejected_before_task_creation (test_workflow_gates.WorkflowGateTests.test_invalid_delivery_kind_is_rejected_before_task_creation) ... ok
+test_legacy_blocked_plan_cannot_approve_bind_or_execute (test_workflow_gates.WorkflowGateTests.test_legacy_blocked_plan_cannot_approve_bind_or_execute) ... ok
+test_legacy_ready_discussion_cannot_bypass_prior_blocked_plan (test_workflow_gates.WorkflowGateTests.test_legacy_ready_discussion_cannot_bypass_prior_blocked_plan) ... ok
+test_nonblocked_technical_status_cannot_erase_an_explicit_blocker (test_workflow_gates.WorkflowGateTests.test_nonblocked_technical_status_cannot_erase_an_explicit_blocker) ... ok
+test_pass_and_zero_blockers_do_not_match_historical_marker_examples (test_workflow_gates.WorkflowGateTests.test_pass_and_zero_blockers_do_not_match_historical_marker_examples) ... ok
+test_plan_and_direct_execution_require_resolved_discussion (test_workflow_gates.WorkflowGateTests.test_plan_and_direct_execution_require_resolved_discussion) ... ok
+test_plan_worker_rechecks_discussion_before_any_transition_or_model_call (test_workflow_gates.WorkflowGateTests.test_plan_worker_rechecks_discussion_before_any_transition_or_model_call) ... ok
+test_presentation_text_cannot_override_questions_or_technical_status (test_workflow_gates.WorkflowGateTests.test_presentation_text_cannot_override_questions_or_technical_status) ... ok
+test_quick_documentation_delivery_is_explicit_and_frozen (test_workflow_gates.WorkflowGateTests.test_quick_documentation_delivery_is_explicit_and_frozen) ... ERROR
+test_repeated_normalization_is_idempotent_for_explicit_and_derived_blockers (test_workflow_gates.WorkflowGateTests.test_repeated_normalization_is_idempotent_for_explicit_and_derived_blockers) ... Exception in thread requirement-flow-178bf388-f625-4bae-8c13-73bdb87767be-discussion:
+Traceback (most recent call last):
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 5291, in runner
+    target()
+    ~~~~~~^^
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 11552, in <lambda>
+    launch_job(task_id, "discussion", lambda: initial_discussion_job(task_id))
+                                              ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 5636, in initial_discussion_job
+    code_context = planning_code_context(task)
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 5429, in planning_code_context
+    raise WorkflowError(f"无法读取任务选定基准分支 {ref}；请检查分支，不能使用主仓库当前分支代替。")
+requirement_flow_server.WorkflowError: 无法读取任务选定基准分支 develop；请检查分支，不能使用主仓库当前分支代替。
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 5296, in runner
+    with mutate_task(task_id) as task:
+         ~~~~~~~~~~~^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.14/3.14.5/Frameworks/Python.framework/Versions/3.14/lib/python3.14/contextlib.py", line 141, in __enter__
+    return next(self.gen)
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 1716, in mutate_task
+    raise WorkflowError("任务不存在或本地状态已被清理。")
+requirement_flow_server.WorkflowError: 任务不存在或本地状态已被清理。
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/opt/homebrew/Cellar/python@3.14/3.14.5/Frameworks/Python.framework/Versions/3.14/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+    ~~~~~~~~~~~~~~~~~^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.14/3.14.5/Frameworks/Python.framework/Versions/3.14/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 5363, in runner
+    with mutate_task(task_id) as task:
+         ~~~~~~~~~~~^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.14/3.14.5/Frameworks/Python.framework/Versions/3.14/lib/python3.14/contextlib.py", line 141, in __enter__
+    return next(self.gen)
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/server.py", line 1716, in mutate_task
+    raise WorkflowError("任务不存在或本地状态已被清理。")
+requirement_flow_server.WorkflowError: 任务不存在或本地状态已被清理。
+ok
+test_response_exposes_legacy_blockers_without_rewriting_task (test_workflow_gates.WorkflowGateTests.test_response_exposes_legacy_blockers_without_rewriting_task) ... ok
+test_returning_blocked_plan_invalidates_old_ready_discussion (test_workflow_gates.WorkflowGateTests.test_returning_blocked_plan_invalidates_old_ready_discussion) ... ok
+test_same_technical_id_coalesces_without_losing_evidence_or_opening_gate (test_workflow_gates.WorkflowGateTests.test_same_technical_id_coalesces_without_losing_evidence_or_opening_gate) ... ok
+test_structured_blockers_cannot_be_overridden_by_pass_in_markdown (test_workflow_gates.WorkflowGateTests.test_structured_blockers_cannot_be_overridden_by_pass_in_markdown) ... ok
+test_technical_blocker_overrides_ready_flag_but_runtime_acceptance_does_not (test_workflow_gates.WorkflowGateTests.test_technical_blocker_overrides_ready_flag_but_runtime_acceptance_does_not) ... ok
+test_worker_entrypoints_reject_blocked_plan_without_writing (test_workflow_gates.WorkflowGateTests.test_worker_entrypoints_reject_blocked_plan_without_writing) ... ok
+
+======================================================================
+ERROR: test_quick_documentation_delivery_is_explicit_and_frozen (test_workflow_gates.WorkflowGateTests.test_quick_documentation_delivery_is_explicit_and_frozen)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/mac/Leanna/Tools/ProjectFlowConsole/tests/test_workflow_gates.py", line 309, in test_quick_documentation_delivery_is_explicit_and_frozen
+    self.assertEqual(task["plan"]["result"]["delivery_kind"], "documentation")
+                     ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+TypeError: 'NoneType' object is not subscriptable
+
+----------------------------------------------------------------------
+Ran 33 tests in 3.450s
+
+FAILED (errors=1)

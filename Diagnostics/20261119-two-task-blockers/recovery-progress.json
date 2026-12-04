@@ -1,0 +1,58 @@
+{
+  "recorded_at": "2026-11-19T21:41:17.168975+08:00",
+  "loaded_service": "pid=5258\nprofile=/Users/mac/Leanna/Tools/ProjectFlowConsole/profiles/pawdoku.json\nstartedAt=2026-11-19T20:42:58+08:00\n",
+  "source_sha256": {
+    "server.py": "e959e23f57115bdee646d0bdebb16590aadf9c66b500e38e1ac58dcab3ee0d67",
+    "check_results.py": "34bf168d8004d72999f2d9c064ee1042b53a5c7520f96d3ec6ae8af01f85059c",
+    "blocker_recovery.py": "e09d45d070a5ab5d1deb95c86b35714a1be3a0eec8322f0d31735f9cfa925fdb",
+    "baseline_log_checks.py": "7fe8e5d7657fb4c8a9b75bb3dad5c7021425525b3f93bb4d5486be66134cee20",
+    "assessment_reuse.py": "0c773049274795b8f8183cb2e931f38876b1c0276878644d7210ce5d30406d34",
+    "baseline_host_projection_checks.py": "d351cbeaddc851af9b94c9af9004e39702916be7b56c696a5beab33411f4eea4"
+  },
+  "syntax_checks": {
+    "server.py": true,
+    "check_results.py": true,
+    "blocker_recovery.py": true,
+    "baseline_log_checks.py": true,
+    "assessment_reuse.py": true,
+    "baseline_host_projection_checks.py": true
+  },
+  "additional_root_checks": [
+    "test_recheck_projection_authority.py: 6 tests passed before display refinement; display regression separately passed",
+    "test_baseline_log_flow.py: 11 tests passed",
+    "test_blocker_recovery.py: 24 tests passed",
+    "Live service Python 3.9.6 host classifier reproduced 32 historical differences over 44 unchanged inputs",
+    "Read-only copied task rejected withdrawn log run receipt through current_baseline_log_assessment",
+    "git diff --check passed"
+  ],
+  "tasks": [
+    {
+      "id": "a690c6a8-2d28-4917-9447-1c4172d2d5f5",
+      "title": "棋盘颜色实验",
+      "status": "running",
+      "phase": "review",
+      "stage": "execute",
+      "updatedAt": "2026-11-19T21:41:13+08:00",
+      "blocking": [],
+      "recheck_complete": true,
+      "recheck_can_continue": true,
+      "review": null,
+      "manual_approved": false,
+      "committed": false
+    },
+    {
+      "id": "2c378342-a2c0-4f0c-9261-60db58f630bf",
+      "title": "20-50关 US-FB用户关卡难度分发",
+      "status": "running",
+      "phase": "review",
+      "stage": "execute",
+      "updatedAt": "2026-11-19T21:41:04+08:00",
+      "blocking": [],
+      "recheck_complete": true,
+      "recheck_can_continue": true,
+      "review": null,
+      "manual_approved": false,
+      "committed": false
+    }
+  ]
+}

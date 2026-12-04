@@ -1,0 +1,63 @@
+{
+  "hubPid": "56532",
+  "before": {
+    "at": "2026-12-01T21:55:12+08:00",
+    "worker": {
+      "pid": "51712",
+      "profile": "/Users/mac/Leanna/Tools/ProjectFlowConsole/profiles/pawdoku.json",
+      "startedAt": "2026-12-01T20:29:07+08:00"
+    },
+    "scheduler": {
+      "maxConcurrentJobs": 8,
+      "projectMaxConcurrentJobs": 8,
+      "globalMaxConcurrentJobs": 16,
+      "runningJobs": 0,
+      "queuedJobs": 0
+    },
+    "capabilities": {
+      "directorCheckScopeCorrection": true,
+      "firstReviewEvidenceDispatch": true,
+      "directorLightweightPlan": null
+    }
+  },
+  "idleCounts": {
+    "total": 110,
+    "active": 13,
+    "running": 0,
+    "queued": 0,
+    "attention": 1,
+    "pendingTesting": 12,
+    "done": 0,
+    "archived": 97,
+    "knowledgePending": 11
+  },
+  "sources": {
+    "server.py": "75d9e353b028027395165d4a280716e839d49f18ea2a8d830554b7869da13b05",
+    "director_execution.py": "e66227ce508b2dd1520a09f5568042fd79e963a5690efbf8f5cfc4c6d628d3fa",
+    "director_plan.py": "19612de78f4665b1e8cc13d6b730960ab8b4028550ac930891413f7fd72b27e0",
+    "discussion_presentation.py": "81ed20ccd8e9a5ddc04257d0e9a20724b78226a340c9ae625ebd00c97fddeed3",
+    "schemas/discussion.schema.json": "2a9e841e654e6ac8178b1e5e9afd0dab802bef7bb80561a3e650ea7b6ae6d9a5",
+    "director_scope_correction.py": "6fc0e95e3e9dc9822a9bb743e52686d35cedd0998ccb5a95def39a16cfad0945",
+    "review_evidence_dispatch.py": "6cdd5df84a2dd17840f6fe69daa9ac3ec736a0794f6e01f61cb9e9ea9daa193d"
+  },
+  "after": {
+    "at": "2026-12-01T21:55:20+08:00",
+    "worker": {
+      "pid": "25266",
+      "profile": "/Users/mac/Leanna/Tools/ProjectFlowConsole/profiles/pawdoku.json",
+      "startedAt": "2026-12-01T21:55:18+08:00"
+    },
+    "scheduler": {
+      "maxConcurrentJobs": 8,
+      "projectMaxConcurrentJobs": 8,
+      "globalMaxConcurrentJobs": 16,
+      "runningJobs": 0,
+      "queuedJobs": 0
+    },
+    "capabilities": {
+      "directorCheckScopeCorrection": true,
+      "firstReviewEvidenceDispatch": true,
+      "directorLightweightPlan": true
+    }
+  }
+}

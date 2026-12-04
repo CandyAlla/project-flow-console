@@ -1,0 +1,1644 @@
+{
+  "results": {
+    "ab": {
+      "status": "passed",
+      "evidence": {
+        "macro_checks": 30,
+        "stream_traces": [
+          {
+            "enabled": [
+              false,
+              false,
+              false,
+              false,
+              false,
+              false
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              false,
+              false,
+              false,
+              false,
+              false,
+              true
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              false,
+              false,
+              false,
+              false,
+              true,
+              false
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              false,
+              false,
+              false,
+              false,
+              true,
+              true
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              false,
+              false,
+              false,
+              true,
+              false,
+              false
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              false,
+              false,
+              false,
+              true,
+              false,
+              true
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              false,
+              false,
+              false,
+              true,
+              true,
+              false
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              false,
+              false,
+              false,
+              true,
+              true,
+              true
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              false,
+              false,
+              true,
+              false,
+              false,
+              false
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              false,
+              false,
+              true,
+              false,
+              false,
+              true
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              false,
+              false,
+              true,
+              false,
+              true,
+              false
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              false,
+              false,
+              true,
+              false,
+              true,
+              true
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              false,
+              false,
+              true,
+              true,
+              false,
+              false
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              false,
+              false,
+              true,
+              true,
+              false,
+              true
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              false,
+              false,
+              true,
+              true,
+              true,
+              false
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              false,
+              false,
+              true,
+              true,
+              true,
+              true
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              false,
+              true,
+              false,
+              false,
+              false,
+              false
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              false,
+              true,
+              false,
+              false,
+              false,
+              true
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              false,
+              true,
+              false,
+              false,
+              true,
+              false
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              false,
+              true,
+              false,
+              false,
+              true,
+              true
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              false,
+              true,
+              false,
+              true,
+              false,
+              false
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              false,
+              true,
+              false,
+              true,
+              false,
+              true
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              false,
+              true,
+              false,
+              true,
+              true,
+              false
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              false,
+              true,
+              false,
+              true,
+              true,
+              true
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              false,
+              true,
+              true,
+              false,
+              false,
+              false
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              false,
+              true,
+              true,
+              false,
+              false,
+              true
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              false,
+              true,
+              true,
+              false,
+              true,
+              false
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              false,
+              true,
+              true,
+              false,
+              true,
+              true
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              false,
+              true,
+              true,
+              true,
+              false,
+              false
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              false,
+              true,
+              true,
+              true,
+              false,
+              true
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              false,
+              true,
+              true,
+              true,
+              true,
+              false
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              false,
+              true,
+              true,
+              true,
+              true,
+              true
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              true,
+              false,
+              false,
+              false,
+              false,
+              false
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              true,
+              false,
+              false,
+              false,
+              false,
+              true
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              true,
+              false,
+              false,
+              false,
+              true,
+              false
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              true,
+              false,
+              false,
+              false,
+              true,
+              true
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              true,
+              false,
+              false,
+              true,
+              false,
+              false
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              true,
+              false,
+              false,
+              true,
+              false,
+              true
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              true,
+              false,
+              false,
+              true,
+              true,
+              false
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              true,
+              false,
+              false,
+              true,
+              true,
+              true
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              true,
+              false,
+              true,
+              false,
+              false,
+              false
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              true,
+              false,
+              true,
+              false,
+              false,
+              true
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              true,
+              false,
+              true,
+              false,
+              true,
+              false
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              true,
+              false,
+              true,
+              false,
+              true,
+              true
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              true,
+              false,
+              true,
+              true,
+              false,
+              false
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              true,
+              false,
+              true,
+              true,
+              false,
+              true
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              true,
+              false,
+              true,
+              true,
+              true,
+              false
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              true,
+              false,
+              true,
+              true,
+              true,
+              true
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              true,
+              true,
+              false,
+              false,
+              false,
+              false
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              true,
+              true,
+              false,
+              false,
+              false,
+              true
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              true,
+              true,
+              false,
+              false,
+              true,
+              false
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              true,
+              true,
+              false,
+              false,
+              true,
+              true
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              true,
+              true,
+              false,
+              true,
+              false,
+              false
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              true,
+              true,
+              false,
+              true,
+              false,
+              true
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              true,
+              true,
+              false,
+              true,
+              true,
+              false
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              true,
+              true,
+              false,
+              true,
+              true,
+              true
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              true,
+              true,
+              true,
+              false,
+              false,
+              false
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              true,
+              true,
+              true,
+              false,
+              false,
+              true
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              true,
+              true,
+              true,
+              false,
+              true,
+              false
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              true,
+              true,
+              true,
+              false,
+              true,
+              true
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              true,
+              true,
+              true,
+              true,
+              false,
+              false
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              true,
+              true,
+              true,
+              true,
+              false,
+              true
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              true,
+              true,
+              true,
+              true,
+              true,
+              false
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "enabled": [
+              true,
+              true,
+              true,
+              true,
+              true,
+              true
+            ],
+            "legacy_random_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          }
+        ],
+        "isolated_events": [
+          "TEST_V120_hint_mov_Event",
+          "TEST_SucPannel_V1160_Event",
+          "TEST_PawV2100_RankUnlock_Event",
+          "TEST_WinStreakUI_Event",
+          "TEST_NewUserKeepLevel_Event",
+          "TEST_WinStreakChest_Event"
+        ],
+        "limit": "Source and abstract stream checks; System.Random statistical distribution not measured."
+      }
+    },
+    "delay": {
+      "status": "passed",
+      "evidence": {
+        "expression": "periodic || trigger == \"resume\" ? (noFloorMissing ? 5f : 0f)\n                    : _first ? (_immediateFirst ? 0f : 5f) : 0f",
+        "rows": [
+          {
+            "_first": false,
+            "_immediateFirst": false,
+            "noFloorMissing": false,
+            "periodic": false,
+            "trigger": "initial",
+            "expected": 0,
+            "actual": 0
+          },
+          {
+            "_first": false,
+            "_immediateFirst": false,
+            "noFloorMissing": false,
+            "periodic": false,
+            "trigger": "periodic",
+            "expected": 0,
+            "actual": 0
+          },
+          {
+            "_first": false,
+            "_immediateFirst": false,
+            "noFloorMissing": false,
+            "periodic": false,
+            "trigger": "resume",
+            "expected": 0,
+            "actual": 0
+          },
+          {
+            "_first": false,
+            "_immediateFirst": false,
+            "noFloorMissing": false,
+            "periodic": true,
+            "trigger": "initial",
+            "expected": 0,
+            "actual": 0
+          },
+          {
+            "_first": false,
+            "_immediateFirst": false,
+            "noFloorMissing": false,
+            "periodic": true,
+            "trigger": "periodic",
+            "expected": 0,
+            "actual": 0
+          },
+          {
+            "_first": false,
+            "_immediateFirst": false,
+            "noFloorMissing": false,
+            "periodic": true,
+            "trigger": "resume",
+            "expected": 0,
+            "actual": 0
+          },
+          {
+            "_first": false,
+            "_immediateFirst": false,
+            "noFloorMissing": true,
+            "periodic": false,
+            "trigger": "initial",
+            "expected": 0,
+            "actual": 0
+          },
+          {
+            "_first": false,
+            "_immediateFirst": false,
+            "noFloorMissing": true,
+            "periodic": false,
+            "trigger": "periodic",
+            "expected": 0,
+            "actual": 0
+          },
+          {
+            "_first": false,
+            "_immediateFirst": false,
+            "noFloorMissing": true,
+            "periodic": false,
+            "trigger": "resume",
+            "expected": 5,
+            "actual": 5
+          },
+          {
+            "_first": false,
+            "_immediateFirst": false,
+            "noFloorMissing": true,
+            "periodic": true,
+            "trigger": "initial",
+            "expected": 5,
+            "actual": 5
+          },
+          {
+            "_first": false,
+            "_immediateFirst": false,
+            "noFloorMissing": true,
+            "periodic": true,
+            "trigger": "periodic",
+            "expected": 5,
+            "actual": 5
+          },
+          {
+            "_first": false,
+            "_immediateFirst": false,
+            "noFloorMissing": true,
+            "periodic": true,
+            "trigger": "resume",
+            "expected": 5,
+            "actual": 5
+          },
+          {
+            "_first": false,
+            "_immediateFirst": true,
+            "noFloorMissing": false,
+            "periodic": false,
+            "trigger": "initial",
+            "expected": 0,
+            "actual": 0
+          },
+          {
+            "_first": false,
+            "_immediateFirst": true,
+            "noFloorMissing": false,
+            "periodic": false,
+            "trigger": "periodic",
+            "expected": 0,
+            "actual": 0
+          },
+          {
+            "_first": false,
+            "_immediateFirst": true,
+            "noFloorMissing": false,
+            "periodic": false,
+            "trigger": "resume",
+            "expected": 0,
+            "actual": 0
+          },
+          {
+            "_first": false,
+            "_immediateFirst": true,
+            "noFloorMissing": false,
+            "periodic": true,
+            "trigger": "initial",
+            "expected": 0,
+            "actual": 0
+          },
+          {
+            "_first": false,
+            "_immediateFirst": true,
+            "noFloorMissing": false,
+            "periodic": true,
+            "trigger": "periodic",
+            "expected": 0,
+            "actual": 0
+          },
+          {
+            "_first": false,
+            "_immediateFirst": true,
+            "noFloorMissing": false,
+            "periodic": true,
+            "trigger": "resume",
+            "expected": 0,
+            "actual": 0
+          },
+          {
+            "_first": false,
+            "_immediateFirst": true,
+            "noFloorMissing": true,
+            "periodic": false,
+            "trigger": "initial",
+            "expected": 0,
+            "actual": 0
+          },
+          {
+            "_first": false,
+            "_immediateFirst": true,
+            "noFloorMissing": true,
+            "periodic": false,
+            "trigger": "periodic",
+            "expected": 0,
+            "actual": 0
+          },
+          {
+            "_first": false,
+            "_immediateFirst": true,
+            "noFloorMissing": true,
+            "periodic": false,
+            "trigger": "resume",
+            "expected": 5,
+            "actual": 5
+          },
+          {
+            "_first": false,
+            "_immediateFirst": true,
+            "noFloorMissing": true,
+            "periodic": true,
+            "trigger": "initial",
+            "expected": 5,
+            "actual": 5
+          },
+          {
+            "_first": false,
+            "_immediateFirst": true,
+            "noFloorMissing": true,
+            "periodic": true,
+            "trigger": "periodic",
+            "expected": 5,
+            "actual": 5
+          },
+          {
+            "_first": false,
+            "_immediateFirst": true,
+            "noFloorMissing": true,
+            "periodic": true,
+            "trigger": "resume",
+            "expected": 5,
+            "actual": 5
+          },
+          {
+            "_first": true,
+            "_immediateFirst": false,
+            "noFloorMissing": false,
+            "periodic": false,
+            "trigger": "initial",
+            "expected": 5,
+            "actual": 5
+          },
+          {
+            "_first": true,
+            "_immediateFirst": false,
+            "noFloorMissing": false,
+            "periodic": false,
+            "trigger": "periodic",
+            "expected": 5,
+            "actual": 5
+          },
+          {
+            "_first": true,
+            "_immediateFirst": false,
+            "noFloorMissing": false,
+            "periodic": false,
+            "trigger": "resume",
+            "expected": 0,
+            "actual": 0
+          },
+          {
+            "_first": true,
+            "_immediateFirst": false,
+            "noFloorMissing": false,
+            "periodic": true,
+            "trigger": "initial",
+            "expected": 0,
+            "actual": 0
+          },
+          {
+            "_first": true,
+            "_immediateFirst": false,
+            "noFloorMissing": false,
+            "periodic": true,
+            "trigger": "periodic",
+            "expected": 0,
+            "actual": 0
+          },
+          {
+            "_first": true,
+            "_immediateFirst": false,
+            "noFloorMissing": false,
+            "periodic": true,
+            "trigger": "resume",
+            "expected": 0,
+            "actual": 0
+          },
+          {
+            "_first": true,
+            "_immediateFirst": false,
+            "noFloorMissing": true,
+            "periodic": false,
+            "trigger": "initial",
+            "expected": 5,
+            "actual": 5
+          },
+          {
+            "_first": true,
+            "_immediateFirst": false,
+            "noFloorMissing": true,
+            "periodic": false,
+            "trigger": "periodic",
+            "expected": 5,
+            "actual": 5
+          },
+          {
+            "_first": true,
+            "_immediateFirst": false,
+            "noFloorMissing": true,
+            "periodic": false,
+            "trigger": "resume",
+            "expected": 5,
+            "actual": 5
+          },
+          {
+            "_first": true,
+            "_immediateFirst": false,
+            "noFloorMissing": true,
+            "periodic": true,
+            "trigger": "initial",
+            "expected": 5,
+            "actual": 5
+          },
+          {
+            "_first": true,
+            "_immediateFirst": false,
+            "noFloorMissing": true,
+            "periodic": true,
+            "trigger": "periodic",
+            "expected": 5,
+            "actual": 5
+          },
+          {
+            "_first": true,
+            "_immediateFirst": false,
+            "noFloorMissing": true,
+            "periodic": true,
+            "trigger": "resume",
+            "expected": 5,
+            "actual": 5
+          },
+          {
+            "_first": true,
+            "_immediateFirst": true,
+            "noFloorMissing": false,
+            "periodic": false,
+            "trigger": "initial",
+            "expected": 0,
+            "actual": 0
+          },
+          {
+            "_first": true,
+            "_immediateFirst": true,
+            "noFloorMissing": false,
+            "periodic": false,
+            "trigger": "periodic",
+            "expected": 0,
+            "actual": 0
+          },
+          {
+            "_first": true,
+            "_immediateFirst": true,
+            "noFloorMissing": false,
+            "periodic": false,
+            "trigger": "resume",
+            "expected": 0,
+            "actual": 0
+          },
+          {
+            "_first": true,
+            "_immediateFirst": true,
+            "noFloorMissing": false,
+            "periodic": true,
+            "trigger": "initial",
+            "expected": 0,
+            "actual": 0
+          },
+          {
+            "_first": true,
+            "_immediateFirst": true,
+            "noFloorMissing": false,
+            "periodic": true,
+            "trigger": "periodic",
+            "expected": 0,
+            "actual": 0
+          },
+          {
+            "_first": true,
+            "_immediateFirst": true,
+            "noFloorMissing": false,
+            "periodic": true,
+            "trigger": "resume",
+            "expected": 0,
+            "actual": 0
+          },
+          {
+            "_first": true,
+            "_immediateFirst": true,
+            "noFloorMissing": true,
+            "periodic": false,
+            "trigger": "initial",
+            "expected": 0,
+            "actual": 0
+          },
+          {
+            "_first": true,
+            "_immediateFirst": true,
+            "noFloorMissing": true,
+            "periodic": false,
+            "trigger": "periodic",
+            "expected": 0,
+            "actual": 0
+          },
+          {
+            "_first": true,
+            "_immediateFirst": true,
+            "noFloorMissing": true,
+            "periodic": false,
+            "trigger": "resume",
+            "expected": 5,
+            "actual": 5
+          },
+          {
+            "_first": true,
+            "_immediateFirst": true,
+            "noFloorMissing": true,
+            "periodic": true,
+            "trigger": "initial",
+            "expected": 5,
+            "actual": 5
+          },
+          {
+            "_first": true,
+            "_immediateFirst": true,
+            "noFloorMissing": true,
+            "periodic": true,
+            "trigger": "periodic",
+            "expected": 5,
+            "actual": 5
+          },
+          {
+            "_first": true,
+            "_immediateFirst": true,
+            "noFloorMissing": true,
+            "periodic": true,
+            "trigger": "resume",
+            "expected": 5,
+            "actual": 5
+          }
+        ]
+      }
+    }
+  },
+  "rejected_mutations": [
+    "TEST_V120_hint_mov_Event:shared_stream",
+    "TEST_SucPannel_V1160_Event:shared_stream",
+    "TEST_PawV2100_RankUnlock_Event:shared_stream",
+    "TEST_WinStreakUI_Event:shared_stream",
+    "TEST_NewUserKeepLevel_Event:shared_stream",
+    "TEST_WinStreakChest_Event:shared_stream",
+    "first_precedence",
+    "always_zero",
+    "always_five"
+  ],
+  "enrollment_regressions": {
+    "verify_new_user_keep_level": 360,
+    "verify_win_streak_ui": 1800,
+    "verify_win_streak_chest_origin": 5400
+  },
+  "source_ref": null,
+  "sha256": {
+    "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.Ios.cs": "a3ee1e792243231d1069d8e4905fd08b4b431b8e33f921254f3a466e16352b2c",
+    "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.RankUnlock.cs": "d91a16a9ec1d820d0b063246641f988eff6277e5df8945decffb1760ba1a2a02",
+    "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.Shared.cs": "ef62de36a56549fd995485e48c75d76a360d1756a215d92220a61a62b63818a8",
+    "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.VictorySettlement.cs": "898f50cf8bdd0f7ffa0701dad26de3c00cc304ac5c8a9347f5649e150ddc71b3",
+    "Assets/Scripts/GameFoundation/ABTest/ABTestMgr.Pawdoku.cs": "6b60d4fbdc6860ee931a939374196315674643f5fd1643622c9e1d2fae2fd4cc",
+    "Assets/Scripts/GameFoundation/SdkAdapter/Ads/StrategyMaxAdapter/IosMax3InterstitialPreselectCoordinator.cs": "59cdf33b91ef63bad50e1408b8af6f37327b4df2ae31309814792543b1ed1a74"
+  },
+  "not_run": [
+    "C# compilation/execution",
+    "Unity",
+    "device",
+    "Firebase"
+  ]
+}

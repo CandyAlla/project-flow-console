@@ -1,0 +1,66 @@
+{
+  "status": "complete",
+  "verdict": "pass",
+  "reviewer": "/root/review_verify_recovery_change",
+  "finished_at": "2026-11-23T10:29:52.986071+08:00",
+  "scope": "Independent review of explicit read-only verify recovery route for retained needs_fix findings; scoped additions only, excluding unrelated pre-existing dirty changes",
+  "source_sha256": {
+    "server.py": "7553ac8a6342ad35c42662c27bbad221a79806f6fd6b0ca2ef942b5798ec8b12",
+    "blocker_recovery.py": "fb53bdcf6836f0798f9783acb5d4376b91ee4a243d5bf15b8e4ef5e4fdc4ada4",
+    "recovery_choices.py": "21922acb1fc5531cf92e1d842b0b70dfe8ee1afe341de50cd1af6710289bd451",
+    "tests/test_verify_review_recovery.py": "ac54d15bd242f5bf2f484b3efe4427dc8814e7390b68ba09e8678dbb62e75b3d",
+    "tests/test_recovery_choices_flow.py": "268e752b78e4441b90e1e26cc7f5b956616efb5476b305af066f6fcb061ab44d"
+  },
+  "matches_implementation_delivered_hashes": true,
+  "findings": [],
+  "closed_during_review": [
+    {
+      "severity": "P2",
+      "title": "Read-only guard swallowed transport retries",
+      "initial_evidence": "Isolated fixture: blocker_recheck transport retry invoked neither recheck nor Review and only held waiting_for_change; Review retry was also stopped by hold.",
+      "closure": "resume_transport_recovery now dispatches same-generation read-only execution_job; retry_review_only proceeds through existing Review path without implementation. Both transport paths passed isolated actual controller tests."
+    },
+    {
+      "severity": "P2",
+      "title": "Late hold overwrote user pause",
+      "initial_evidence": "Isolated fixture with CANCEL_REQUESTED and disabled paused recovery became needs_attention/waiting_for_change and replaced user-stop reason.",
+      "closure": "hold now preserves generation changes, cancellation, shutdown, disabled recovery, pause and approvals; isolated tests pass."
+    }
+  ],
+  "reviewed_behaviors": [
+    "Retained Review findings enter both current recheck queue and originals via stable finding IDs; malformed report cannot silently disappear",
+    "Full Review is bound in recheck fingerprint; changed Review rejects old report",
+    "Actual receipt-backed current checks remain necessary before completion and normal independent Review",
+    "Missing/failed evidence and actionable findings hold explicit verify outside standard/fast implementation and automatic repair",
+    "Ordinary repair resets read-only intent without deleting original Review",
+    "Transport retries preserve completed verification and resume only recheck/Review",
+    "User pause and superseding requests retain priority over late hold"
+  ],
+  "independently_executed_validation": [
+    {
+      "command": "python3 -B -m unittest discover -s tests -p test_verify_review_recovery.py -v",
+      "tests": 11,
+      "exit_code": 0,
+      "duration_seconds": 108.854
+    },
+    {
+      "command": "python3 -B -m unittest discover -s tests -p test_recovery_choices_flow.py -v",
+      "tests": 25,
+      "exit_code": 0,
+      "duration_seconds": 11.112
+    },
+    {
+      "command": "git diff --check -- server.py blocker_recovery.py recovery_choices.py tests/test_verify_review_recovery.py tests/test_recovery_choices_flow.py",
+      "exit_code": 0
+    }
+  ],
+  "historical_validation": "An earlier mid-implementation 6-test run had 1 mock reconciliation error; retained in review progress, corrected and superseded by final 11-test pass.",
+  "limits": [
+    "No live task API mutation or backend model execution",
+    "No worker restart",
+    "No verification of the live L20 final task stage; parent must perform live recovery",
+    "No game, Unity, SDK, device, Firebase or upgrade acceptance",
+    "Other pre-existing dirty controller changes were not comprehensively reviewed",
+    "Implementation reports 104 tests; this reviewer independently ran 36, not all 104"
+  ]
+}

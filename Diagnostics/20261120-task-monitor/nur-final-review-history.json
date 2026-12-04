@@ -1,0 +1,47 @@
+[
+  {
+    "commit": "d85e652e1ac9f3dc5809abe1c149c48b452e7ef8",
+    "exists": true,
+    "new_rule": false,
+    "nullable_publication": true,
+    "size_decision": false,
+    "strict_parser": false,
+    "sha256": "562d2df6192daec0ad61652fc51e722f7a4003585e38f287bd5814d4ffdbcc64"
+  },
+  {
+    "commit": "38ed74a3231aa1f7e1733463ae8cb36239f30e60",
+    "exists": true,
+    "new_rule": false,
+    "nullable_publication": true,
+    "size_decision": true,
+    "strict_parser": false,
+    "sha256": "1d404d0734726bb6005728c46de211da8a800201b13d44b75a90998207346344"
+  },
+  {
+    "commit": "34fd68a8068da143903fdc1e6b95590749f17619",
+    "exists": true,
+    "new_rule": false,
+    "nullable_publication": true,
+    "size_decision": true,
+    "strict_parser": true,
+    "sha256": "ff85bae3151b97c076f67e546cd762e7c71472e813770919be311f9db3add3b1"
+  },
+  {
+    "commit": "b61483eefc9e731a05344681f31ea5a0573f0d91",
+    "exists": true,
+    "new_rule": false,
+    "nullable_publication": true,
+    "size_decision": true,
+    "strict_parser": true,
+    "sha256": "56156bf34b2c3e967f71139f1ab68e24afcfcabfc7da43b5fe69d1fba2c634ed"
+  },
+  {
+    "commit": "ca42b61d383b7ca8a6b16b5fd9277134980ad371",
+    "exists": true,
+    "new_rule": false,
+    "nullable_publication": true,
+    "size_decision": true,
+    "strict_parser": true,
+    "sha256": "56156bf34b2c3e967f71139f1ab68e24afcfcabfc7da43b5fe69d1fba2c634ed"
+  }
+]
