@@ -550,6 +550,7 @@ class AutomaticRecoveryTests(unittest.TestCase):
                 self.assertEqual(task["execution"]["automaticRecovery"]["status"], "paused")
 
     def test_shutdown_during_cli_resolution_prevents_process_spawn(self):
+        import types
         task_id = self.seed_blocked()
         output = self.root / "not-spawned-result.json"
         command = ["/mock/codex", "exec", "--json", "--output-schema", str(server.SCHEMA_ROOT / "execution.schema.json"),
@@ -562,6 +563,7 @@ class AutomaticRecoveryTests(unittest.TestCase):
                 mock.patch.object(server.codex_connections, "background_execution_options",
                                   return_value={"structuredOutput": "schema", "multiAgent": True}), \
                 mock.patch.object(server, "codex_process_spec", side_effect=resolve_then_shutdown) as resolve, \
+                mock.patch.object(server, "subprocess", types.SimpleNamespace(**vars(server.subprocess))), \
                 mock.patch.object(server.subprocess, "Popen") as popen:
             with self.assertRaisesRegex(server.WorkflowError, "关闭|停止"):
                 server.run_codex_structured(task_id, "execution", command, self.repo, output, "execution")

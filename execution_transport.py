@@ -210,6 +210,9 @@ def review_candidate_checks(report):
         finding = row.get("detail") or row.get("body") or row.get("description") or row.get("title")
         if not isinstance(finding, str) or not finding.strip():
             continue
+        title = row.get("title")
+        if isinstance(title, str) and title.strip() and title.strip() not in finding:
+            finding = title.strip() + " · " + finding
         identity = hashlib.sha256(json.dumps(row, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:20]
         checks.append({"id": "unvalidated-review-" + identity, "status": "open", "finding": finding,
                        "evidence": [json.dumps(row, ensure_ascii=False, sort_keys=True)],

@@ -84,6 +84,7 @@ import director_check_recovery
 import director_decision_revision
 import director_store
 import director_plan
+import workflow_decision
 import baseline_r4h_legacy_checks
 import baseline_hrx_structure_checks
 import check_results
@@ -99,6 +100,7 @@ import knowledge_usage
 import task_usage
 import device_acceptance
 import delivery_handoff
+import delivery_http
 import manual_continuation
 import commit_check_recheck
 import commit_business_recheck
@@ -1272,8 +1274,11 @@ def knowledge_run_start(task_id: str, operation: str, prompt: str, transport: st
 
 
 def require_task_token_budget(task_id: str) -> None:
-    error = ""
-    with mutate_task(task_id) as task:
+    # Preflight is a read. A failed choice must not save unrelated in-memory edits.
+    with LOCK:
+        task = TASKS.get(task_id)
+        if not task:
+            raise WorkflowError("任务不存在或本地状态已被清理。")
         try:
             task_usage.require_budget(task)
         except task_usage.BudgetExceeded as exc:
@@ -1282,8 +1287,8 @@ def require_task_token_budget(task_id: str) -> None:
             if state.get("stopReason") != "token_budget":
                 add_event(task, error, "warning")
             state.update(status="waiting_for_change", stopReason="token_budget", nextRetryAt=None, reason=error)
-    if error:
-        raise WorkflowError(error)
+            save_task_locked(task)
+            raise WorkflowError(error) from exc
 
 
 def hold_idle_task_token_budget(task_id: str) -> bool:
@@ -1492,10 +1497,26 @@ def remap_manual_verification_checks(
 
 def manual_verification_checks_pass(task: dict[str, Any], checks: Any, routing: dict | None = None) -> bool:
     cases = task.get("execution", {}).get("result", {}).get("manual_cases") or []
-    if not isinstance(checks, list) or not isinstance(cases, list) or not cases or len(checks) != len(cases):
+    if (not isinstance(checks, list) or not isinstance(cases, list) or not cases or len(checks) != len(cases)
+            or any(type(item) is not bool for item in checks)):
         return False
     required_indexes = required_manual_case_indexes(task, routing)
-    return bool(required_indexes) and all(bool(checks[index]) for index in required_indexes)
+    return bool(required_indexes) and all(checks[index] for index in required_indexes)
+
+
+def manual_verification_basis(task: dict, routing: dict, evidence: dict) -> str:
+    """Bind browser selections to this gate and the exact displayed acceptance steps."""
+    execution = task.get("execution") or {}
+    git = task.get("git") or {}
+    return verification_results.manual_cases_digest([
+        PROJECT_ID, task["id"], task.get("stage"), (task.get("bugfix") or {}).get("status"),
+        task.get("acceptanceMode"), (task.get("verification") or {}).get("revision", 0),
+        (execution.get("automaticRecovery") or {}).get("generation"),
+        (execution.get("lastCodexRun") or {}).get("runId"), execution.get("taskChangedFileFingerprints"),
+        git.get("head"), git.get("digest"), git.get("commitId"), evidence,
+        routing.get("source_cases"), routing.get("manual_cases"), routing.get("approvedPlanReferences"),
+        material_case_supersession.approval_basis(routing),
+    ], task_rules.current_digest(task))
 
 
 def next_task_action(task: dict[str, Any]) -> str:
@@ -1529,6 +1550,8 @@ def next_task_action(task: dict[str, Any]) -> str:
                 return "先完成文档读取或导入完整正文；读取问题不会作为需求澄清题。"
             if (task.get("discussion") or {}).get("sourceRevision") != source_state.get("revision", 0):
                 return "正文已准备好，请开始或恢复需求讨论。"
+        if director_plan.analysis_only(task):
+            return "查看只读分析，补充材料或继续提问。此任务不会转入开发。"
         return "回答 ask-first 问题，或补充需求口径。"
     if stage == "plan":
         return "验收逻辑 HTML 与 Plan；确认后批准 Worktree 预检。"
@@ -2106,6 +2129,7 @@ def get_task_snapshot(task_id: str) -> dict[str, Any]:
             device["casePlan"].pop("maintenanceRecheckRequired", None)
     result["queueState"] = snapshot_queue_state
     result["hasExecutionBlockers"] = snapshot_blockers
+    result["nextActionView"] = workflow_decision.decide(result)
     return result
 
 
@@ -2199,11 +2223,14 @@ def get_task_copy(task_id: str) -> dict[str, Any]:
                 context = read_context()
             except (KeyError, OSError, ValueError, WorkflowError):
                 context = {}
+        evidence = verification_evidence_context(result, plan_context=context)
         execution["checkResults"] = check_results.build(result, execution["result"], context,
-                                                       assessments=observations,
-                                                       verification_context=verification_evidence_context(result, plan_context=context))
+                                                       assessments=observations, verification_context=evidence)
         routing = current_manual_case_routing(result, execution["checkResults"], context)
         routing["approvedPlanReferences"] = approved_case_steps.references(result, routing.get("manual_cases") or [])
+        if (result.get("stage") == "verify" or
+                result.get("stage") == "bugfix" and (result.get("bugfix") or {}).get("status") == "verify"):
+            routing["approvalBasis"] = manual_verification_basis(result, routing, evidence)
         execution["manualCaseRouting"] = routing
     result["currentSkillResolution"] = {stage: skill_resolution(stage, result) for stage in SKILL_CHAINS}
     if execution.get("commitBusinessRecheck"):
@@ -2219,6 +2246,7 @@ def get_task_copy(task_id: str) -> dict[str, Any]:
         result, approval_ready=delivery_handoff.approval_status(DEVICE_CONTROLLER, result) == "ready")
     if result.get("checkTimingAmendments"):
         result["ruleContractView"] = task_rules.view(result)
+    result["nextActionView"] = workflow_decision.decide(result)
     return result
 
 
@@ -2342,6 +2370,9 @@ def ensure_flow_action_allowed(task: dict[str, Any], action: str, *, acceptance_
     tabs and repeated clicks from replaying an already completed operation.
     """
     ensure_task_open(task)
+    if director_plan.analysis_only(task) and action not in {
+            "source/configure", "source/import", "source/retry", "source/continue", "discussion", "discussion/retry"}:
+        raise WorkflowError("此任务仅授权只读分析。如需修改，请新建开发任务并明确范围。")
     stage = str(task.get("stage") or "input")
     discussion = task.get("discussion") or {}
     plan = task.get("plan") or {}
@@ -2362,8 +2393,10 @@ def ensure_flow_action_allowed(task: dict[str, Any], action: str, *, acceptance_
             stage == "plan" and plan.get("status") in {"error", "interrupted"}
         )
     elif action == "plan/direct":
-        if director_plan.managed(task) and director_plan.manual_approval_requested(task):
+        if (director_plan.managed(task) or director_plan.adaptive(task)) and director_plan.manual_approval_requested(task):
             raise WorkflowError("本任务已指定人工签核，请生成方案并在方案页批准。")
+        if director_plan.adaptive(task) and not director_plan.manual_sheet(task):
+            raise WorkflowError("当前核实结果未满足轻量条件，请生成完整方案并在方案页批准。")
         allowed = stage == "discuss"
     elif action == "plan/approve":
         allowed = stage == "plan" and not plan.get("approved")
@@ -2521,6 +2554,8 @@ def task_summary(task: dict[str, Any]) -> dict[str, Any]:
             "approved": sum(1 for item in task.get("knowledge", {}).get("candidates", []) if isinstance(item, dict) and item.get("status") == "approved"),
         },
         "intakeMode": task.get("intake", {}).get("mode", "new"),
+        "workflowMode": (task.get("intake") or {}).get("workflowMode", ""),
+        "nextActionView": workflow_decision.decide(task),
         "appLinked": bool(task.get("codexApp", {}).get("threadId")),
         "agent": {
             "id": str(memory.get("logicalAgentId") or task.get("id", ""))[:8],
@@ -2845,6 +2880,7 @@ def load_tasks() -> None:
                     task, "任务已由用户标记完成；重新打开后仍需明确提交执行请求。")
                 active_job = task.get("activeJob")
                 had_active_job = bool(active_job)
+                interrupted_dispatch = workflow_decision.recover(task, now_iso())
                 timing_job = (task.get("runtimeObservability") or {}).get("active") or {}
                 timing_interrupted = bool(timing_job.get("id"))
                 task["activeJob"] = None
@@ -2948,7 +2984,7 @@ def load_tasks() -> None:
                 task["agentMemory"] = build_agent_memory(task)
                 persist_agent_memory(task)
                 TASKS[task["id"]] = task
-                if interrupted_impact or restored_queued_plan or restored_continuation or restored_transport or completion_recovery_changed or business_recovery_changed or commit_recovery_changed or ownership_repaired or cases_consolidated or timing_interrupted:
+                if interrupted_dispatch or interrupted_impact or restored_queued_plan or restored_continuation or restored_transport or completion_recovery_changed or business_recovery_changed or commit_recovery_changed or ownership_repaired or cases_consolidated or timing_interrupted:
                     save_task_locked(task)
         except (OSError, json.JSONDecodeError):
             continue
@@ -3082,6 +3118,7 @@ def create_isolated_codex_app_chat(task: dict[str, Any], cwd: Path, *, force_new
     """Create a desktop-owned chat without sharing the automation app-server writer."""
     if not CODEX_BIN:
         raise WorkflowError(CODEX_MISSING_MESSAGE)
+    readonly = director_plan.analysis_only(task)
     client = AppServerClient(CODEX_BIN, connection_mode=connection_mode, desktop=True)
     thread_id = ""
     try:
@@ -3090,7 +3127,7 @@ def create_isolated_codex_app_chat(task: dict[str, Any], cwd: Path, *, force_new
             {
                 "cwd": str(cwd),
                 "approvalPolicy": "never",
-                "sandbox": "workspace-write",
+                "sandbox": "read-only" if readonly else "workspace-write",
                 "serviceName": "project_flow_console_desktop_handoff",
                 "ephemeral": False,
             },
@@ -3112,7 +3149,8 @@ def create_isolated_codex_app_chat(task: dict[str, Any], cwd: Path, *, force_new
                                 "type": "output_text",
                                 "text": (
                                     f"已连接 DevConductor 需求「{safe_log(task.get('title'), 80)}」。"
-                                    "你可以直接在这里继续讨论或处理这个需求。"
+                                    + ("这是一条只分析任务。请只读核对材料和代码，不修改项目。" if readonly
+                                       else "你可以直接在这里继续讨论或处理这个需求。")
                                 ),
                             }
                         ],
@@ -5256,7 +5294,8 @@ def _run_codex_structured(
             schema = manual_case_output_schema(schema, request_task)
             if operation == "discussion":
                 schema = discussion_presentation.schema_for_discussion(
-                    schema, native=options["structuredOutput"] == "schema", director=bool(request_task.get("directorRequirementId")))
+                    schema, native=options["structuredOutput"] == "schema",
+                    director=bool(request_task.get("directorRequirementId") or director_plan.adaptive(request_task)))
             if session_slot == "blockerRecheck":
                 schema = blocker_recovery.schema_for_recheck(
                     schema, native=options["structuredOutput"] == "schema")
@@ -5673,6 +5712,9 @@ def run_app_server_structured(
             output_schema = challenge_review.schema_for_review(output_schema, (get_task_copy(task_id).get("execution") or {}).get("reviewMethod") == "challenge")
             output_schema = review_obligations.schema_for_review(output_schema,
                 (get_task_copy(task_id).get("execution") or {}).get("reviewObligationRequest"))
+            output_schema = workflow_review_gate.schema_for_review(output_schema, checks_pending=bool(
+                (get_task_copy(task_id).get("execution") or {}).get("pendingReviewChecks")
+                or review_evidence_dispatch.active_checks(task_id)))
         output_path.parent.mkdir(parents=True, exist_ok=True)
         schema_content = json.dumps(output_schema, ensure_ascii=False)
         output_path.with_name(output_path.stem + ".schema.json").write_text(schema_content, encoding="utf-8")
@@ -5884,6 +5926,8 @@ def checkout_execution_owner(task: dict[str, Any]) -> str | None:
 def require_job_launchable(task: dict[str, Any], job_name: str) -> None:
     """Validate under LOCK before preparing a request, and again when queueing."""
     ensure_task_open(task)
+    if director_plan.analysis_only(task) and job_name not in {"discussion", "sourceRead", "ask"}:
+        raise WorkflowError("只分析任务不能启动修改、验收或提交。")
     if SERVER_SHUTTING_DOWN.is_set():
         raise WorkflowError("服务正在停止，未启动新的后台任务。")
     if task.get("activeJob"):
@@ -5910,6 +5954,13 @@ def launch_job(task_id: str, job_name: str, target: Callable[[], None], *, plan_
             grant = (task.get("manualContinuation") or {}).get(kind) or {}
             if grant.get("id") != grant_id or grant.get("status") not in {"armed", "preparing"}:
                 raise WorkflowError("续接授权已撤销或过期。")
+        claim = None
+        if job_name == "execution":
+            try:
+                claim = workflow_decision.reserve(PROJECT_ID, task, str(uuid.uuid4()), now_iso())
+            except ValueError as exc:
+                raise WorkflowError(str(exc)) from exc
+        if continuation_claim:
             grant.update(status=next_status, dispatchedAt=now_iso())
         timing_job_id = knowledge_usage.begin_job(task, job_name)
         task["activeJob"] = job_name
@@ -5945,25 +5996,38 @@ def launch_job(task_id: str, job_name: str, target: Callable[[], None], *, plan_
                         return
                     if task_id in CANCEL_REQUESTED or SERVER_SHUTTING_DOWN.is_set():
                         raise WorkflowError("用户已停止本轮执行；排队任务不会继续启动。")
-                    if continuation_claim:
-                        try:
+                    try:
+                        if continuation_claim:
                             manual_continuation.validate_dispatched(DEVICE_CONTROLLER, task, job_name, continuation_claim)
-                        except (WorkflowError, OSError, ValueError) as exc:
-                            kind, grant_id, _ = continuation_claim
+                        if claim:
+                            workflow_decision.start(task, claim)
+                    except (WorkflowError, OSError, ValueError) as exc:
+                        # A stale dispatch also invalidates the manual grant
+                        # that queued it. Never pause a replacement generation.
+                        if (continuation_claim and workflow_decision.owns(task, claim)
+                                and (not claim or execution_generation ==
+                                     (task["execution"].get("automaticRecovery") or {}).get("generation"))):
+                            kind, grant_id, phase = continuation_claim
                             grant = (task.get("manualContinuation") or {}).get(kind) or {}
-                            if grant.get("id") == grant_id:
+                            if grant.get("id") == grant_id and grant.get("status") == phase:
                                 grant.update(status="attention", error=str(exc), endedAt=now_iso())
                             if job_name == "execution":
                                 task["execution"].setdefault("automaticRecovery", {}).update(
                                     enabled=False, status="paused", reason="续接授权已失效，请重新核对任务。")
-                            raise
+                        if isinstance(exc, ValueError):
+                            raise WorkflowError(str(exc)) from exc
+                        raise
                     task["jobState"] = "running"
                     knowledge_usage.start_job(task, timing_job_id)
                     add_event(task, f"开始执行：{job_name}")
                 target()
-                if (job_name == "execution" and execution_generation ==
-                        (get_task_copy(task_id).get("execution", {}).get("automaticRecovery") or {}).get("generation")):
-                    run_automatic_execution_recovery(task_id)
+                if job_name == "execution":
+                    current = get_task_state_copy(task_id)
+                    if (workflow_decision.owns(current, claim) and execution_generation ==
+                            (current.get("execution", {}).get("automaticRecovery") or {}).get("generation")):
+                        run_automatic_execution_recovery(task_id)
+                    else:
+                        job_result_status = "superseded"
         except Exception as exc:  # noqa: BLE001 - background boundary
             job_result_status = "cancelled" if task_id in CANCEL_REQUESTED else "failed"
             with mutate_task(task_id) as task:
@@ -5976,7 +6040,8 @@ def launch_job(task_id: str, job_name: str, target: Callable[[], None], *, plan_
                         and ((section.get("automaticRecovery") or {}).get("reason")
                              not in execution_transport.INTERNAL_PAUSE_REASONS
                              or not (section.get("automaticRecovery") or {}).get("enabled")))))
-                superseded = ((job_name == "execution" and execution_generation !=
+                superseded = (not workflow_decision.owns(task, claim)
+                              or (job_name == "execution" and execution_generation !=
                               (section.get("automaticRecovery") or {}).get("generation"))
                               or (discussion_generation and section.get("generation") != discussion_generation))
                 if superseded:
@@ -6037,7 +6102,8 @@ def launch_job(task_id: str, job_name: str, target: Callable[[], None], *, plan_
             timing_finished_at = datetime.now().astimezone().isoformat(timespec="microseconds")
             sleep_rows = knowledge_usage.observed_host_sleep(sleep_clock)
             with mutate_task(task_id) as task:
-                same_execution = execution_generation == (task.get("execution", {}).get("automaticRecovery") or {}).get("generation")
+                owns_dispatch = workflow_decision.owns(task, claim)
+                same_execution = owns_dispatch and execution_generation == (task.get("execution", {}).get("automaticRecovery") or {}).get("generation")
                 if job_name == "execution" and same_execution:
                     task["execution"].pop("queuedExecutionPhase", None)
                 if job_name == "execution" and same_execution and reconcile_completed_execution_stage(task):
@@ -6048,13 +6114,15 @@ def launch_job(task_id: str, job_name: str, target: Callable[[], None], *, plan_
                         automatic.update({"status": "ready_for_verification", "reason": "本轮实施已完成，等待人工验收；未自动批准。"})
                 if job_name == "deviceAcceptance":
                     device_acceptance.recover(task, now_iso())
-                owns_discussion = not discussion_generation or task["discussion"].get("generation") == discussion_generation
-                if owns_discussion:
+                owns_job = owns_dispatch and (not discussion_generation or task["discussion"].get("generation") == discussion_generation)
+                if claim:
+                    workflow_decision.finish(task, claim["runId"], job_result_status, now_iso())
+                if owns_job:
                     task["activeJob"] = None
                     task["jobState"] = "idle"
                 knowledge_usage.finish_job(task, timing_job_id, job_result_status, at=timing_finished_at, sleep_rows=sleep_rows)
             with LOCK:
-                if owns_discussion:
+                if owns_job and not (TASKS.get(task_id) or {}).get("activeJob"):
                     ACTIVE_THREADS.pop(task_id, None)
                     CANCEL_REQUESTED.discard(task_id)
             if acquired:
@@ -6215,7 +6283,10 @@ def run_planning_read(task: dict[str, Any], context: dict[str, str], operation: 
     ensure_dispatch_planning_view(context)
     prefix = ""
     if operation == "discussion":
-        if task.get("directorRequirementId"):
+        if director_plan.analysis_only(task):
+            prefix += ("本任务只分析。summary 直接回答用户关心的影响、实际依据、风险和可选方案，"
+                       "区分事实与未知。不要承诺执行、写入代码或创建工作树。只追问影响结论的关键缺口。\n")
+        elif task.get("directorRequirementId") or director_plan.adaptive(task):
             prefix += director_plan.INSTRUCTION
         audience_rules = discussion_audience_rules()
         if audience_rules not in prompt:
@@ -6298,7 +6369,7 @@ def discussion_lookup_scope(task: dict, context: dict, issues: list[str]) -> lis
 
 def bind_director_local_plan(task: dict, context: dict) -> None:
     discussion = task["discussion"]
-    if director_plan.sheet(task):
+    if director_plan.sheet(task) or director_plan.manual_sheet(task):
         discussion["localPlanBasis"] = director_local_plan_basis(task, context)
     else:
         discussion.pop("localPlanBasis", None)
@@ -6708,11 +6779,16 @@ def prepare_direct_execution(task_id: str, note: str = "", *, _discussion_job: b
     summary = safe_log(result.get("summary"), 2000) or safe_log(task.get("title"), 2000)
     scope = compact_strings(facts + decisions, 24, 1200) or [summary]
     risks = compact_strings(assumptions, 12, 1200)
-    if director_guard:
-        sheet = director_plan.sheet(task)
+    if director_guard or director_plan.adaptive(task):
+        sheet = director_plan.sheet(task) if director_guard else director_plan.manual_sheet(task)
         if not sheet:
-            raise WorkflowError("轻量执行依据已变化，等待总监核对最新澄清。")
-        selection = "总监根据本轮澄清核实的修改范围和逐项通过标准，生成本地轻量执行单。"
+            raise WorkflowError("轻量执行依据已变化，请核对最新澄清。")
+        if not director_guard:
+            basis = discussion.get("localPlanBasis")
+            if not basis or basis != director_local_plan_basis(task, planning_code_context(task)) or note:
+                raise WorkflowError("轻量执行单的来源或基准已变化，请先补充讨论。")
+            require_current_discussion(task, basis["discussion"])
+        selection = ("总监" if director_guard else "控制台") + "根据本轮澄清核实的修改范围和逐项通过标准，生成本地轻量执行单。"
         if device_acceptance.enabled(task):
             platforms = "、".join("iOS" if p == "ios" else "Android" for p in device_acceptance.required_platforms(task))
             selection += f"独立审查通过后按任务流程提交，在 {platforms} 真机上逐项核对并留存结果。"
@@ -6810,6 +6886,8 @@ workflow: clarified-direct-execution
     })
     if director_guard:
         candidate["plan"]["selectedBy"] = "director"
+    elif director_plan.adaptive(task):
+        candidate["plan"]["selectedBy"] = "adaptive"
     if task_rules.current_digest(task):
         candidate["plan"]["ruleContractDigest"] = task_rules.current_digest(task)
     candidate["paths"].update({"executionSheet": str(draft_path), "htmlRelative": "", "htmlAbsolute": "", "htmlUrl": ""})
@@ -6832,6 +6910,10 @@ workflow: clarified-direct-execution
             raise WorkflowError("需求澄清状态已变化，请重新确认后再直接执行。")
         if director_guard:
             director_guard(live)
+        elif director_plan.adaptive(task):
+            if (not director_plan.manual_sheet(live)
+                    or basis != director_local_plan_basis(live, planning_code_context(live))):
+                raise WorkflowError("本轮轻量执行的范围、规则或验收方式已变化，已暂停。")
         draft_path.parent.mkdir(parents=True, exist_ok=True)
         draft_path.write_text(markdown + "\n", encoding="utf-8")
         if note:
@@ -7468,6 +7550,15 @@ def hold_incomplete_execution(task: dict[str, Any], result: dict[str, Any], snap
     execution = task.setdefault("execution", {})
     execution["completionBlockers"] = blockers
     projection = execution.get("checkResults") or {}
+    expansion = next((issue for issue in result.get("issues") or [] if isinstance(issue, dict)
+                      and issue.get("id") == "scope-change" and issue.get("status") != "resolved"), None)
+    if expansion and (task.get("plan") or {}).get("mode") == "direct":
+        reason = "超出轻量执行范围，已暂停。请说明如何在原范围内继续，扩大范围需要另建完整方案。" + str(expansion.get("finding") or "")
+        execution.update(status="needs_attention", phase="implementation", review=None, error=reason)
+        execution.setdefault("automaticRecovery", {}).update(
+            enabled=False, status="paused", stopReason="scope_change", reason=reason, nextRetryAt=None)
+        add_event(task, reason, "warning")
+        return True
     handoff_timing.implementation_registered(task, projection, handoff_attempt, now_iso())
     if blockers and projection.get("basis"):
         handoff_timing.detect(task, projection.get("basis") or {},
@@ -7510,8 +7601,10 @@ def hold_external_recovery(task: dict, context: dict, feedback: str = "") -> boo
     if previous == basis and isinstance(execution.get("recovery"), dict):
         execution["recovery"]["unchanged"] = True
     automatic = execution.setdefault("automaticRecovery", {})
+    policy = automatic_recovery_policy(task)
     automatic.update(status="waiting_for_change", stopReason="external_input", nextRetryAt=None,
-        externalWaitBasis=basis, fingerprint=automatic_recovery_fingerprint(task),
+        externalWaitBasis=basis, externalWaitPolicy=policy,
+        fingerprint=automatic_recovery_fingerprint(task, external_snapshot=basis, policy=policy),
         reason="剩余问题需要外部资料或明确决定；相关依据变化后再核实，当前不重复执行。")
     execution.update(status="needs_attention", phase="implementation")
     return True
@@ -7537,7 +7630,8 @@ def arm_automatic_recovery(execution: dict[str, Any], feedback: str = "", *, con
     if preserve_progress and previous.get("policy") == execution_continuation.POLICY:
         for key in ("checks", "repairs", "progressCredits", "progressHistory", "transportRetries",
                     "continuationBatches", "noProgressRepairs", "noProgressReadOnly", "readOnlyProgressHistory",
-                    "completedRepairCycles", "implementationInterruptions", "externalWaitBasis", "manualRetryHistory"):
+                    "completedRepairCycles", "implementationInterruptions", "externalWaitBasis",
+                    "externalWaitPolicy", "manualRetryHistory"):
             if key in previous:
                 execution["automaticRecovery"][key] = previous[key]
 
@@ -7786,7 +7880,7 @@ def retry_execution_transport(task_id: str, generation: str) -> None:
 
 
 def automatic_recovery_authorized(task: dict[str, Any], *, active: bool = False) -> bool:
-    if manual_completion_active(task):
+    if manual_completion_active(task) or director_plan.analysis_only(task):
         return False
     execution = task.get("execution") or {}
     automatic = execution.get("automaticRecovery") or {}
@@ -8077,11 +8171,43 @@ def require_current_review_repair(task: dict[str, Any], guard: dict[str, Any] | 
             raise WorkflowError("自动返修后的 Review 期间代码发生变化，未采用旧审查；待按当前代码重新核对。")
 
 
-def automatic_recovery_fingerprint(task: dict[str, Any], *, categories: dict[str, str] | None = None) -> str:
+def automatic_recovery_policy(task: dict[str, Any]) -> dict:
+    """Only controller-confirmed scopes can opt a task into a policy refresh."""
+    return {"policy": RECOVERY_POLICY_VERSION,
+            "scope_policy": baseline_country_floor_checks.automatic_recovery_policy(task),
+            "r4h_legacy_policy": baseline_r4h_legacy_checks.automatic_recovery_policy(task),
+            "approved_upgrade_case_policy": save_upgrade_checks.automatic_recovery_policy(task)}
+
+
+def recovery_policy_changed(automatic: dict, policy: dict) -> bool:
+    previous = automatic.get("waitingObservation") or {}
+    category = (previous.get("categories") or {}).get("恢复策略")
+    if category and previous.get("fingerprint") == automatic.get("fingerprint"):
+        encoded = json.dumps(list(policy.values()), ensure_ascii=False, sort_keys=True).encode()
+        return category != hashlib.sha256(encoded).hexdigest()
+    if automatic.get("externalWaitBasis"):
+        # v13 did not persist policy metadata. A console update alone must
+        # not restart an unchanged wait.
+        saved = automatic.get("externalWaitPolicy") or {"policy": "full-cycle-recovery-v13"}
+        return any(saved.get(key) != value for key, value in policy.items())
+    # Older workers saved only the combined fingerprint. When that changes
+    # under a scoped override, do not inherit an unversioned open verdict.
+    return any(value for key, value in policy.items() if key != "policy")
+
+
+def automatic_recovery_fingerprint(task: dict[str, Any], *, categories: dict[str, str] | None = None,
+                                   external_snapshot: dict | None = None, policy: dict | None = None) -> str:
     """Fingerprint saved task state and current checkout evidence for automatic wakeups."""
     context = execution_recheck_context(task, git_status(Path(task["worktree"]["path"])))
     inputs = recovery_inputs.meaningful_user_inputs(task)
-    basis = {"context": context, "inputs": inputs, "policy": RECOVERY_POLICY_VERSION}
+    policy = policy or automatic_recovery_policy(task)
+    basis = {"context": context, "inputs": inputs, **{key: value for key, value in policy.items() if value}}
+    # Git cannot see requirements outside the checkout or ignored dependencies.
+    # Bind both debounce samples and the queued worker to the same input bytes.
+    external = (recovery_inputs.external_wait_snapshot(task, context)
+                if external_snapshot is None else external_snapshot)
+    if external.get("filesDigest"):
+        basis["external_files"] = external["filesDigest"]
     historical = historical_check_sources.recovery_basis(task)
     if historical:
         basis["historical_sources"] = historical
@@ -8109,22 +8235,14 @@ def automatic_recovery_fingerprint(task: dict[str, Any], *, categories: dict[str
                     continue
                 paths.add(path)
         basis["pending_review_files"] = check_dependencies.manifest(root, sorted(paths)) if paths else {}
-    scope_policy = baseline_country_floor_checks.automatic_recovery_policy(task)
-    if scope_policy:
-        basis["scope_policy"] = scope_policy
-    r4h_policy = baseline_r4h_legacy_checks.automatic_recovery_policy(task)
-    if r4h_policy:
-        basis["r4h_legacy_policy"] = r4h_policy
-    upgrade_policy = save_upgrade_checks.automatic_recovery_policy(task)
-    if upgrade_policy:
-        basis["approved_upgrade_case_policy"] = upgrade_policy
     if categories is not None:
         groups = {
             "工作区或提交": [context.get(key) for key in ("worktree", "head", "code_digest", "changed_files")],
             "方案或规则": context.get("plan_digest"), "附件": context.get("attachment_digest"),
+            "外部文件": basis.get("external_files"),
             "用户补充": inputs, "历史源码证据": historical,
             "审查输入": [basis.get("review_inputs"), basis.get("pending_review_files")],
-            "恢复策略": [basis["policy"], scope_policy, r4h_policy, upgrade_policy],
+            "恢复策略": list(policy.values()),
         }
         categories.update({name: hashlib.sha256(json.dumps(value, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
                            for name, value in groups.items()})
@@ -8241,7 +8359,7 @@ def run_automatic_execution_recovery(task_id: str) -> None:
                 stop_reason = "external_input" if external else "budget_exhausted" if exhausted else "no_progress"
                 reason = ("仍缺必要外部输入：" + str(recovery.get("next_action") or "请按具体问题补齐资料后继续。") if external else
                           "本轮已达到自动续修上限，剩余具体问题保留；可继续处理，无需重述已批准需求。" if exhausted else
-                          "最近一轮未确认关闭已有缺口，已停止重复尝试；请按保留的具体问题处理，新证据稳定后自动核实。")
+                          "最近一轮未确认关闭已有缺口，已停止自动尝试。请核对保留的问题和新证据后明确重试。")
                 automatic.update({"status": "waiting_for_change", "fingerprint": fingerprint,
                     "reason": reason, "stopReason": stop_reason})
                 live["execution"].update({"status": "needs_attention", "phase": "implementation"})
@@ -8295,7 +8413,14 @@ def resume_observed_automatic_recovery(task_id: str, generation: str, fingerprin
             add_event(live, "排队期间恢复依据再次变化，本次作业结束，等待下一次稳定观测。", "info")
         return
     with mutate_task(task_id) as live:
+        if (live["execution"].get("automaticRecovery", {}).get("generation") != generation
+                or not automatic_recovery_authorized(live, active=True)):
+            return
         live["execution"]["status"] = "needs_attention"
+        # Until the queued worker confirms the sampled version, keep the old
+        # baseline so a further edit still requires two stable observations.
+        if live["execution"].get("forceBlockerRecheck"):
+            live["execution"]["automaticRecovery"].pop("externalWaitBasis", None)
     if review_retry_progress.stopped(task.get("execution") or {}):
         if hold_stalled_review(task_id):
             return
@@ -8342,11 +8467,20 @@ def poll_automatic_execution_recovery() -> None:
                 AUTO_RECOVERY_OBSERVATIONS.pop(task_id, None)
                 continue
             wait_context = execution_recheck_context(task, git_status(Path(task["worktree"]["path"])))
-            if recovery_inputs.should_hold_external(task, wait_context):
+            saved_wait = automatic.get("externalWaitBasis") or {}
+            policy = automatic_recovery_policy(task)
+            policy_changed = recovery_policy_changed(automatic, policy)
+            current_wait = recovery_inputs.external_wait_snapshot(task, wait_context)
+            if ((saved_wait and not current_wait and recovery_inputs.pure_external_issues(task["execution"]))
+                    or recovery_inputs.should_hold_external(task, wait_context, force=policy_changed,
+                                                            snapshot=current_wait)):
                 AUTO_RECOVERY_OBSERVATIONS.pop(task_id, None)
                 continue
+            files_changed = bool(saved_wait and current_wait and
+                                 current_wait.get("filesDigest") != saved_wait.get("filesDigest"))
             categories = {}
-            fingerprint = automatic_recovery_fingerprint(task, categories=categories)
+            fingerprint = automatic_recovery_fingerprint(task, categories=categories, external_snapshot=current_wait,
+                                                         policy=policy)
             # Older workers left a finished Review armed forever. Resume that
             # already-authorized cycle without resetting any repair budget.
             initial_review = (automatic_review_recovery_eligible(task) or automatic_rule_review_recovery_eligible(task)) and automatic.get("status") in {"armed", "retrying"}
@@ -8367,8 +8501,8 @@ def poll_automatic_execution_recovery() -> None:
             with LOCK:
                 live = TASKS.get(task_id) or {}
                 state = live.get("execution", {}).get("automaticRecovery") or {}
-                if (not automatic_recovery_eligible(live) or state.get("generation") != observation[0]
-                        or state.get("status") != automatic.get("status")):
+                if not automatic_recovery_eligible(live) or state != automatic:
+                    AUTO_RECOVERY_OBSERVATIONS.pop(task_id, None)
                     continue
                 if checkout_execution_owner(live):
                     AUTO_RECOVERY_OBSERVATIONS.pop(task_id, None)
@@ -8387,7 +8521,7 @@ def poll_automatic_execution_recovery() -> None:
                     live["execution"]["recheckBlockers"] = implementation
                     # A new policy can change applicability without changing
                     # the checkout. Do not reuse the old open classification.
-                    live["execution"]["forceBlockerRecheck"] = False
+                    live["execution"]["forceBlockerRecheck"] = implementation and (policy_changed or files_changed)
                     add_event(live, "检测到已授权但尚未返修的 Review，自动续接原任务。" if initial_review else
                               "检测到稳定的新证据，自动核实并续接原任务。" +
                               (f"变化项为{trigger}。" if trigger else "此前没有可比对的分项记录。"), "info")
@@ -8444,6 +8578,9 @@ def execution_prompt(task: dict[str, Any], feedback: str) -> str:
     review_context = review_repair_window.pending_review(task.get("execution") or {})
     direct_execution = task.get("plan", {}).get("mode") == "direct"
     contract_label = "本地轻量执行单" if direct_execution else "Plan"
+    scope_limit = ("如需扩大到共用逻辑、跨端回退、回调归属或修改数据格式，请在写入新增范围前停止。"
+                   "issues 中用 id=scope-change、status=open 记录原边界、新影响和依据，并报告 blocked。"
+                   "未重新批准前不可扩大修改范围。" if direct_execution else "")
     execution_mode = "澄清后直接执行" if direct_execution else "完整 Plan 实施"
     repair_scope = ""
     feedback, prior_request_context = review_repair_feedback(task, feedback)
@@ -8472,6 +8609,7 @@ def execution_prompt(task: dict[str, Any], feedback: str) -> str:
 {collaboration_report.prompt('execution')}
 只按已提供的 JSON Schema 汇报；不要 Commit、Push、Merge 或管理 Worktree。
 执行模式：{execution_mode}；使用 {skill_chain_text('execution', task)}。
+{scope_limit}
 工作区{contract_label}参考文件（可能含实施后补充）：{task['plan']['finalPath']}{repair_scope}
 
 <round-delta>
@@ -11843,6 +11981,9 @@ def prepare_execution_request(
     current = get_task_copy(task_id)
     current_execution = current.get("execution") or {}
     require_task_token_budget(task_id)
+    if ((current_execution.get("automaticRecovery") or {}).get("stopReason") == "scope_change"
+            and recovery_inputs.operational_note(feedback)):
+        raise WorkflowError("当前改动将超出轻量执行范围。请说明如何在原范围内继续，扩大范围需要另建完整方案。")
     explicit_force = force_recheck
     if recovery_progress.stalled(current_execution.get("automaticRecovery") or {}) and not explicit_force:
         raise WorkflowError("连续两轮没有有效进展，已停止自动执行。请先处理所列问题，再使用“核对后重新尝试”明确开启新一轮。")
@@ -12288,8 +12429,11 @@ def accept_partial_acceptance_fix(task_id: str) -> dict[str, Any]:
     return get_task_copy(task_id)
 
 
-def approve_manual_verification(task_id: str, checks: Any, note: str) -> None:
+def approve_manual_verification(task_id: str, checks: Any, note: str, *, expected_basis: str | None = None) -> None:
     with mutate_task(task_id) as task:
+        ensure_task_open(task)
+        if task.get("archivedAt"):
+            raise WorkflowError("任务已归档，不能确认人工验收。")
         require_current_director_decision(task)
         if device_acceptance.enabled(task):
             raise WorkflowError("当前模式需要提交后完成目标平台真机验收，不能通过人工勾选绕过。")
@@ -12321,6 +12465,11 @@ def approve_manual_verification(task_id: str, checks: Any, note: str) -> None:
                 or any(item.get("status") in {"open", "actionable"} for item in result.get("issues") or [])):
             raise WorkflowError("仍有未解决的实施问题或失败检查，不能确认人工验收。")
         routing = current_manual_case_routing(task)
+        current = verification_evidence_context(task) if task_rules.current_digest(task) else {}
+        if expected_basis is not None:
+            routing["approvedPlanReferences"] = approved_case_steps.references(task, routing.get("manual_cases") or [])
+            if expected_basis != manual_verification_basis(task, routing, current):
+                raise WorkflowError("用例、规则或验收轮次已变化，请刷新后重新核对。")
         if not manual_verification_checks_pass(task, checks, routing):
             raise WorkflowError("请先完成全部 P0 / 必测人工验收项。")
         verification_revision = int((task.get("verification") or {}).get("revision") or 0) + 1
@@ -12338,7 +12487,6 @@ def approve_manual_verification(task_id: str, checks: Any, note: str) -> None:
                 next_verification["checks"][row["index"]] = False
         if task_rules.current_digest(task):
             next_verification["ruleContractDigest"] = task_rules.current_digest(task)
-            current = verification_evidence_context(task)
             if not current:
                 raise WorkflowError("当前源码或验收依据无法核对，未记录人工验收通过。")
             next_verification["verification_context"] = current
@@ -12593,6 +12741,11 @@ def require_commit_readiness(task: dict[str, Any]) -> None:
                 raise WorkflowError("源码、Plan 或人工用例与验收时不一致或无法核对；原批准记录保留，请按当前版本重新验收。")
         if blocking_verification_checks(task, (task.get("execution") or {}).get("result") or {}):
             raise WorkflowError("当前规则仍有未解决的检查，不能提交；原失败记录保留。")
+    # Run after re-observing maintenance evidence. The page may have dropped
+    # the old assessment when HEAD or the working Plan changed. A new directive
+    # conflicts with delivery, but cannot change the approved scope by itself.
+    if baseline_log_checks.conflicting_delivery_directive(task):
+        raise WorkflowError("全库日志扫描仍失败，工作树方案新增的通过要求与已批准范围不一致。请核对该条款后再提交。")
 
 
 def set_acceptance_mode(task_id: str, mode: str, platforms: Any = None, *, return_task: bool = True) -> dict[str, Any] | None:
@@ -13830,8 +13983,15 @@ def create_task(payload: dict[str, Any], *, director_task_id: str | None = None,
         raise WorkflowError("需求名称不能为空。")
     if source_type not in {"link", "file", "paste"}:
         raise WorkflowError("不支持的需求来源类型。")
-    if workflow_mode not in {"quick", "standard", "direct"}:
-        raise WorkflowError("需求流程必须是 quick、standard 或 direct。")
+    if workflow_mode not in {"quick", "standard", "direct", "analysis", "adaptive"}:
+        raise WorkflowError("需求流程无效，请重新选择。")
+    require_approval = payload.get("requirePlanApproval", False)
+    if type(require_approval) is not bool or (require_approval and workflow_mode != "adaptive"):
+        raise WorkflowError("请在交给 AI 开发时设置是否先确认方案。")
+    if workflow_mode in {"analysis", "adaptive"} and (director_task_id is not None or payload.get("autoDraft")):
+        raise WorkflowError("统一入口任务不能同时选择总监派发或额外自动起草。")
+    if workflow_mode == "analysis" and (review_at or acceptance_mode != device_acceptance.MANUAL):
+        raise WorkflowError("只分析不安排方案审批或真机验收。")
     if workflow_mode == "direct" and (director_task_id is not None or review_at or payload.get("autoDraft") is True):
         raise WorkflowError("直接执行模式不支持总监派发、方案签核或自动起草完整方案。")
     if workflow_mode == "quick" and source_type != "paste":
@@ -13949,10 +14109,16 @@ def create_task(payload: dict[str, Any], *, director_task_id: str | None = None,
         "knowledge": default_knowledge(),
         "events": [],
     }
+    if require_approval:
+        task["intake"]["requirePlanApproval"] = True
     if source_reading.requires_read(source):
         task["sourceRead"] = source_reading.default_state()
         task["discussion"]["status"] = "idle"
         add_event(task, "任务已创建，先准备完整文档正文，再开始需求讨论。")
+    elif workflow_mode == "analysis":
+        add_event(task, "只读分析任务已创建。不创建工作树、不修改项目、不提交。")
+    elif workflow_mode == "adaptive":
+        add_event(task, "先核实影响范围。确定的局部改动自动衔接实施，完整方案须先批准。")
     elif quick_mode:
         add_event(task, "轻量任务已创建，先只读核实范围、依赖和待确认项；确认后生成轻量执行单。", "ok")
     elif workflow_mode == "direct":
@@ -13987,7 +14153,7 @@ def create_task(payload: dict[str, Any], *, director_task_id: str | None = None,
                 task["directorGuidance"] = copy.deepcopy(payload["directorGuidance"])
             if payload.get("directorAnalysisEvidence"):
                 task["directorAnalysisEvidence"] = copy.deepcopy(payload["directorAnalysisEvidence"])
-        if workflow_mode == "direct":
+        if workflow_mode in {"direct", "adaptive"}:
             manual_continuation.arm_direct(DEVICE_CONTROLLER, task)
         elif payload.get("autoDraft") is True:
             manual_continuation.arm_draft(DEVICE_CONTROLLER, task)
@@ -14338,6 +14504,7 @@ def health_payload() -> dict[str, Any]:
             "decisionInbox": True,
             "manualContinuation": True,
             "directExecutionMode": True,
+            "unifiedIntake": True,
             "ask": True,
             "bugfixInPlace": True,
             "codexAppLink": True,
@@ -14558,12 +14725,21 @@ class WorkflowHandler(BaseHTTPRequestHandler):
             return
         parsed = urlparse(self.path)
         path = parsed.path
+        if delivery_http.handles(path):
+            delivery_http.handle(self, "GET", RUNTIME_BASE, lambda: ([
+                {**PROJECT_PROFILE, "id": PROJECT_ID, "name": PROJECT_NAME, "repoRoot": str(REPO_ROOT)}
+            ], []), SESSION_TOKEN)
+            return
         if path in {"/manager", "/manager/", "/task-manager.js", "/task-manager.css",
                     "/manager/analysis", "/manager/analysis/", "/task-manager-analysis.js", "/task-manager-analysis.css"} or path.startswith("/api/task-manager/"):
             self.handle_task_manager("GET")
             return
         if path == "/api/health":
             self.send_json(health_payload())
+            return
+        if path == "/api/hub/projects":
+            # Shared frontend probes the Hub before selecting standalone mode.
+            self.send_json({"ok": True, "hub": False})
             return
         if path.startswith("/api/") and not self.token_allowed():
             self.send_error_json("控制令牌无效，请从本地控制台页面操作。", HTTPStatus.FORBIDDEN)
@@ -14688,6 +14864,11 @@ class WorkflowHandler(BaseHTTPRequestHandler):
             self.send_error_json("控制令牌无效，请从本地控制台页面操作。", HTTPStatus.FORBIDDEN)
             return
         path = urlparse(self.path).path
+        if delivery_http.handles(path):
+            delivery_http.handle(self, "POST", RUNTIME_BASE, lambda: ([
+                {**PROJECT_PROFILE, "id": PROJECT_ID, "name": PROJECT_NAME, "repoRoot": str(REPO_ROOT)}
+            ], []), SESSION_TOKEN)
+            return
         try:
             if path.startswith("/api/task-manager/"):
                 self.handle_task_manager("POST")
@@ -15090,7 +15271,10 @@ class WorkflowHandler(BaseHTTPRequestHandler):
                 ensure_flow_action_allowed(task, action)
                 checks = payload.get("checks")
                 note = str(payload.get("note") or "").strip()[:8000]
-                approve_manual_verification(task_id, checks, note)
+                basis = payload.get("approvalBasis")
+                if not isinstance(basis, str) or not basis:
+                    raise WorkflowError("缺少当前验收依据，请刷新页面后重新核对用例。")
+                approve_manual_verification(task_id, checks, note, expected_basis=basis)
                 self.send_json({"ok": True, "task": get_task_copy(task_id)})
                 return
             if action == "stage":

@@ -252,6 +252,18 @@
     .hub-tab { min-height: 36px; border-color: transparent; background: transparent; color: var(--muted); font-size: .84rem; }
     .hub-tab.active { border-color: var(--line-strong); background: var(--surface); color: var(--ink); font-weight: 800; }
     .hub-dashboard-body { padding: 25px 28px 32px; }
+    .hub-inbox { margin: 0 0 22px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+    .hub-inbox header, .inbox-filters, .inbox-members { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .hub-inbox header { padding: 16px 18px; }
+    .hub-inbox header h3 { margin: 0 auto 0 0; }
+    .hub-inbox small { color: var(--muted); display: block; font-size: .78rem; }
+    .inbox-filters { padding: 6px 12px; background: var(--soft); }
+    .hub-inbox article { display: grid; grid-template-columns: minmax(0,1fr) auto; padding: 14px 18px; gap: 12px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+    .hub-inbox strong { display: block; margin: .3rem 0; }
+    .hub-inbox p { margin: .25rem 0; }
+    .inbox-members button { white-space: normal; text-align: left; min-width: 0; }
+    .hub-inbox a,.project-card-actions a { font-size: .84rem; font-weight: 650; color: var(--accent-strong); }
+    @media (max-width: 700px) { .hub-inbox article { grid-template-columns: minmax(0,1fr); } }
     .hub-summary-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 22px; }
     .hub-summary-card { padding: 15px 16px; border: 1px solid var(--line); background: #fbfcfe; }
     .hub-summary-card span { display: block; color: var(--muted); font-size: .78rem; }
@@ -887,6 +899,13 @@
     }
 
     .source-panel { margin-top: 17px; }
+    .delivery-intents { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); max-width: 550px; }
+    .delivery-intents .button-link { display: flex; align-items: center; justify-content: center; min-height: 36px; border-radius: 6px; color: var(--accent-strong); text-decoration: none; font-size: .9rem; font-weight: 650; }
+    .delivery-intents .button-link:hover { background: var(--accent-soft); }
+    #processStages { padding: 10px; color: var(--muted); font-size: .87rem; }
+    #processStages summary { cursor: pointer; font-weight: 600; }
+    #processStages[open] summary { margin-bottom: 8px; }
+    @media(max-width:550px) { .delivery-intents { grid-template-columns: 1fr; } }
 
     .callout {
       max-width: var(--reading);
@@ -1852,7 +1871,7 @@
         <div class="brand-heading-copy">
           <p class="eyebrow" id="projectEyebrow">Project · DevConductor</p>
           <h1>AI 开发指挥台</h1>
-          <p class="lede">控制台负责需求、Plan、验收和 Git 门禁；Codex App 提供独立人工聊天。人工聊天与后台快速执行 Thread 隔离，开始前核实需求与依赖，执行后自动完成独立 Review。</p>
+          <p class="lede">查看需要你决定的问题，跟踪开发、审查与版本验收。Codex App 人工聊天与后台执行会话相互独立。</p>
         </div>
       </div>
       <div class="service-controls">

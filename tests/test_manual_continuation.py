@@ -219,6 +219,35 @@ class ManualContinuationTests(unittest.TestCase):
         self.assertEqual(task["manualContinuation"]["execute"]["status"], "attention")
         self.assertFalse(task["execution"]["automaticRecovery"]["enabled"])
 
+    def test_queued_manual_dispatch_rejects_new_evidence_without_an_automatic_retry(self):
+        identity, task = self.staged()
+        c.approve_plan(identity)
+        c.worktree_job(identity)
+        slots = threading.BoundedSemaphore(1)
+        with mock.patch.object(c, "JOB_SLOTS", slots), mock.patch.object(c, "run_automatic_execution_recovery") as retry:
+            slots.acquire()
+            try:
+                self.save(identity, "execute")
+                with c.LOCK:
+                    worker = c.ACTIVE_THREADS[identity]
+                    # The approved Plan and manual grant are unchanged. Only
+                    # the queued dispatch's own evidence version has expired.
+                    task["execution"]["checkResults"] = {"items": [{"check_id": "late-failure", "status": "failed"}]}
+            finally:
+                slots.release()
+            worker.join(30)
+            self.assertFalse(worker.is_alive())
+            continuation.poll(c)
+            c.poll_automatic_execution_recovery()
+            c.execution_job.assert_not_called()
+            c.quick_execution_job.assert_not_called()
+            retry.assert_not_called()
+        updated = c.get_task_state_copy(identity)
+        self.assertEqual(updated["manualContinuation"]["execute"]["status"], "attention")
+        self.assertEqual(updated["execution"]["dispatchHistory"][-1]["status"], "failed")
+        self.assertEqual(updated["execution"]["automaticRecovery"]["status"], "paused")
+        self.assertFalse(updated["execution"]["automaticRecovery"]["enabled"])
+
     def test_supplemental_version_and_failed_or_unread_material_gate_plan_and_handoff(self):
         identity, task = self.staged()
         task["discussion"].update(status="ready", result={"ready_for_plan": True, "questions": [], "blocking_issues": []})

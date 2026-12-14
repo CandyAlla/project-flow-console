@@ -24,6 +24,12 @@ class CodexExecutionRecoveryTests(unittest.TestCase):
         memory = mock.patch.object(server, "shared_memory_context", return_value="")
         memory.start()
         self.addCleanup(memory.stop)
+        # Keep the CLI fake local to server.Popen. Checkpoint discovery runs real
+        # read-only Git commands via subprocess.run in the isolated fixture.
+        import types
+        runner = mock.patch.object(server, "subprocess", types.SimpleNamespace(**vars(server.subprocess)))
+        runner.start()
+        self.addCleanup(runner.stop)
     tearDown = controller_helpers.ControllerTests.tearDown
     seed_execution_task = controller_helpers.ControllerTests.seed_execution_task
     quick_result = controller_helpers.ControllerTests.quick_result
@@ -127,8 +133,9 @@ class CodexExecutionRecoveryTests(unittest.TestCase):
         self.assertNotIn("--output-schema", command)
         self.assertEqual(command[1:3], ["--disable", "multi_agent"])
         self.assertIn('model="existing-model"', command)
-        self.assertTrue(command[-1].startswith(original[-1]))
+        self.assertIn(original[-1], command[-1])
         expected_schema = json.loads((server.SCHEMA_ROOT / "execution.schema.json").read_text())
+        expected_schema = server.manual_case_output_schema(expected_schema, server.get_task_state_copy(task_id))
         expected_schema = schema_for_rules(schema_for_usage(expected_schema, False), enabled=False)
         expected_schema = server.collaboration_report.schema_for_report(expected_schema)
         self.assertIn(json.dumps(expected_schema, ensure_ascii=False, separators=(",", ":")), command[-1])
@@ -142,9 +149,11 @@ class CodexExecutionRecoveryTests(unittest.TestCase):
         # source schema; all other CLI options and the user's prompt survive.
         self.assertEqual(command[:schema_index], original[:schema_index])
         self.assertEqual(command[schema_index + 1:-1], original[schema_index + 1:-1])
-        self.assertTrue(command[-1].startswith(original[-1]))
+        self.assertIn(original[-1], command[-1])
         effective = json.loads(Path(command[schema_index]).read_text())
         source = json.loads(Path(original[schema_index]).read_text())
+        source = server.manual_case_output_schema(source, server.get_task_state_copy(task_id))
+        self.assertNotIn("platforms", effective["properties"]["manual_cases"]["items"]["properties"])
         self.assertEqual(effective, server.collaboration_report.schema_for_report(
             schema_for_rules(schema_for_usage(source, False), enabled=False)))
         self.assertNotIn("knowledge_usage", effective["properties"])
@@ -358,7 +367,7 @@ class CodexExecutionRecoveryTests(unittest.TestCase):
     def test_invalid_review_format_requires_a_fresh_review_session(self) -> None:
         task_id = self.seed_execution_task()
         text = json.dumps(self.payload("review")) + "\n" + json.dumps(self.payload("review"))
-        with self.assertRaisesRegex(server.WorkflowError, "结构化结果校验失败"):
+        with self.assertRaisesRegex(server.WorkflowError, "结构化结果校验失败|局部报告恢复未通过"):
             self.run_result(task_id, slot="review", text=text)
         execution = server.get_task_copy(task_id)["execution"]
         self.assertTrue(execution["requiresFreshReviewSession"])
@@ -387,7 +396,11 @@ class CodexExecutionRecoveryTests(unittest.TestCase):
         run_implementation.assert_not_called()
         self.assertIsNone(run_review.call_args.kwargs["resume_thread"])
         task = server.get_task_copy(task_id)
-        self.assertEqual(task["execution"]["result"], implementation)
+        saved = task["execution"]["result"]
+        self.assertEqual({k: saved[k] for k in implementation if k != "manual_cases"},
+                         {k: v for k, v in implementation.items() if k != "manual_cases"})
+        for case in implementation["manual_cases"]:
+            self.assertIn(case, saved["manual_cases"])
         self.assertEqual(task["execution"]["taskChangedFiles"], ["feature.cs"])
         self.assertEqual(task["sessions"]["execution"], "saved-implementation")
         self.assertEqual(task["stage"], "verify")

@@ -104,3 +104,15 @@ button.analysis-reference{min-height:24px;padding:2px 5px;font-size:12px}
 @media (max-width: 800px) {
   .version-sidebar .sidebar-heading { display: flex; margin-bottom: 10px; padding: 0; }
 }
+/* Version evidence stays next to its own requirement even when code is shared. */
+.delivery-cell{min-width:158px;max-width:245px;overflow-wrap:anywhere}
+.delivery-cell .row-note{font-variant-numeric:tabular-nums;line-height:1.5}
+.delivery-actions{display:flex;gap:4px 10px;align-items:center;flex-wrap:wrap;margin-top:5px}
+.delivery-actions a{white-space:nowrap}
+.delivery-detail dd,.share-dialog p,.share-dialog label{overflow-wrap:anywhere}
+.share-dialog{width:min(640px,calc(100vw - 28px));max-height:90vh;overflow:auto;padding:24px}
+.share-dialog fieldset{border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin:10px 0}
+.share-dialog legend{font-size:13px;font-weight:600;padding:0 5px}
+.share-dialog fieldset label,#share-remaining>label:last-child{display:flex;align-items:flex-start;gap:8px;font-size:13px;line-height:1.55;padding:4px 0}
+.share-dialog input[type=checkbox]{flex:none;margin-top:4px;width:auto}
+.share-dialog .dialog-footer{position:sticky;bottom:-24px;background:white;padding:12px 0}

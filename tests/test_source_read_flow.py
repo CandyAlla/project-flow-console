@@ -379,7 +379,9 @@ class SourceReadFlowTests(unittest.TestCase):
         task = server.import_source_document(task_id, self.document(task_id))
         server.TASKS[task_id]["discussion"]["codeContext"] = server.planning_code_context(task)
         previous_messages = copy.deepcopy(task["discussion"]["messages"])
-        result = {"summary": "根据正文更新结论", "questions": [], "ready_for_plan": True}
+        result = {"summary": "根据正文更新结论", "questions": [], "ready_for_plan": True,
+                  "worktree_slug": "read-local-source", "confirmed_facts": [], "assumptions": [],
+                  "technical_checks": [], "blocking_issues": []}
         with mock.patch.object(server, "launch_job", side_effect=lambda _id, _name, target: target()) as launch, \
                 mock.patch.object(server, "run_codex_structured", return_value=(result, "original-discussion-thread")) as run:
             server.continue_from_source(task_id)

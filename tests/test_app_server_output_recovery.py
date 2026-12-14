@@ -119,11 +119,12 @@ class AppServerOutputRecoveryTests(unittest.TestCase):
         self.assertEqual(result, (self.payload(), "current-thread"))
         self.assertNotIn("outputSchema", params)
         schema = json.loads((server.SCHEMA_ROOT / "execution.schema.json").read_text())
+        schema = server.manual_case_output_schema(schema, server.get_task_state_copy(task_id))
         schema = schema_for_usage(schema, False)
         schema = server.task_rules.schema_for_rules(schema, enabled=False)
         schema = server.collaboration_report.schema_for_report(schema)
         self.assertIn(json.dumps(schema, ensure_ascii=False, separators=(",", ":")), params["input"][0]["text"])
-        self.assertTrue(params["input"][0]["text"].startswith("Inspect the current worktree."))
+        self.assertIn("Inspect the current worktree.", params["input"][0]["text"])
         self.assertIn("functions.exec", params["input"][0]["text"])
         run = server.get_task_copy(task_id)["execution"]["lastCodexRun"]
         self.assertEqual(run["transport"], "app-server")
@@ -144,15 +145,36 @@ class AppServerOutputRecoveryTests(unittest.TestCase):
         )
         self.assertEqual(result[0], self.payload())
         source = json.loads((server.SCHEMA_ROOT / "execution.schema.json").read_text())
+        source = server.manual_case_output_schema(source, server.get_task_state_copy(task_id))
         self.assertEqual(params["outputSchema"], server.collaboration_report.schema_for_report(
             server.task_rules.schema_for_rules(schema_for_usage(source, False), enabled=False)))
         self.assertNotIn("rule_contract_digest", params["outputSchema"]["properties"])
         self.assertNotIn("rule_ids", params["outputSchema"]["properties"]["manual_cases"]["items"]["properties"])
         self.assertNotIn("knowledge_usage", params["outputSchema"]["properties"])
         self.assertNotIn("case_id", params["outputSchema"]["properties"]["manual_cases"]["items"]["properties"])
-        self.assertTrue(params["input"][0]["text"].startswith("Inspect the current worktree."))
+        self.assertIn("Inspect the current worktree.", params["input"][0]["text"])
         self.assertEqual(server.get_task_copy(task_id)["execution"]["lastCodexRun"]["connectionMode"], "account")
         self.assertEqual(server.codex_connections.SETTINGS_PATH.read_bytes(), before)
+
+    def test_review_turn_is_read_only_and_only_requires_current_pending_checks(self):
+        for pending in (False, True):
+            with self.subTest(pending=pending):
+                identity = self.seed_app()
+                execution = server.TASKS[identity]["execution"]
+                execution.update(connectionMode="account", phase="review",
+                                 pendingReviewChecks=[{"check_id": "case"}] if pending else [])
+                client = FakeAppClient([self.command(), self.message("{}"), self.completion()], mode="account")
+                with mock.patch.object(server, "CODEX_BIN", "/test/codex"), \
+                        mock.patch.object(server, "_ensure_task_app_thread", return_value=server.get_task_copy(identity)), \
+                        mock.patch.object(server, "AppServerClient", return_value=client), \
+                        self.assertRaises(server.WorkflowError):
+                    server.run_app_server_structured(identity, "review", "Inspect only.", self.repo,
+                        server.SCHEMA_ROOT / "review.schema.json", timeout_seconds=1,
+                        timeout_label="独立审查", allow_docs_root=False)
+                self.assertEqual(client.turn_params["sandboxPolicy"], {"type": "readOnly", "networkAccess": False})
+                schema = client.turn_params["outputSchema"]
+                self.assertEqual("check_reviews" in schema["properties"], pending)
+                self.assertEqual(set(schema["required"]), set(schema["properties"]))
 
     def test_invalid_or_ambiguous_output_is_retained_and_requires_new_session(self) -> None:
         payload = json.dumps(self.payload())

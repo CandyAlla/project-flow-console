@@ -125,17 +125,32 @@ def handle(
                 "nativeBrowserFocus": native_focus_enabled(root),
                 "htmlAnalysisReports": True,
                 "requirementProgress": True,
+                "sharedDelivery": True,
+                "staticTaskState": True,
                 "versionDirector": True,
                 "directorQueueUpdate": True,
                 "directorAnalysisProgress": True,
             })
             return
-        if method == "GET" and path == API_PREFIX + "state":
+        if method == "GET" and path in {API_PREFIX + "state", API_PREFIX + "tasks"}:
             query = parse_qs(parsed.query)
             values = query.get("project", [])
             if len(values) != 1:
                 raise ManagerError("请选择一个项目。")
-            handler.send_json(Manager(root).state(valid_project(values[0])))
+            if path.endswith("/tasks"):
+                from manager_delivery import task_states
+                handler.send_json(task_states(runtime_base, valid_project(values[0])))
+            else:
+                handler.send_json(Manager(root).state(valid_project(values[0])))
+            return
+        if method == "GET" and path == API_PREFIX + "shared-delivery":
+            from manager_delivery import preview
+            values = parse_qs(parsed.query)
+            if any(len(values.get(field, [])) != 1 for field in ("projectId", "requirementId", "taskId")):
+                raise ManagerError("请指定项目、目标需求及来源任务。")
+            project_id = valid_project(values["projectId"][0])
+            handler.send_json(preview(Manager(root), project_id, values["requirementId"][0], values["taskId"][0],
+                                      project_configs[project_id].get("repoRoot", "")))
             return
         if method == "GET" and path == API_PREFIX + "director":
             from director_store import DirectorStore
@@ -331,7 +346,11 @@ def handle(
             handler.send_json({"ok": True, **result, "previewId": preview_id})
             return
         manager = Manager(root)
-        if path == API_PREFIX + "source/connect":
+        if path == API_PREFIX + "shared-delivery":
+            from manager_delivery import save
+            project_id = valid_project(payload.get("projectId"))
+            result = save(manager, project_id, payload, project_configs[project_id].get("repoRoot", ""))
+        elif path == API_PREFIX + "source/connect":
             project_id = valid_project(payload.get("projectId"))
             preview_id = str(payload.get("previewId") or "")
             with _CACHE_LOCK:

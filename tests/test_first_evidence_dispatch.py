@@ -119,7 +119,7 @@ class FirstLocalEvidenceTests(unittest.TestCase):
                 execution["lastCodexRun"] = receipt
                 report = {"verdict": "pass", "summary": "Checked source", "findings": [],
                           "verification_gaps": [], "rule_contract_digest": digest}
-                if len(calls) == 1:
+                if calls.count("review") == 1:
                     self.assertIn(scope, command[-1])
                     report["check_reviews"] = [{"check_id": independent["check_id"], "scope": scope,
                         "status": "passed", "result": "Inspected Feature", "evidence_refs": ["feature.cs:1"]}]
@@ -139,12 +139,14 @@ class FirstLocalEvidenceTests(unittest.TestCase):
         with mock.patch.object(server, "run_codex_structured", side_effect=produce), \
                 mock.patch.object(server, "run_implementation", side_effect=AssertionError("Unexpected implementation")):
             server.run_automatic_execution_recovery(task_id)
-        self.assertEqual(calls, ["review", "blockerRecheck", "review"])
+        # The local prerequisite must finish before the independent evidence
+        # request. The final code review is a separate obligation.
+        self.assertEqual(calls, ["blockerRecheck", "review", "review"])
         rows = {row["scope"]: row for row in execution["result"]["verification"]}
-        self.assertEqual(rows[scope]["verification_context"]["run_id"], "run-1")
-        self.assertEqual(rows[local["scope"]]["verification_context"]["run_id"], "run-2")
+        self.assertEqual(rows[scope]["verification_context"]["run_id"], "run-2")
+        self.assertEqual(rows[local["scope"]]["verification_context"]["run_id"], "run-1")
         handoffs = {r["scope"]: r for r in execution["blockerHandoffs"] if r["checkId"] == "source-review"}
-        for expected_scope, producer, next_phase in ((scope, "independent_reviewer", "blocker_recheck"),
+        for expected_scope, producer, next_phase in ((scope, "independent_reviewer", "review"),
                                                      (local["scope"], "local_check", "review")):
             record = handoffs[expected_scope]
             self.assertEqual((task_id, producer, next_phase), (record["taskId"], record["producer"], record["resumePhase"]))

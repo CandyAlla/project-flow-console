@@ -1,0 +1,21 @@
+.release-evidence { --re-muted: #526479; --re-line: #dbe3ec; font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; margin: 1rem 0; min-width: 0; }
+.release-evidence h3,.release-evidence h4 { margin: .3rem 0 .65rem; }
+.release-evidence p { margin: .4rem 0; }
+.release-evidence .re-panels,.release-evidence .re-grid { display: grid; gap: .85rem; grid-template-columns: repeat(auto-fit,minmax(min(100%, 17rem),1fr)); margin: .9rem 0; }
+.release-evidence .re-panels > section,.release-evidence .re-entry { min-width: 0; padding: 1rem; border: 1px solid var(--re-line); border-radius: .75rem; }
+.release-evidence .re-controls { display: flex; flex-wrap: wrap; gap: .55rem; margin: .65rem 0; }
+.release-evidence .re-grid label { display: grid; gap: .3rem; min-width: 0; }
+.release-evidence :is(input,select,textarea) { box-sizing: border-box; padding: .52rem .65rem; border: 1px solid #a8b9cb; border-radius: .4rem; min-width: 0; max-width: 100%; font: inherit; }
+.release-evidence .re-grid :is(input,select),.release-evidence textarea { width: 100%; }
+.release-evidence .re-controls select { width: auto; }
+.release-evidence textarea { resize: vertical; display: block; margin: .5rem 0; }
+.release-evidence details { border-top: 1px solid var(--re-line); padding: .6rem 0; margin: .35rem 0; min-width: 0; }
+.release-evidence summary { cursor: pointer; font-weight: 600; }
+.release-evidence dl { display: grid; grid-template-columns: minmax(5rem, 34%) minmax(0,1fr); gap: .35rem .5rem; }
+.release-evidence dd { margin: 0; }
+.release-evidence :is(dt,.re-hint) { color: var(--re-muted); }
+.release-evidence :is(pre,code) { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .8rem; max-height: 22rem; overflow: auto; }
+.release-evidence .re-summary { padding: .9rem; margin-top: .6rem; border-left: 3px solid #208275; background: #f2f9f8; color: #134f48; }
+.release-evidence :is(.re-alert,.re-status) { color: #923b10; }
+.release-evidence .re-status:empty { display: none; }
+.release-evidence button { white-space: normal; }

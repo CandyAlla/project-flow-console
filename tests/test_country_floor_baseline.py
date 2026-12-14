@@ -147,7 +147,8 @@ class CountryFloorHistoricalChecksTests(unittest.TestCase):
         context = {"head": "unchanged", "code_digest": "same", "worktree": "/fixture"}
         self.task["worktree"] = {"path": context["worktree"]}
         self.task["execution"] = {"result": self.result}
-        old_basis = {"context": context, "inputs": [], "policy": "full-cycle-recovery-v12"}
+        # Isolate the eight-failure scope from changes to the global policy.
+        old_basis = {"context": context, "inputs": [], "policy": server.RECOVERY_POLICY_VERSION}
 
         def digest(basis):
             return hashlib.sha256(json.dumps(basis, ensure_ascii=False, sort_keys=True).encode()).hexdigest()

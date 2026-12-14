@@ -176,14 +176,26 @@ const stageContentEl={querySelectorAll:selector=>selector==='button'?buttons:con
 task.acceptanceMode='manual_before_commit';task.stage='verify';
 Object.assign(task.git,{committed:true,commitSource:'manual'});
 task.execution.result={manual_cases:[{title:'恢复后广告回调',required:true}]};ui.checks=[true];
+task.execution.manualCaseRouting={approvalBasis:'round1'};ui.verificationBasis='round1';
 post=async(url,payload)=>{requests.push({url,payload});const next=structuredClone(task);
   next.verification.approved=true;next.stage='bugfix';return {task:next};};
 """)
         self.assertEqual(result["requests"], [{"url": "/api/tasks/commit-task/verification",
-                                              "payload": {"checks": [True], "note": "manual draft"}}])
+                                              "payload": {"checks": [True], "note": "manual draft", "approvalBasis": "round1"}}])
         self.assertTrue(result["task"]["git"]["committed"])
         self.assertTrue(result["task"]["verification"]["approved"])
         self.assertEqual(result["task"]["stage"], "bugfix")
+
+    def test_new_acceptance_round_cannot_reuse_previous_tab_checks(self):
+        result = self.run_ui("approveVerification().then(()=>({requests,task,toasts,ui}))", """
+task.stage='verify'; task.execution.result={manual_cases:[{title:'主流程',expected:'旧预期',required:true}]};
+task.execution.manualCaseRouting={approvalBasis:'round1'};ui.verificationBasis='round1';ui.checks=[true];
+api=async()=>{const next=structuredClone(task);next.execution.result.manual_cases[0].expected='新预期';
+    next.execution.manualCaseRouting.approvalBasis='round2';return {task:next};};
+""")
+        self.assertEqual(result["requests"], [])
+        self.assertEqual(result["ui"]["checks"], [])
+        self.assertIn("验收轮次", result["toasts"][0][0])
 
 
 if __name__ == "__main__":

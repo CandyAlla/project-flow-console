@@ -167,6 +167,7 @@ class WorkflowGateTests(unittest.TestCase):
         task.update(stage="discuss", plan=self.blocked_plan())
         task["discussion"].update(threadId="discussion-thread", result={"summary": "旧结论", "ready_for_plan": False})
         result = {"summary": "技术证据仍缺失", "questions": [], "ready_for_plan": True,
+                  "worktree_slug": "verify-evidence-scope", "confirmed_facts": [], "assumptions": [],
                   "blocking_issues": [], "technical_checks": [{"id": "B1", "status": "blocked", "finding": "契约缺失",
                   "evidence": ["原生接口已检查"], "next_action": "取得厂商关于重试的明确说明"}]}
         with mock.patch.object(server, "shared_memory_context", return_value=""), \

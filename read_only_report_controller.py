@@ -159,6 +159,8 @@ def recover(c, task_id, operation, slot, candidates, schema, cwd, *, error="报�
         with c.mutate_task(task_id) as live:
             if _run(live, slot).get("runId") == original_run["runId"]:
                 _run(live, slot)["reportRecovery"].update(status="failed", error=str(exc)[:2000])
+                if slot == "review":
+                    live["execution"]["requiresFreshReviewSession"] = True
         preserved = list(candidates)
         if isinstance(delta, dict):
             preserved.append(("局部补查输出", json.dumps(delta, ensure_ascii=False)))

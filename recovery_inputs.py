@@ -97,11 +97,22 @@ def external_wait_snapshot(task: dict, context: dict, feedback: str = "") -> dic
     source = task.get("source") or {}
     material = {"source": source, "sourceRead": task.get("sourceRead") or {},
                 "supplementalMaterials": task.get("supplementalMaterials") or {}}
+    files = {}
     if source.get("type") in {"file", "existing_file"}:
         try:
             material["fileDigest"] = hashlib.sha256(Path(source["filePath"]).read_bytes()).hexdigest()
+            files["source"] = material["fileDigest"]
         except (OSError, KeyError, TypeError, ValueError):
             return {}  # Unavailable input cannot prove the old evidence unchanged.
+    # An approved dependency can be a missing or ignored file. Watch its
+    # content without treating arbitrary checkout edits as external evidence.
+    if task.get("ruleContract") and context.get("worktree"):
+        import check_dependencies
+        observed = check_dependencies.observe(task, context["worktree"])
+        if observed:
+            if any(value.get("error") for value in observed.values()):
+                return {}
+            files["dependencies"] = observed
     import task_rules
     inputs = meaningful_user_inputs(task)
     extra = str(feedback or "").strip()
@@ -121,14 +132,28 @@ def external_wait_snapshot(task: dict, context: dict, feedback: str = "") -> dic
         "context": {key: context.get(key) for key in ("worktree", "plan_digest", "attachment_digest")},
         "rule_contract_digest": context.get("rule_contract_digest") or task_rules.current_digest(task),
     }
-    return {"version": 1, "digest": hashlib.sha256(_encoded(basis).encode()).hexdigest(),
-            "issueIds": basis["issues"]}
+    snapshot = {"version": 1, "digest": hashlib.sha256(_encoded(basis).encode()).hexdigest(),
+                "issueIds": basis["issues"]}
+    if files:
+        snapshot["filesDigest"] = hashlib.sha256(_encoded(files).encode()).hexdigest()
+    return snapshot
 
 
-def should_hold_external(task: dict, context: dict, feedback: str = "", *, force: bool = False) -> bool:
+def should_hold_external(task: dict, context: dict, feedback: str = "", *, force: bool = False,
+                         snapshot: dict | None = None) -> bool:
     if force:
         return False
     execution = task.get("execution") or {}
     saved = (execution.get("automaticRecovery") or {}).get("externalWaitBasis") or {}
-    current = external_wait_snapshot(task, context, feedback)
+    current = external_wait_snapshot(task, context, feedback) if snapshot is None else snapshot
+    if current.get("filesDigest") and saved and "filesDigest" not in saved:
+        # File bytes were already covered by v1's material digest. For older
+        # rule-bound tasks compare the original controller observation too.
+        if {k: v for k, v in current.items() if k != "filesDigest"} != saved:
+            return False
+        previous = (execution.get("blockerRecheck") or {}).get("dependencyObservation") or {}
+        if previous.get("checks") and context.get("worktree"):
+            import check_dependencies
+            return previous["checks"] == check_dependencies.observe(task, context["worktree"])
+        return True
     return bool(current and saved and current == saved)

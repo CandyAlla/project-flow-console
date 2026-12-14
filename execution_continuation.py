@@ -12,6 +12,7 @@ import review_evidence_dispatch
 import review_repair_window
 import recovery_inputs
 import recovery_progress
+import workflow_decision
 
 POLICY = "until_review_v1"
 BATCH_STEPS = 6
@@ -193,6 +194,13 @@ def run(c, task_id: str) -> None:
             return
         if hold_no_progress(c, task_id, generation) or c.hold_stalled_review(task_id):
             return
+        decision = workflow_decision.decide(task, inside=True)
+        if decision["action"] in {"stop", "pause", "closed", "analysis", "decision"}:
+            return
+        if decision["action"] == "external":
+            context = c.execution_recheck_context(task, c.git_status(c.Path(task["worktree"]["path"])))
+            if recovery_inputs.should_hold_external(task, context):
+                return
         feedback = str(state.get("feedback") or "")
         if c.automatic_rule_review_recovery_eligible(task, active=True):
             progress_before = c.automatic_recovery_progress_snapshot(task_id)
@@ -242,9 +250,7 @@ def run(c, task_id: str) -> None:
             return
         if director_scope_correction.handoff(c, task, generation):
             return
-        if any(row.get("next_step") == "independent_review"
-               and row.get("route") == "blocking"
-               for row in (execution.get("checkResults") or {}).get("items", [])):
+        if decision["requiresReview"]:
             if c.can_handoff_required_review(c.copy.deepcopy(task)):
                 c.execution_job(task_id, "", retry_review_only=True,
                     acceptance_fix=execution.get("mode") == "acceptance_fix",

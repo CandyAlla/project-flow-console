@@ -195,6 +195,7 @@ class ControllerTests(unittest.TestCase):
 
     def app_server_result(self) -> dict[str, object]:
         payload = self.quick_result()
+        payload["collaboration"] = None
         payload["issues"] = []
         payload["verification"] = [{
             **check, "check_id": f"fixture.static-check.{index + 1}", "scope": "fixture/source",
@@ -636,15 +637,15 @@ class ControllerTests(unittest.TestCase):
             "events": [],
         }
         fix_result = {
-            "summary": "已修复计时恢复", "changed_files": ["reported.cs"], "verification": [],
+            "summary": "已修复计时恢复", "changed_files": ["timer.cs", "reported.cs"], "verification": [],
             "manual_cases": [], "acceptance_logs": [], "risks": [], "docs_backfill": [],
         }
-        clean_status = {"entries": [], "digest": "clean", "branch": "main", "head": "abc", "diffStat": "", "refreshedAt": "now"}
+        def implement(*_args, **_kwargs):
+            (self.repo / "timer.cs").write_text("class Timer { bool Resumed = true; }\n", encoding="utf-8")
+            return fix_result, None
 
-        with mock.patch.object(server, "worktree_change_snapshot", side_effect=[{"timer.cs": "before"}, {"timer.cs": "after"}]), \
-                mock.patch.object(server, "run_implementation", return_value=(fix_result, None)) as run_implementation, \
-                mock.patch.object(server, "run_review", return_value={"verdict": "pass", "summary": "通过", "findings": []}), \
-                mock.patch.object(server, "git_status", return_value=clean_status):
+        with mock.patch.object(server, "run_implementation", side_effect=implement) as run_implementation, \
+                mock.patch.object(server, "run_review", return_value={"verdict": "pass", "summary": "通过", "findings": []}):
             server.execution_job(task_id, "")
 
         prompt = run_implementation.call_args.args[1]
@@ -654,9 +655,10 @@ class ControllerTests(unittest.TestCase):
         self.assertEqual(run_implementation.call_args.kwargs["output_schema"], server.SCHEMA_ROOT / "acceptance-fix.schema.json")
         task = server.get_task_copy(task_id)
         self.assertEqual(task["stage"], "bugfix")
-        self.assertEqual(task["bugfix"]["status"], "verify")
+        self.assertEqual(task["bugfix"]["status"], "verify", task["execution"].get("error"))
         self.assertEqual(task["execution"]["mode"], "bugfix")
         self.assertEqual(task["execution"]["roundChangedFiles"], ["timer.cs"])
+        self.assertEqual(task["execution"]["taskChangedFiles"], ["timer.cs"])
 
     def test_ask_is_read_only_persists_answer_and_keeps_stage(self) -> None:
         task_id = "00000000-0000-0000-0000-000000000044"
@@ -858,9 +860,12 @@ class ControllerTests(unittest.TestCase):
         self.assertIn('selectedId === task?.id ? task?.execution?.phase || "" : ""', app_js)
         self.assertIn('selectedExecutionPhase !== (task.execution?.phase || "")', app_js)
         self.assertIn('const wasViewingCurrentStage = ui.module === "flow" && ui.viewStage === previousStage', app_js)
-        self.assertIn('const executionEnteredVerification = previousStage === "execute"', app_js)
-        self.assertIn('task.stage === "verify"', app_js)
-        self.assertIn('ui.viewStage = "verify"', app_js)
+        delivery = app_js.split('const executionEnteredDelivery = previousStage === "execute"', 1)[1].split("} else", 1)[0]
+        self.assertIn('["verify", "commit"].includes(task.stage)', delivery)
+        self.assertIn('task.execution?.review?.verdict === "pass"', delivery)
+        self.assertIn('!task.execution?.reviewBindingErrors?.length', delivery)
+        self.assertIn('if (executionEnteredDelivery)', delivery)
+        self.assertIn('ui.viewStage = task.stage', delivery)
 
     def test_completed_execution_stage_is_reconciled_to_manual_verification(self) -> None:
         task = {
@@ -895,9 +900,9 @@ class ControllerTests(unittest.TestCase):
         self.assertIn("if (!notify || !previous) return", app_js)
         self.assertIn("tag: `dev-conductor-task-${snapshot.key}`", app_js)
         self.assertIn("if (!document.hidden) return", app_js)
-        self.assertIn('await refreshTaskSummaries({ notify: true })', app_js)
+        self.assertIn('await refreshTaskSummaries({ notify: true, isCurrent })', app_js)
         self.assertIn('task.activeJob === "plan"', app_js)
-        self.assertIn('renderProgress(task.plan, "正在生成 Plan 与逻辑验收 HTML")', app_js)
+        self.assertIn('renderProgress(task.plan, "正在整理方案和验收说明")', app_js)
         self.assertIn('generatePlan && result.task?.activeJob === "plan"', app_js)
 
     def test_running_state_has_motion_cues_and_reduced_motion_fallback(self) -> None:
@@ -908,7 +913,7 @@ class ControllerTests(unittest.TestCase):
         self.assertIn('class="activity-state ${queued ? "queued" : ""}"', app_js)
         self.assertIn('class="progress-track ${queued ? "queued" : ""}"', app_js)
         self.assertIn('role="progressbar"', app_js)
-        self.assertIn("按实时日志里程碑估算", app_js)
+        self.assertIn("百分比按日志估算当前执行阶段，不表示检查关闭比例、验收完成度或精确剩余时间", app_js)
         self.assertIn('statusTextEl?.classList.toggle("is-running"', app_js)
         self.assertIn('.task-card[data-state="running"]', index_html)
         self.assertIn('.progress-estimate', index_html)
@@ -981,7 +986,7 @@ class ControllerTests(unittest.TestCase):
         self.assertIn('"verificationRevision"', app_js)
         self.assertIn("serverRevision !== Number(ui.verificationRevision || 0)", app_js)
         self.assertIn("ui.checks = task.verification.checks.map(Boolean)", app_js)
-        self.assertIn('mode: reviewOnly ? "standard" : ui.executionMode, checks: ui.checks', execute_plan)
+        self.assertIn('mode: reviewOnly ? "standard" : ui.executionMode, reviewMethod: ui.reviewMethod || task.execution?.reviewMethod || "standard", checks: ui.checks', execute_plan)
         self.assertNotIn("ui.checks = []", execute_plan)
 
     def test_stage_pages_have_hover_section_navigation_with_snapshots(self) -> None:
@@ -1551,7 +1556,9 @@ class ControllerTests(unittest.TestCase):
         self.assertIn("<static-contract-ref>", prompt)
         self.assertNotIn('"confirmedFacts"', prompt)
         self.assertIn("3–5 minute", contract)
-        self.assertIn("P0/P1/P2", contract)
+        self.assertIn("Set P0 cases to `required=true`", contract)
+        schema = json.loads((server.SCHEMA_ROOT / "execution.schema.json").read_text(encoding="utf-8"))
+        self.assertEqual(schema["properties"]["manual_cases"]["items"]["properties"]["priority"]["enum"], ["P0", "P1", "P2"])
         self.assertIn("acceptance_logs", contract)
         self.assertIn("low-frequency", contract)
         self.assertIn("never `passed`", contract)
@@ -1592,6 +1599,7 @@ class ControllerTests(unittest.TestCase):
                 "sessions": {"execution": "secret-thread"},
             },
         }
+        empty_prompt = server.execution_prompt({**task, "agentMemory": {}}, "只处理新增要求")
         reference = server.persist_agent_memory(task)
         prompt = server.execution_prompt(task, "只处理新增要求")
 
@@ -1602,7 +1610,7 @@ class ControllerTests(unittest.TestCase):
         skill_sources = server.skill_chain_text("execution", task)
         self.assertIn(skill_sources, prompt)
         self.assertLess(len(skill_sources), 1_500)
-        self.assertLess(len(prompt.replace(skill_sources, "", 1)), 3_000)
+        self.assertLess(len(prompt) - len(empty_prompt), 3_000)
         self.assertIn(reference["path"], prompt)
         self.assertIn(reference["sha256"], prompt)
         self.assertNotIn("fact-0-", prompt)
@@ -2624,7 +2632,7 @@ class ControllerTests(unittest.TestCase):
         self.assertTrue(any("找不到 Codex CLI" in warning for warning in health["warnings"]))
 
     def test_structured_codex_uses_agent_message_when_output_file_is_empty(self) -> None:
-        task_id = self.seed_task()
+        task_id = self.seed_execution_task()
         payload = {"verdict": "pass", "summary": "通过", "findings": [], "verification_gaps": []}
         output = self.root / "empty-review-output.json"
         output.write_text("", encoding="utf-8")
@@ -2639,9 +2647,17 @@ class ControllerTests(unittest.TestCase):
         process.stderr = iter(())
         process.wait.return_value = 0
 
-        with mock.patch.object(server.subprocess, "Popen", return_value=process):
+        git_popen = subprocess.Popen
+
+        def launch(command, *args, **kwargs):
+            if command[0] == "git":
+                return git_popen(command, *args, **kwargs)
+            self.assertEqual(command[0], "codex")
+            return process
+
+        with mock.patch.object(server.subprocess, "Popen", side_effect=launch):
             result, thread_id = server.run_codex_structured(
-                task_id, "execution", ["codex"], self.repo, output, "review"
+                task_id, "execution", ["codex", "exec", "Review"], self.repo, output, "review"
             )
 
         self.assertEqual(result, payload)
@@ -2824,7 +2840,7 @@ class ControllerTests(unittest.TestCase):
 
         run_implementation.assert_not_called()
         task = server.get_task_copy(task_id)
-        self.assertEqual(task["execution"]["result"], implementation)
+        self.assertEqual(task["execution"]["result"], {**implementation, "manual_cases_history": []})
         self.assertEqual(task["execution"]["status"], "complete")
         self.assertEqual(task["stage"], "verify")
         self.assertTrue(any("仅重试失败的 Code Review" in event["message"] for event in task["events"]))
@@ -3232,7 +3248,7 @@ class ControllerTests(unittest.TestCase):
             "discussion": {"status": "ready", "threadId": "discussion-thread", "result": {"summary": "已确认口径"}},
             "plan": {"markdown": "# Plan", "result": {"scope": ["保留任务记忆"]}},
             "paths": {},
-            "worktree": {},
+            "worktree": {"status": "ready", "path": str(self.repo), "branch": "main"},
             "execution": {"status": "error", "threadId": "old-execution-thread", "reviewThreadId": "review-thread"},
             "verification": {"approved": True, "checks": [True], "note": "旧验收"},
             "git": {},
@@ -4353,8 +4369,11 @@ class ControllerTests(unittest.TestCase):
             server.quick_execution_job(task_id, "返修项仍有问题", acceptance_fix=True)
 
         task = server.get_task_copy(task_id)
-        self.assertEqual([case["title"] for case in task["execution"]["result"]["manual_cases"]], ["返修项", "主流程"])
-        self.assertEqual(task["verification"]["checks"], [False, True])
+        # A change of expected behavior is a new obligation, even with the same title.
+        cases = task["execution"]["result"]["manual_cases"]
+        self.assertEqual([case["title"] for case in cases], ["返修项", "返修项", "主流程"])
+        self.assertEqual([case["expected"] for case in cases], ["已修复", "修复", "正常"])
+        self.assertEqual(task["verification"]["checks"], [False, False, True])
         self.assertEqual(task["verification"]["revision"], 9)
         self.assertEqual(task["stage"], "verify")
 
@@ -4654,7 +4673,7 @@ class ControllerTests(unittest.TestCase):
             mock.patch.object(server, "MemoryClient", return_value=client),
         ):
             published = server.publish_knowledge_candidate(task_id, candidate["id"])
-            with self.assertRaisesRegex(server.WorkflowError, "已发布"):
+            with self.assertRaisesRegex(server.WorkflowError, "请先取消共享"):
                 server.review_knowledge_candidate(task_id, candidate["id"], "ignored")
             unpublished = server.unpublish_knowledge_candidate(task_id, candidate["id"])
             republished = server.publish_knowledge_candidate(task_id, candidate["id"])

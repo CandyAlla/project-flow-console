@@ -68,12 +68,18 @@ class BaselineSkillFlowTests(unittest.TestCase):
         self.write("Doc/Skills/unrelated-skill/SKILL.md", "# Existing unrelated skill\n")
         self.write(".cursor/skills/unrelated-skill/SKILL.md", "# Existing Cursor copy\n")
         self.write(".gitignore", "__pycache__/\n*.pyc\n")
-        for tool in (".agents", ".claude"):
+        # The controller fixture also supplies the workflow skills. Only the
+        # historical Cursor copy should trigger the synthetic scanner.
+        for tool in (".agents", ".claude", ".cursor"):
             directory = self.repo / tool / "skills"
             directory.mkdir(parents=True, exist_ok=True)
-            link = directory / "unrelated-skill"
-            if not link.is_symlink():
-                link.symlink_to("../../Doc/Skills/unrelated-skill")
+            for manifest in (self.repo / "Doc/Skills").glob("*/SKILL.md"):
+                name = manifest.parent.name
+                if tool == ".cursor" and name == "unrelated-skill":
+                    continue
+                link = directory / name
+                if not link.is_symlink():
+                    link.symlink_to("../../Doc/Skills/" + name)
         controller.run(["git", "add", "Doc/Skills", ".agents/skills", ".claude/skills", ".cursor/skills", ".gitignore"], self.repo)
         controller.run(["git", "commit", "--allow-empty", "-m", "existing skill health baseline"], self.repo)
         # Production accepts only a reviewed checker. This independent fixture
@@ -122,6 +128,8 @@ class BaselineSkillFlowTests(unittest.TestCase):
                 self.assertEqual(task["execution"]["completionBlockers"], [])
                 self.assertEqual(task["execution"]["baselineLogAssessment"]["kind"], "unrelated_maintenance_log_baseline")
                 self.assertEqual(task["execution"]["baselineSkillAssessment"]["kind"], "unrelated_skill_health_baseline")
+                self.assertEqual(task["execution"]["baselineSkillAssessment"]["affected_paths"],
+                                 [".cursor/skills/unrelated-skill"])
                 self.assert_failed_records(task)
                 self.assertFalse(task["verification"]["approved"])
                 self.assertFalse(task["git"]["committed"])

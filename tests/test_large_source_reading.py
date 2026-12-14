@@ -136,7 +136,8 @@ class LargeSourceReadingTests(unittest.TestCase):
 
         # Execute the actual discussion continuation, substituting only its
         # model response. Its input must retain a route to every original byte.
-        result = {"summary": "已核对正文及最后验收要求", "questions": [], "ready_for_plan": True}
+        result = {"summary": "已核对正文及最后验收要求", "worktree_slug": "large-source-verification",
+                  "questions": [], "ready_for_plan": True}
         with mock.patch.object(server, "launch_job", side_effect=lambda _id, _name, target: target()), \
                 mock.patch.object(server, "run_codex_structured", return_value=(result, "discussion-test")) as model:
             server.continue_from_source(task_id)

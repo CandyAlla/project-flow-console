@@ -8,6 +8,8 @@
 
 DevConductor 是一个运行在本机的、多项目 AI 开发指挥台。
 
+**未发布 · [统一交付工作台](docs/unified-delivery.md)**　从首页查看跨项目待办，在新任务选择只分析、交给 AI 开发或接入已有成果。在版本清单核对共同交付、候选提交、实装包、验收和发布反馈。切换前请阅读[离线恢复操作](docs/delivery-recovery.md)。
+
 它通过 Project Profile 适配不同 Git 项目，把下面这些原本散落在对话、终端和文档里的步骤，收拢成一条可恢复、可人工审批的工作流：
 
 > 需求输入 → 只读核实与确认 → 轻量执行单或完整 Plan → Git Worktree → 快速修改或标准执行 → 独立 Review → 人工验收或 Commit → Bug 返修 → 提炼本次经验

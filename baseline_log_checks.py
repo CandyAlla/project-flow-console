@@ -421,10 +421,21 @@ def conflicting_delivery_directive(task: dict[str, Any]) -> bool:
     """An unapproved Plan edit cannot authorize or silently waive a full-scan requirement."""
     execution = task.get("execution") or {}
     assessment = execution.get("baselineLogAssessment") or {}
-    failed = {r.get("check_id") for r in (execution.get("result") or {}).get("verification") or []
-              if r.get("status") == "failed"}
-    if assessment.get("kind") != KIND or not failed.intersection(assessment.get("check_ids") or []):
+    checks = (execution.get("result") or {}).get("verification") or []
+    failed = {i: r for i, r in enumerate(checks) if isinstance(r, dict) and r.get("status") == "failed"}
+    if not failed:
         return False
+    ids = assessment.get("check_ids") or []
+    if assessment.get("kind") != KIND or not any(r.get("check_id") in ids for r in failed.values()):
+        # A stale assessment disappears from a page snapshot. Legacy manual
+        # acceptance may not rerun it at staging. Only a still-blocking fixed
+        # scanner counts here, never a superseded failure or a display label.
+        root = (task.get("worktree") or {}).get("path")
+        blocked = {row["verification_index"] for row in (execution.get("checkResults") or {}).get("items") or []
+                   if isinstance(row, dict) and row.get("route") == "blocking" and type(row.get("verification_index")) is int}
+        if not root or not any(check_specs.log_filters(check_specs.request(failed[i], Path(root))) is not None
+                               for i in blocked.intersection(failed)):
+            return False
     plan = task.get("plan") or {}
     path = plan.get("finalPath") or (task.get("paths") or {}).get("planRelative")
     if not path:
@@ -434,7 +445,11 @@ def conflicting_delivery_directive(task: dict[str, Any]) -> bool:
     if approved.get("status") != "approved_saved_body" or not path.is_file():
         return True
     saved_lines = set(_normative_plan_lines(approved["body"]))
-    for line in _normative_plan_lines(path.read_text(encoding="utf-8")):
+    try:
+        candidate = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        return True
+    for line in _normative_plan_lines(candidate):
         if line in saved_lines:
             continue
         for clause in re.split(r"[。，；;,]|但(?:是)?|\bbut\b", line, flags=re.I):

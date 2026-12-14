@@ -24,6 +24,8 @@ from typing import Any
 from urllib.parse import quote, unquote, urlparse
 
 import server as controller
+import delivery_http
+import delivery_console
 import global_settings
 import task_queue
 import mac_sleep
@@ -81,15 +83,9 @@ def runtime_summary(project_id: str, runtime_base: Path = TOOL_DIR / ".runtime")
         "total": 0, "active": 0, "running": 0, "queued": 0,
         "attention": 0, "pendingTesting": 0, "done": 0, "archived": 0, "knowledgePending": 0,
     }
-    task_root = runtime_base / project_id / "tasks"
-    for path in task_root.glob("*/task.json"):
-        try:
-            task = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            continue
-        if not isinstance(task, dict):
-            continue
-        state = task_queue.queue_state(task, task_state(task))
+    rows, _ = delivery_console.summaries(runtime_base, project_id)
+    for row in rows:
+        state = row["queueState"]
         counts["total"] += 1
         if state == "archived":
             counts["archived"] += 1
@@ -97,10 +93,7 @@ def runtime_summary(project_id: str, runtime_base: Path = TOOL_DIR / ".runtime")
             counts["active"] += 1
             if state in counts:
                 counts[state] += 1
-        candidates = task.get("knowledge", {}).get("candidates") or []
-        counts["knowledgePending"] += sum(
-            1 for item in candidates if isinstance(item, dict) and item.get("status") == "pending"
-        )
+        counts["knowledgePending"] += row["knowledgePending"]
     library = runtime_base / project_id / "knowledge-library.json"
     if library.is_file():
         try:
@@ -487,6 +480,7 @@ def projects_payload() -> dict[str, Any]:
     return {
         "ok": True,
         "service": "DevConductor Project Hub",
+        "deliveryConsole": True,
         "sleepPrevention": SLEEP_GUARD.status(),
         "token": HUB_TOKEN,
         "projects": projects,
@@ -650,6 +644,9 @@ class HubHandler(BaseHTTPRequestHandler):
             return
         path = urlparse(self.path).path
         try:
+            if delivery_http.handles(path):
+                delivery_http.handle(self, "GET", REGISTRY.runtime_base, REGISTRY.discover, HUB_TOKEN, hub=True)
+                return
             if path in {"/manager", "/manager/", "/task-manager.js", "/task-manager.css",
                         "/manager/analysis", "/manager/analysis/", "/task-manager-analysis.js", "/task-manager-analysis.css"} or path.startswith("/api/task-manager/"):
                 self.handle_task_manager("GET")
@@ -723,6 +720,9 @@ class HubHandler(BaseHTTPRequestHandler):
             return
         path = urlparse(self.path).path
         try:
+            if delivery_http.handles(path):
+                delivery_http.handle(self, "POST", REGISTRY.runtime_base, REGISTRY.discover, HUB_TOKEN, hub=True)
+                return
             if path.startswith("/api/task-manager/"):
                 self.handle_task_manager("POST")
                 return

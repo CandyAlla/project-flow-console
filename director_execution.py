@@ -17,6 +17,7 @@ import director_device_acceptance
 import director_discussion_recovery
 import director_handoff
 import director_plan
+import workflow_decision
 import director_check_recovery
 import director_receipt_recovery
 import director_scope_correction
@@ -535,6 +536,9 @@ def _step(c, task, authorized, *, version=""):
     stage = task.get("stage")
     execution = task.get("execution") or {}
     recovery = execution.get("automaticRecovery") or {}
+    decision = workflow_decision.decide(task)
+    if director_plan.analysis_only(task):
+        return "blocked", "只分析任务不含开发授权。需要开发时请独立创建任务。"
     if task.get("activeJob") or task.get("jobState") in {"queued", "running"}:
         return active_job_status(task)
     if task.get("archivedAt"):
@@ -634,7 +638,7 @@ def _step(c, task, authorized, *, version=""):
             return "blocked", "等待已批准的执行方案。"
         _launch(c, task, authorized, "worktree", lambda: c.worktree_job(task_id))
         return "preparing", "已派发工作树准备任务。"
-    if stage == "execute" and section.get("status") == "idle" and not recovery:
+    if decision["action"] == "implement":
         if (task.get("worktree") or {}).get("status") != "ready":
             return "blocked", "等待任务工作树准备完成。"
         c.ensure_flow_action_allowed(task, "execute")
@@ -657,15 +661,13 @@ def _step(c, task, authorized, *, version=""):
             return _recover_acceptance(c, task, authorized)
         return "waiting", "独立审查后等待实际人工验收记录。"
     if stage == "execute":
-        if recovery.get("stopReason") in {"no_progress", "transport_exhausted", "token_budget", "report_recovery"}:
-            return "blocked", recovery.get("reason") or "自动执行已达到本轮上限，等待人工处理。"
-        if recovery.get("stopReason") == "external_input" and recovery.get("externalWaitBasis"):
+        if decision["action"] in {"stop", "pause"}:
+            return "blocked", decision["reason"]
+        if decision["action"] == "external":
             import recovery_inputs
             context = c.execution_recheck_context(task, c.git_status(c.Path(task["worktree"]["path"])))
             if recovery_inputs.should_hold_external(task, context):
                 return "waiting", recovery.get("reason") or "等待外部资料或明确决定，未重复派发执行。"
-        if recovery.get("status") == "paused":
-            return "blocked", recovery.get("reason") or "执行已暂停。"
         if recovery.get("status") == "waiting_for_change":
             correction = director_scope_correction.handle(c, task, authorized, _launch)
             if correction is not None:
@@ -694,6 +696,8 @@ def advance(c, requirement, task_id, *, create=False, version, prerequisites=(),
         _permit(authorized)
         with c.LOCK:
             task = c.get_task_state_copy(task_id) if task_id in c.TASKS else None
+        if task is not None and director_plan.analysis_only(task):
+            return _view(task_id, "blocked", "只分析任务不会转入托管开发，请另建任务。")
         if task is not None and (create or task.get("directorRequirementId")) and task.get("directorRequirementId") != requirement_id:
             return _view("", "blocked", "该执行标识属于其他需求，已停止派发。")
         exists = task is not None

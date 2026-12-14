@@ -109,6 +109,114 @@
     } catch (_) { return ""; }
   }
 
+  const SHARE_LABELS = { proposed: "待核对关系", partial: "部分覆盖", confirmed: "已确认共同实现", stale: "依据已变化", revoked: "已撤销" };
+  const PLATFORM_NAMES = { android: "Android", ios: "iOS", manual: "人工" };
+  const platformLabel = id => PLATFORM_NAMES[id] || text(id);
+  const sha = value => text(value).slice(0, 10);
+
+  function deliveryHref(project, row) {
+    const shared = row.sharedDelivery;
+    const task = row.binding?.taskId || (shared && ["partial", "confirmed"].includes(shared.status) ? shared.taskId : "");
+    return "/delivery?" + new URLSearchParams({project, task, version: row.version || "", requirement: row.id});
+  }
+
+  function deliveryFacts(row) {
+    const delivery = row.delivery || {}, code = delivery.candidate || {};
+    const events = delivery.release?.platforms || [];
+    const flags = {yes: "是", no: "否", unknown: "未知"};
+    const verification = events.map(r => platformLabel(r.platform) + " " +
+      (r.device?.failures?.length ? "有失败" : r.packageTested ? "实装包已测" :
+        r.device?.passed ? "设备通过，包待核" : r.device?.runId ? "待核对" : "待测"));
+    const publication = events.flatMap(r => (r.releases || []).map(e =>
+      platformLabel(r.platform) + " · " + e.channel + "  发布 " + (flags[e.published] || "未知") +
+      " · 启用 " + (flags[e.enabled] || "未知") + (Number.isFinite(e.rollout) ? " · " + e.rollout + "%" : "")));
+    return {
+      version: code.head ? [code.branch, sha(code.head)].join(" · ") : "分支待核",
+      candidate: code.commit ? (code.registered ? "已登记 " : "未登记 ") + sha(code.commit) :
+        row.binding?.taskId || row.sharedDelivery ? "提交待核" : "未直接关联",
+      included: code.included === true ? "版本历史已包含" : code.included === false ? "版本历史未包含" : "合入未知",
+      verification, publication, issues: code.issues || [],
+    };
+  }
+
+  function deliveryCells(row) {
+    const facts = deliveryFacts(row), shared = row.sharedDelivery;
+    const lines = values => values.map(v => '<span class="row-note">' + escapeHTML(v) + '</span>').join("");
+    const ref = shared && shared.status !== "revoked" ? SHARE_LABELS[shared.status] : "";
+    return '<td class="delivery-cell">' + lines([ref, facts.version, facts.candidate, facts.included].filter(Boolean)) +
+      (row.deliveryError || facts.issues[0] ? '<span class="row-note sync-warning">' + escapeHTML(row.deliveryError || facts.issues[0]) + '</span>' : "") +
+      '</td><td class="delivery-cell">' + lines([...facts.verification, ...(facts.publication.length ? facts.publication : ["发布与开关未知"])]) + '</td>';
+  }
+
+  function deliveryActions(row, project, busy) {
+    if (!row.deliveryEnabled || !row.id) return "";
+    return '<div class="delivery-actions"><a class="small-link" href="' + escapeHTML(deliveryHref(project, row)) + '">' +
+      (row.binding || row.sharedDelivery?.status === "confirmed" ? "核对交付" : "接入已有成果") +
+      '</a>' + (row.version && (!row.binding || row.sharedDelivery) ?
+        '<button type="button" class="quiet small" data-share="' + escapeHTML(row.id) + '"' + (busy ? " disabled" : "") + '>共同交付</button>' : "") + '</div>';
+  }
+
+  function deliveryDetail(row, project, busy) {
+    if (!row.deliveryEnabled) return "";
+    const s = row.sharedDelivery, facts = deliveryFacts(row);
+    const fields = [["版本代码", facts.version], ["任务代码", facts.candidate], ["合入", facts.included],
+      ["真机", facts.verification.join("、") || "未核对"], ["发布回执", facts.publication.join("、") || "未知"]];
+    if (s) fields.push(["共同交付", SHARE_LABELS[s.status]], ["任务 ID", s.taskId], ["范围", s.scope],
+      ["剩余工作", s.gaps], ["关联规则", s.ruleIds?.join("、")], ["平台", s.platforms?.map(platformLabel).join("、")],
+      ["用例序号", s.cases?.map(i => i + 1).join("、")], ["材料摘要", s.materialVersions?.map(sha).join(" · ")],
+      ["经办记录", [s.actor, formatTime(s.at), s.evidence].join(" · ")], ["需核对", s.reason]);
+    return '<section class="detail-section delivery-detail"><h3>版本交付依据</h3><dl class="detail-meta">' +
+      fields.filter(([,v]) => v).map(([k,v]) => '<dt>' + escapeHTML(k) + '</dt><dd>' + escapeHTML(v) + '</dd>').join("") +
+      '</dl><p class="muted small-copy">合入仅核对本地提交历史。发布和开关来自导入记录。</p>' +
+      (row.deliveryError ? '<p class="inline-error">' + escapeHTML(row.deliveryError) + '</p>' : "") +
+      deliveryActions(row, project, busy) + '</section>';
+  }
+
+  function attachDelivery(model, project, version, data, error = "") {
+    if (model.projectId !== project || model.selectedVersion !== version) return;
+    if (data && (data.projectId && data.projectId !== project || data.version && data.version !== version)) {
+      data = null; error = "版本清单与当前项目或版本不一致";
+    }
+    const tasks = new Map((data?.tasks || []).filter(t => (!t.projectId || t.projectId === project) &&
+      (!t.version || t.version === version)).map(t => [t.id, t]));
+    const rows = new Map((data?.requirements || []).filter(r => (!r.projectId || r.projectId === project) &&
+      versionKey(r) === version).map(r => [r.id, r]));
+    for (const row of model.state.requirements) {
+      if (versionKey(row) !== version) continue;
+      row.deliveryEnabled = true;
+      const latest = rows.get(row.id)?.sharedDelivery;
+      if (latest && latest.revision === row.sharedDelivery?.revision) row.sharedDelivery = latest;
+      else if (row.sharedDelivery && row.sharedDelivery.status !== "revoked")
+        row.sharedDelivery = {...row.sharedDelivery, status:"stale", accepted:false};
+      const related = row.sharedDelivery && ["confirmed","partial"].includes(row.sharedDelivery.status);
+      row.delivery = tasks.get(row.binding?.taskId || (related && row.sharedDelivery.taskId)) || null;
+      row.deliveryError = error || (!row.delivery && row.binding?.taskId ? "未能核对版本代码和回执" : "");
+    }
+  }
+
+  function shareEvidence(view, source, prior) {
+    const picked = prior?.basis === view.basis ? prior : {};
+    const boxes = (kind, rows, checked = []) => rows.map(([value, label]) =>
+      '<label><input type="checkbox" name="' + kind + '" value="' + escapeHTML(value) + '"' +
+      (checked.includes(value) ? " checked" : "") + '>' + escapeHTML(label) + '</label>').join("") ||
+      '<p class="muted small-copy">无可核对记录</p>';
+    const facts = deliveryFacts({delivery:{candidate:view.candidate}});
+    return '<p class="small-copy">来源需求 ' + escapeHTML(source.title) + ' · ' + prdLink(source) + '</p>' +
+      '<p class="small-copy">' + escapeHTML(source.description) + '</p><p class="small-copy">任务 ' + escapeHTML(view.taskId) +
+      ' · ' + escapeHTML(facts.version + " · " + facts.candidate + " · " + facts.included) +
+      '</p><p class="small-copy">两份本地材料摘要 ' + escapeHTML(view.materialVersions.map(sha).join(" · ")) + '</p>' +
+      (view.overlapHints?.length ? '<p class="small-copy">已有交叉线索 · ' + escapeHTML(view.overlapHints.join("、")) +
+        '。请逐项核对两份需求的实际范围。</p>' : "") +
+      (facts.issues.length ? '<p class="source-notice">' + escapeHTML(facts.issues.join("、")) + '</p>' : "") +
+      (!view.ready ? '<p class="source-notice">还需核对规则、独立审查、提交及版本分支。当前可保存待确认关系。</p>' : "") +
+      '<fieldset><legend>共同实现的规则</legend>' + boxes("rules",view.rules.map(r=>[r.id, r.id+" · "+r.statement]),picked.ruleIds) +
+      '</fieldset><fieldset><legend>适用平台</legend>' + boxes("platforms",view.platforms.map(p=>[p,platformLabel(p)]),picked.platforms) +
+      '</fieldset><fieldset><legend>必测用例</legend>' + boxes("cases",view.cases.map(c=>[c.index,(c.index+1)+" · "+c.title+" · "+c.ruleIds.join("、")]),picked.cases) +
+      '</fieldset>' + (view.history?.length ? '<details><summary>查看历次确认与撤销</summary>' + view.history.map(h=>'<p class="small-copy">' +
+        escapeHTML([formatTime(h.at), h.actor, h.action==="accept" ? "核验验收" : SHARE_LABELS[h.status], h.scope, h.evidence].join(" · ")) +
+        '</p>').join("") + '</details>' : "");
+  }
+
   function taskHref(projectId, taskId) {
     if (!projectId || !taskId) return "";
     return `/?project=${encodeURIComponent(projectId)}&task=${encodeURIComponent(taskId)}`;
@@ -301,6 +409,27 @@
 
   function requirementStatus(requirement, entries, projectId) {
     const execution = executionStatus(requirement, entries, projectId);
+    const shared = requirement.sharedDelivery;
+    if (shared && shared.status !== "revoked") {
+      const valid = shared.status === "confirmed" && shared.accepted === true && !requirement.deliveryError;
+      Object.assign(execution, {
+        accepted: valid, acceptance: valid ? "本需求已单独核验" : "本需求待核验",
+        progress: SHARE_LABELS[shared.status] || "待核对", stale: shared.status === "stale" || Boolean(shared.reason),
+        blocked: shared.status === "stale" || execution.blocked, next: shared.reason ||
+          (valid ? "查看验收依据" : shared.status === "partial" ? "核对剩余工作" : "核对共同交付"),
+        attention: !valid, tone: valid ? "green" : "orange",
+      });
+    }
+    const release = requirement.delivery?.release;
+    const task = requirement.delivery;
+    if (requirement.deliveryError || (task?.acceptanceMode === "device_after_commit" &&
+        (!release?.platforms?.length || release.platforms.some(p => !p.packageTested) ||
+          (task.acceptancePlatforms || []).some(id => !release.platforms.some(p => p.platform === id && p.packageTested))) &&
+        (!shared || shared.status === "revoked"))) {
+      if (execution.accepted) execution.acceptance = "已有任务批准，版本证据待核";
+      execution.accepted = false;
+      execution.stale = true;
+    }
     const record = requirement.progress, definition = record && Object.hasOwn(PROGRESS, record.status) ? PROGRESS[record.status] : null;
     if (!definition) return execution;
     return { ...execution, progress: definition.label, tone: definition.tone, next: definition.next,
@@ -337,7 +466,7 @@
     const rows = versionRows.filter(row => ownerMatches(row.requirement.owner, person));
     const counts = { total: rows.length, accepted: rows.filter(row => row.status.accepted).length, attention: rows.filter(row => row.status.attention).length, unlinked: rows.filter(row => row.status.unlinked).length };
     const query = text(search).trim().toLowerCase();
-    const visible = rows.filter(row => (filter !== "accepted" || row.status.accepted) && (filter !== "attention" || row.status.attention) && (filter !== "unlinked" || row.status.unlinked) && (!text(filter).startsWith("progress:") || row.status.progress === filter.slice(9)) && (!query || [row.requirement.title, row.requirement.description, row.requirement.priority, row.requirement.owner, row.status.progress, row.status.progressNote].map(text).join(" ").toLowerCase().includes(query)));
+    const visible = rows.filter(row => (filter !== "stale" || row.status.stale) && (filter !== "blocked" || row.status.blocked) && (filter !== "accepted" || row.status.accepted) && (filter !== "attention" || row.status.attention) && (filter !== "unlinked" || row.status.unlinked) && (!text(filter).startsWith("progress:") || row.status.progress === filter.slice(9)) && (!query || [row.requirement.title, row.requirement.description, row.requirement.priority, row.requirement.owner, row.status.progress, row.status.progressNote].map(text).join(" ").toLowerCase().includes(query)));
     return { groups, selected, rows, counts, visible, versionRows };
   }
 
@@ -384,16 +513,16 @@
       model.state = normalizeState(response, model.projectId);
       if (!model.state.requirements.some(item => item.id === model.selectedRequirement)) model.selectedRequirement = "";
     }
-    async function initialize(preferredProject) {
+    async function initialize(preferredProject, focus = null) {
       try {
         model.context = await request("/api/task-manager/context", { unauthenticated: true });
         const projects = model.context.projects || [];
         const id = projects.find(project => project.id === preferredProject)?.id || model.context.projectId || projects[0]?.id;
-        if (id) await selectProject(id);
+        if (id) await selectProject(id, preferredProject === id ? focus : null);
         else { model.loading = false; emit(); }
       } catch (error) { model.loading = false; model.error = error.message; emit(); }
     }
-    async function selectProject(projectId) {
+    async function selectProject(projectId, focus = null) {
       if (model.busy) return;
       if (!(model.context.projects || []).some(project => project.id === projectId)) return;
       model.projectId = projectId;
@@ -408,6 +537,8 @@
         const result = await request(`/api/task-manager/state?project=${encodeURIComponent(projectId)}`);
         if (!current(projectId, generation) || sequence !== model.stateSequence) return;
         applyState(result);
+        const target = focus && model.state.requirements.find(row => row.id === focus.requirement);
+        model.selectedVersion = focus?.version || target?.version || "";
         model.loading = false; emit();
         await refreshTasks(true);
       } catch (error) {
@@ -454,8 +585,11 @@
       const projectId = model.projectId, generation = model.generation, sequence = ++model.taskSequence;
       model.refreshingTasks = true; emit();
       try {
-        const response = await request(taskAPI(model.context.mode, projectId));
+        const local = model.context.staticTaskState === true;
+        const response = await request(local ? "/api/task-manager/tasks?project=" + encodeURIComponent(projectId)
+          : taskAPI(model.context.mode, projectId));
         if (!current(projectId, generation) || sequence !== model.taskSequence) return;
+        if (local && response.projectId !== projectId) throw new Error("任务快照不属于当前项目。");
         if (!Array.isArray(response.tasks)) throw new Error("任务列表返回不完整，保留上次状态，请稍后重试。");
         model.taskSummaries = response.tasks;
         const summaryMap = new Map(model.taskSummaries.map(task => [task.id, task]));
@@ -465,11 +599,15 @@
           if (!current(projectId, generation)) return [taskId, null];
           const previous = previousEntries.get(taskId);
           const summary = summaryMap.get(taskId);
+          if (local && response.unreadable?.includes(taskId)) {
+            return [taskId, { error: "本地任务记录暂不可读，状态待核对。", missing: false }];
+          }
           // This endpoint returns the complete list, including archived tasks.
           // Missing detail IDs produce HTTP 400 on the existing service, so use
           // the successful full list as the authoritative existence check.
           if (!summary) return [taskId, { ...previous, error: "当前项目中已找不到这个执行任务，请更换任务关联。", missing: true }];
           const summarySignature = taskSummarySignature(summary);
+          if (local) return [taskId, {task:summary, summarySignature, fetchedAt:now(), error:"", missing:false}];
           // Bug-fix verification and commit share the same summary stage and
           // can change within one timestamp second. Read that detail each poll.
           if (!force && summary.stage !== "bugfix" && previous?.task && !previous.error && previous.summarySignature === summarySignature && Date.parse(now()) - Date.parse(previous.fetchedAt) < 60000) return [taskId, previous];
@@ -612,7 +750,7 @@
   }
 
   function newTaskLink(requirement, projectId, busy, className = "") {
-    if (requirement.binding?.taskId) return "";
+    if (requirement.binding?.taskId || (requirement.sharedDelivery && requirement.sharedDelivery.status !== "revoked")) return "";
     const href = newTaskHref(projectId, requirement.id);
     if (!href) return "";
     return busy
@@ -875,8 +1013,9 @@
   }
 
   function renderRows(rows, selectedId, projectId, busy, director = null) {
+    const delivery = rows.some(row => row.requirement.deliveryEnabled);
     const queueHeader = director ? '<th class="director-select-cell" scope="col">入队</th>' : "";
-    return `<div class="table-scroll"><table class="requirements-table"><thead><tr>${queueHeader}<th class="title-cell" scope="col">需求</th><th class="prd-cell" scope="col">PRD</th><th scope="col">优先级</th><th scope="col">当前进度</th><th scope="col">下一步</th><th scope="col">操作</th></tr></thead><tbody>${rows.map(({ requirement, status }) => {
+    return `<div class="table-scroll"><table class="requirements-table"><thead><tr>${queueHeader}<th class="title-cell" scope="col">需求</th><th class="prd-cell" scope="col">PRD</th><th scope="col">优先级</th><th scope="col">当前进度</th>${delivery ? '<th scope="col">本地代码</th><th scope="col">验收与发布</th>' : ""}<th scope="col">下一步</th><th scope="col">操作</th></tr></thead><tbody>${rows.map(({ requirement, status }) => {
       const id = escapeHTML(requirement.id);
       const queueRow = directorRow(requirement, director, busy);
       const directorTask = director?.items.get(requirement.id)?.taskId;
@@ -884,12 +1023,14 @@
       let action;
       if (taskId) {
         action = `<a class="small-link" href="${escapeHTML(taskHref(projectId, taskId))}" data-open-task="${escapeHTML(taskId)}">打开任务</a>`;
+      } else if (requirement.sharedDelivery && requirement.sharedDelivery.status !== "revoked") {
+        action = "";
       } else if (queueRow.next && !status.repair) {
         action = `<button type="button" class="quiet small" data-select="${id}">查看需求</button>`;
       } else {
         action = `<div class="row-actions">${status.unlinked ? newTaskLink(requirement, projectId, busy, "small") : ""}<button type="button" class="quiet small" data-bind="${id}" ${busy ? "disabled" : ""}>${status.repair ? "修复关联" : "关联已有任务"}</button></div>`;
       }
-      return `<tr class="${requirement.id === selectedId ? "selected" : ""}">${queueRow.checkbox}<td class="title-cell"><button type="button" class="requirement-title" data-select="${id}">${escapeHTML(requirement.title || "未命名需求")}</button>${queueRow.progress}${status.reason ? `<span class="row-note">${escapeHTML(status.reason.slice(0, 110))}</span>` : ""}${SOURCE_LABELS[requirement.sourceState] ? `<span class="row-note sync-warning">${escapeHTML(SOURCE_LABELS[requirement.sourceState])}</span>` : ""}</td><td class="prd-cell">${prdLink(requirement) || '<span class="muted">—</span>'}</td><td><span class="priority ${/^(p0|p1|高|紧急)$/i.test(text(requirement.priority).trim()) ? "high" : ""}">${escapeHTML(requirement.priority || "—")}</span></td><td class="progress-cell"><button type="button" class="progress-button" data-progress="${id}" title="更新需求进度" ${busy ? "disabled" : ""}><span class="badge ${escapeHTML(status.tone)}">${escapeHTML(status.progress)}</span><span class="progress-edit">编辑</span></button>${status.manual ? `<span class="row-note" title="${escapeHTML(status.progressNote)}">${escapeHTML(status.progressNote.slice(0, 100))}</span><span class="row-note">记录于 ${escapeHTML(formatTime(status.progressUpdatedAt))}</span><span class="row-note ${status.blocked || status.repair ? "sync-warning" : ""}">执行任务：${escapeHTML(status.taskProgress)}</span>` : ""}${status.acceptance ? `<span class="row-note">${escapeHTML(status.acceptance)}</span>` : ""}${status.stale ? '<span class="row-note sync-warning">状态更新失败 · 上次结果</span>' : ""}</td><td class="next-cell">${escapeHTML(queueRow.next || status.next)}${status.manual && (status.blocked || status.repair) ? `<span class="row-note sync-warning">任务仍需：${escapeHTML(status.taskNext)}</span>` : ""}</td><td class="operation-cell">${action}</td></tr>`;
+      return `<tr class="${requirement.id === selectedId ? "selected" : ""}">${queueRow.checkbox}<td class="title-cell"><button type="button" class="requirement-title" data-select="${id}">${escapeHTML(requirement.title || "未命名需求")}</button>${delivery ? '<span class="row-note">' + escapeHTML(requirement.owner || "负责人未填") + '</span>' : ""}${queueRow.progress}${status.reason ? `<span class="row-note">${escapeHTML(status.reason.slice(0, 110))}</span>` : ""}${SOURCE_LABELS[requirement.sourceState] ? `<span class="row-note sync-warning">${escapeHTML(SOURCE_LABELS[requirement.sourceState])}</span>` : ""}</td><td class="prd-cell">${prdLink(requirement) || '<span class="muted">—</span>'}</td><td><span class="priority ${/^(p0|p1|高|紧急)$/i.test(text(requirement.priority).trim()) ? "high" : ""}">${escapeHTML(requirement.priority || "—")}</span></td><td class="progress-cell">${delivery ? '<span class="row-note">' + (status.manual ? "手填快照" : requirement.binding ? "执行任务" : "需求清单") + '</span>' : ""}<button type="button" class="progress-button" data-progress="${id}" title="更新需求进度" ${busy ? "disabled" : ""}><span class="badge ${escapeHTML(status.tone)}">${escapeHTML(status.progress)}</span><span class="progress-edit">编辑</span></button>${status.manual ? `<span class="row-note" title="${escapeHTML(status.progressNote)}">${escapeHTML(status.progressNote.slice(0, 100))}</span><span class="row-note">记录于 ${escapeHTML(formatTime(status.progressUpdatedAt))}</span><span class="row-note ${status.blocked || status.repair ? "sync-warning" : ""}">执行任务：${escapeHTML(status.taskProgress)}</span>` : ""}${status.acceptance ? `<span class="row-note">${escapeHTML(status.acceptance)}</span>` : ""}${status.stale ? '<span class="row-note sync-warning">状态更新失败 · 上次结果</span>' : ""}</td>${delivery ? deliveryCells(requirement) : ""}<td class="next-cell">${escapeHTML(queueRow.next || status.next)}${status.manual && (status.blocked || status.repair) ? `<span class="row-note sync-warning">任务仍需：${escapeHTML(status.taskNext)}</span>` : ""}</td><td class="operation-cell">${action}${deliveryActions(requirement,projectId,busy)}</td></tr>`;
     }).join("")}</tbody></table></div>`;
   }
 
@@ -897,7 +1038,7 @@
     const task = entry?.task;
     const execution = executionStatus(requirement, new Map(requirement.binding ? [[requirement.binding.taskId, entry]] : []), projectId);
     const href = requirement.binding && !status.repair ? taskHref(projectId, requirement.binding.taskId) : "";
-    return `<div class="detail-heading"><span>需求详情</span><button class="icon-button" type="button" data-close-detail aria-label="关闭需求详情">×</button></div><h2>${escapeHTML(requirement.title || "未命名需求")}</h2><div class="detail-tags"><span class="badge">${escapeHTML(versionName(versionKey(requirement)))}</span>${requirement.priority ? `<span class="badge">${escapeHTML(requirement.priority)}</span>` : ""}</div><dl class="detail-meta"><dt>负责人</dt><dd>${escapeHTML(requirement.owner || "未填写")}</dd><dt>来源</dt><dd>${escapeHTML(source?.name || "飞书需求")}</dd></dl><div class="detail-links">${externalLink(requirement.sourceUrl || source?.url, "飞书原文")}${prdLink(requirement)}</div>${SOURCE_LABELS[requirement.sourceState] ? `<p class="source-notice">${escapeHTML(SOURCE_LABELS[requirement.sourceState])}。来源变化独立确认，已有关联和执行状态保留。</p>` : ""}<section class="detail-section"><h3>需求说明</h3><div class="detail-description">${escapeHTML(requirement.description || "来源中尚未填写需求说明。")}</div></section><section class="detail-section"><h3>当前进度</h3><span class="badge ${escapeHTML(status.tone)}">${escapeHTML(status.progress)}</span>${status.manual ? `<p class="detail-description">${escapeHTML(status.progressNote || "未填写进度说明")}</p><details class="progress-evidence"><summary>核对依据</summary><div class="detail-description">${escapeHTML(status.progressEvidence || "未填写依据")}</div></details><p class="muted small-copy">记录于 ${escapeHTML(formatTime(status.progressUpdatedAt))}；后续变化需重新核对。</p>` : '<p class="muted small-copy">当前跟随执行任务，可独立记录版本实现和合入进度。</p>'}<button type="button" class="small" data-progress="${escapeHTML(requirement.id)}" ${busy ? "disabled" : ""}>更新进度</button></section><section class="detail-section"><h3>执行任务</h3>${requirement.binding ? `<div class="task-card"><strong>${escapeHTML(task?.title || requirement.binding.taskId)}</strong><span class="muted">${escapeHTML(requirement.binding.taskId)}</span></div><dl class="detail-meta"><dt>开发阶段</dt><dd><span class="badge ${escapeHTML(execution.tone)}">${escapeHTML(execution.progress)}</span></dd><dt>人工验收</dt><dd>${escapeHTML(status.acceptance || "尚未读取")}</dd><dt>下一步</dt><dd>${escapeHTML(execution.next)}</dd></dl>${status.reason ? `<p class="source-notice">${escapeHTML(status.reason)}</p>` : ""}${status.syncError ? `<p class="source-notice">状态读取提示：${escapeHTML(status.syncError)}</p>` : ""}` : '<p class="muted small-copy">可新建任务或关联已有任务。关联后会展示任务的开发阶段与验收结果。</p>'}<div class="detail-actions">${newTaskLink(requirement, projectId, busy, "primary")}${href ? `<a class="button-link primary" href="${escapeHTML(href)}" data-open-task="${escapeHTML(requirement.binding.taskId)}">打开执行任务</a>` : ""}<button type="button" class="${status.repair ? "primary" : "quiet"}" data-bind="${escapeHTML(requirement.id)}" ${busy ? "disabled" : ""}>${requirement.binding ? "更换任务关联" : "关联已有任务"}</button>${requirement.binding ? `<button type="button" class="quiet small" data-unbind="${escapeHTML(requirement.id)}" ${busy ? "disabled" : ""}>解除关联</button>` : ""}</div></section><section class="detail-section"><h3>更新时间</h3><dl class="detail-meta"><dt>飞书需求</dt><dd>${escapeHTML(formatTime(source?.refreshedAt || requirement.updatedAt))}</dd><dt>任务状态</dt><dd>${escapeHTML(formatTime(entry?.fetchedAt))}</dd></dl><p class="muted small-copy">已提交、已验收分别记录；本页不据此判断版本已发布。</p></section>`;
+    return `<div class="detail-heading"><span>需求详情</span><button class="icon-button" type="button" data-close-detail aria-label="关闭需求详情">×</button></div><h2>${escapeHTML(requirement.title || "未命名需求")}</h2><div class="detail-tags"><span class="badge">${escapeHTML(versionName(versionKey(requirement)))}</span>${requirement.priority ? `<span class="badge">${escapeHTML(requirement.priority)}</span>` : ""}</div><dl class="detail-meta"><dt>负责人</dt><dd>${escapeHTML(requirement.owner || "未填写")}</dd><dt>来源</dt><dd>${escapeHTML(source?.name || "飞书需求")}</dd></dl><div class="detail-links">${externalLink(requirement.sourceUrl || source?.url, "飞书原文")}${prdLink(requirement)}</div>${SOURCE_LABELS[requirement.sourceState] ? `<p class="source-notice">${escapeHTML(SOURCE_LABELS[requirement.sourceState])}。来源变化独立确认，已有关联和执行状态保留。</p>` : ""}<section class="detail-section"><h3>需求说明</h3><div class="detail-description">${escapeHTML(requirement.description || "来源中尚未填写需求说明。")}</div></section><section class="detail-section"><h3>当前进度</h3><span class="badge ${escapeHTML(status.tone)}">${escapeHTML(status.progress)}</span>${status.manual ? `<p class="detail-description">${escapeHTML(status.progressNote || "未填写进度说明")}</p><details class="progress-evidence"><summary>核对依据</summary><div class="detail-description">${escapeHTML(status.progressEvidence || "未填写依据")}</div></details><p class="muted small-copy">记录于 ${escapeHTML(formatTime(status.progressUpdatedAt))}；后续变化需重新核对。</p>` : '<p class="muted small-copy">当前跟随执行任务，可独立记录版本实现和合入进度。</p>'}<button type="button" class="small" data-progress="${escapeHTML(requirement.id)}" ${busy ? "disabled" : ""}>更新进度</button></section>${deliveryDetail(requirement,projectId,busy)}<section class="detail-section"><h3>执行任务</h3>${requirement.binding ? `<div class="task-card"><strong>${escapeHTML(task?.title || requirement.binding.taskId)}</strong><span class="muted">${escapeHTML(requirement.binding.taskId)}</span></div><dl class="detail-meta"><dt>开发阶段</dt><dd><span class="badge ${escapeHTML(execution.tone)}">${escapeHTML(execution.progress)}</span></dd><dt>人工验收</dt><dd>${escapeHTML(status.acceptance || "尚未读取")}</dd><dt>下一步</dt><dd>${escapeHTML(execution.next)}</dd></dl>${status.reason ? `<p class="source-notice">${escapeHTML(status.reason)}</p>` : ""}${status.syncError ? `<p class="source-notice">状态读取提示：${escapeHTML(status.syncError)}</p>` : ""}` : '<p class="muted small-copy">可新建任务或关联已有任务。关联后会展示任务的开发阶段与验收结果。</p>'}<div class="detail-actions">${newTaskLink(requirement, projectId, busy, "primary")}${href ? `<a class="button-link primary" href="${escapeHTML(href)}" data-open-task="${escapeHTML(requirement.binding.taskId)}">打开执行任务</a>` : ""}<button type="button" class="${status.repair ? "primary" : "quiet"}" data-bind="${escapeHTML(requirement.id)}" ${busy ? "disabled" : ""}>${requirement.binding ? "更换任务关联" : "关联已有任务"}</button>${requirement.binding ? `<button type="button" class="quiet small" data-unbind="${escapeHTML(requirement.id)}" ${busy ? "disabled" : ""}>解除关联</button>` : ""}</div></section><section class="detail-section"><h3>更新时间</h3><dl class="detail-meta"><dt>飞书需求</dt><dd>${escapeHTML(formatTime(source?.refreshedAt || requirement.updatedAt))}</dd><dt>任务状态</dt><dd>${escapeHTML(formatTime(entry?.fetchedAt))}</dd></dl><p class="muted small-copy">已提交、已验收分别记录；本页不据此判断版本已发布。</p></section>`;
   }
 
   function renderChanges(state, busy) {
@@ -1101,6 +1242,7 @@
     let personDraftProject = "";
     const peopleStore = createPeopleStore(() => win.localStorage);
     let people = peopleStore.load("");
+    let showAllForFocus = 0;
     let bindingRequirement = "", bindingGeneration = 0, sourcePreview = null, previewGeneration = 0, previewSequence = 0, analysisMarkup = "", analysisPrefetchScope = "";
     let legacyAnalysisScope = "";
     const renderedMarkup = new Map();
@@ -1127,6 +1269,7 @@
     function view() { return deriveView(model.state, model.entries, model.projectId, model.selectedVersion, model.filter, model.search, people.selected); }
 
     function resetPersonView(closeEditors = true) {
+      showAllForFocus = 0;
       model.selectedRequirement = ""; model.filter = "all"; model.search = "";
       if (closeEditors) for (const id of ["bind-dialog", "progress-dialog"]) if ($(id).open) closeDialog(id);
     }
@@ -1272,10 +1415,104 @@
       }
     }
 
+    let boardKey = "", boardSequence = 0, shareDraft = null, previewRequest = 0;
+    function refreshDelivery(version) {
+      if (!model.context.sharedDelivery || !model.projectId || model.loading || model.busy || !model.state.requirements.length) return;
+      if (!model.lastTaskRefresh && !model.taskError) return;
+      const project = model.projectId;
+      const key = JSON.stringify([project, model.generation, version, model.stateSequence, model.taskSequence, model.state.revision]);
+      if (boardKey === key || model.refreshingState || model.refreshingTasks) return;
+      boardKey = key;
+      const sequence = ++boardSequence;
+      const state = model.state;
+      const apply = (data, error = "") => {
+        if (sequence !== boardSequence || model.state !== state || project !== model.projectId || model.selectedVersion !== version) return;
+        attachDelivery(model, project, version, data, error);
+        render();
+      };
+      request("/api/delivery/board?" + new URLSearchParams({project, version, archived:"1"})).then(data => {
+        if (!Array.isArray(data.tasks) || !Array.isArray(data.requirements)) throw new Error("交付数据不完整");
+        apply(data);
+      }).catch(error => apply(null, "版本依据待核 · " + error.message));
+    }
+    function shareAction() {
+      const action = $("share-action").value;
+      $("share-remaining").hidden = action !== "partial";
+      $("share-save").disabled = !shareDraft || (action === "revoked" ?
+        !shareDraft.prior || shareDraft.prior.status === "revoked" :
+        !shareDraft.view || (action !== "proposed" && !shareDraft.view.ready));
+      const locked = action === "revoked" || action === "accept";
+      $("share-scope").disabled = locked;
+      $("share-preview").querySelectorAll("input").forEach(item => { item.disabled = locked; });
+    }
+    async function loadShare() {
+      const draft = shareDraft;
+      const seq = ++previewRequest;
+      const taskId = $("share-source").value;
+      draft.view = null;
+      $("share-preview").textContent = "正在读取本地任务和版本依据…";
+      setError("share-error", "");
+      shareAction();
+      try {
+        const source = draft.sources.find(row => row.binding.taskId === taskId);
+        if (!source) throw new Error("当前版本没有可用的直接关联任务。请先核对已有任务。");
+        const response = await request("/api/task-manager/shared-delivery?" +
+          new URLSearchParams({projectId:model.projectId, requirementId:draft.id, taskId}));
+        if (shareDraft !== draft || seq !== previewRequest) return;
+        if (response.revision !== draft.revision) throw new Error("清单已更新，请重新打开核对。");
+        draft.view = response;
+        $("share-preview").innerHTML = shareEvidence(response, source, draft.prior);
+      } catch (error) {
+        if (shareDraft !== draft || seq !== previewRequest) return;
+        $("share-preview").textContent = "";
+        setError("share-error", error.message);
+      }
+      shareAction();
+    }
+    async function openShare(id) {
+      const row = model.state.requirements.find(r=>r.id===id);
+      if (!row || model.busy) return;
+      const prior = row.sharedDelivery, sources = model.state.requirements.filter(r =>
+        r.id !== id && r.binding?.taskId && r.binding.projectId === model.projectId && r.version === row.version);
+      shareDraft = {id, sources, prior, generation:model.generation, revision:model.state.revision};
+      $("share-form").reset();
+      $("share-target").innerHTML = "目标需求 " + escapeHTML(row.title) + " · " + prdLink(row) +
+        "<br>" + escapeHTML(row.description) + "<br>需求 ID " + escapeHTML(row.id);
+      $("share-source").innerHTML = sources.map(r=>'<option value="' + escapeHTML(r.binding.taskId) + '">' +
+        escapeHTML(r.title) + ' · ' + escapeHTML(r.binding.taskId.slice(0,8)) + '</option>').join("");
+      if (sources.some(r=>r.binding.taskId===prior?.taskId)) $("share-source").value = prior.taskId;
+      $("share-scope").value = prior?.scope || "";
+      $("share-gaps").value = prior?.gaps || "";
+      $("share-action").value = "proposed";
+      showDialog("share-dialog");
+      await loadShare();
+    }
+    async function saveShare(event) {
+      event.preventDefault();
+      const draft = shareDraft;
+      if (!draft || draft.generation !== model.generation || model.busy) return;
+      const selected = name => [...$("share-preview").querySelectorAll('input[name="'+name+'"]:checked')].map(input=>input.value);
+      const action = $("share-action").value;
+      if (["confirmed","partial","accept"].includes(action) &&
+          !win.confirm(action === "accept" ? "按上一次确认的范围核验这条需求？" :
+            "已核对双方材料、规则、适用平台、必测用例及排除范围，确认保存？")) return;
+      $("share-save").disabled = true;
+      try {
+        await controller.mutate("/api/task-manager/shared-delivery", {action, revision:draft.revision, requirementId:draft.id,
+          taskId:$("share-source").value, basis:draft.view?.basis, actor:$("share-actor").value, evidence:$("share-evidence").value,
+          scope:$("share-scope").value, ruleIds:selected("rules"), cases:selected("cases").map(Number), platforms:selected("platforms"),
+          gaps:$("share-gaps").value, dispatchGaps:$("share-dispatch").checked});
+        if (shareDraft === draft) { closeDialog("share-dialog"); shareDraft = null; }
+        await refreshDirector();
+      } catch (error) { if (shareDraft === draft) { setError("share-error", error.message); shareAction(); } }
+    }
+
     function render() {
       people = peopleStore.load(model.projectId);
+      if (showAllForFocus && showAllForFocus === model.generation) people.selected = "";
       const current = view();
       model.selectedVersion = current.selected;
+      refreshDelivery(current.selected);
       if (model.selectedRequirement && !current.rows.some(row => row.requirement.id === model.selectedRequirement)) model.selectedRequirement = "";
       const supportsDirector = model.context.versionDirector === true && !model.loading && current.selected !== UNASSIGNED;
       const newDirectorScope = director.setScope(supportsDirector ? model.projectId : "", current.selected);
@@ -1344,6 +1581,12 @@
         return `<${tag} class="summary-card ${className}"${action}><span class="label">${label}</span><strong>${model.loading ? "—" : current.counts[key]}</strong></${tag}>`;
       }).join("");
       $("filters").innerHTML = [["all", "全部", current.counts.total], ["accepted", "已验收", current.counts.accepted], ["attention", "需要我处理", current.counts.attention], ["unlinked", "未关联", current.counts.unlinked]].map(([key, label, count]) => `<button type="button" class="filter ${model.filter === key ? "active" : ""}" data-filter="${key}" aria-pressed="${model.filter === key}">${label} ${count}</button>`).join("");
+      if (model.context.sharedDelivery) {
+        for (const [key, label] of [["blocked", "受阻"], ["stale", "依据待核"]]) {
+          $("filters").innerHTML += '<button type="button" class="filter" data-filter="' + key +
+            '" aria-pressed="' + (model.filter === key) + '">' + label + ' ' + current.rows.filter(r=>r.status[key]).length + '</button>';
+        }
+      }
       if (queue?.snapshot) {
         const selectedCount = current.rows.filter(row => queue.items.get(row.requirement.id)?.selected).length;
         $("filters").innerHTML += `<button type="button" class="filter ${model.filter === "director" ? "active" : ""}" data-filter="director" aria-pressed="${model.filter === "director"}">派活队列 ${selectedCount}</button>`;
@@ -1508,7 +1751,7 @@
     $("project-select").addEventListener("change", async event => {
       if (model.busy) { event.target.value = model.projectId; return; }
       ++previewSequence; sourcePreview = null;
-      for (const id of ["source-dialog", "bind-dialog", "progress-dialog", "current-version-dialog", "person-dialog"]) if ($(id).open) closeDialog(id);
+      for (const id of ["source-dialog", "bind-dialog", "progress-dialog", "current-version-dialog", "person-dialog", "share-dialog"]) if ($(id).open) closeDialog(id);
       $("search").value = "";
       const url = new URL(win.location.href); url.searchParams.set("project", event.target.value); win.history.replaceState(null, "", url);
       await controller.selectProject(event.target.value);
@@ -1532,6 +1775,10 @@
     $("current-version-dialog").addEventListener("close", () => { if (!$("current-version-dialog").open) versionDraft = null; });
     $("source-settings").addEventListener("click", openSources);
     $("source-form").addEventListener("submit", previewSource);
+    $("share-form")?.addEventListener("submit", saveShare);
+    $("share-source")?.addEventListener("change", () => { $("share-scope").value = ""; $("share-gaps").value = ""; loadShare(); });
+    $("share-action")?.addEventListener("change", shareAction);
+    $("share-dialog")?.addEventListener("close", () => { if (!$("share-dialog").open) shareDraft = null; });
     $("bind-search").addEventListener("input", renderBindingOptions);
     $("progress-form").addEventListener("submit", saveProgress);
     $("progress-status").addEventListener("change", updateProgressHint);
@@ -1562,7 +1809,7 @@
       if (newLink) {
         if (model.busy || model.loading) { event.preventDefault(); return; }
         const requirement = model.state.requirements.find(item => item.id === newLink.dataset.newTask);
-        if (!requirement || requirement.binding?.taskId) { event.preventDefault(); notice("需求已更新，请重新选择未关联的需求。"); return; }
+        if (!requirement || requirement.binding?.taskId || (requirement.sharedDelivery && requirement.sharedDelivery.status !== "revoked")) { event.preventDefault(); notice("需求已更新，请重新选择未关联的需求。"); return; }
         if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && event.button === 0) {
           event.preventDefault();
           try {
@@ -1616,6 +1863,7 @@
         else if (button.dataset.select) { model.selectedRequirement = button.dataset.select; render(); }
         else if (button.hasAttribute("data-open-source")) openSources();
         else if (button.hasAttribute("data-clear-filter")) { model.filter = "all"; model.search = ""; $("search").value = ""; render(); }
+        else if (button.dataset.share) await openShare(button.dataset.share);
         else if (button.dataset.progress) openProgress(button.dataset.progress);
         else if (button.dataset.bind) await openBinding(button.dataset.bind);
         else if (button.dataset.unbind) {
@@ -1649,7 +1897,23 @@
       if (!event.persisted) { win.clearInterval(poll); taskNavigator.close(); analysis.stopPoll(); }
     });
     const initialQuery = new URL(win.location.href).searchParams;
-    controller.initialize(initialQuery.get("project") || "").then(() => {
+    controller.initialize(initialQuery.get("project") || "", {
+      version: initialQuery.get("materialsVersion") ?? initialQuery.get("version"),
+      requirement: initialQuery.get("requirement"),
+    }).then(() => {
+      if (model.projectId === initialQuery.get("project")) {
+        const target = model.state.requirements.find(r => r.id === initialQuery.get("requirement"));
+        const focusVersion = initialQuery.get("version") || target?.version;
+        if (focusVersion && model.state.requirements.some(r => versionKey(r) === focusVersion)) {
+          model.selectedVersion = focusVersion;
+          if (target && versionKey(target) === focusVersion) {
+            // Following a deep link should not overwrite a person's saved filter.
+            if (!ownerMatches(target.owner, people.selected)) showAllForFocus = model.generation;
+            model.selectedRequirement = target.id;
+          }
+          render();
+        }
+      }
       const version = initialQuery.get("materialsVersion");
       if (version !== null && model.projectId === initialQuery.get("project") && model.state.requirements.some(row => text(row.version) === version)) {
         model.selectedVersion = version || UNASSIGNED;
@@ -1660,5 +1924,5 @@
     return controller;
   }
 
-  return { UNASSIGNED, STAGES, PROGRESS, MAPPING_FIELDS, text, escapeHTML, ownerMatches, createPeopleStore, safeExternalURL, taskHref, newTaskHref, createTaskNavigator, taskAPI, formatTime, updatedVersion, normalizeState, suggestMapping, sourceSettingsError, taskSummarySignature, taskStatus, requirementStatus, deriveView, mapLimit, createHTTP, createController, renderRows, renderDetail, renderChanges, ANALYSIS_ACTIVE, createAnalysisController, analysisReportHref, analysisStaleReasons, renderAnalysisContent, mount };
+  return { deliveryHref, deliveryFacts, attachDelivery, shareEvidence, UNASSIGNED, STAGES, PROGRESS, MAPPING_FIELDS, text, escapeHTML, ownerMatches, createPeopleStore, safeExternalURL, taskHref, newTaskHref, createTaskNavigator, taskAPI, formatTime, updatedVersion, normalizeState, suggestMapping, sourceSettingsError, taskSummarySignature, taskStatus, requirementStatus, deriveView, mapLimit, createHTTP, createController, renderRows, renderDetail, renderChanges, ANALYSIS_ACTIVE, createAnalysisController, analysisReportHref, analysisStaleReasons, renderAnalysisContent, mount };
 });

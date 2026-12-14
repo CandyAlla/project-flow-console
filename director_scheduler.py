@@ -1,6 +1,7 @@
 """Dispatch selected version requirements from the project worker, independently of open browsers."""
 from __future__ import annotations
 
+import copy
 import logging
 import os
 from pathlib import Path
@@ -13,6 +14,7 @@ import director_device_acceptance
 import device_acceptance
 import director_decision_revision
 import director_handoff
+import manager_delivery
 from director_decisions import answered_dependency, covers_finding
 from director_execution import ARCHIVED_DECISION_CHANGE, overlap_commit
 from task_manager import Manager, ManagerError, manager_root
@@ -146,6 +148,13 @@ def _after(other, requirements, items, prerequisites, wait, *, require_code=Fals
     """Hold until ``other`` is done, or return "" and remember the task whose output must be visible."""
     row = requirements[other]
     item = items.get(other, {})
+    shared = row.get("sharedDelivery") or {}
+    if shared and shared.get("status") != "revoked":
+        if shared.get("status") != "confirmed" or shared.get("accepted") is not True:
+            return wait + "「" + row["title"] + "」单独核对共同交付的验收范围。"
+        if shared["taskId"] not in prerequisites:
+            prerequisites.append(shared["taskId"])
+        return ""
     task_id = (row.get("binding") or {}).get("taskId") or item.get("taskId")
     if item.get("selected") and item["status"] != "completed":
         if item["status"] == "archived_unverified":
@@ -223,7 +232,9 @@ def _task_guidance(key, requirements, resolutions, publication, prerequisites=()
             decisions.append({field: answer.get(field, "") for field in (
                 "title", "scenario", "question", "choice", "answer", "consequence", "requirementIds")})
     materials = [row for row in prerequisites if isinstance(row, dict) and row.get("material")]
-    if not scheduling and not decisions and not materials:
+    share = requirements[key].get("sharedDelivery") or {}
+    gaps = share.get("status") == "partial" and share.get("dispatchGaps")
+    if not scheduling and not decisions and not materials and not gaps:
         return {}
     related = {i for row in [*scheduling, *decisions] for i in row["requirementIds"]}
     related.update(row["requirementId"] for row in materials)
@@ -231,7 +242,30 @@ def _task_guidance(key, requirements, resolutions, publication, prerequisites=()
             "sourcePriority": requirements[key].get("priority", ""),
             "relatedRequirements": {i: requirements[i]["title"] for i in sorted(related) if i in requirements},
             "scheduling": scheduling, "decisions": decisions, **({"materials": materials} if materials else {}),
+            **({"sharedDelivery": {field: share[field] for field in
+               ("sourceRequirementId", "taskId", "ruleIds", "cases", "platforms", "scope", "gaps", "basis")}}
+               if gaps else {}),
             "decisionRunId": publication["runId"] if decisions else ""}
+
+
+def _shared_handoff(requirement, source):
+    """The source still owns its commit and tests. Only start explicit gaps."""
+    shared = requirement.get("sharedDelivery") or {}
+    status = shared.get("status")
+    if not status or status == "revoked":
+        return "", None
+    if status == "confirmed":
+        return ("共同交付已单独核验，保留原任务关联。" if shared.get("accepted")
+                else "已确认共同实现，等待本需求的逐项验收。"), None
+    if status == "partial" and shared.get("dispatchGaps") and shared.get("gaps"):
+        if (source.get("verification") or {}).get("approved") and not device_acceptance.unresolved_device_failures(source):
+            return "", shared["taskId"]
+        commit = overlap_commit(source)
+        if commit and commit == shared["candidate"]["commit"]:
+            return "", {"taskId": shared["taskId"], "commitId": commit}
+        return "共同实现尚未满足代码交接条件，请核对审查、提交与真机失败项。", None
+    return {"stale": "共同交付的材料或代码已变化，请重新核对范围。",
+            "partial": "部分实现已覆盖，请确认剩余规则和派发范围。"}.get(status, "请核对共同交付关系后再派发。"), None
 
 
 def _conditions(key, requirements, items, report, resolutions=None, *, first_dispatch=False, overlap_commits=None,
@@ -404,7 +438,22 @@ def dispatch_version(controller, store, manager, project, version, analysis_serv
         observations[version] = stamp, now
     requirements = {row["id"]: row for row in catalog["requirements"] if row.get("version") == version}
     candidates = [key for key in candidates if key in requirements]
-    admissions = {key for key in candidates if not items[key]["started"]}
+    shared = {key: r["sharedDelivery"]["taskId"] for key, r in requirements.items()
+              if r.get("sharedDelivery") and r["sharedDelivery"].get("status") != "revoked"}
+    shared_handoffs = {}
+    if shared:
+        with controller.LOCK:
+            sources = {i: copy.deepcopy(controller.TASKS.get(i) or {}) for i in set(shared.values())}
+        manager_delivery.resolve(manager, project, requirements, repo_root=controller.PROJECT_PROFILE.get("repoRoot"),
+                                 tasks=sources)
+        shared_handoffs = {key: _shared_handoff(requirements[key], sources[identity])
+                           for key, identity in shared.items()}
+    from delivery_intake import pending
+    for key in candidates:
+        if not items[key]["started"] and not items[key]["taskId"] and pending(manager.root.parent.parent, project, key):
+            shared_handoffs[key] = ("已有聊天成果待核对，请先关联任务补审或撤销接入。", None)
+    held = {key for key, (reason, _) in shared_handoffs.items() if reason}
+    admissions = {key for key in candidates if not items[key]["started"] and key not in held}
     # Before predecessor receipts were stored, recover the gates for an existing
     # checkout from a validated report. Post-implementation acceptance is local to its task.
     legacy = set()
@@ -412,7 +461,7 @@ def dispatch_version(controller, store, manager, project, version, analysis_serv
     with controller.LOCK:
         for key in candidates:
             item = items[key]
-            if item["started"] and item["prerequisites"] is None:
+            if key not in held and item["started"] and item["prerequisites"] is None:
                 task = controller.TASKS.get(item["taskId"]) or {}
                 if task.get("stage") in {"discuss", "plan", "worktree", "execute"}:
                     if task.get("directorRequirementId") == key:
@@ -514,6 +563,11 @@ def dispatch_version(controller, store, manager, project, version, analysis_serv
                 for predecessor in verified:
                     if predecessor not in prerequisites:
                         prerequisites.append(predecessor)
+        shared_reason, shared_receipt = shared_handoffs.get(key, ("", None))
+        if shared_reason:
+            reason, analysis_run_id, receipt = shared_reason, "", None
+        elif shared_receipt and shared_receipt not in prerequisites:
+            prerequisites.append(shared_receipt)
         if not reason:
             for choice in resolutions.values():
                 if key in choice["requirementIds"]:
@@ -553,6 +607,7 @@ def dispatch_version(controller, store, manager, project, version, analysis_serv
         try:
             def authorized():
                 return (not controller.SERVER_SHUTTING_DOWN.is_set()
+                        and (lease["bound"] or not pending(manager.root.parent.parent, project, key))
                         and store.still_authorized(project, version, key, lease["token"], expected_revision=revision))
 
             if live_activity:
@@ -574,6 +629,11 @@ def dispatch_version(controller, store, manager, project, version, analysis_serv
                         options["dispatch_commit"] = report["_dispatchCommit"]
                     guidance = _task_guidance(key, requirements, resolutions, publication, prerequisites)
                     routed = {**requirement, "directorGuidance": guidance}
+                    if shared_receipt:
+                        coverage = requirement["sharedDelivery"]
+                        routed["description"] = ("本次仅实施剩余工作：" + coverage["gaps"] +
+                            "\n以下已覆盖范围仅作交叉回归，不重复实施：" + coverage["scope"] +
+                            "\n原需求用于核对上下文：" + (requirement.get("description") or ""))
                     if key in report.get("_requirementEvidence", {}):
                         routed["directorAnalysisEvidence"] = report["_requirementEvidence"][key]
                     result = advance(controller, routed, lease["taskId"], create=not lease["bound"],

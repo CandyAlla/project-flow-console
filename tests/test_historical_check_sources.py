@@ -147,7 +147,7 @@ class HistoricalSourceEvidenceTests(unittest.TestCase):
         self.task["execution"]["checkResults"]["items"][0]["scope"] = "另一个范围"
         self.assertEqual([], historical_check_sources.recovery_basis(self.task))
 
-    def test_wakeup_uses_saved_routes_while_execution_sees_current_evidence(self):
+    def saved_route_fixture(self):
         server = controller.server
         self.approve(legacy=True)
         execution = self.task["execution"]
@@ -158,6 +158,32 @@ class HistoricalSourceEvidenceTests(unittest.TestCase):
                          result={"verification": [{**check, "status": "passed", "evidence": "old evidence"}]})
         server.arm_automatic_recovery(execution, continuous=False)
         execution["automaticRecovery"]["checks"] = server.recovery_progress.MAX_CHECKS
+        server.AUTO_RECOVERY_OBSERVATIONS.pop(self.task_id, None)
+        self.addCleanup(server.AUTO_RECOVERY_OBSERVATIONS.pop, self.task_id, None)
+        return execution
+
+    def test_no_progress_stop_cannot_be_rearmed_by_a_historical_source_edit(self):
+        server = controller.server
+        execution = self.saved_route_fixture()
+        server.run_automatic_execution_recovery(self.task_id)
+        before = copy.deepcopy(execution["automaticRecovery"])
+        self.assertEqual(before["stopReason"], "no_progress")
+        self.source.write_text("edit after no progress\n")
+        self.assertNotEqual(server.automatic_recovery_fingerprint(self.task), before["fingerprint"])
+        with mock.patch.object(server, "launch_job") as launch:
+            for _ in range(3):
+                server.poll_automatic_execution_recovery()
+            launch.assert_not_called()
+        self.assertEqual(execution["automaticRecovery"], before)
+
+    def test_wakeup_uses_saved_routes_while_execution_sees_current_evidence(self):
+        server = controller.server
+        execution = self.saved_route_fixture()
+        # A legacy observer needs an actual external wait. A finite cycle
+        # that ended without an open input instead requires explicit retry.
+        execution["recovery"] = blocker_recovery.recovery_state([{
+            "id": "historical-source", "status": "open", "finding": "Missing current evidence",
+            "evidence": [], "next_action": "Supply the candidate save source for comparison."}])
         projected = server.get_task_copy(self.task_id)
         self.assertEqual(projected["execution"]["checkResults"]["items"][0]["route"], "blocking")
         self.assertNotEqual(server.automatic_recovery_fingerprint(projected),
@@ -166,9 +192,8 @@ class HistoricalSourceEvidenceTests(unittest.TestCase):
         server.run_automatic_execution_recovery(self.task_id)
         state = execution["automaticRecovery"]
         self.assertEqual(state["status"], "waiting_for_change")
+        self.assertEqual(state["stopReason"], "external_input")
         self.assertEqual(state["fingerprint"], server.automatic_recovery_fingerprint(self.task))
-        server.AUTO_RECOVERY_OBSERVATIONS.pop(self.task_id, None)
-        self.addCleanup(server.AUTO_RECOVERY_OBSERVATIONS.pop, self.task_id, None)
         with mock.patch.object(server, "launch_job") as launch, \
                 mock.patch.object(server, "run_automatic_execution_recovery") as resume:
             server.poll_automatic_execution_recovery()

@@ -151,6 +151,62 @@ class CommitBaselineContinuityTests(unittest.TestCase):
         self.manual_commit()
         self.assert_delivery_not_ready(task_id, original)
 
+    def test_worktree_directive_stops_stage_without_expanding_approved_scope(self):
+        task_id, original = self.ready()
+        path = self.repo / "plan.md"
+        path.write_text(original["plan"]["markdown"] + "\n- 全库日志扫描必须完整通过。\n", encoding="utf-8")
+        before = server.git_status(self.repo)
+        with self.no_models(), self.assertRaisesRegex(server.WorkflowError, "全库日志扫描仍失败"):
+            server.stage_task(task_id, before["digest"], [self.code_path, self.own_log])
+        self.assertEqual(server.git_status(self.repo)["digest"], before["digest"])
+        current = server.get_task_state_copy(task_id)
+        self.assertFalse(server.baseline_log_checks.scope_requires_global_logs(current))
+        self.assertEqual(current["plan"]["markdown"], original["plan"]["markdown"])
+        self.assert_delivery_unchanged(current, original)
+
+    def test_worktree_failure_note_keeps_unrelated_failure_visible_without_changing_commit_scope(self):
+        task_id, original = self.ready()
+        path = self.repo / "plan.md"
+        path.write_text(original["plan"]["markdown"] + "\n- 已核对本任务日志，不代表全库日志扫描通过。\n", encoding="utf-8")
+        self.manual_commit()
+        current = server.get_task_copy(task_id)
+        with self.no_models():
+            server.require_commit_readiness(current)
+        self.assertEqual(current["execution"]["checkResults"]["counts"]["notice"], 1)
+        self.assertEqual(current["execution"]["checkResults"]["counts"]["blocking"], 0)
+        self.assert_delivery_unchanged(current, original)
+
+    def test_legacy_manual_acceptance_does_not_hide_conflict_when_projection_drops_old_assessment(self):
+        task_id = self.seed_log_baseline()
+        task, _ = self.execute(task_id)
+        self.assertEqual(task["stage"], "verify")
+        server.approve_manual_verification(task_id, [True], "完成本任务原验收项")
+        original = server.get_task_state_copy(task_id)
+        self.assertTrue(original["verification"]["approved"])
+        self.assertIn("baselineLogAssessment", original["execution"])
+        with (self.repo / "plan.md").open("a", encoding="utf-8") as document:
+            document.write("\n- The repo-wide log scan must pass.\n")
+        projected = server.get_task_copy(task_id)
+        self.assertNotIn("baselineLogAssessment", projected["execution"])
+        self.assertTrue(server.baseline_log_checks.conflicting_delivery_directive(projected))
+        history_only = copy.deepcopy(projected)
+        for row in history_only["execution"]["checkResults"]["items"]:
+            if row["check_id"] == "experiment.maintenance-log-search":
+                row.update(route="notice", reason_category="superseded_check")
+        self.assertFalse(server.baseline_log_checks.conflicting_delivery_directive(history_only))
+        unrelated = copy.deepcopy(projected)
+        for check in unrelated["execution"]["result"]["verification"]:
+            if check.get("check_id") == "experiment.maintenance-log-search":
+                check["command"] = "python3 Tools/check_payments.py"
+        self.assertFalse(server.baseline_log_checks.conflicting_delivery_directive(unrelated))
+        before = server.git_status(self.repo)
+        with self.no_models(), self.assertRaisesRegex(server.WorkflowError, "全库日志扫描仍失败"):
+            server.stage_task(task_id, before["digest"], [self.code_path, self.own_log])
+        self.assertEqual(server.git_status(self.repo)["digest"], before["digest"])
+        current = server.get_task_state_copy(task_id)
+        self.assertEqual(current["verification"], original["verification"])
+        self.assertEqual(current["execution"]["result"], original["execution"]["result"])
+
     def test_invalid_own_log_remains_blocking_after_explicit_fixed_scanner_recheck(self):
         task_id, original = self.ready()
         self.write(self.own_log, self.log_text("CurrentExperiment owned log", invalid=True))

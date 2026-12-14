@@ -19,8 +19,8 @@ class CommitBusinessRepairReviewHandoffTests(unittest.TestCase):
         identity = self.failed(review_failure=True, bugfix=bugfix)
         actual_hold = server.hold_incomplete_execution
 
-        def hold_before_review(task, result, snapshot, paths, bugfix_active):
-            self.assertFalse(actual_hold(task, result, snapshot, paths, bugfix_active))
+        def hold_before_review(task, result, snapshot, paths, bugfix_active, **routing):
+            self.assertFalse(actual_hold(task, result, snapshot, paths, bugfix_active, **routing))
             # Preserve a historical derived gate after the implementation has
             # returned genuine fresh evidence. No model or Review pass is added.
             task["execution"].update(status="needs_attention", phase="implementation",
@@ -35,7 +35,13 @@ class CommitBusinessRepairReviewHandoffTests(unittest.TestCase):
         with mock.patch.object(server, "hold_incomplete_execution", side_effect=hold_before_review):
             task, calls = self.repair(identity, implementation=implemented)
         self.assertEqual([row["phase"] for row in calls["calls"]], ["execution"])
-        self.assertEqual(task["execution"]["commitBusinessRepair"]["status"], "pending")
+        execution = task["execution"]
+        # The worker also captures fixture exceptions. Verify this is the intended
+        # implementation pause before exercising the review-only retry path.
+        self.assertEqual((execution["status"], execution["phase"]), ("needs_attention", "implementation"),
+                         execution.get("error"))
+        self.assertEqual(execution["completionBlockers"], ["历史维护观察尚不可用"])
+        self.assertEqual(execution["commitBusinessRepair"]["status"], "pending")
         server.TASKS[identity]["execution"].update(
             reviewInputDigest=server.git_status(self.repo)["digest"], reviewThreadId="old-review-session")
         server.TASKS[identity]["sessions"]["review"] = "old-review-session"

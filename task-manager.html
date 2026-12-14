@@ -104,6 +104,31 @@
       <div class="dialog-footer"><button type="button" data-close-dialog="progress-dialog">取消</button><button id="progress-save" class="primary" type="submit">保存进度</button></div>
     </form>
   </dialog>
+  <dialog id="share-dialog" class="share-dialog progress-dialog" aria-labelledby="share-title">
+    <form id="share-form">
+      <div class="dialog-heading"><h2 id="share-title">核对共同交付</h2><button class="icon-button" type="button" data-close-dialog="share-dialog" aria-label="关闭共同交付">×</button></div>
+      <p id="share-target" class="small-copy"></p>
+      <label class="field">同版本的直接关联任务<select id="share-source"></select></label>
+      <div id="share-preview" aria-live="polite"></div>
+      <label class="field">覆盖范围<textarea id="share-scope" maxlength="4000" rows="2" placeholder="适用人群、触发条件、预期及排除项"></textarea></label>
+      <label class="field">确认人<input id="share-actor" maxlength="120" required></label>
+      <label class="field">核对依据<textarea id="share-evidence" maxlength="2000" rows="2" required placeholder="材料版本、代码或核验记录及理由"></textarea></label>
+      <label class="field">本次操作<select id="share-action">
+        <option value="proposed">保存为待确认，等待核对后再派发</option>
+        <option value="confirmed">确认完整覆盖，等待单独验收</option>
+        <option value="partial">仅确认部分覆盖</option>
+        <option value="accept">用已批准的匹配证据核验本需求</option>
+        <option value="revoked">撤销共同交付，保留历史记录</option>
+      </select></label>
+      <div id="share-remaining" hidden>
+        <label class="field">剩余范围<textarea id="share-gaps" rows="2" maxlength="4000" placeholder="逐项列出未覆盖的规则"></textarea></label>
+        <label><input type="checkbox" id="share-dispatch">已加入托管队列时，允许总监只派发上述剩余工作</label>
+      </div>
+      <p class="muted small-copy">确认共同实现不会代替原任务验收。核验只使用上次确认的范围。撤销后原托管队列仍有效。</p>
+      <p id="share-error" class="inline-error" role="alert" hidden></p>
+      <div class="dialog-footer"><button type="button" data-close-dialog="share-dialog">取消</button><button class="primary" type="submit" id="share-save">保存核对结果</button></div>
+    </form>
+  </dialog>
   <dialog id="analysis-dialog" class="analysis-dialog" aria-labelledby="analysis-dialog-title">
     <div class="dialog-heading"><div><p class="eyebrow">版本需求与 PRD 分析</p><h2 id="analysis-dialog-title">版本分析</h2></div><button class="icon-button" type="button" data-close-dialog="analysis-dialog" aria-label="关闭版本分析">×</button></div>
     <p class="muted small-copy">分析本地已导入的完整版本范围，包含所有人员的需求。报告仅提供建议；关闭窗口不会取消正在进行的分析。</p>

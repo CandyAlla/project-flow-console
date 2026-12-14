@@ -53,7 +53,7 @@ class PlanningCodeContextTests(unittest.TestCase):
     def test_legacy_followup_starts_fresh_with_user_evidence_and_pinned_baseline(self):
         task_id, task = self.selected_branch_task()
         task["discussion"]["messages"] = [{"note": "保留现行规则，仅调整 ID", "answers": {}}]
-        result = {"summary": "基线已关闭 DOWN", "questions": [], "blocking_issues": [],
+        result = {"summary": "基线已关闭 DOWN", "worktree_slug": "ad-id-only", "questions": [], "blocking_issues": [],
                   "technical_checks": [], "ready_for_plan": True}
         with mock.patch.object(server, "REPO_ROOT", self.repo), \
                 mock.patch.object(server, "shared_memory_context", return_value=""), \

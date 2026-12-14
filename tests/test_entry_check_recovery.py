@@ -46,7 +46,7 @@ class EntryCheckRecoveryTests(unittest.TestCase):
                 classify.assert_not_called()
                 self.assertEqual(standard.call_count, 0 if fast else 1)
                 self.assertEqual(quick.call_count, 1 if fast else 0)
-                self.assertEqual(review.call_count, 0 if fast else 1)
+                review.assert_called_once()
                 task = server.get_task_copy(task_id)
                 self.assertEqual((task["stage"], task["execution"]["status"]), ("verify", "complete"))
                 self.assertFalse(task["verification"]["approved"])
@@ -74,13 +74,18 @@ class EntryCheckRecoveryTests(unittest.TestCase):
         task_id = self.seed()
         task = server.TASKS[task_id]
         payload = self.payload(task_id, ())
-        payload["verification"] = [check for name in ("a", "b")
-                                   for check in (self.check(name, "passed"), self.check(name, "skipped"))]
+        payload["verification"] = [self.check(name, "passed") for name in ("a", "b")]
         result = server.merge_acceptance_fix_result({}, payload,
                     context=server.execution_verification_context(self.repo, task_id))
         for row in result["verification"]:
             if row["status"] == "passed":
                 row["verification_context"]["dependency_revision"] = "historical-source"
+        # Make the receipt stale before the next non-run arrives. Current
+        # passes deliberately take precedence over a same-round skip.
+        update = self.payload(task_id, ())
+        update["verification"] = [self.check(name, "skipped") for name in ("a", "b")]
+        result = server.merge_acceptance_fix_result(result, update,
+                    context=server.execution_verification_context(self.repo, task_id))
         task["execution"]["result"] = result
         server.hold_incomplete_execution(task, result, server.worktree_change_snapshot(self.repo), [], False)
         raw_rows = task["execution"]["checkResults"]["items"]

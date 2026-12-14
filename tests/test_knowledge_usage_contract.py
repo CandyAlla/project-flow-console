@@ -5,6 +5,11 @@ import json
 from pathlib import Path
 import unittest
 
+import challenge_review
+import collaboration_report
+import discussion_presentation
+import review_obligations
+import workflow_review_gate
 from codex_output import StructuredOutputError, parse_structured_output
 from knowledge_usage_schema import schema_for_usage
 from task_rules import schema_for_rules
@@ -112,6 +117,13 @@ class KnowledgeUsageContractTests(unittest.TestCase):
                 with self.subTest(stage=stage, enabled=enabled):
                     effective = schema_for_usage(original, enabled, review=stage == "review")
                     effective = schema_for_rules(effective, enabled=False, discussion=stage == "discussion")
+                    effective = collaboration_report.schema_for_report(effective)
+                    if stage == "discussion":
+                        effective = discussion_presentation.schema_for_discussion(effective, native=True)
+                    if stage == "review":
+                        effective = challenge_review.schema_for_review(effective, False)
+                        effective = review_obligations.schema_for_review(effective, None)
+                        effective = workflow_review_gate.schema_for_review(effective, checks_pending=False)
                     self.assert_native_strict(effective)
                     if stage != "source-read":
                         field = "knowledge_review" if stage == "review" else "knowledge_usage"
@@ -152,7 +164,9 @@ class KnowledgeUsageContractTests(unittest.TestCase):
                 new_case_schema = schema_for_usage(base, True)["properties"]["manual_cases"]["items"]
                 with self.assertRaises(StructuredOutputError):
                     parse_structured_output(json.dumps(old_case), new_case_schema)
-                new_case = {**old_case, "case_id": "android-adapter-device-detection"}
+                with self.assertRaises(StructuredOutputError):
+                    parse_structured_output(json.dumps({**old_case, "platforms": ["android"]}), new_case_schema)
+                new_case = {**old_case, "case_id": "android-adapter-device-detection", "platforms": ["android"]}
                 self.assertEqual(parse_structured_output(json.dumps(new_case), new_case_schema)[0], new_case)
 
     def test_runtime_contract_names_actual_evidence_and_authorization_boundaries(self) -> None:

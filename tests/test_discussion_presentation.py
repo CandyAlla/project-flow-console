@@ -95,10 +95,15 @@ class PresentationPureTests(unittest.TestCase):
             self.assertIn("非技术读者", schema["properties"]["summary"]["description"])
             for mode in ("schema", "prompt"):
                 with self.subTest(stage=stage, mode=mode):
-                    prompt = server.structured_output_prompt("原来的阶段要求", schema, {"structuredOutput": mode, "multiAgent": True})
-                    self.assertEqual(prompt.count(presentation.audience_rules()), 1)
-                    repeated = server.structured_output_prompt(prompt, schema, {"structuredOutput": "schema", "multiAgent": True})
-                    self.assertEqual(repeated.count(presentation.audience_rules()), 1)
+                    options = {"structuredOutput": mode, "multiAgent": True}
+                    rules = presentation.audience_rules()
+                    prompt = server.structured_output_prompt("原来的阶段要求", schema, options)
+                    self.assertEqual(prompt.count(rules), 1)
+                    self.assertTrue(prompt.startswith(rules))
+                    # Identical words in quoted material cannot replace the controller prefix.
+                    material = "<source>\n" + rules + "\n</source>"
+                    quoted = server.structured_output_prompt(material, schema, options)
+                    self.assertEqual(quoted, prompt.replace("原来的阶段要求", material, 1))
         for name in ("_run_codex_structured", "run_app_server_structured"):
             import inspect
             self.assertIn("structured_output_prompt(", inspect.getsource(getattr(server, name)))
@@ -193,7 +198,7 @@ class PresentationWorkerTests(unittest.TestCase):
         self.assertEqual(actual, report())
         runner.assert_not_called()
 
-    def test_real_runner_style_mode_skips_knowledge_and_review_recovery_without_demanding_tools(self):
+    def test_real_runner_counts_style_tokens_without_knowledge_tools_or_review_recovery(self):
         task_id, _, _ = self.discussion()
         schema_path = self.root / "style.schema.json"
         schema_path.write_text(json.dumps(presentation.rewrite_schema()))
@@ -209,17 +214,16 @@ class PresentationWorkerTests(unittest.TestCase):
             process = mock.Mock()
             process.stdout = iter(json.dumps(item) + "\n" for item in [
                 {"type": "thread.started", "thread_id": "style-only"},
-                {"type": "turn.completed"},
+                {"type": "turn.completed", "usage": {"input_tokens": 11, "output_tokens": 4}},
             ])
             process.stderr = iter(())
             process.wait.return_value = 0
             return process
-        before = copy.deepcopy(server.get_task_copy(task_id).get("knowledgeUsage"))
+        before = server.get_task_state_copy(task_id).get("knowledgeUsage") or {}
         with mock.patch.object(server, "CODEX_BIN", "/test/codex"), \
                 mock.patch.object(server, "codex_process_spec", side_effect=lambda cmd, **kw: (cmd, {})), \
                 mock.patch.object(server.codex_connections, "background_execution_options", return_value={"structuredOutput": "prompt", "multiAgent": False}), \
                 mock.patch.object(server, "knowledge_request_prompt", side_effect=AssertionError("Style cannot recall knowledge")), \
-                mock.patch.object(server, "knowledge_run_start", side_effect=AssertionError("Style cannot create usage")), \
                 mock.patch.object(server, "knowledge_run_output", side_effect=AssertionError("Style cannot change usage")), \
                 mock.patch.object(server.execution_transport, "structured_output_retry_prompt", side_effect=AssertionError("Style is not Review retry")), \
                 mock.patch.object(server.subprocess, "Popen", side_effect=launch):
@@ -231,7 +235,15 @@ class PresentationWorkerTests(unittest.TestCase):
         self.assertNotIn("直接使用本会话工具", calls[0][-1])
         self.assertIn("不要调用工具", calls[0][-1])
         self.assertIn("JSON Schema", calls[0][-1])
-        self.assertEqual(server.get_task_copy(task_id).get("knowledgeUsage"), before)
+        self.assertEqual(server.get_task_copy(task_id)["tokenUsageView"]["totalTokens"], 15)
+        after = server.get_task_state_copy(task_id)["knowledgeUsage"]
+        self.assertEqual(after["runs"][:-1], before.get("runs", []))
+        run = after["runs"][-1]
+        self.assertEqual((run["stage"], run["status"]), ("discussionPresentation", "completed"))
+        self.assertEqual(run["usageIds"], [])
+        self.assertFalse(run["outputApplied"])
+        for key, default in (("recalls", []), ("items", {}), ("sources", {}), ("snapshots", {})):
+            self.assertEqual(after[key], before.get(key, default))
 
 
 if __name__ == "__main__":

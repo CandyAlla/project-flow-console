@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import uuid
 
+import director_plan
 import supplemental_materials
 
 
@@ -15,7 +16,7 @@ def digest(value):
 
 
 def allowed(task):
-    return not ("directorDecisionPending" in task or task.get("directorRequirementId") or task.get("archivedAt") or
+    return not (director_plan.analysis_only(task) or "directorDecisionPending" in task or task.get("directorRequirementId") or task.get("archivedAt") or
                 (task.get("manualCompletion") or {}).get("at") or (task.get("git") or {}).get("committed"))
 
 
@@ -168,7 +169,7 @@ def _direct_material(task):
 def arm_direct(c, task):
     """Persist the user's intake choice; never infer this grant from old tasks."""
     if (not allowed(task) or task.get("stage") != "discuss"
-            or (task.get("intake") or {}).get("workflowMode") != "direct"):
+            or (task.get("intake") or {}).get("workflowMode") not in {"direct", "adaptive"}):
         raise c.WorkflowError("当前任务不能授权澄清后直接执行。")
     source = task.get("sourceRead") or {}
     try:
@@ -196,6 +197,17 @@ def _prepare_direct(c, task, rec):
     context = c.planning_code_context(task)
     c.require_current_discussion(task, evidence_basis)
     c.require_current_director_decision(task)
+    if director_plan.adaptive(task):
+        bound = (task.get("discussion") or {}).get("localPlanBasis")
+        if not director_plan.manual_sheet(task) or not bound or bound != c.director_local_plan_basis(task, context):
+            # Transfer this one-shot grant only to drafting. Approval and
+            # execution of a full plan are still separate user actions.
+            c.ensure_flow_action_allowed(task, "plan")
+            rec.update(status="full_plan", endedAt=c.now_iso())
+            arm_draft(c, task)
+            c.add_event(task, "需要人工签核或未证明改动局限于一个职责，改为完整方案，批准前不会实施。")
+            c.save_task_locked(task)
+            return False
     c.ensure_flow_action_allowed(task, "plan/direct")
     before = copy.deepcopy(task)
     try:
@@ -346,7 +358,7 @@ def poll(c):
 
 def validate_dispatched(c, task, job, claim):
     kind, grant_id, phase = claim
-    rec = task["manualContinuation"][kind]
+    rec = (task.get("manualContinuation") or {}).get(kind) or {}
     if not allowed(task) or rec.get("id") != grant_id or rec.get("status") != phase:
         raise c.WorkflowError("任务续接授权已失效。")
     if job == "plan":

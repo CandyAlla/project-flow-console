@@ -461,6 +461,8 @@ class CommitBusinessRepairTests(unittest.TestCase):
             path = self.repo / "Doc/repair-note.md"
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("Documentation only; no implementation\n")
+            # An unreported new file is mixed ownership, not a documentation-only delivery.
+            result.update(changed_files=["Doc/repair-note.md"], summary="仅补充返修说明。")
             return result
         task, calls = self.repair(identity, implementation=docs_only)
         self.assertEqual(task["stage"], "execute")

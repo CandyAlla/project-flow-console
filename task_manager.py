@@ -271,12 +271,15 @@ def _prepare(
 class Manager:
     """A small SQLite sidecar. Each write transaction is bounded local work."""
 
-    def __init__(self, root: Path | str) -> None:
+    def __init__(self, root: Path | str, *, read_only: bool = False) -> None:
         self.root = Path(root).expanduser().resolve(strict=False)
         if not enabled(self.root):
             raise ManagerError("个人版本管理器尚未启用。", 403)
-        self.root.mkdir(parents=True, exist_ok=True)
         self.database = self.root / "manager.sqlite3"
+        self.read_only = read_only
+        if read_only:
+            return
+        self.root.mkdir(parents=True, exist_ok=True)
         with self._connection() as connection:
             connection.executescript("""
                 CREATE TABLE IF NOT EXISTS revisions (
@@ -308,6 +311,14 @@ class Manager:
                     status TEXT NOT NULL, note TEXT NOT NULL DEFAULT '',
                     evidence TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS shared_deliveries (
+                    revision INTEGER PRIMARY KEY,
+                    requirement_id TEXT NOT NULL REFERENCES requirements(id),
+                    project_id TEXT NOT NULL,
+                    task_id TEXT NOT NULL, record TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS shared_delivery_latest
+                    ON shared_deliveries(project_id,requirement_id,revision);
                 CREATE TABLE IF NOT EXISTS changes (
                     id TEXT PRIMARY KEY, source_id TEXT NOT NULL REFERENCES sources(id),
                     project_id TEXT NOT NULL, kind TEXT NOT NULL,
@@ -325,7 +336,8 @@ class Manager:
     def _connection(self) -> Iterator[sqlite3.Connection]:
         connection = None
         try:
-            connection = sqlite3.connect(self.database, timeout=2, isolation_level=None)
+            target = self.database.as_uri() + "?mode=ro" if self.read_only else self.database
+            connection = sqlite3.connect(target, timeout=2, isolation_level=None, uri=self.read_only)
             connection.row_factory = sqlite3.Row
             connection.execute("PRAGMA foreign_keys = ON")
             yield connection
@@ -428,6 +440,15 @@ class Manager:
                     "SELECT version,status FROM version_prefs WHERE project_id=?", (project_id,)
                 )
             }
+            if connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='shared_deliveries'").fetchone():
+                records = {row["requirement_id"]: {**json.loads(row["record"]), "revision": row["revision"]}
+                           for row in connection.execute(
+                    """SELECT requirement_id, record, revision FROM shared_deliveries WHERE revision IN
+                       (SELECT max(revision) FROM shared_deliveries WHERE project_id=? GROUP BY requirement_id)""",
+                    (project_id,))}
+                for item in requirements:
+                    if item["id"] in records:
+                        item["sharedDelivery"] = records[item["id"]]
             return {
                 "ok": True, "projectId": project_id, "revision": self._revision(connection, project_id),
                 "sources": sources, "requirements": requirements,
@@ -674,6 +695,11 @@ class Manager:
             if requirement["project_id"] != project_id:
                 raise ManagerError("只能关联该需求所属项目的任务。")
             if task_id:
+                relation = connection.execute(
+                    "SELECT record FROM shared_deliveries WHERE project_id=? AND requirement_id=? ORDER BY revision DESC LIMIT 1",
+                    (project_id, requirement_id)).fetchone()
+                if relation and json.loads(relation["record"])["status"] != "revoked":
+                    raise ManagerError("请先核对并撤销共同交付关系，再改为直接关联。", 409)
                 existing = connection.execute(
                     "SELECT requirement_id FROM bindings WHERE project_id=? AND task_id=?", (project_id, task_id)
                 ).fetchone()

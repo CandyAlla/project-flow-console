@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import io
 import json
 from pathlib import Path
@@ -23,8 +24,12 @@ class C210CompoundChecksTests(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory(prefix="pfc-c210-test-")
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name).resolve()
-        self.file = self.root / "source.txt"
-        self.file.write_text("reviewed source")
+        self.file = self.root / "Source.cs"
+        self.file.write_text("class Source {}\n")
+        self.task_log = self.root / "Doc/logs/current.md"
+        self.task_log.parent.mkdir(parents=True)
+        self.task_log.write_text("# Current task\n")
+        (self.task_log.parent / "old.md").write_text("# Historical metadata error\n")
         for args in (("init", "-q"), ("config", "user.name", "Fixture"),
                      ("config", "user.email", "fixture@example.invalid"),
                      ("add", "."), ("commit", "-qm", "initial"), ("tag", "history")):
@@ -48,12 +53,21 @@ class C210CompoundChecksTests(unittest.TestCase):
                      "worktree": {"path": str(self.root)}, "execution": {"result": self.result},
                      "knowledgeUsage": {"runs": [{"id": "supporting-run", "status": "completed",
                          "outputApplied": True, "cwd": str(self.root)}]}}
+        fingerprints = {
+            path.relative_to(self.root).as_posix(): hashlib.sha256(
+                str(path.stat().st_mode).encode("ascii") + path.read_bytes()).hexdigest()
+            for path in (self.file, self.task_log)
+        }
+        self.task["execution"].update(taskChangedFiles=list(fingerprints),
+                                      taskChangedFileFingerprints=fingerprints)
         self.observation = {"files": {str(self.file): [baseline._sha(self.file.read_bytes()), self.file.stat().st_mode]},
                             "refs": {"history": self.head}, "source_exclusions": [],
                             "log_inputs_revision": baseline._log_inputs_revision(self.root),
                             "source_revision": {"source_revision": baseline._fresh_source(self.root, [])},
                             "observed": {"companion_status": "passed", "log_status": "failed"}}
-        self.log = {"affected_paths": ["Doc/logs/old.md"], "errors": ["old metadata error"]}
+        self.log = {"task_id": baseline.TASK_ID, "basis": dict(self.context),
+                    "task_code_paths": ["Source.cs"], "task_log_paths": ["Doc/logs/current.md"],
+                    "affected_paths": ["Doc/logs/old.md"], "errors": ["old metadata error"]}
         self.patch(baseline.task_rules, "view", return_value={"checks": self.rules})
         self.patch(baseline.task_rules, "validate_binding", return_value=[])
         self.patch(baseline.task_rules, "current_digest", return_value="rules")
@@ -138,7 +152,7 @@ class C210CompoundChecksTests(unittest.TestCase):
 
     def test_scoped_business_receipt_requires_the_current_approved_plan(self):
         rule = self.rules[0]
-        paths = ["source.txt"]
+        paths = ["Source.cs"]
         rule["input_dependencies"] = {"complete": True, "paths": paths}
         declaration = check_dependencies.declaration_digest(paths)
         revision = check_dependencies.fingerprint(self.root, paths)
@@ -250,6 +264,18 @@ class C210CompoundChecksTests(unittest.TestCase):
         self.task["knowledgeUsage"]["runs"][0]["status"] = "failed"
         self.assertFalse(baseline.current_task_matches(self.task, assessment))
 
+    def test_notice_expires_if_ownership_changes_or_historical_log_is_touched(self):
+        assessment = self.classify()
+        self.assertTrue(baseline.current_task_matches(self.task, assessment))
+        for change in ({"taskMixedChangedFiles": ["Source.cs"]},
+                       {"taskMixedChangedFiles": ["Doc/logs/current.md"]},
+                       {"roundChangedFiles": ["Doc/logs/old.md"]}):
+            with self.subTest(change=change):
+                task = copy.deepcopy(self.task)
+                task["execution"].update(change)
+                self.assertFalse(baseline.logs.current_task_matches(task, assessment["log_assessment"]))
+                self.assertFalse(baseline.current_task_matches(task, assessment))
+
     def test_new_failed_business_check_or_changed_user_scope_invalidates(self):
         assessment = self.classify()
         self.result["verification"].append({**self.result["verification"][1], "status": "failed"})
@@ -267,7 +293,7 @@ class C210CompoundChecksTests(unittest.TestCase):
         self.file.write_text("changed source")
         self.assertFalse(baseline._inputs_match(self.observation, self.root))
         self.file.unlink()
-        target = self.root / "elsewhere.txt"; target.write_text("reviewed source")
+        target = self.root / "elsewhere.txt"; target.write_text("class Source {}\n")
         self.file.symlink_to(target)
         self.assertFalse(baseline._inputs_match(self.observation, self.root))
 

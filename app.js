@@ -36,6 +36,7 @@
   const defaultUi = {
     taskId: "",
     managerRequirementId: "",
+    deliveryDraft: "",
     managerCreatedTaskId: "",
     managerBindingPending: null,
     taskFilter: "all",
@@ -47,6 +48,9 @@
     viewStage: "input",
     intakeMode: "new",
     workflowMode: "standard",
+    requirePlanApproval: false,
+    intakeChosen: false,
+    processExpanded: false,
     deliveryKind: "implementation",
     acceptanceMode: "manual_before_commit",
     acceptancePlatforms: ["android", "ios"],
@@ -88,6 +92,7 @@
     codexAppConnectionMode: "",
     checks: [],
     verificationRevision: 0,
+    verificationBasis: "",
     verificationCaseKeys: [],
     verificationNote: "",
     commitMessage: "",
@@ -107,6 +112,8 @@
   let hubView = "project";
   let hubSection = "projects";
   let hubTasks = [];
+  let hubInbox = null;
+  let inboxCategory = "mine";
   let hubKnowledge = [];
   let hubKnowledgeFilter = "all";
   let hubKnowledgeCategory = "cross-project";
@@ -321,11 +328,11 @@
 
   const taskViewKeys = [
     "answerPublication", "tokenUsageOpen", "tokenBudgetDraft",
-    "planReviewLocal", "autoDraftAtIntake",
-    "managerRequirementId", "managerCreatedTaskId", "managerBindingPending",
+    "planReviewLocal", "autoDraftAtIntake", "requirePlanApproval", "intakeChosen", "processExpanded",
+    "managerRequirementId", "managerCreatedTaskId", "managerBindingPending", "deliveryDraft",
     "module", "viewStage", "knowledgeFilter", "knowledgeScopeFilter", "intakeMode", "workflowMode", "deliveryKind", "acceptanceMode", "acceptancePlatforms", "deviceAcceptanceDraft", "deviceReviewNotes", "deviceBugfixOpen", "sourceType", "title", "sourceUrl", "sourceReader", "attachmentPolicy", "sourceText", "sourceFileName", "baseBranch",
     "existingDocumentPath", "existingRequirementSource", "existingDocumentText", "existingWorktreePath", "worktreeSelectionPath", "existingPlanFileName",
-    "answers", "customAnswers", "discussionNote", "planView", "agentMemoryOpen", "handoffTimingOpen", "knowledgeUsageOpen", "knowledgeUsageNotes", "executionMode", "executionBlockerNote", "executionRecoveryChoice", "executionRecoveryRevision", "executionRecoveryChoiceChanged", "codexAppConnectionMode", "checks", "verificationRevision", "verificationCaseKeys", "verificationNote", "commitMessage", "commitConfirmed", "commitSelectedPaths", "bugfixDescription", "askQuestion"
+    "answers", "customAnswers", "discussionNote", "planView", "agentMemoryOpen", "handoffTimingOpen", "knowledgeUsageOpen", "knowledgeUsageNotes", "executionMode", "executionBlockerNote", "executionRecoveryChoice", "executionRecoveryRevision", "executionRecoveryChoiceChanged", "codexAppConnectionMode", "checks", "verificationRevision", "verificationBasis", "verificationCaseKeys", "verificationNote", "commitMessage", "commitConfirmed", "commitSelectedPaths", "bugfixDescription", "askQuestion"
   ];
 
   function taskViewSnapshot(source) {
@@ -360,7 +367,8 @@
     // A restored task view is not a new-task draft while its task is loading.
     // Navigation can render or switch projects before that request completes.
     if (!task && ui.taskId) return;
-    const viewKey = task?.id || (ui.managerRequirementId ? `__manager_new__:${ui.managerRequirementId}` : "__new__");
+    const viewKey = task?.id || (ui.managerRequirementId ? `__manager_new__:${ui.managerRequirementId}`
+      : ui.deliveryDraft ? `__delivery__:${ui.deliveryDraft}` : "__new__");
     ui.taskViews ||= {};
     ui.taskViews[viewKey] = taskViewSnapshot(ui);
     localStorage.setItem(uiStorageKey(), JSON.stringify(ui));
@@ -370,7 +378,7 @@
     const taskViews = ui.taskViews || {};
     const taskFilter = ui.taskFilter || "all";
     const showArchived = Boolean(ui.showArchived);
-    const isNew = taskId === "__new__" || taskId.startsWith("__manager_new__:");
+    const isNew = taskId === "__new__" || taskId.startsWith("__manager_new__:") || taskId.startsWith("__delivery__:");
     const stored = taskViews[taskId] || (isNew ? fallback : {
       workflowMode: task?.intake?.workflowMode || "standard",
       executionMode: task?.execution?.flowMode || task?.execution?.defaultMode || "fast",
@@ -380,7 +388,8 @@
     ui = {
       ...structuredClone(defaultUi),
       ...stored,
-      taskId: taskId === "__new__" || managerRequirementId ? "" : taskId,
+      taskId: isNew ? "" : taskId,
+      deliveryDraft: isNew ? (stored.deliveryDraft || "") : "",
       managerRequirementId,
       taskFilter,
       showArchived,
@@ -501,6 +510,7 @@
       const payload = await response.json();
       if (!payload?.projects || !payload.token) return false;
       hubMode = true;
+      hubInbox = payload.deliveryConsole ? (hubInbox || { groups: [] }) : null;
       hubToken = payload.token;
       token = hubToken;
       hubProjects = payload.projects;
@@ -569,6 +579,25 @@
     return "等待操作";
   }
 
+  function deliveryInboxHTML() {
+    const categories = [["mine","我能处理"],["external","等待外部"],["automatic","自动处理中"],["exception","异常"]];
+    const groups = hubInbox.groups || [];
+    const rows = groups.filter(group => group.category === inboxCategory);
+    const filters = categories.map(([key,label]) => `<button type="button" data-queue-category="${key}" aria-pressed="${key === inboxCategory}" class="hub-tab ${key === inboxCategory ? "active" : ""}">${label} · ${groups.filter(g => g.category === key).length}</button>`).join("");
+    const listing = rows.map(group => {
+      const detail = "/delivery?" + new URLSearchParams({project:group.projectId, task:group.id});
+      const members = group.members.map(item => `<button type="button" class="small" data-hub-task="${escapeHTML(item.id)}" data-project-id="${escapeHTML(group.projectId)}">${escapeHTML(item.title || item.id)}</button>`).join("");
+      const schedule = group.scheduledAt ? " · 预约 " + formatDateTime(group.scheduledAt) : "";
+      return `<article><div><small>${escapeHTML([group.projectName, group.version, group.owner].filter(Boolean).join(" / ") + schedule)}</small>
+        <strong>${escapeHTML(group.reason)}</strong>${(group.pendingDecision?.questions || []).map(q => `<p>${escapeHTML(q)}</p>`).join("")}
+        <div class="inbox-members">${members}</div></div>
+        <div><small>${escapeHTML(formatDateTime(group.updatedAt))}</small><a href="${escapeHTML(detail)}">核对交付 →</a></div></article>`;
+    }).join("");
+    const status = hubInbox.stale ? "读取失败，以下为上次摘要" : hubInbox.readAt ? "本机快照 · " + formatDateTime(hubInbox.readAt) : "正在读取本地任务";
+    return `<section class="hub-inbox"><header><h3>跨项目待办</h3><small>${escapeHTML(status)}</small><a href="/delivery">版本交付清单 →</a></header>
+      <div class="inbox-filters">${filters}</div>${listing || '<p class="task-empty">该分类暂无待办</p>'}</section>`;
+  }
+
   function renderHubWorkspace() {
     if (!hubMode || hubView !== "home") return;
     const totals = hubProjects.reduce((result, project) => {
@@ -603,7 +632,7 @@
             <div class="project-card-path"><span>本地目录</span><div><code title="${escapeHTML(project.repoRoot)}">${escapeHTML(project.repoRoot)}</code><button class="small" type="button" data-hub-open-local="${escapeHTML(project.id)}">打开目录</button></div></div>
           </div>
           <div class="project-card-counts"><div><strong>${counts.active || 0}</strong><span>活动</span></div><div><strong>${Number(counts.running || 0) + Number(counts.queued || 0)}</strong><span>运行 / 排队</span></div><div><strong>${counts.attention || 0}</strong><span>待处理</span></div><div><strong>${counts.pendingTesting || 0}</strong><span>待测试</span></div><div><strong>${counts.done || 0}</strong><span>完成</span></div></div>
-          <div class="project-card-actions">${project.knowledgeVersionSelection !== false ? `<button class="small" type="button" data-hub-version="${escapeHTML(project.id)}">选择版本</button>` : ""}<button class="small" type="button" data-hub-config="${escapeHTML(project.id)}">配置</button><button class="small" type="button" data-hub-project="${escapeHTML(project.id)}">进入项目</button><button class="small primary" type="button" data-hub-new-task="${escapeHTML(project.id)}">新建需求</button></div>
+          <div class="project-card-actions">${typeof hubInbox !== "undefined" && hubInbox ? `<a class="small" href="/delivery?project=${encodeURIComponent(project.id)}">版本交付</a>` : ""}${project.knowledgeVersionSelection !== false ? `<button class="small" type="button" data-hub-version="${escapeHTML(project.id)}">选择版本</button>` : ""}<button class="small" type="button" data-hub-config="${escapeHTML(project.id)}">配置</button><button class="small" type="button" data-hub-project="${escapeHTML(project.id)}">进入项目</button><button class="small primary" type="button" data-hub-new-task="${escapeHTML(project.id)}">新建需求</button></div>
         </article>`;
       }).join("")}</div>${errorList}`;
     } else if (hubDataLoading) {
@@ -620,7 +649,7 @@
         ? `<div class="knowledge-grid">${visible.map((item) => renderKnowledgeCandidate(item, true, true)).join("")}</div>`
         : '<p class="task-empty">当前分类与状态下没有经验。可切换状态，或从已完成任务提炼、从文件导入。</p>'}${errorList}`;
     }
-    hubDashboardEl.innerHTML = `<div class="hub-dashboard-shell"><div class="hub-dashboard-head"><div><p class="eyebrow">Project Hub</p><h2>所有项目</h2><p>切换项目只改变当前查看内容；后台任务继续在各自 Worker、Profile、Git 仓库和任务记忆中运行。</p></div><button class="primary" type="button" data-hub-add-project>＋ 添加项目</button></div><div class="hub-tabs">${tabs}</div><div class="hub-dashboard-body">${summary}${decisionInboxHTML(hubTasks, true)}${content}</div></div>`;
+    hubDashboardEl.innerHTML = `<div class="hub-dashboard-shell"><div class="hub-dashboard-head"><div><p class="eyebrow">Project Hub</p><h2>所有项目</h2><p>切换项目只改变当前查看内容；后台任务继续在各自 Worker、Profile、Git 仓库和任务记忆中运行。</p></div><button class="primary" type="button" data-hub-add-project>＋ 添加项目</button></div><div class="hub-tabs">${tabs}</div><div class="hub-dashboard-body">${summary}${typeof hubInbox !== "undefined" && hubInbox ? deliveryInboxHTML() : decisionInboxHTML(hubTasks, true)}${content}</div></div>`;
     attachKnowledgeHandlers(hubDashboardEl, true);
   }
 
@@ -631,14 +660,16 @@
       renderHubWorkspace();
     }
     try {
-      const result = await api(section === "tasks" ? "/api/hub/tasks" : "/api/hub/knowledge");
+      const result = await api(section === "tasks" ? (hubInbox ? "/api/hub/inbox" : "/api/hub/tasks") : "/api/hub/knowledge");
       if (section === "tasks") {
+        if (hubInbox) hubInbox = result;
         hubTasks = result.tasks || [];
         observeTaskSummaryChanges(hubTasks, { notify, projectId: "hub" });
       }
       else hubKnowledge = result.candidates || [];
       hubErrors = result.errors || hubErrors;
     } catch (error) {
+      if (section === "tasks" && hubInbox) hubInbox.stale = true;
       showToast(error.message, true);
     } finally {
       if (render) {
@@ -661,6 +692,12 @@
   }
 
   async function handleHubDashboardClick(event) {
+    const category = event.target.closest("[data-queue-category]");
+    if (category) {
+      inboxCategory = category.dataset.queueCategory;
+      renderHubWorkspace();
+      return;
+    }
     const section = event.target.closest("[data-hub-section]");
     if (section) {
       hubSection = section.dataset.hubSection;
@@ -1581,6 +1618,7 @@
 
   function setTask(next, followStage = true) {
     const managerRequirementId = ui.managerRequirementId;
+    const deliveryDraft = ui.deliveryDraft;
     const changingTask = next?.id !== task?.id;
     const hasStoredView = Boolean(next?.id && ui.taskViews?.[next.id]);
     const draftFallback = !task && next ? taskViewSnapshot(ui) : { viewStage: next?.stage || "input" };
@@ -1609,7 +1647,7 @@
       if (requestedIndex > activeIndex && activeIndex >= 0) ui.viewStage = activeStage;
     }
     if (next) upsertTaskSummary(next);
-    if (next?.id && managerRequirementId) {
+    if (next?.id && (managerRequirementId || deliveryDraft)) {
       const projectId = currentProjectId || health?.project?.id;
       window.history.replaceState(null, "", `/?project=${encodeURIComponent(projectId)}&task=${encodeURIComponent(next.id)}`);
     }
@@ -1866,6 +1904,12 @@
 
   function parseTaskLink(search) {
     const params = new URLSearchParams(search);
+    if (params.has("deliveryDraft")) {
+      if (params.getAll("project").length !== 1 || params.getAll("deliveryDraft").length !== 1
+        || params.has("task") || params.has("newRequirement") || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(params.get("project"))
+        || !/^[a-f0-9]{32}$/.test(params.get("deliveryDraft"))) throw new Error("成果草稿链接无效。");
+      return { projectId:params.get("project"), deliveryId:params.get("deliveryDraft") };
+    }
     if (!params.has("project") && !params.has("task") && !params.has("newRequirement")) return null;
     const projects = params.getAll("project"), tasks = params.getAll("task"), requirements = params.getAll("newRequirement");
     if (projects.length !== 1 || tasks.length + requirements.length !== 1
@@ -1908,7 +1952,8 @@
   }
 
   function activateManagerRequirementDraft(requirement) {
-    const previousKey = task?.id || ui.taskId || (ui.managerRequirementId ? `__manager_new__:${ui.managerRequirementId}` : "__new__");
+    const previousKey = task?.id || ui.taskId || (ui.managerRequirementId ? `__manager_new__:${ui.managerRequirementId}`
+      : ui.deliveryDraft ? `__delivery__:${ui.deliveryDraft}` : "__new__");
     ui.taskViews ||= {};
     ui.taskViews[previousKey] = taskViewSnapshot(ui);
     task = null;
@@ -2051,14 +2096,23 @@
     document.title = "任务链接未打开 · DevConductor";
   }
 
-  async function bootProject(preferredTaskId = "", expectedProjectId = "", navigationScope = null, requirementId = "") {
+  async function readDeliveryDraft(project, id) {
+    const response = await fetch("/api/delivery/draft?" + new URLSearchParams({project,id}), {
+      cache: "no-store", headers: {"X-Requirement-Flow-Token": hubMode ? hubToken : token}
+    });
+    const result = await response.json();
+    if (!response.ok || result.draft?.id !== id) throw new Error(result.error || "成果待办已变化，请重新核对。");
+    return result.draft;
+  }
+
+  async function bootProject(preferredTaskId = "", expectedProjectId = "", navigationScope = null, requirementId = "", deliveryId = "") {
     const startingView = ui, startingTask = task;
     const startingTaskSelectionVersion = taskSelectionVersion;
     const isCurrent = () => {
       const current = taskSelectionVersion === startingTaskSelectionVersion && (!navigationScope || (
         currentProjectId === navigationScope.projectId
         && projectSelectionVersion === navigationScope.selectionVersion
-        && (!requirementId || (ui === startingView && task === startingTask))
+        && (!(requirementId || deliveryId) || (ui === startingView && task === startingTask))
       ));
       if (!current && navigationScope) navigationScope.cancelled = true;
       return current;
@@ -2077,20 +2131,41 @@
         return fail("该任务属于其他项目，请从对应的本地项目服务打开。");
       }
       applyHealth(nextHealth);
+      const referral = deliveryId ? await readDeliveryDraft(expectedProjectId, deliveryId) : null;
+      if (referral?.requirement) requirementId = referral.requirement;
       const requirement = requirementId ? await readManagerRequirement({ projectId: expectedProjectId || nextHealth?.project?.id, requirementId }) : null;
       if (!isCurrent()) return false;
       const metadata = Promise.allSettled([
         refreshProjectBranches(isCurrent), refreshProjectWorktrees(isCurrent), refreshTaskSummaries({ isCurrent })
       ]);
       const taskId = preferredTaskId || ui.taskId;
-      if (!taskId || requirement) {
+      if (!taskId || requirement || referral) {
         await metadata;
         if (!isCurrent()) return false;
       } else {
         metadata.then(() => { if (isCurrent()) renderShell(); });
       }
-      if (!preferredTaskId && !requirementId && ui.module === "knowledge-center") await refreshKnowledgeCenter();
+      if (!preferredTaskId && !requirementId && !deliveryId && ui.module === "knowledge-center") await refreshKnowledgeCenter();
       if (!isCurrent()) return false;
+      if (referral) {
+        const key = requirement ? `__manager_new__:${requirement.id}` : `__delivery__:${referral.id}`;
+        if (ui.taskViews?.[key] && ui.taskViews[key].deliveryDraft !== referral.id)
+          return fail("该需求已有草稿，已保留原内容。请从我的版本任务打开原草稿核对。");
+        const text = [referral.goal, referral.expected, requirement?.prdUrl, referral.note,
+          "起点 " + referral.base, "已有成果 " + referral.commit, "目标分支 " + referral.branch,
+          "先核对已有成果与缺失检查。保留原审查、验收和提交授权要求。"].filter(Boolean).join("\n");
+        saveUi();
+        task = null;
+        const linked = referral.tree && referral.tree !== nextHealth?.paths?.repo;
+        activateTaskView(key, { deliveryDraft: referral.id, title: referral.goal.slice(0, 100), sourceText:text,
+          sourceType:"paste", workflowMode:"standard", intakeChosen:true, baseBranch:referral.branch,
+          intakeMode:linked ? "existing_requirement" : "new", existingRequirementSource:"paste",
+          existingDocumentText:text, existingWorktreePath:linked ? referral.tree : "" });
+        ui.module = "flow";
+        ui.viewStage = "input";
+        saveUi();
+        return true;
+      }
       if (requirement) {
         if (busy) return fail("任务页正在处理操作，请稍后重试。");
         activateManagerRequirementDraft(requirement);
@@ -2127,7 +2202,7 @@
       return true;
     } catch (error) {
       if (!isCurrent()) return false;
-      if (preferredTaskId || requirementId) return fail(`无法连接任务服务：${error.message}。请检查本地服务后重试。`);
+      if (preferredTaskId || requirementId || deliveryId) return fail(error.message || "无法连接任务服务。");
       health = { ok: false, warnings: ["无法连接本地服务。请使用 start.command 启动，不要直接双击 index.html。"] };
       setServiceState("disconnected", "本地服务未连接");
       return false;
@@ -2159,6 +2234,15 @@
       hubView = "project";
       renderProjectRail();
     }
+    if (hubMode && !target && currentProjectId && typeof hubInbox !== "undefined" && hubInbox) {
+      health = null;
+      setServiceState("ready", "Project Hub 已连接");
+      hubView = "home";
+      render();
+      loadHubSection("tasks");
+      schedulePoll();
+      return;
+    }
     if (hubMode && !currentProjectId) {
       hubView = "home";
       health = { ok: true, warnings: ["Project Hub 中还没有项目。"] };
@@ -2173,7 +2257,7 @@
     }
     const scope = { projectId: currentProjectId, selectionVersion: projectSelectionVersion };
     const ready = target
-      ? await bootProject(target.taskId || "", target.projectId, scope, target.requirementId || "")
+      ? await bootProject(target.taskId || "", target.projectId, scope, target.requirementId || "", target.deliveryId || "")
       : await bootProject("", "", scope);
     if (scope.cancelled || currentProjectId !== scope.projectId || projectSelectionVersion !== scope.selectionVersion) return;
     if (target && !ready) {
@@ -2295,7 +2379,7 @@
   }
 
   function renderManualContinuation() {
-    if (!task || task.archivedAt || task.directorRequirementId || task.manualCompletion?.at || task.git?.committed) return "";
+    if (!task || task.archivedAt || task.directorRequirementId || task.manualCompletion?.at || task.git?.committed || task.intake?.workflowMode === "analysis") return "";
     const direct = task.manualContinuation?.direct;
     const directHandoff = direct?.status === "handed_off" && task.manualContinuation?.execute?.origin === "direct";
     const directRecord = directHandoff ? task.manualContinuation.execute : direct;
@@ -2304,6 +2388,7 @@
       const status = pending ? "已开启" : directRecord.status === "revoked" ? "已取消" : "需处理";
       const message = !pending ? "自动开始执行已暂停，可核对当前状态后使用下方流程继续。"
         : directHandoff ? "澄清已完成，正在自动准备工作树，随后开始修改并完成独立 Review。"
+          : task.intake?.workflowMode === "adaptive" ? "澄清后按范围和检查证据选择执行单或完整方案。完整方案需要先批准。"
           : "澄清中有问题会等待回答；全部解决后自动准备工作树，开始修改并完成独立 Review。";
       return `<section class="section"><h3>${status} · 直接执行</h3><p>${message} 保留所选验收流程，提交仍需单独授权。</p>${directRecord.error ? `<p role="alert">${escapeHTML(directRecord.error)}</p>` : ""}${pending ? `<button type="button" id="manualContinuationGrant" data-kind="${directHandoff ? "execute" : "direct"}" data-enabled="false">取消自动开始执行</button>` : ""}</section>`;
     }
@@ -2582,14 +2667,27 @@
       return;
     }
     const managerBindingNotice = ui.managerBindingPending ? renderManagerBindingNotice() : "";
+    const unifiedTask = Boolean(task?.nextActionView && !askActive && !knowledgeCenterActive && !readOnlyStageView);
+    if (unifiedTask && task.intake?.workflowMode === "analysis" && stageId === "discuss" && !hasSourceReadStep()) {
+      stageTitleEl.textContent = "只读分析";
+      stageDescriptionEl.textContent = "核对现有行为、依据与影响，可继续补充问题。";
+    }
     stageContentEl.innerHTML = `<div id="taskDetailNotice">${taskDetailNotice()}</div>` + managerBindingNotice + renderDecisionImpact() + (knowledgeCenterActive
       ? stageView
       : (() => {
-        const settings = !readOnlyStageView && !askActive ? renderAcceptanceModeControl() + renderCommitAuthorization()
+        const settings = !readOnlyStageView && !askActive && task?.intake?.workflowMode !== "analysis" ? renderAcceptanceModeControl() + renderCommitAuthorization()
           + (health?.features?.manualContinuation ? renderManualContinuation() : "")
           + (health?.capabilities?.deviceAcceptanceResultRecheck === true && ["bugfix", "knowledge"].includes(stageId) ? renderDeviceResultRecheck() : "") : "";
         const progress = !askActive && !detailPending && ["execute", "verify", "commit", "bugfix"].includes(stageId) ? renderTaskProgress() : "";
         const background = `${renderTaskTokenUsage()}${renderAgentMemory()}${detailPending ? '<p class="hint">本任务参考的经验：正在核对使用记录。</p>' : renderKnowledgeUsage()}`;
+        if (unifiedTask) {
+          const grant = task.manualContinuation || {};
+          const disclose = Object.values(grant).some(item => ["armed", "preparing", "attention"].includes(item?.status));
+          return `${archiveNotice}${renderOutcomeSummary(task)}${renderCodexAppPanel()}
+            ${settings ? `<section class="section"><details ${disclose ? "open" : ""}><summary>续接、验收与提交设置</summary>${settings}</details></section>` : ""}
+            ${referenceLast ? progress : ""}${stageView}
+            <section class="section"><details><summary>过程详情 · 耗时、检查记录与用量</summary>${referenceLast ? "" : progress}${background}</details></section>`;
+        }
         return referenceLast
           ? `${archiveNotice}${progress}${settings}${completedNotice}${stageView}${renderCodexAppPanel()}${background}`
           : `${archiveNotice}${progress}${renderCodexAppPanel()}${settings}${background}${completedNotice}${stageView}`;
@@ -2924,7 +3022,7 @@
       const platforms = row.platforms.map(p => p === "ios" ? "iOS" : "Android").join("、");
       return `${heading}<div class="field">${title(row)}<div>任务提交 <code title="${escapeHTML(row.commit)}">${escapeHTML(row.commit.slice(0, 12) || "待核实")}</code> · ${state}</div>${row.head ? `<small>${row.branchSource === "base" ? "按任务基准分支核对" : "核对的分支提交"} ${escapeHTML(row.head.slice(0, 12))}</small>` : ""}<div>待开始真机验收的平台：${platforms}</div><div>${button(row, "buildWindowAt")} ${button(row, "buildBranch")}</div></div>`;
     }).join("");
-    document.querySelector("#deliveryHandoffsBody").innerHTML = `<h3>方案审阅</h3>${approvals.map(row => `<div class="field">${title(row)}<span>${row.directorApproval ? "由总监按门禁批准" : row.planReady ? "待人工批准" : row.planBlocked ? "待补实施依据" : "方案准备中"}</span>${button(row, "planReviewAt")}</div>`).join("") || "<p>当前没有待审方案。</p>"}
+    document.querySelector("#deliveryHandoffsBody").innerHTML = `${typeof health !== "undefined" && health?.features?.unifiedIntake ? `<a href="/delivery?project=${encodeURIComponent(health.project.id)}">查看版本交付、验收与发布记录 →</a>` : ""}<h3>方案审阅</h3>${approvals.map(row => `<div class="field">${title(row)}<span>${row.directorApproval ? "由总监按门禁批准" : row.planReady ? "待人工批准" : row.planBlocked ? "待补实施依据" : "方案准备中"}</span>${button(row, "planReviewAt")}</div>`).join("") || "<p>当前没有待审方案。</p>"}
       <h3>待出包清单</h3>${buildRows || "<p>当前没有等待候选包的提交。</p>"}
       ${preparing.length ? `<details><summary>提前安排出包（${preparing.length}）</summary>${preparing.map(row => `<div class="field">${title(row)}<div>${button(row, "buildWindowAt")} ${button(row, "buildBranch")}</div></div>`).join("")}</details>` : ""}`;
   }
@@ -3078,6 +3176,52 @@
     }).join("") : `<p class="task-empty">${ui.showArchived ? "还没有归档任务。" : activeFilter === "all" ? "还没有需求，点击上方“新建”。" : "当前筛选下没有需求。"}</p>`;
   }
 
+  function renderOutcomeSummary(item) {
+    const next = item.nextActionView;
+    const execution = item.execution || {};
+    const review = execution.review || {};
+    const analysis = item.intake?.workflowMode === "analysis";
+    const paths = execution.taskChangedFiles || [];
+    const issues = [...new Set([...(execution.completionBlockers || []), ...(execution.reviewBindingErrors || []),
+      ...(item.discussion?.result?.blocking_issues || []), ...(item.plan?.blockingIssues || []),
+      ...(review.findings || []).map(row => row?.title),
+      ...(next.invalidated || []).map(row => [row.id, row.scope, row.reason].filter(Boolean).join(" · "))].filter(Boolean))];
+    const pending = item.detailState?.status === "pending";
+    const checks = [...(next.checkIds || [])];
+    const label = review.verdict === "pass" && (pending || execution.reviewBindingErrors?.length)
+      ? "审查记录待复核" : ({ pass: "审查已通过", needs_fix: "审查需修复", skipped: "未做独立审查" })[review.verdict] || "未取得审查结论";
+    const evidence = (execution.checkResults?.items || []).filter(row => row.route === "passed" && row.freshness?.status === "current");
+    const reused = next.reused || [];
+    const changeNames = { worktree: "工作树", head: "基准提交", code_digest: "代码", plan_digest: "方案或规则",
+      attachment_digest: "附件内容", attachments: "附件", inputs: "用户说明或答案", blockers: "完成条件",
+      issues: "问题记录", failed_checks: "失败检查", review: "独立审查", routing_revision: "复核规则" };
+    const changes = (Array.isArray(next.changedInputs) ? next.changedInputs : Object.keys(next.changedInputs || {}))
+      .map(key => Object.hasOwn(changeNames, key) ? changeNames[key] : "检查基线");
+    const revision = String(next.evidenceVersion || "").slice(0, 12);
+    const project = health?.project?.id || currentProjectId;
+    const update = analysis ? item.discussion?.result?.summary : execution.result?.summary;
+    const key = item.git?.committed && item.git.commitId ? String(item.git.commitId).slice(0, 12) : "";
+    const target = item.worktree?.status === "ready" ? item.worktree : {};
+    const canPause = item.activeJob === "execution" || (!item.activeJob && canPauseAutomaticRecovery(execution));
+    return `<section class="section" data-section-title="目标与下一步">
+      <div class="section-heading"><h3>${escapeHTML(item.title || "任务目标")}</h3>
+      ${analysis ? '<span class="hint">只读</span>' : `<a class="button-link" href="/delivery?project=${encodeURIComponent(project)}&amp;task=${encodeURIComponent(item.id)}">核对已有成果</a>`}</div>
+      <p><strong>${analysis ? "分析" : "实施记录"}</strong>　${escapeHTML(update || (analysis ? "等待分析结果" : paths.length ? "已记录文件变化，等待核对结果。" : "尚无实施结论"))}</p>
+      ${analysis ? "" : `<p>${escapeHTML(label)}　·　${key ? `已登记 ${escapeHTML(key)}` : "未登记提交"}　·　${item.verification?.approved ? "验收有批准记录" : "尚未批准验收"}</p>`}
+      ${pending ? '<p class="hint">正在读取当前证据，暂时仅展示已保存的状态。</p>' : ""}
+      ${issues.length || checks.length || next.pendingAcceptance ? `<p><strong>待处理</strong>　${escapeHTML(issues[0] || checks.join("、") || "待验收")}${next.pendingAcceptance ? ` · 另有 ${next.pendingAcceptance} 项需在验收时核对` : ""}</p>` : ""}
+      <p><strong>下一步 · ${escapeHTML(next.owner)}</strong>　${escapeHTML(next.reason)}</p>
+      ${canPause && !item.archivedAt ? `<button type="button" id="pauseDeliveryExecution" ${busy ? "disabled" : ""}>${item.activeJob ? "暂停执行" : "暂停自动续接"}</button>` : ""}
+      <details><summary>依据与未解决项 · ${paths.length} 个变更文件，${evidence.length} 项检查通过</summary>
+        <p>${escapeHTML(next.controller)} · ${escapeHTML(next.authorization)} · 依据版本 <code>${escapeHTML(revision)}</code></p>
+        ${target.path ? `<p>${escapeHTML(target.branch)} · <code>${escapeHTML(target.path)}</code> · ${item.activeJob === "execution" ? "后台占用，先暂停再人工修改" : "人工修改前请确认工作树没有其他写入"}</p>` : ""}
+        ${next.lastCheck ? `<p>上次复核 ${escapeHTML(next.lastCheck)}。${next.unchanged ? "输入未变化，沿用原依据。补充材料或候选变化后再核实。" : ""}</p>` : ""}
+        ${reused.length ? `<p>沿用原证据或分类，未重复派发。${escapeHTML(reused.map(r => r.id).join("、"))}。问题分类不等于检查通过。</p>` : ""}
+        ${changes.length ? `<p>复核依据变动　${escapeHTML(changes.join("、"))}</p>` : ""}
+        <ul>${[...issues, ...checks, ...paths, ...evidence.map(r => [r.check_id, r.scope].filter(Boolean).join(" · "))].map(x => `<li>${escapeHTML(x)}</li>`).join("")}</ul>
+      </details></section>`;
+  }
+
   function renderSteps() {
     const viewedStage = currentStageId();
     const orderedStages = flowStages();
@@ -3097,7 +3241,16 @@
       return `<button type="button" class="step ${cls}" data-stage-jump="${item.id}" ${reached ? "" : "disabled"} ${actual ? 'aria-current="step"' : ""} title="${title}"><span class="step-number">${completed ? "✓" : index + 1}</span><span class="step-label">${label}</span>${state ? `<span class="step-state">${state}</span>` : ""}</button>`;
     }).join("");
     const askStep = `<div class="ask-module-nav"><button type="button" class="step ask-step ${ui.module === "ask" ? "current" : ""}" data-module-jump="ask" ${task ? "" : "disabled"} ${ui.module === "ask" ? 'aria-current="page"' : ""}><span class="step-number">?</span><span class="step-label">Ask · 只读问答</span></button><small>不改变流程阶段</small></div>`;
-    stepsEl.innerHTML = `${flowSteps}${askStep}`;
+    if (!task && typeof health !== "undefined" && health?.features?.unifiedIntake) {
+      stepsEl.innerHTML = `<a class="step active-stage" href="/delivery?project=${encodeURIComponent(health.project?.id || "")}"><span class="step-number">→</span><span class="step-label">版本交付清单</span></a>
+        <details id="processStages"><summary>过程详情</summary>${flowSteps}</details>${askStep}`;
+    } else if (task?.nextActionView) {
+      stepsEl.innerHTML = `<button class="step active-stage" type="button" data-stage-jump="${activeStage}"><span class="step-number">→</span><span class="step-label">当前任务</span></button>
+        <details id="processStages" ${ui.processExpanded ? "open" : ""}><summary>过程详情</summary>${flowSteps}</details>${askStep}`;
+      document.querySelector("#processStages")?.addEventListener("toggle", event => {
+        if (event.target.isConnected) { ui.processExpanded = event.target.open; saveUi(); }
+      });
+    } else stepsEl.innerHTML = `${flowSteps}${askStep}`;
   }
 
   function callout(text, type = "warning") {
@@ -3200,7 +3353,7 @@
     const workspace = app.cwd || (task.worktree?.status === "ready" ? task.worktree.path : health?.paths?.repo);
     return `<section class="codex-app-panel ${linked ? "linked" : ""}">
       <div class="codex-app-copy"><div class="codex-app-title"><span class="app-status-dot" aria-hidden="true"></span><div><p class="section-kicker">Codex App 人工聊天</p><h3>${escapeHTML(status)}</h3></div></div>
-      <p>${linked ? "这个需求已经绑定独立的人工聊天。它与后台快速执行 Thread 隔离，可安全地在 Codex App 中继续交流。" : "为这个需求创建独立人工聊天；它会连接到当前项目或 Worktree，不占用后台快速执行 Thread。"}</p>
+      <p>${task.intake?.workflowMode === "analysis" ? "本任务只分析。新建人工聊天时会向 Codex App 请求只读权限。" : linked ? "这个需求已经绑定独立的人工聊天。它与后台快速执行 Thread 隔离，可安全地在 Codex App 中继续交流。" : "为这个需求创建独立人工聊天；它会连接到当前项目或 Worktree，不占用后台快速执行 Thread。"}</p>
       <div class="codex-app-meta">${linked ? `<span>连接 <strong>${escapeHTML(codexAppConnectionLabel(app.connectionMode))}</strong></span>` : ""}<span>${linked ? "当前连接目录" : "项目目录"} <code>${escapeHTML(workspace || "尚未绑定")}</code></span>${threadId ? `<span>Thread <code>${escapeHTML(`${threadId.slice(0, 12)}…`)}</code></span>` : ""}</div>
       ${app.error ? `<p class="app-error">${escapeHTML(app.error)}</p>` : ""}</div>
       <div class="codex-app-action">${connectionSelector}${action}<small>${linked ? knownConnection ? "打开使用当前绑定的连接；选择项用于新建聊天" : "打开时识别旧聊天；找不到时按所选连接重建" : "只建立连接，不会执行 Plan"}</small></div>
@@ -3216,13 +3369,15 @@
       : context === "acceptance"
         ? "退回后只处理本条人工验收反馈。"
         : "两种模式都只写当前 Worktree。";
-    return `<section class="section execution-mode-section"><div class="section-heading"><div><p class="section-kicker">执行方式</p><h3>选择本轮速度</h3></div><span class="hint">${contextCopy}</span></div>
+    const selector = `<section class="section execution-mode-section"><div class="section-heading"><div><p class="section-kicker">执行方式</p><h3>选择本轮速度</h3></div><span class="hint">${contextCopy}</span></div>
       <div class="execution-mode-grid" role="radiogroup" aria-label="选择执行方式">
         <label class="execution-mode-card ${mode === "fast" ? "selected" : ""}"><input type="radio" name="executionMode" value="fast" data-execution-mode="fast" ${mode === "fast" ? "checked" : ""}><span class="mode-card-head"><strong>快速修改</strong><em>推荐</em></span><span>复用持久后台执行 Thread 完成实现与自检，再运行独立 Review；发现问题会继续返修。</span><small>${task?.acceptanceMode === "device_after_commit" ? "实施后先 Commit，再完成目标平台真机验收" : "仍保留人工验收与 Commit 门禁"}</small></label>
         <label class="execution-mode-card ${mode === "standard" ? "selected" : ""}"><input type="radio" name="executionMode" value="standard" data-execution-mode="standard" ${mode === "standard" ? "checked" : ""}><span class="mode-card-head"><strong>标准流程</strong><em>更完整</em></span><span>使用独立实施会话完成修改与检查，再运行独立 Code Review。</span><small>适合大改动、共享逻辑和高风险需求</small></label>
       </div>
       ${health?.capabilities?.challengeReview && mode === "standard" && context !== "bugfix" ? `<label class="check-row"><input type="checkbox" id="challengeReview" ${ui.reviewMethod === "challenge" ? "checked" : ""}><span><strong>有依据的挑战审查</strong><span>让本轮独立 Review 从原始需求推导预期、核对反例，并区分已确认缺陷与待验证风险。</span></span></label>` : ""}
     </section>`;
+    if (!task?.nextActionView) return selector;
+    return `<details><summary>高级选项 · ${mode === "fast" ? "快速修改" : "标准流程"}与${ui.reviewMethod === "challenge" ? "挑战审查" : "独立审查"}</summary>${selector}</details>`;
   }
 
   function sectionError(section) {
@@ -3647,9 +3802,16 @@
     const warning = !health?.ok
       ? callout(`<strong>本地服务不可用。</strong> ${(health?.warnings || []).map(escapeHTML).join(" ")}`, "danger")
       : (health.warnings || []).map((item) => callout(escapeHTML(item), "warning")).join("");
-    ui.workflowMode = ui.workflowMode === "quick" ? "quick"
+    const unified = health?.features?.unifiedIntake === true;
+    if (unified && ui.intakeMode === "new" && !ui.intakeChosen && ui.workflowMode === "standard"
+        && !ui.title && !ui.sourceUrl && !ui.sourceText && !ui.sourceFileName && !ui.autoDraftAtIntake && !ui.planReviewLocal) {
+      ui.workflowMode = "analysis";
+    }
+    const analysis = ui.intakeMode === "new" && ui.workflowMode === "analysis";
+    const adaptive = ui.intakeMode === "new" && ui.workflowMode === "adaptive";
+    if (!analysis && !adaptive) ui.workflowMode = ui.workflowMode === "quick" ? "quick"
       : ui.workflowMode === "direct" && health?.features?.directExecutionMode ? "direct" : "standard";
-    const quickWorkflow = ui.workflowMode === "quick";
+    const quickWorkflow = ui.intakeMode === "new" && ui.workflowMode === "quick";
     const directWorkflow = ui.intakeMode === "new" && ui.workflowMode === "direct";
     if (quickWorkflow) ui.sourceType = "paste";
     const panels = {
@@ -3662,14 +3824,25 @@
       { id: "existing_requirement", label: "已有需求文档" },
       { id: "existing_plan", label: "已有执行 Plan" }
     ];
+    const project = health?.project?.id || (typeof currentProjectId === "string" ? currentProjectId : "");
+    const intakeTabs = `<div class="field"><span>任务接入方式</span><div class="source-tabs" role="group" aria-label="选择任务接入方式">${intakeOptions.map(item => `<button type="button" class="${ui.intakeMode === item.id ? "active" : ""}" data-intake-mode="${item.id}">${item.label}</button>`).join("")}</div></div>`;
+    const intents = unified ? `<section class="section"><h3>这次想做什么？</h3>
+      <div class="source-tabs delivery-intents" role="group" aria-label="选择目标">
+        <button type="button" data-intent="analysis" aria-pressed="${analysis}" class="${analysis ? "active" : ""}">只分析</button>
+        <button type="button" data-intent="adaptive" aria-pressed="${adaptive}" class="${adaptive ? "active" : ""}">交给 AI 开发</button>
+        <a class="button-link" href="/delivery?project=${encodeURIComponent(project)}&amp;intake=1">接入已有成果</a>
+      </div><p class="hint">已有提交或工作树，可先只读比对。已有需求文档和执行 Plan 也可从高级选项接入。</p>
+      ${ui.deliveryDraft ? '<p class="hint">已带入核对过的成果。当前是独立草稿，开始讨论前会再次核对提交与工作树。</p>' : ""}
+      ${adaptive ? `<label><input type="checkbox" id="requirePlanApproval" ${ui.requirePlanApproval ? "checked" : ""}> 先让我确认方案（包括局部修改）</label>` : ""}
+      </section>` : "";
     const workflowSelector = `<div class="field"><div class="field-label-row"><span>处理方式</span><span class="hint">按需求风险选择</span></div><div class="execution-mode-grid" role="radiogroup" aria-label="选择需求处理方式">
       <label class="execution-mode-card ${ui.workflowMode === "standard" ? "selected" : ""}"><input type="radio" name="workflowMode" value="standard" data-workflow-mode="standard" ${ui.workflowMode === "standard" ? "checked" : ""}><span class="mode-card-head"><strong>标准需求</strong><em>完整流程</em></span><span>保留需求澄清、Solution Plan、逻辑 HTML 和独立 Review。</span><small>适合链接/文档、规则不明确、跨模块或高风险改动</small></label>
       <label class="execution-mode-card ${quickWorkflow ? "selected" : ""}"><input type="radio" name="workflowMode" value="quick" data-workflow-mode="quick" ${quickWorkflow ? "checked" : ""}><span class="mode-card-head"><strong>轻量直改</strong><em>可选</em></span><span>粘贴明确修改，先只读核实并集中确认；随后生成轻量执行单。</span><small>执行时复用持久 Thread，修改和自检后进行独立 Review</small></label>
       ${health?.features?.directExecutionMode ? `<label class="execution-mode-card ${directWorkflow ? "selected" : ""}"><input type="radio" name="workflowMode" value="direct" data-workflow-mode="direct" ${directWorkflow ? "checked" : ""}><span class="mode-card-head"><strong>直接执行</strong><em>自动衔接</em></span><span>先完成 ask-first 澄清；有问题等待回答，全部解决后自动准备工作树并开始修改。</span><small>使用轻量执行单，保留独立 Review 和所选验收流程；提交仍需单独授权</small></label>` : ""}
     </div></div>`;
-    const quickSource = `<div class="field"><label for="sourceText">明确修改内容</label><textarea id="sourceText" maxlength="12000" placeholder="例如：把弹幕停留时间从 2 秒改为 1 秒；只改现有配置与直接相关测试，不调整动画路径。">${escapeHTML(ui.sourceText)}</textarea><span class="hint">最多 12000 字符。提交后本地生成最小执行单，不先调用 Codex；链接、长文档或存在方案分歧时请选标准需求。</span></div>`;
+    const quickSource = `<div class="field"><label for="sourceText">明确修改内容</label><textarea id="sourceText" maxlength="12000" placeholder="例如：把弹幕停留时间从 2 秒改为 1 秒；只改现有配置与直接相关测试，不调整动画路径。">${escapeHTML(ui.sourceText)}</textarea><span class="hint">最多 12000 字符。提交后先只读核实范围，澄清并确认后再生成轻量执行单。</span></div>`;
     const standardSource = `<div class="field"><span>需求来源</span><div class="source-tabs" role="group" aria-label="选择需求来源">${["link", "file", "paste"].map((id) => `<button type="button" class="${ui.sourceType === id ? "active" : ""}" data-source-type="${id}">${({ link: "粘贴链接", file: "上传文档", paste: "粘贴内容" })[id]}</button>`).join("")}</div><div class="source-panel">${panels[ui.sourceType]}</div></div>`;
-    const newFields = `${workflowSelector}${renderBaseBranchField(ui.baseBranch || health?.project?.defaultBaseBranch || "main", "baseBranch", "refreshBranches", busy)}
+    const newFields = `${unified ? "" : workflowSelector}${renderBaseBranchField(ui.baseBranch || health?.project?.defaultBaseBranch || "main", "baseBranch", "refreshBranches", busy)}
       ${quickWorkflow ? quickSource : standardSource}`;
     const isPlan = ui.intakeMode === "existing_plan";
     const selectedExistingWorktree = ui.existingWorktreePath;
@@ -3693,7 +3866,9 @@
       : "<strong>继续需求梳理。</strong> 将读取已有文档完成 discussion、ask-first、Plan 和 HTML；已有 Worktree 只做接入，不创建新目录。", "warning")}
       ${existingPlanDrop}${existingRequirementSourceTabs}${existingRequirementDocument}
       <div class="field"><div class="field-label-row"><label for="existingWorktreeSelect">已有 Worktree</label><button class="small" id="refreshWorktrees" type="button" ${busy ? "disabled" : ""}>刷新 Worktree</button></div><select id="existingWorktreeSelect" class="mono"><option value="">手动填写绝对路径</option>${worktreeOptions}</select><span class="hint">${worktreeHint}</span><input id="existingWorktreePath" class="mono" type="text" placeholder="${escapeHTML(health?.paths?.worktrees || "/absolute/worktrees")}/${escapeHTML(health?.project?.worktreeNamePrefix || "Project")}_feature" value="${escapeHTML(ui.existingWorktreePath)}" ${selectedKnownWorktree ? "hidden" : ""}><span class="hint" id="existingWorktreeManualHint" ${selectedKnownWorktree ? "hidden" : ""}>必须是当前 Profile 主仓库的独立 linked worktree；也可以继续手动填写绝对路径。</span></div>`;
-    const intro = ui.intakeMode === "new"
+    const intro = analysis ? "只读核对材料、代码和影响，给出结论与可选方案。回答问题后仍不会开始修改。"
+      : adaptive ? "先核实影响范围。仅在确认是局部改动且检查完整时自动实施，其他情况提交完整方案等你批准。保留独立审查与原验收要求。"
+      : ui.intakeMode === "new"
       ? quickWorkflow
         ? "<strong>轻量直改。</strong> 提交后先只读核实范围与可能阻塞；确认后生成轻量执行单并展示 Worktree dry-run。"
         : directWorkflow
@@ -3702,26 +3877,30 @@
       : isPlan
         ? "<strong>接入已有执行资产。</strong> 校验通过后直接等待你点击“执行 Plan”。"
         : "<strong>接入已有需求资产。</strong> 校验通过后从只读讨论开始，并复用填写的 Worktree。";
-    const actionHint = ui.intakeMode === "new"
-      ? quickWorkflow ? "本步仅生成本地执行单并做只读 dry-run；下一步仍需单独确认创建 Worktree。"
+    const actionHint = analysis ? "本任务只读，不授权实施、提交或操作设备。"
+      : adaptive ? (ui.requirePlanApproval || ui.planReviewLocal ? "先生成完整方案，等待你批准。" : "确认提交即授权在已核实的局部范围内开发。提交代码仍需单独授权。")
+      : ui.intakeMode === "new"
+      ? quickWorkflow ? "只读核实后等待确认，创建工作树仍需单独授权。"
         : directWorkflow ? "创建即开启本任务的自动执行；澄清有问题时等待回答，可在讨论页取消自动开始执行。"
           : "链接正文与章节覆盖确认后，单独开始讨论；不会自动生成 Plan。"
       : ui.intakeMode === "existing_requirement"
         ? "需求讨论使用 read-only sandbox；接入已有路径前先做本地只读校验。"
       : "这一步不运行 Codex、不写文件，只校验 Plan 与 Worktree。";
-    const actionLabel = ui.intakeMode === "new" ? quickWorkflow ? "创建轻量直改任务" : directWorkflow ? "创建并开启直接执行" : "开始梳理需求" : isPlan ? "接入并进入执行" : "接入并开始梳理";
+    const actionLabel = analysis ? "开始只读分析" : adaptive ? "确认交给 AI 开发" : ui.intakeMode === "new" ? quickWorkflow ? "创建轻量直改任务" : directWorkflow ? "创建并开启直接执行" : "开始梳理需求" : isPlan ? "接入并进入执行" : "接入并开始梳理";
     const managerHint = ui.managerRequirementId && ui.intakeMode === "new" && ui.sourceType === "link" && !ui.sourceUrl.trim()
       ? callout("这条版本需求尚无可用的 PRD 链接。请补充策划文档链接，或选择上传文档、粘贴内容后继续。", "warning") : "";
-    return `<section class="section">${warning || callout(intro, "ok")}${managerHint}</section>
-      <section class="section"><div class="field"><span>任务接入方式</span><div class="source-tabs" role="group" aria-label="选择任务接入方式">${intakeOptions.map((item) => `<button type="button" class="${ui.intakeMode === item.id ? "active" : ""}" data-intake-mode="${item.id}">${item.label}</button>`).join("")}</div></div>
+    return `${intents}<section class="section">${warning || callout(intro, "ok")}${managerHint}</section>
+      <section class="section">${unified ? `<details ${analysis || adaptive ? "" : "open"}><summary>高级选项 · 原流程和已有资料</summary>${intakeTabs}${ui.intakeMode === "new" ? workflowSelector : ""}</details>` : intakeTabs}
       <div class="field"><label for="taskTitle">需求名称</label><input id="taskTitle" type="text" placeholder="例如：新手免费提示引导" value="${escapeHTML(ui.title)}"></div>
-      ${health?.features?.manualContinuation && !isPlan && !quickWorkflow && !directWorkflow ? `<div class="field"><label><input id="autoDraftAtIntake" type="checkbox" ${ui.autoDraftAtIntake ? "checked" : ""}> 本任务澄清完成后自动起草完整方案，交给我批准</label></div>` : ""}
+      ${analysis ? "" : `
+      ${health?.features?.manualContinuation && !isPlan && !quickWorkflow && !directWorkflow && !adaptive ? `<div class="field"><label><input id="autoDraftAtIntake" type="checkbox" ${ui.autoDraftAtIntake ? "checked" : ""}> 本任务澄清完成后自动起草完整方案，交给我批准</label></div>` : ""}
       ${health?.features?.deliveryHandoffs && !isPlan && !directWorkflow ? `<div class="field"><label for="planReviewLocal">${health.features.directorPlanSignoff ? "预约人工签核方案（可选）" : "预约方案审阅（可选）"}</label><input type="datetime-local" id="planReviewLocal" value="${escapeHTML(ui.planReviewLocal || "")}"></div>` : ""}
       <div class="field"><label for="deliveryKind">交付目标</label><select id="deliveryKind"><option value="implementation" ${ui.deliveryKind === "documentation" ? "" : "selected"}>功能、配置或资源修改</option><option value="documentation" ${ui.deliveryKind === "documentation" ? "selected" : ""}>仅文档修改</option></select><span class="hint">功能需求不能只凭 Plan 或说明文档改动进入人工验收。</span></div>
       <div class="field"><label for="acceptanceMode">验收方式</label><select id="acceptanceMode"><option value="manual_before_commit" ${ui.acceptanceMode === "device_after_commit" ? "" : "selected"}>提交前人工验收（默认）</option><option value="device_after_commit" ${ui.acceptanceMode === "device_after_commit" ? "selected" : ""} ${health?.capabilities?.deviceAcceptance === true ? "" : "disabled"}>提交后真机自动验收（可选）</option></select><span class="hint">${health?.capabilities?.deviceAcceptance === true ? "可选流程：实施 → Commit → 你打包并安装 → 目标平台自动逐条验收，异常由你复核。" : "服务需空闲后重启以启用此模式。"}</span></div>
       <div class="field"><label for="acceptancePlatforms">自动验收目标平台</label><select id="acceptancePlatforms" ${ui.acceptanceMode === "device_after_commit" && health?.capabilities?.deviceAcceptance === true ? "" : "disabled"}><option value="both" ${!ui.acceptancePlatforms || ui.acceptancePlatforms.length !== 1 ? "selected" : ""}>Android + iOS（默认）</option><option value="android" ${ui.acceptancePlatforms?.length === 1 && ui.acceptancePlatforms[0] === "android" ? "selected" : ""}>仅 Android</option><option value="ios" ${ui.acceptancePlatforms?.length === 1 && ui.acceptancePlatforms[0] === "ios" ? "selected" : ""}>仅 iOS</option></select><span class="hint">选择本任务涉及的平台；每个目标平台都需完成必测用例。</span></div>
+      `}
       ${ui.intakeMode === "new" ? newFields : existingFields}</section>
-      <div class="actions"><div class="actions-secondary"><span class="hint">${actionHint}</span></div><div class="actions-primary"><button class="primary" id="startDiscussion" type="button" ${health?.ok && !busy && (ui.acceptanceMode !== "device_after_commit" || health?.capabilities?.deviceAcceptance === true) ? "" : "disabled"}>${actionLabel}</button></div></div>`;
+      <div class="actions"><div class="actions-secondary"><span class="hint">${!unified && (adaptive || analysis) ? "当前服务不支持此入口，请更新服务或重新选择处理方式。" : actionHint}</span></div><div class="actions-primary"><button class="primary" id="startDiscussion" type="button" ${health?.ok && !busy && (unified || !(adaptive || analysis)) && (analysis || ui.acceptanceMode !== "device_after_commit" || health?.capabilities?.deviceAcceptance === true) ? "" : "disabled"}>${actionLabel}</button></div></div>`;
   }
 
   function hasSourceReadStep() {
@@ -4007,15 +4186,34 @@
     const blocked = discussionHasBlockers(result);
     const questionTitle = questions.length ? `需要你确认 ${questions.length} 件事` : "当前没有需要你回答的问题";
     const locked = busy || Boolean(task.activeJob);
+    if (task.intake?.workflowMode === "analysis") {
+      return `<section class="section"><h3>只读分析结果</h3>
+        <p>${escapeHTML(result.summary || "可补充材料后继续分析。")}</p>
+        <p class="hint">只读取资料与项目代码。确认问题不会转入开发。</p>
+        ${questions.length ? `<h3>${escapeHTML(questionTitle)}</h3>${questions.map((q, index) => questionFieldset(q, index, questions.length)).join("")}` : ""}
+        ${blockers.length ? callout(escapeHTML(blockers.join("；")), "warning") : ""}
+        ${[["已确认", result.confirmed_facts], ["尚待核实", result.assumptions]].map(([title, rows]) =>
+          rows?.length ? `<h4>${title}</h4><ul>${rows.map(item => `<li>${escapeHTML(item)}</li>`).join("")}</ul>` : "").join("")}
+        <div class="conversation">${messages}</div>
+        <div class="field"><label for="discussionNote">补充说明或追问</label><textarea id="discussionNote">${escapeHTML(ui.discussionNote)}</textarea></div>
+        <button type="button" id="sendDiscussionNote" ${locked ? "disabled" : ""}>继续只读分析</button>
+        ${blocked ? `<button id="verifyBlockers" type="button" ${locked ? "disabled" : ""}>继续查证</button>` : ""}
+        <button id="backToInput" type="button">新建另一条需求</button>
+        </section>${renderTechnicalChecks(result)}${eventLogDetails()}`;
+    }
     const directExecutionReady = discussionReadyForPlan();
     const autoDirectPending = ["armed", "preparing"].includes(task.manualContinuation?.direct?.status);
-    const reservedApproval = health?.features?.directorPlanSignoff && (task.directorRequirementId || task.worktree?.dispatchCommit)
-      && (task.handoffSchedule?.planReviewAt || task.handoffSchedule?.requirePlanApproval);
-    const directExecutionHint = autoDirectPending ? "已开启直接执行：问题和阻塞全部解决后，自动准备工作树并开始修改。"
+    const adaptive = task.intake?.workflowMode === "adaptive";
+    const reservedApproval = (adaptive && (!task.discussion?.localPlanBasis || task.intake.requirePlanApproval))
+      || (health?.features?.directorPlanSignoff && (task.directorRequirementId || task.worktree?.dispatchCommit || adaptive)
+        && (task.handoffSchedule?.planReviewAt || task.handoffSchedule?.requirePlanApproval));
+    const autoStart = autoDirectPending && !reservedApproval;
+    const directExecutionHint = autoDirectPending && adaptive ? "澄清后仅对范围明确的局部修改自动实施。其他情况等待完整方案批准。"
+      : autoDirectPending ? "已开启直接执行：问题和阻塞全部解决后，自动准备工作树并开始修改。"
       : reservedApproval ? "此任务已指定人工签核，请生成方案后在方案页批准。" : directExecutionReady
       ? "简单需求可直接开始，后续仍需代码审查和人工验收。"
       : blocked && !questions.length ? "把缺少的信息查清后，才可以继续写方案或直接执行。" : "提交回答并完成讨论后，才可以继续写方案或直接执行。";
-    return `<section class="section discussion-status"><div class="summary-item"><span>${autoDirectPending ? "可以开始执行了吗" : "可以开始写方案了吗"}</span><strong>${directExecutionReady ? autoDirectPending ? "是，将自动开始执行" : "是，可以开始写方案" : blocked ? "否，仍有信息需要查清" : "还需确认"}</strong></div><div class="summary-item"><span>目前的判断</span><strong>${escapeHTML(result.summary || "已阅读需求和项目，正在整理结论。")}</strong></div><div class="summary-item"><strong>需要你回答 ${questions.length} 个问题</strong></div><div class="summary-item"><strong>我还要再查 ${blockers.length} 项</strong></div></section>
+    return `<section class="section discussion-status"><div class="summary-item"><span>${autoStart ? "可以开始执行了吗" : "可以开始写方案了吗"}</span><strong>${directExecutionReady ? autoStart ? "是，将自动开始执行" : "是，可以开始写方案" : blocked ? "否，仍有信息需要查清" : "还需确认"}</strong></div><div class="summary-item"><span>目前的判断</span><strong>${escapeHTML(result.summary || "已阅读需求和项目，正在整理结论。")}</strong></div><div class="summary-item"><strong>需要你回答 ${questions.length} 个问题</strong></div><div class="summary-item"><strong>我还要再查 ${blockers.length} 项</strong></div></section>
       ${questions.length ? `<section class="section discussion-questions"><h3>${escapeHTML(questionTitle)}</h3><div class="question-list">${questions.map((question, index) => questionFieldset(question, index, questions.length)).join("")}</div></section>` : ""}
       ${blockers.length ? `<section class="section discussion-blockers"><h3>还需要查清的事</h3>${callout(`<ul>${blockers.map(item => `<li>${escapeHTML(item)}</li>`).join("")}</ul>点击“继续查证”继续核对；需要你补充材料时，会说明具体缺少什么。`, "danger")}</section>` : ""}
       ${Array.isArray(result.assumptions) && result.assumptions.length ? `<section class="section discussion-assumptions"><h3>我先按这些假设往下走</h3><ul>${result.assumptions.map(item => `<li>${escapeHTML(item)}</li>`).join("")}</ul><p class="hint">这些还不是已确认的事实。如果不符合你的想法，请在下方补充说明中直接纠正。</p></section>` : ""}
@@ -4960,8 +5158,14 @@
     const materialHistory = materialCaseHistory(cases);
     const archived = new Set(materialHistory.map(row => row.index));
     const serverRevision = Number(task.verification?.revision) || 0;
+    const basis = task.execution.manualCaseRouting?.approvalBasis;
+    if (basis && basis !== ui.verificationBasis) {
+      // A saved draft is valid only for the exact acceptance round it showed.
+      ui.checks = [];
+      ui.verificationBasis = basis;
+    }
     if (serverRevision !== Number(ui.verificationRevision || 0) && Array.isArray(task.verification?.checks)) {
-      ui.checks = task.verification.checks.map(Boolean);
+      ui.checks = task.verification.checks.map(item => item === true);
       ui.verificationRevision = serverRevision;
     }
     if (!inBugfix && isCompletedStageView("verify") && task.verification?.approved && Array.isArray(task.verification.checks)) {
@@ -6249,6 +6453,7 @@
   function captureVisibleFields() {
     const values = {
       title: document.querySelector("#taskTitle")?.value,
+      requirePlanApproval: document.querySelector("#requirePlanApproval")?.checked,
       autoDraftAtIntake: document.querySelector("#autoDraftAtIntake")?.checked,
       planReviewLocal: document.querySelector("#planReviewLocal")?.value,
       deliveryKind: document.querySelector("#deliveryKind")?.value,
@@ -6309,6 +6514,7 @@
   }
 
   function attachHandlers(stageId) {
+    on("pauseDeliveryExecution", "click", () => cancelActiveJob("当前执行"));
     on("taskTokenUsagePanel", "toggle", event => { ui.tokenUsageOpen = event.currentTarget.open; saveUi(); });
     on("taskTokenBudget", "input", event => { ui.tokenBudgetDraft = event.currentTarget.value; saveUi(); });
     on("saveTaskTokenBudget", "click", saveTaskTokenBudget);
@@ -6403,6 +6609,14 @@
       ui.intakeMode = button.dataset.intakeMode;
       render();
     }));
+    document.querySelectorAll("[data-intent]").forEach(button => button.addEventListener("click", () => {
+      captureVisibleFields();
+      ui.intakeMode = "new";
+      ui.workflowMode = button.dataset.intent;
+      ui.intakeChosen = true;
+      render();
+    }));
+    on("requirePlanApproval", "change", () => { captureVisibleFields(); render(); });
     document.querySelectorAll("[data-existing-requirement-source]").forEach((button) => button.addEventListener("click", () => {
       captureVisibleFields();
       ui.existingRequirementSource = button.dataset.existingRequirementSource === "paste" ? "paste" : "path";
@@ -6411,6 +6625,7 @@
     }));
     document.querySelectorAll("[data-workflow-mode]").forEach((input) => input.addEventListener("change", () => {
       captureVisibleFields();
+      ui.intakeChosen = true;
       ui.workflowMode = input.value === "direct" && health?.features?.directExecutionMode ? "direct"
         : input.value === "quick" ? "quick" : "standard";
       if (ui.workflowMode === "quick") ui.sourceType = "paste";
@@ -6853,8 +7068,18 @@
   async function startDiscussion() {
     if (busy) return;
     captureVisibleFields();
+    if (ui.deliveryDraft) {
+      const original = ui;
+      busy = true;
+      try { await readDeliveryDraft(currentProjectId || health?.project?.id, ui.deliveryDraft); }
+      catch (err) { return showToast(err.message, true); }
+      finally { busy = false; }
+      if (ui !== original || task) return;
+    }
     if (ui.intakeMode === "new" && ui.workflowMode === "direct" && !health?.features?.directExecutionMode) return showToast("当前服务尚未启用直接执行，请在服务空闲时重启并刷新页面。", true);
-    if (ui.acceptanceMode === "device_after_commit" && health?.capabilities?.deviceAcceptance !== true) return showToast("服务需空闲后重启以启用此模式。", true);
+    if (ui.intakeMode === "new" && ["analysis", "adaptive"].includes(ui.workflowMode) && !health?.features?.unifiedIntake) return showToast("当前服务不支持新入口，请更新后重试。", true);
+    const onlyAnalysis = ui.intakeMode === "new" && ui.workflowMode === "analysis";
+    if (!onlyAnalysis && ui.acceptanceMode === "device_after_commit" && health?.capabilities?.deviceAcceptance !== true) return showToast("服务需空闲后重启以启用此模式。", true);
     const managerSource = ui.managerRequirementId ? {
       projectId: currentProjectId || health?.project?.id, requirementId: ui.managerRequirementId,
       storageProjectId: currentProjectId, controlToken: hubMode ? hubToken : token, hubMode,
@@ -6919,7 +7144,14 @@
     await withAction(async () => {
       const body = { title: ui.title.trim(), workflowMode: ui.workflowMode, executionMode: ui.executionMode, deliveryKind: ui.deliveryKind || "implementation", acceptanceMode: ui.acceptanceMode || "manual_before_commit", acceptancePlatforms: ui.acceptancePlatforms || ["android", "ios"], sourceType: ui.sourceType, sourceUrl: ui.sourceUrl.trim(), sourceText: ui.sourceText, baseBranch: ui.baseBranch.trim() || health?.project?.defaultBaseBranch || "main" };
       if (ui.autoDraftAtIntake && ui.workflowMode === "standard") body.autoDraft = true;
-      if (ui.planReviewLocal && ui.workflowMode !== "direct") body.planReviewAt = new Date(ui.planReviewLocal).toISOString();
+      if (ui.workflowMode === "adaptive") body.requirePlanApproval = Boolean(ui.requirePlanApproval);
+      if (onlyAnalysis) {
+        delete body.deliveryKind;
+        delete body.acceptanceMode;
+        delete body.acceptancePlatforms;
+        delete body.executionMode;
+      }
+      if (!onlyAnalysis && ui.planReviewLocal && ui.workflowMode !== "direct") body.planReviewAt = new Date(ui.planReviewLocal).toISOString();
       if (ui.sourceType === "link") {
         const options = newSourceReadingOptions();
         body.sourceReader = options.reader;
@@ -7445,8 +7677,11 @@
     captureVisibleFields();
     const taskId = task?.id;
     if (!taskId) return;
+    const shown = ui, approvalBasis = ui.verificationBasis;
+    const checks = [...ui.checks], note = ui.verificationNote;
     await withAction(async () => {
       const latest = (await api(`/api/tasks/${taskId}`)).task;
+      if (ui !== shown || task?.id !== taskId || latest?.id !== taskId) return;
       const bugfixVerification = latest?.stage === "bugfix" && latest?.bugfix?.status === "verify";
       if (latest?.activeJob || (latest?.stage !== "verify" && !bugfixVerification)) {
         const stageLabel = stages.find((item) => item.id === latest?.stage)?.label || latest?.stage || "未知";
@@ -7459,11 +7694,18 @@
       }
       const cases = effectiveManualCases(latest);
       if (!cases.length) return showToast("执行结果缺少人工验收用例，请退回执行补充后再通过。", true);
+      if (!approvalBasis || approvalBasis !== latest.execution?.manualCaseRouting?.approvalBasis
+          || approvalBasis !== task.execution?.manualCaseRouting?.approvalBasis) {
+        ui.checks = [];
+        setTask(latest, true);
+        return showToast("用例、规则或验收轮次已变化，请重新核对后再通过。", true);
+      }
       const requiredIndexes = requiredManualIndexes(cases);
-      if (!requiredIndexes.length || requiredIndexes.some((index) => !ui.checks[index])) {
+      if (!requiredIndexes.length || requiredIndexes.some((index) => checks[index] !== true)) {
         return showToast(allManualCasesAreGate(cases) ? "请先完成全部人工门禁验收项。" : "请先完成全部 P0 / 必测人工验收项。", true);
       }
-      const result = await post(`/api/tasks/${taskId}/verification`, { checks: ui.checks, note: ui.verificationNote });
+      const result = await post(`/api/tasks/${taskId}/verification`, { checks, note, approvalBasis });
+      if (ui !== shown || task?.id !== taskId || result.task?.id !== taskId) return;
       ui.commitConfirmed = false;
       ui.commitSelectedPaths = null;
       setTask(result.task, true);
@@ -8326,7 +8568,7 @@
 
   async function switchProject(projectId, taskId = "", createNew = false, requirementId = "") {
     if (!hubMode || !projectId || !hubProjects.some((project) => project.id === projectId)) return;
-    if (projectId === currentProjectId) {
+    if (projectId === currentProjectId && health?.project?.id === projectId) {
       hubView = "project";
       renderProjectRail();
       if (createNew) await newTask();

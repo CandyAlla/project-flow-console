@@ -185,7 +185,10 @@ def director_progress(root: Path, snapshot: dict) -> dict | None:
 
 
 def _material(state: dict[str, Any], version: str) -> tuple[list[dict], dict]:
-    requirements = [copy.deepcopy(row) for row in state.get("requirements", [])
+    # The local confirmation log contains actor names and private verification
+    # notes. Neither belongs in the PRD analysis prompt or exported snapshot.
+    requirements = [copy.deepcopy({k: v for k, v in row.items() if k != "sharedDelivery"})
+                    for row in state.get("requirements", [])
                     if str(row.get("version") or "").strip() == version]
     ids = {row["id"] for row in requirements}
     source_ids = {row.get("sourceId") for row in requirements}

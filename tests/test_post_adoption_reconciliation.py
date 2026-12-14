@@ -157,7 +157,12 @@ class ReconciliationFlowTests(unittest.TestCase):
                 task_id = self.mixed_seed(); calls = []
                 with mock.patch.object(server, "run_codex_structured", side_effect=lambda *a, **k:
                         self.run_report(task_id, calls, real_failure=kind == "failed", defect=kind == "defect")):
-                    self.assertTrue(server.recheck_execution_blockers(task_id, ""))
+                    # A fresh failed check needs real evidence even when the model
+                    # labels the old registration issue resolved. A classified
+                    # local defect can proceed to implementation, never to Review.
+                    self.assertEqual(server.recheck_execution_blockers(task_id, ""), kind == "defect")
+                if kind == "failed":
+                    self.assertEqual(server.TASKS[task_id]["execution"]["status"], "needs_attention")
                 self.assertEqual(len(calls), 2)
                 self.assertFalse(server.prepare_adopted_issue_reconciliation(task_id))
                 with mock.patch.object(server, "run_review") as review:

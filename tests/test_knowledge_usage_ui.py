@@ -222,7 +222,13 @@ response={ok:true,task:{id:"task-a"}};'''
         self.assertIn("manual-case-2", result["scrolls"])
 
     def test_panel_is_outside_stage_renderer_and_preferences_are_task_scoped(self):
-        self.assertRegex(self.source, r"const background = `\$\{renderAgentMemory\(\)\}[^\n]*renderKnowledgeUsage\(\)\}`;\s+return referenceLast\s+\? `\$\{archiveNotice\}\$\{settings\}\$\{completedNotice\}\$\{stageView\}\$\{renderCodexAppPanel\(\)\}\$\{background\}`\s+: `\$\{archiveNotice\}\$\{renderCodexAppPanel\(\)\}\$\{settings\}\$\{background\}\$\{completedNotice\}\$\{stageView\}`")
+        background = re.search(r"const background = `([^\n]+)`;", self.source).group(1)
+        self.assertIn("renderAgentMemory()", background)
+        self.assertIn("renderKnowledgeUsage()", background)
+        self.assertIn("renderTaskTokenUsage()", background)
+        self.assertIn('${stageView}${renderCodexAppPanel()}${background}', self.source)
+        self.assertIn('${background}${completedNotice}${stageView}', self.source)
+        self.assertIn('${referenceLast ? "" : progress}${background}</details>', self.source)
         keys = re.search(r"const taskViewKeys = \[(.*?)\];", self.source, re.DOTALL).group(1)
         self.assertIn('"knowledgeUsageOpen"', keys)
         self.assertIn('"knowledgeUsageNotes"', keys)

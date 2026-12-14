@@ -97,7 +97,9 @@ class RecoveryEndToEndTests(unittest.TestCase):
 
     def drain(self, service):
         for thread in list(service["threads"]):
-            thread.join(timeout=15)
+            # Real Git and scanner work can exceed 15 s on a busy test host.
+            # Keep a finite deadline and wait before dismantling the fixture.
+            thread.join(timeout=90)
             self.assertFalse(thread.is_alive(), "The isolated recovery job exceeded its fixture deadline")
 
     def start(self, task_id, service, *, mode="standard"):
@@ -160,7 +162,8 @@ class RecoveryEndToEndTests(unittest.TestCase):
         self.assert_pending_acceptance(task, payload["manual_cases"])
         calls["fast"].assert_called_once()
         calls["standard"].assert_not_called()
-        calls["review"].assert_not_called()
+        calls["review"].assert_called_once()
+        self.assertEqual(task["execution"]["review"]["verdict"], "pass")
         self.assertTrue(any(case.get("issue_id") == "first-win"
                             for case in task["execution"]["result"]["manual_cases"]))
         self.assertTrue(all(item["status"] == "pending_verification"
@@ -199,28 +202,41 @@ class RecoveryEndToEndTests(unittest.TestCase):
                    "evidence": "exit 1: required callback missing", "supersedes": []}
         payload["verification"].append(copy.deepcopy(failure))
         claims_success = self.implementation_result(finding="", outcome="completed")
-        responses = iter([(payload, "initial"), (claims_success, "one-authorized-repair")])
-
-        with self.services(implementation=lambda *_a, **_k: next(responses),
+        with mock.patch.object(server.time, "time", return_value=1_800_000_000.0) as clock, \
+                self.services(implementation=(payload, "initial"),
                            classification=lambda *_a, **_k: self.classification(task_id, status="resolved")) as calls:
-            task = self.start(task_id, calls, mode="fast")
+            waiting = self.start(task_id, calls, mode="fast")
+            self.assert_failed_unchanged(waiting, [failure])
+            automatic = waiting["execution"]["automaticRecovery"]
+            self.assertEqual(automatic["status"], "continuation_scheduled")
+            self.assertEqual(automatic["noProgressReadOnly"], 1)
+            clock.return_value = automatic["nextRetryAt"] + 0.01
             for _ in range(4):
                 server.poll_automatic_execution_recovery()
-            self.drain(calls)
+                self.drain(calls)
+            task = server.get_task_copy(task_id)
 
         self.assertEqual(task["stage"], "execute")
         self.assertFalse(task["verification"]["approved"])
         self.assertEqual(task["execution"]["automaticRecovery"]["status"], "waiting_for_change")
-        self.assertEqual(task["execution"]["automaticRecovery"]["repairs"], 1)
-        self.assertLessEqual(task["execution"]["automaticRecovery"]["checks"], 2)
+        self.assertEqual(task["execution"]["automaticRecovery"]["stopReason"], "no_progress")
+        self.assertEqual(task["execution"]["automaticRecovery"]["noProgressReadOnly"], 2)
+        self.assertEqual(task["execution"]["automaticRecovery"]["repairs"], 0)
+        self.assertEqual(task["execution"]["automaticRecovery"]["checks"], 2)
         self.assert_failed_unchanged(task, [failure])
         self.assertEqual(task["execution"]["result"]["manual_cases"][:31], payload["manual_cases"])
-        self.assertEqual(calls["fast"].call_count, 2)
+        calls["fast"].assert_called_once()
+        calls["standard"].assert_not_called()
+        calls["model"].assert_called_once()
         calls["review"].assert_not_called()
-        self.assertEqual(len(calls["threads"]), 1)
+        self.assertEqual(len(calls["threads"]), 2)
         row = next(item for item in task["execution"]["checkResults"]["items"] if item["check_id"] == "feature.callback")
         self.assertEqual((row["status"], row["route"], row["source"]), ("failed", "blocking", "reported"))
         self.assertFalse(task["execution"]["checkResults"]["can_continue"])
+        # No automatic rewrite was justified. Even if a later repair reports
+        # a different check passing, combining reports cannot erase this one.
+        combined = server.merge_acceptance_fix_result(task["execution"]["result"], claims_success)
+        self.assert_failed_unchanged({"execution": {"result": combined}}, [failure])
 
     def test_typed_fixed_runner_without_command_text_restores_acceptance_and_get_remains_read_only(self):
         task_id = self.seed_case()
@@ -280,17 +296,39 @@ class RecoveryEndToEndTests(unittest.TestCase):
     def test_new_required_input_is_debounced_then_automatically_resumes_without_another_click(self):
         task_id = self.seed_case()
         payload = self.implementation_result(finding="country-map: 缺少国家映射")
+        # The controller must be able to distinguish a new approved input
+        # from a file known only to the mock classifier.
+        seeded = server.TASKS[task_id]
+        server.task_rules.update_from_discussion(seeded, {"rule_contract": {
+            "rules": [{"id": "R-map", "statement": "country map", "applies_to": ["game"], "excludes": [],
+                       "expected_behavior": "US approved", "source": "approved mapping"}],
+            "checks": [{"check_id": "country-map", "rule_ids": ["R-map"], "scope": "current feature",
+                        "phase": "acceptance", "required": True, "pass_criteria": "US approved",
+                        "input_dependencies": {"paths": ["business-input.json"], "complete": True}}]}}, "now")
+        digest = server.task_rules.current_digest(seeded)
+        seeded["plan"]["ruleContractDigest"] = payload["rule_contract_digest"] = digest
+        server.task_rules.confirm(seeded, "approved")
+        with (self.repo / ".git/info/exclude").open("a") as ignored:
+            ignored.write("\nbusiness-input.json\n")
 
         def inspect_configuration(*_args, **_kwargs):
             path = self.repo / "business-input.json"
             ready = path.is_file() and json.loads(path.read_text())["approved_country"] == "US"
-            return self.classification(task_id, status="resolved" if ready else "open",
-                                       next_action="提供 approved_country=US 的配置")
+            result, _ = self.classification(task_id, status="resolved" if ready else "open",
+                                            next_action="提供 approved_country=US 的配置")
+            return {**result, "rule_contract_digest": digest}, None
 
-        with self.services(implementation=(payload, None), classification=inspect_configuration) as calls:
+        review = {"verdict": "pass", "findings": [], "rule_contract_digest": digest}
+        with self.services(implementation=(payload, None), classification=inspect_configuration, review=review) as calls:
             waiting = self.start(task_id, calls)
             generation = waiting["execution"]["automaticRecovery"]["generation"]
+            self.assertEqual(waiting["execution"]["automaticRecovery"]["stopReason"], "external_input")
+            self.assertFalse((self.repo / "business-input.json").exists())
+            before = server.git_status(self.repo)["digest"]
+            self.write("business-input.json", '{"approved_country": "pending"}\n')
+            server.poll_automatic_execution_recovery()
             self.write("business-input.json", '{"approved_country": "US"}\n')
+            self.assertEqual(server.git_status(self.repo)["digest"], before)
             server.poll_automatic_execution_recovery()
             self.assertEqual(len(calls["threads"]), 1, "A single observation is insufficient to assume editing stopped")
             server.poll_automatic_execution_recovery()
@@ -305,6 +343,57 @@ class RecoveryEndToEndTests(unittest.TestCase):
         calls["standard"].assert_called_once()
         calls["review"].assert_called_once()
         self.assertNotEqual(task["execution"]["automaticRecovery"]["generation"], generation)
+        row = next(item for item in task["execution"]["checkResults"]["items"] if item["check_id"] == "country-map")
+        self.assertEqual((row["status"], row["route"]), ("skipped", "verification"))
+        self.assertTrue(any(item.get("required") is True and "R-map" in (item.get("rule_ids") or [])
+                            for item in task["execution"]["result"]["manual_cases"]))
+
+    def test_changed_source_outside_checkout_cannot_reuse_open_and_does_not_retrigger(self):
+        task_id = self.seed_case()
+        material = self.root / "export.json"
+        material.write_text("{}")
+        server.TASKS[task_id]["source"] = {"type": "file", "filePath": str(material), "fileName": material.name}
+        payload = self.implementation_result(finding="export: 等待批准的配置")
+
+        def classify(*_args, **_kwargs):
+            status = "resolved" if json.loads(material.read_text()).get("approved") is True else "open"
+            return self.classification(task_id, status=status, next_action="提供批准的配置")
+
+        with self.services(implementation=(payload, None), classification=classify) as calls:
+            waiting = self.start(task_id, calls)
+            self.assertEqual(waiting["execution"]["automaticRecovery"]["stopReason"], "external_input")
+            # Legacy v13 stored the source bytes in its material digest only.
+            with server.mutate_task(task_id) as live:
+                old = live["execution"]["automaticRecovery"]
+                old.pop("externalWaitPolicy")
+                old["externalWaitBasis"].pop("filesDigest")
+                old["fingerprint"] = "legacy-fingerprint"
+            for _ in range(3):
+                server.poll_automatic_execution_recovery()
+            self.assertEqual(len(calls["threads"]), 1, "Updating the console is not a new input")
+            material.write_text('{"approved": false}')
+            with mock.patch.object(server, "launch_job") as queue:
+                server.poll_automatic_execution_recovery()
+                queue.assert_not_called()
+                server.poll_automatic_execution_recovery()
+                queue.assert_called_once()
+            material.write_text('{"approved": true}')
+            server.launch_job(*queue.call_args.args)
+            self.drain(calls)
+            calls["model"].assert_called_once()
+            server.poll_automatic_execution_recovery()
+            calls["model"].assert_called_once()
+            self.assertEqual(len(calls["threads"]), 2, "An edit while queued needs a new stable sample")
+            for _ in range(4):
+                server.poll_automatic_execution_recovery()
+                self.drain(calls)
+            task = server.get_task_copy(task_id)
+
+        self.assert_pending_acceptance(task, payload["manual_cases"])
+        self.assertEqual(calls["model"].call_count, 2)
+        self.assertEqual(len(calls["threads"]), 3)
+        calls["standard"].assert_called_once()
+        calls["review"].assert_called_once()
 
     def test_user_pause_prevents_new_evidence_from_starting_jobs(self):
         task_id = self.seed_case()
@@ -335,9 +424,9 @@ class RecoveryEndToEndTests(unittest.TestCase):
                      "file": self.code_path, "line": 1,
                      "detail": "The approved callback must run once for eligible Parent B."}]
 
-        def classify_with_existing_review(*_args, **_kwargs):
-            server.TASKS[task_id]["execution"]["previousReview"] = {"verdict": "needs_fix", "findings": findings}
-            return self.classification(task_id, status="resolved")
+        # This Review predates the request. A Review arriving while the model
+        # is running changes the request basis and is tested separately.
+        server.TASKS[task_id]["execution"]["previousReview"] = {"verdict": "needs_fix", "findings": findings}
 
         attempts = 0
 
@@ -349,7 +438,8 @@ class RecoveryEndToEndTests(unittest.TestCase):
                 result.update({"outcome": "completed", "blockers": []})
             return result, "fast-fixture"
 
-        with self.services(implementation=implement, classification=classify_with_existing_review,
+        with self.services(implementation=implement,
+                           classification=lambda *_a, **_k: self.classification(task_id, status="resolved"),
                            review={"verdict": "needs_fix", "findings": findings}) as calls:
             task = self.start(task_id, calls, mode="fast")
             for _ in range(3):
@@ -359,13 +449,36 @@ class RecoveryEndToEndTests(unittest.TestCase):
         self.assertEqual(task["execution"]["phase"], "review")
         self.assertEqual(task["execution"]["review"]["findings"], findings)
         self.assertFalse(task["verification"]["approved"])
-        self.assertEqual(calls["review"].call_count, 2)
-        calls["standard"].assert_called_once()
+        self.assertEqual(calls["review"].call_count, 3)
+        self.assertEqual(calls["standard"].call_count, 2)
         calls["fast"].assert_called_once()
         self.assertEqual(task["execution"]["flowMode"], "standard")
-        self.assertEqual(task["execution"]["automaticRecovery"]["repairs"], 1)
+        self.assertEqual(task["execution"]["automaticRecovery"]["repairs"], 2)
+        self.assertEqual(task["execution"]["automaticRecovery"]["stopReason"], "no_progress")
         self.assertEqual(task["execution"]["automaticRecovery"]["status"], "waiting_for_change")
         self.assertEqual(len(calls["threads"]), 1)
+
+    def test_review_arriving_during_fast_recheck_blocks_stale_resolution(self):
+        task_id = self.seed_case(mode="fast")
+        review = {"verdict": "needs_fix", "findings": [{"file": self.code_path, "line": 1, "priority": "P1",
+                  "title": "Missing callback", "detail": "Parent B still misses the required callback."}]}
+
+        def classify(*_args, **_kwargs):
+            with server.mutate_task(task_id) as live:
+                live["execution"]["previousReview"] = copy.deepcopy(review)
+            return self.classification(task_id, status="resolved")
+
+        with self.services(implementation=(self.implementation_result(), None), classification=classify) as calls:
+            task = self.start(task_id, calls, mode="fast")
+        self.assertEqual(task["stage"], "execute")
+        self.assertEqual(task["execution"]["previousReview"], review)
+        self.assertEqual(task["execution"]["blockerRecheck"]["status"], "error")
+        self.assertEqual(task["execution"]["automaticRecovery"]["status"], "paused")
+        self.assertFalse(task["verification"]["approved"])
+        self.assertFalse(task["git"]["committed"])
+        calls["model"].assert_called_once()
+        calls["review"].assert_not_called()
+        calls["standard"].assert_not_called()
 
     def advance_retry(self, task_id, clock, calls):
         automatic = server.get_task_copy(task_id)["execution"]["automaticRecovery"]
@@ -475,14 +588,61 @@ class RecoveryEndToEndTests(unittest.TestCase):
         self.assertEqual(calls["review"].call_count, 2)
         self.assertEqual(len(calls["threads"]), 2)
 
-    def test_implementation_service_error_is_not_automatically_replayed_as_a_read_only_check(self):
+    def test_implementation_interruption_resumes_saved_edits_and_stops_after_three_failures(self):
+        task_id = self.seed_case()
+        partial = "class Feature { /* Partial edit before connection lost. */ }\n"
+        starts = []
+
+        def interrupted(*_args, **_kwargs):
+            execution = server.get_task_state_copy(task_id)["execution"]
+            starts.append((bool(execution.get("resumeFromCheckpoint")), (self.repo / self.code_path).read_text()))
+            if len(starts) == 1:
+                self.write(self.code_path, partial)
+            raise server.ExecutionServiceError("HTTP 503 during implementation", code="transient_service")
+
+        with mock.patch.object(server.time, "time", return_value=1_800_000_000.0) as clock, \
+                self.services(implementation=interrupted, classification=AssertionError("No read-only replay")) as calls:
+            task = self.start(task_id, calls)
+            for attempt in (1, 2):
+                state = task["execution"]["automaticRecovery"]
+                self.assertEqual(state["status"], "continuation_scheduled")
+                self.assertEqual(state["resumeKind"], "implementation")
+                self.assertEqual(state["implementationInterruptions"], attempt)
+                clock.return_value = state["nextRetryAt"] + 0.01
+                server.poll_automatic_execution_recovery()
+                self.drain(calls)
+                task = server.get_task_copy(task_id)
+            clock.return_value += 10000
+            for _ in range(3):
+                server.poll_automatic_execution_recovery()
+                self.drain(calls)
+            task = server.get_task_copy(task_id)
+        state = task["execution"]["automaticRecovery"]
+        self.assertEqual(state["status"], "waiting_for_change")
+        self.assertEqual(state["stopReason"], "transport_exhausted")
+        self.assertEqual(state["implementationInterruptions"], 3)
+        self.assertEqual((state["transportRetries"], state["repairs"]), (0, 0))
+        self.assertFalse(starts[0][0])
+        self.assertEqual(starts[1:], [(True, partial), (True, partial)])
+        self.assertEqual((self.repo / self.code_path).read_text(), partial)
+        self.assertEqual(task["stage"], "execute")
+        self.assertFalse(task["verification"]["approved"])
+        self.assertFalse(task["git"]["committed"])
+        self.assertEqual(calls["standard"].call_count, 3)
+        calls["model"].assert_not_called()
+        calls["review"].assert_not_called()
+
+    def test_legacy_implementation_service_error_is_not_automatically_replayed_as_a_read_only_check(self):
         task_id = self.seed_case()
 
         def interrupted_implementation(*_args, **_kwargs):
             self.write(self.code_path, "class Feature { /* Partial edit before connection lost. */ }\n")
             raise server.ExecutionServiceError("HTTP 503 during implementation", code="transient_service")
 
-        with mock.patch.object(server.time, "time", return_value=1_800_000_000.0) as clock, \
+        arm = server.arm_automatic_recovery
+        with mock.patch.object(server, "arm_automatic_recovery",
+                               side_effect=lambda execution, feedback="", **_: arm(execution, feedback, continuous=False)), \
+                mock.patch.object(server.time, "time", return_value=1_800_000_000.0) as clock, \
                 self.services(implementation=interrupted_implementation,
                               classification=AssertionError("Implementation failure is not a read-only classifier failure")) as calls:
             stopped = self.start(task_id, calls)

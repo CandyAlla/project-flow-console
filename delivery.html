@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>版本交付 · DevConductor</title>
+  <link rel="icon" href="/assets/favicon.ico">
+  <link rel="stylesheet" href="/delivery.css">
+  <link rel="stylesheet" href="/release-evidence.css">
+  <script defer src="/release-evidence.js"></script>
+  <script defer src="/delivery.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/"><img src="/assets/devconductor-cat-64.png" width="34" height="34" alt="">DevConductor</a>
+  <label>项目<select id="project" disabled></select></label>
+  <label>版本<select id="version" disabled></select></label>
+  <nav><a id="manager" href="/manager" hidden>我的版本任务</a><a href="/">返回工作台</a></nav>
+</header>
+<main>
+  <div class="title"><div><small class="eyebrow">DELIVERY</small><h1 id="title">版本交付清单</h1></div>
+    <div class="tools"><button id="reload">重新核对</button><a id="intake" class="primary" hidden>接入已有成果</a></div>
+  </div>
+  <p id="message" role="status" aria-live="polite">正在读取本地记录…</p>
+  <div id="content"></div>
+</main>
+</body>
+</html>

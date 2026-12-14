@@ -31,7 +31,7 @@ class BlockerDiscussionTests(unittest.TestCase):
                 note = "没有配置底价的，就不走了"
                 answers = {"missing_floor": "跳过"}
                 sent_note = "只读核实所有旧阻塞。\n本次补充：" + note if explicit_note else note
-                result = {"summary": "规则更新，尚待检查代码", "questions": [],
+                result = {"summary": "规则更新，尚待检查代码", "questions": [], "worktree_slug": "missing-floor-rule",
                           "blocking_issues": ["仍待检查当前候选过滤"], "technical_checks": [],
                           "ready_for_plan": False}
                 with mock.patch.object(server, "run_codex_structured", return_value=(result, "discussion-session")) as model, \
