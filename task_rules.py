@@ -254,6 +254,59 @@ def _preserves_check_obligations(previous: dict, revised: dict) -> bool:
     return all(set(old_sources.get(field, [])) <= set(new_sources.get(field, [])) for field in ("revisions", "paths"))
 
 
+def normalize_discussion_paths(payload: dict, *, repository: str,
+                               revision: str | None = None, task_start: str | None = None) -> dict:
+    """Normalize fresh model paths without touching saved contracts or hashes.
+
+    ``revision=None`` means the task worktree; otherwise inspect only the fixed
+    Git objects. Historical source paths are checked against their own commits.
+    """
+    result = copy.deepcopy(payload)
+    lookups = {}
+
+    def normalize(paths, field, revisions):
+        def kind(path):
+            found = "missing"
+            for ref in revisions:
+                if ref not in lookups:
+                    lookups[ref] = check_dependencies.report_path_kind(repository, ref)
+                observed = lookups[ref](path)
+                if observed not in {"directory", "missing"}:
+                    return observed
+                if observed == "directory":
+                    found = observed
+            return found
+        return check_dependencies.normalize_report_paths(paths, field=field, path_kind=kind)
+
+    proposal = result.get("rule_contract")
+    if isinstance(proposal, dict):
+        for index, check in enumerate(proposal.get("checks", [])):
+            if not isinstance(check, dict):
+                continue  # The existing schema validator owns invalid shapes.
+            base = f"rule_contract.checks[{index}]"
+            inputs = check.get("input_dependencies")
+            if isinstance(inputs, dict) and "paths" in inputs:
+                inputs["paths"] = normalize(inputs["paths"], base + ".input_dependencies.paths", [revision])
+            history = check.get("historical_sources")
+            if isinstance(history, dict) and "paths" in history:
+                revisions = [task_start or revision if ref == "task_start" else ref
+                             for ref in history.get("revisions", [])]
+                if "task_start" in history.get("revisions", []) and task_start is None and revision is None:
+                    # Never silently use today's checkout as historical proof.
+                    if any(isinstance(path, str) and path.endswith("/") for path in history["paths"]):
+                        raise ValueError(f"{base}.historical_sources.paths={history['paths']!r}："
+                                         "核实目录尾斜杠需要 task_start 的固定 Git 提交号。")
+                history["paths"] = normalize(history["paths"], base + ".historical_sources.paths", revisions)
+    for index, row in enumerate(result.get("local_check_input_reviews", [])):
+        if not isinstance(row, dict) or not isinstance(row.get("inputs"), dict):
+            continue
+        for role in ("checker_paths", "config_paths", "business_paths", "consumer_paths"):
+            if role in row["inputs"] and row["inputs"][role] != []:
+                row["inputs"][role] = normalize(row["inputs"][role],
+                    f"local_check_input_reviews[{index}].inputs.{role}", [revision])
+    return result
+
+
 def normalize_discussion_check_updates(task: dict, payload: dict) -> dict:
     """Validate fresh discussion declarations without changing saved contracts or receipts."""
     proposal = payload.get("rule_contract")

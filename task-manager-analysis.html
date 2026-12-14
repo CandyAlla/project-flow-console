@@ -14,13 +14,14 @@
     <div class="wrap controls-inner">
       <a id="back-manager" href="/manager">← 返回我的版本任务</a>
       <div class="actions">
-        <button id="refresh-report" type="button">刷新报告</button>
+        <button id="refresh-report" type="button">刷新状态</button>
+        <button id="regenerate-report" type="button" disabled title="重新读取此版本的 PRD 和代码，生成新的 HTML 分析报告">更新 HTML</button>
         <button id="download-report" type="button" disabled>下载 HTML</button>
         <button id="print-report" type="button" disabled>打印 / PDF</button>
       </div>
     </div>
   </div>
-  <div class="wrap"><p id="page-error" class="error-note" role="alert" hidden></p><p id="page-status" class="meta" role="status" aria-live="polite">正在读取分析快照…</p></div>
+  <div class="wrap"><p id="page-error" class="error-note" role="alert" hidden></p><p id="page-status" class="meta" role="status" aria-live="polite">正在读取分析快照…</p><p id="previous-report-note" class="meta" hidden><a id="previous-report" href="/manager">查看更新前的报告</a></p></div>
   <div id="report-root" aria-busy="true"></div>
   <noscript><p class="wrap warning">请启用 JavaScript 以读取本机分析报告；下载的 HTML 可离线阅读。</p></noscript>
 </body>

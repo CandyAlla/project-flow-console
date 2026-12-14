@@ -49,7 +49,7 @@ Pawdoku 开启了 `knowledgeRepository.followTaskManagerVersion`。在「我的�
 
 项目经验库使用与当前版本匹配的 `worktree/feature-<版本>` 或 `feature/<版本>` 工作树。还未指定当前版本时使用项目默认目录。已指定的版本没有对应工作树，或同时匹配多个工作树时，项目经验库会提示原因，仍可打开任务和调整版本。
 
-任务绑定了 Worktree 时，检索严格使用该 Worktree 的文件。旧分支没有经验目录、绑定路径不存在或来源条目删除时，不回退到其他分支的新版本。仓库经验直接进入控制台已有召回/提供/采用/验证记录；启用仓库经验的任务不再混入 Memory Hub 中无法区分分支的项目条目，跨项目 Team 经验仍按原规则检索。独立 Codex Memory Plugin 目前仍连接 Memory Hub，不会自动扫描这个目录。
+讨论和方案阶段尚未创建 Worktree 时，项目经验从与本轮代码分析相同的固定提交读取；预留目录不存在不算来源故障，也不会提前创建工作树。任务绑定了已创建或导入的 Worktree 时，检索严格使用该 Worktree 的文件。旧分支没有经验目录、绑定路径不存在或来源条目删除时，不回退到其他分支的新版本。仓库经验直接进入控制台已有召回/提供/采用/验证记录；启用仓库经验的任务不再混入 Memory Hub 中无法区分分支的项目条目，跨项目 Team 经验仍按原规则检索。独立 Codex Memory Plugin 目前仍连接 Memory Hub，不会自动扫描这个目录。
 
 保留项目候选会写入任务实际 Worktree。显式迁移接口 `POST /api/knowledge/migrate-project-knowledge` 只把已保留的项目专属经验写入配置目标根；迁移保留原候选历史，重复迁移幂等，不迁移待审/忽略/跨项目条目，不自动发布。首次关联遇到同 ID 不同内容，或来源任务忙碌时逐项报告失败；已关联仓库条目的后续编辑不会被重复迁移覆盖。正常 GET、刷新页面、Git 拉取不会触发迁移或修改文件。
 
@@ -107,7 +107,7 @@ http://127.0.0.1:4328
 .runtime/memory/api-key
 ```
 
-`start.command` 会自动启动本机 Memory Hub；如需连接已有远端后端，可关闭自动启动：
+`start.command` 会自动启动本机 Memory Hub；控制台已经运行时也会补启缺失的本机 Memory Hub，并让补启的服务独立运行，不重启当前任务。如需连接已有远端后端，可关闭自动启动：
 
 ```bash
 DEVCONDUCTOR_MEMORY_AUTOSTART=0 ./start.command

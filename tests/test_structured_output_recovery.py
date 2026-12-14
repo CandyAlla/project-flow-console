@@ -65,7 +65,7 @@ class StructuredOutputRecoveryTests(unittest.TestCase):
             if file_value is not None:
                 output.write_text(text(file_value), encoding="utf-8")
             completed = []
-            if tools:
+            if tools(index) if callable(tools) else tools:
                 # The receipt accompanies an actual read-only command.
                 check = server.subprocess.run(["git", "diff", "--check"], cwd=self.repo, capture_output=True, text=True)
                 completed = [{"type": "item.completed", "item": {"type": "command_execution",
@@ -136,14 +136,16 @@ class StructuredOutputRecoveryTests(unittest.TestCase):
 
     def test_second_report_cannot_omit_new_failed_candidate(self):
         task_id = self.seed()
-        with self.cli([lambda: self.report(invalid=True, negative=True), lambda: self.report(omit_rejected=True)]):
+        with self.cli([lambda: self.report(invalid=True, negative=True), lambda: self.report(omit_rejected=True),
+                       {"checks": []}]):
             self.start_cycle()
             self.poll_now()
         execution = server.TASKS[task_id]["execution"]
-        self.assertEqual(len(self.calls), 2)
+        self.assertEqual(len(self.calls), 3)
         self.assertNotEqual(execution["blockerRecheck"]["status"], "complete")
         self.assertEqual(execution["status"], "error")
-        self.assertEqual(execution["automaticRecovery"]["status"], "paused")
+        self.assertEqual(execution["automaticRecovery"]["status"], "waiting_for_change")
+        self.assertEqual(execution["automaticRecovery"]["stopReason"], "report_recovery")
         self.assertTrue(server.recheck_rejections.pending_checks(execution))
         self.assertTrue(any(row["status"] == "failed" for row in execution["result"]["verification"]))
 

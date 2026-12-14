@@ -397,6 +397,7 @@
       display: grid;
       gap: 6px;
       width: 100%;
+      min-width: 0;
       min-height: 0;
       padding: 11px 12px 8px;
       border: 0;
@@ -407,8 +408,10 @@
     }
     .task-card-main:hover:not(:disabled) { border-color: transparent; background: transparent; }
     .task-card-title { overflow: hidden; color: var(--ink); font-size: .88rem; font-weight: 750; text-overflow: ellipsis; white-space: nowrap; }
-    .task-card-meta, .task-card-state { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); font-size: .74rem; }
-    .task-card-state strong { color: #465568; font-size: .75rem; }
+    .task-card-meta, .task-card-state { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); font-size: .74rem; }
+    .task-card-meta > span:first-child, .task-card-state > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .task-card-meta > span:last-child { flex: 0 0 auto; white-space: nowrap; }
+    .task-card-state strong { flex: 0 0 auto; white-space: nowrap; color: #465568; font-size: .75rem; }
     .task-card[data-state="running"] .task-card-state strong { color: var(--accent); }
     .task-card[data-state="queued"] .task-card-state strong { color: var(--warning); }
     .task-card[data-state="pendingTesting"] .task-card-state strong { color: var(--warning); }
@@ -1286,6 +1289,11 @@
     .knowledge-repository-status strong { margin: 5px 0; font-size: .86rem; }
     .knowledge-repository-location { margin-top: 14px; overflow-wrap: anywhere; font-size: .8rem; }
     .knowledge-usage-guide { margin: 14px 0; padding: 12px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+    .token-usage-table { overflow-x: auto; margin: 14px 0; }
+    .token-usage-table table { width: 100%; border-collapse: collapse; font-size: .82rem; white-space: nowrap; }
+    .token-usage-table th, .token-usage-table td { padding: 8px 12px; border-bottom: 1px solid var(--line); text-align: right; }
+    .token-usage-table th:first-child, .token-usage-table td:first-child { text-align: left; }
+    .token-usage input { max-width: 320px; }
     .knowledge-result-status { color: var(--ink); font-weight: 700; }
     .knowledge-more { margin-top: 16px; }
     .knowledge-more .knowledge-export-choice { margin-top: 14px; }
@@ -1848,6 +1856,7 @@
         </div>
       </div>
       <div class="service-controls">
+        <a class="app-link-button small" href="/settings" target="_blank" rel="noopener">全局设置</a>
         <span class="prototype-badge" id="serviceBadge" data-state="connecting" role="status">正在连接本地服务</span>
         <button class="small" id="repairCodexButton" type="button" disabled>修复 Codex 连接</button>
         <button class="small danger stop-service-button" id="stopServiceButton" type="button" disabled>停止本地服务</button>

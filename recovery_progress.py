@@ -13,6 +13,14 @@ from typing import Any
 
 MAX_REPAIRS = 3
 MAX_CHECKS = MAX_REPAIRS + 1
+MAX_NO_PROGRESS_REPAIRS = 2
+
+
+def stalled(state: dict) -> bool:
+    """A completed repair/retest, never a poll or transport retry, spends a try."""
+    return (state.get("policy") == "until_review_v1"
+            and int(state.get("noProgressRepairs") or 0) + int(state.get("noProgressReadOnly") or 0)
+            >= MAX_NO_PROGRESS_REPAIRS)
 
 
 def _key(value: Any) -> str:
@@ -69,7 +77,7 @@ def repair_limit(state: dict) -> int:
     if state.get("policy") == "until_review_v1":
         # Per-worker batching lives in execution_continuation; cumulative
         # attempts are history, not a new user-confirmation boundary.
-        return int(state.get("repairs") or 0) + 1
+        return int(state.get("repairs") or 0) + (0 if stalled(state) else 1)
     credits = state.get("progressCredits", 0)
     credits = credits if type(credits) is int and credits >= 0 else 0
     return min(MAX_REPAIRS, 1 + credits)
@@ -77,7 +85,7 @@ def repair_limit(state: dict) -> int:
 
 def check_limit(state: dict) -> int:
     if state.get("policy") == "until_review_v1":
-        return int(state.get("checks") or 0) + 1
+        return int(state.get("checks") or 0) + (0 if stalled(state) else 1)
     return min(MAX_CHECKS, repair_limit(state) + 1)
 
 
@@ -90,6 +98,12 @@ def record(state: dict, before: dict, after: dict, *, at: str, review: bool = Fa
     if any(item.get("repair") == receipt["repair"] for item in history if isinstance(item, dict)):
         return False
     history.append(receipt)
+    if state.get("policy") == "until_review_v1":
+        state["noProgressRepairs"] = 0 if closed else int(state.get("noProgressRepairs") or 0) + 1
+        if closed:
+            state["noProgressReadOnly"] = 0
+        state["implementationInterruptions"] = 0
+        state["completedRepairCycles"] = int(state.get("completedRepairCycles") or 0) + 1
     if closed:
         state["progressCredits"] = min(MAX_REPAIRS - 1, repair_limit(state))
         return True

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#f5f7fa">
+  <title>全局设置 · DevConductor</title>
+  <link rel="icon" href="/assets/favicon.ico" sizes="any">
+  <link rel="stylesheet" href="/global-settings.css">
+  <script defer src="/global-settings.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/"><img src="/assets/devconductor-cat-64.png" width="36" height="36" alt=""><span>DevConductor</span></a>
+    <nav aria-label="返回工作台"><a href="/">执行工作台</a><a href="/manager">我的版本任务</a></nav>
+  </header>
+  <main class="settings-page" id="settings-page" aria-busy="true">
+    <div class="page-heading"><p class="eyebrow">工作台偏好</p><h1>全局设置</h1><p class="lead">为本机所有项目设置常用默认值。</p></div>
+    <p id="settings-error" class="notice error" role="alert" hidden></p>
+    <p id="settings-loading" class="notice" role="status">正在读取全局设置…</p>
+    <form id="settings-form" hidden>
+      <fieldset id="settings-fields" disabled>
+        <section class="settings-section" aria-labelledby="model-heading">
+          <div class="section-heading"><span class="section-number" aria-hidden="true">01</span><div><h2 id="model-heading">模型与推理强度</h2><p>后续启动的模型调用使用新设置，正在运行的轮次继续使用原设置。</p></div></div>
+          <div id="settings-connections"></div>
+          <datalist id="model-suggestions"><option value="gpt-6.2-astra"><option value="gpt-6.2-sol"><option value="gpt-6-astra"><option value="gpt-6-sol"></datalist>
+          <p class="section-note">模型名称可自行填写，请使用对应连接支持的模型。版本分析会将显式设置的 ultra、xhigh 或 max 调整为 high。</p>
+        </section>
+        <section class="settings-section" aria-labelledby="task-heading">
+          <div class="section-heading"><span class="section-number" aria-hidden="true">02</span><div><h2 id="task-heading">新任务默认操作</h2><p>用于之后新建的任务；已有任务和草稿保留原选择。</p></div></div>
+          <div class="field-grid">
+            <div class="field"><label for="default-workflow">默认需求处理方式</label><select id="default-workflow" aria-describedby="workflow-help"><option value="standard">标准需求</option><option value="direct">直接执行</option><option value="quick">轻量直改</option></select><p class="field-help" id="workflow-help"></p></div>
+            <div class="field"><label for="default-execution">默认手动执行方式</label><select id="default-execution" aria-describedby="execution-help"><option value="fast">快速修改</option><option value="standard">标准流程</option></select><p class="field-help" id="execution-help"></p></div>
+          </div>
+          <p class="section-note">处理方式可在创建时调整，手动执行方式可在执行前调整。直接执行和版本总监的自动实施沿用标准流程。</p>
+        </section>
+      </fieldset>
+      <div class="save-bar"><p id="settings-status" role="status" aria-live="polite"></p><div class="save-actions"><button id="reload-settings" type="button">重新读取</button><button id="save-settings" class="primary" type="submit" disabled>保存设置</button></div></div>
+    </form>
+    <button id="retry-settings" type="button" hidden>重新读取</button>
+    <noscript><p class="notice">请启用 JavaScript，以读取和保存本机工作台设置。</p></noscript>
+  </main>
+</body>
+</html>

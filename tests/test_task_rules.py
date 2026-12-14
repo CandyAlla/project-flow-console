@@ -4,6 +4,7 @@ import copy
 import json
 from pathlib import Path
 import unittest
+from unittest import mock
 import collaboration_report
 
 from codex_output import parse_structured_output
@@ -40,6 +41,56 @@ class TaskRulesTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             rules.update_from_discussion(task, {"rule_contract": proposal}, "later")
         self.assertEqual(task, before)
+
+    def test_fresh_report_paths_are_normalized_across_contract_history_and_input_reviews(self):
+        head, historical = "a" * 40, "b" * 40
+        payload = {"rule_contract": {"rules": [self.rule()], "checks": [self.check(phase="implementation",
+            input_dependencies={"complete": True, "paths": ["Assets", "Assets/"]},
+            historical_sources={"revisions": ["task_start", historical], "paths": ["Assets/", "Tools/"]})]},
+            "local_check_input_reviews": [{"check_id": "count.daily", "scope": "Daily", "inputs": {
+                "checker_paths": ["Tools/check.py"], "config_paths": [],
+                "business_paths": ["Assets/", "Assets"], "consumer_paths": []}}]}
+        before = copy.deepcopy(payload)
+        lookups = {}
+        def lookup(repository, revision):
+            self.assertEqual(repository, "/fixed/repo")
+            lookups[revision] = mock.Mock(return_value="directory")
+            return lookups[revision]
+        with mock.patch.object(rules.check_dependencies, "report_path_kind", side_effect=lookup):
+            normalized = rules.normalize_discussion_paths(payload, repository="/fixed/repo", revision=head)
+        self.assertEqual(payload, before)
+        self.assertEqual(normalized["rule_contract"]["checks"][0]["input_dependencies"]["paths"], ["Assets"])
+        self.assertEqual(normalized["rule_contract"]["checks"][0]["historical_sources"]["paths"], ["Assets", "Tools"])
+        self.assertEqual(normalized["local_check_input_reviews"][0]["inputs"]["business_paths"], ["Assets"])
+        self.assertEqual(set(lookups), {head, historical})
+
+    def test_historical_file_suffix_and_unresolved_task_start_are_not_silently_accepted(self):
+        head, start = "a" * 40, "b" * 40
+        payload = {"rule_contract": {"checks": [{"historical_sources": {
+            "revisions": ["task_start"], "paths": ["src/old.cs/"]}}]}}
+        with mock.patch.object(rules.check_dependencies, "report_path_kind", return_value=lambda path: "file") as lookup:
+            with self.assertRaisesRegex(ValueError, r"rule_contract\.checks\[0\]\.historical_sources\.paths\[0\].*src/old.cs/"):
+                rules.normalize_discussion_paths(payload, repository="/repo", revision=head, task_start=start)
+        lookup.assert_called_once_with("/repo", start)
+        with self.assertRaisesRegex(ValueError, "task_start"):
+            rules.normalize_discussion_paths(payload, repository="/repo")
+
+    def test_new_report_path_normalization_does_not_mutate_existing_contract_or_digest(self):
+        task = self.draft(checks=[self.check(phase="implementation",
+            input_dependencies={"complete": True, "paths": ["Assets"]})])
+        task["plan"] = {"ruleContractDigest": rules.plan_binding(task)}
+        rules.confirm(task, "approved")
+        before = copy.deepcopy(task)
+        original_digest = rules.current_digest(task)
+        payload = {"rule_contract": {key: copy.deepcopy(task["ruleContract"][key]) for key in ("rules", "checks")}}
+        payload["rule_contract"]["checks"][0]["input_dependencies"]["paths"] = ["Assets/"]
+        with mock.patch.object(rules.check_dependencies, "report_path_kind", return_value=lambda path: "directory"):
+            normalized = rules.normalize_discussion_paths(payload, repository="/repo")
+        self.assertEqual(task, before)
+        self.assertEqual(rules.current_digest(task), original_digest)
+        rules.update_from_discussion(task, normalized, "later")
+        self.assertEqual(task, before)
+        self.assertEqual(rules.current_digest(task), original_digest)
 
     def test_legacy_without_contract_is_unchanged_and_has_no_new_gate(self):
         task = {"plan": {"approved": True}, "execution": {"result": {"verification": [{"status": "failed"}]}}}

@@ -277,6 +277,82 @@ class RepositoryKnowledgeFlowTests(unittest.TestCase):
         self.assertEqual(retained["repository"]["worktree"], str(self.other))
         self.assertEqual(repository_knowledge.read(self.repo, item["entryId"])["repository"]["publication"], "published")
 
+    def test_reserved_worktree_recalls_selected_commit_and_preserves_live_files(self):
+        item = self.update(self.keep(self.task()), "publish")
+        self.git("add", "Doc/knowledge")
+        self.git("commit", "-m", "published adapter rule")
+        commit = self.git("rev-parse", "HEAD")
+        path = self.repo / item["repository"]["path"]
+        path.write_text(path.read_text().replace("Check adapter configuration", "Unrelated current configuration"))
+        dirty = path.read_bytes()
+        task = self.task(task_id="00000000-0000-0000-0000-000000000002", worktree=self.root / "reserved")
+        task["worktree"].update(status="idle", base=commit, dispatchCommit=commit)
+        task["discussion"] = {"codeContext": None}
+        context = server.planning_code_context(task)
+        server.shared_memory_context(task, "discussion", "Adapter", context)
+        self.assertEqual(task["knowledgeUsage"]["recalls"][-1]["status"], "matched")
+        snapshot = next(iter(task["knowledgeUsage"]["snapshots"].values()))["memory"]
+        self.assertIn("Check adapter configuration", snapshot["content"])
+        self.assertEqual(snapshot["repository"]["commit"], commit)
+        self.assertEqual(server.repository_source_state(task, item["entryId"])["status"], "active")
+        self.assertFalse(Path(task["worktree"]["path"]).exists())
+        self.assertEqual(path.read_bytes(), dirty)
+        with mock.patch.object(server, "PROJECT_PROFILE", {"knowledgeRepository": {"enabled": False}}):
+            self.assertEqual(server.repository_source_state(task, item["entryId"])["status"], "missing")
+
+    def test_precreation_discovers_selected_commit_without_current_checkout_manifest(self):
+        item = self.update(self.keep(self.task()), "publish")
+        self.git("add", "Doc/knowledge")
+        self.git("commit", "-m", "published adapter rule")
+        commit = self.git("rev-parse", "HEAD")
+        self.git("checkout", "--detach", "HEAD~1")
+        self.assertFalse((self.repo / "Doc/knowledge/manifest.json").exists())
+        task = self.task(task_id="00000000-0000-0000-0000-000000000002", worktree=self.root / "reserved")
+        task["worktree"].update(status="idle", base=commit)
+        client = mock.Mock()
+        client.search.return_value = [{"id": "shared-project", "scope": "project", "content": "wrong branch"}]
+        with mock.patch.object(server, "PROJECT_PROFILE", {}), \
+                mock.patch.object(server, "MEMORY_SETTINGS", {"enabled": True}), \
+                mock.patch.object(server, "MemoryClient", return_value=client):
+            server.shared_memory_context(task, "discussion", "Adapter")
+        self.assertEqual(task["knowledgeUsage"]["recalls"][-1]["status"], "matched")
+        memories = [snapshot["memory"]["id"] for snapshot in task["knowledgeUsage"]["snapshots"].values()]
+        self.assertEqual(memories, [item["entryId"]])
+
+    def test_precreation_empty_commit_and_invalid_base_never_read_current_checkout(self):
+        empty_commit = self.git("rev-parse", "HEAD")
+        self.update(self.keep(self.task()), "publish")
+        task = self.task(task_id="00000000-0000-0000-0000-000000000002", worktree=self.root / "reserved")
+        task["worktree"].update(status="validated", base=empty_commit)
+        server.shared_memory_context(task, "plan", "Adapter")
+        self.assertEqual(task["knowledgeUsage"]["recalls"][-1]["status"], "empty")
+        self.assertFalse(task["knowledgeUsage"]["snapshots"])
+        task["worktree"]["base"] = "missing-branch"
+        server.shared_memory_context(task, "plan", "Adapter")
+        self.assertEqual(task["knowledgeUsage"]["recalls"][-1]["status"], "unavailable")
+
+    def test_missing_established_checkout_never_recalls_base_commit(self):
+        item = self.update(self.keep(self.task()), "publish")
+        self.git("add", "Doc/knowledge")
+        self.git("commit", "-m", "published adapter rule")
+        commit = self.git("rev-parse", "HEAD")
+        for case in ("ready", "imported", "executed", "previous-context"):
+            with self.subTest(case=case):
+                task = self.task(task_id="00000000-0000-0000-0000-000000000002", worktree=self.root / "lost")
+                task["worktree"].update(status="idle", base=commit)
+                if case == "ready":
+                    task["worktree"]["status"] = "ready"
+                elif case == "imported":
+                    task["worktree"]["imported"] = True
+                elif case == "executed":
+                    task["maxStageIndex"] = server.STAGE_INDEX["execute"]
+                else:
+                    task["discussion"] = {"codeContext": {"mode": "worktree"}}
+                server.shared_memory_context(task, "discussion", "Adapter")
+                self.assertEqual(task["knowledgeUsage"]["recalls"][-1]["status"], "unavailable")
+                self.assertFalse(task["knowledgeUsage"]["snapshots"])
+                self.assertEqual(server.repository_source_state(task, item["entryId"])["status"], "missing")
+
     def test_publish_recall_unpublish_never_write_memory_hub_and_preserve_history(self):
         task = self.task()
         item = self.keep(task)

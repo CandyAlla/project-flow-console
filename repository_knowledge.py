@@ -128,8 +128,12 @@ def _manifest(root: Path, project_key: str = "", *, missing_ok: bool = False) ->
     path = _path(root, DIRECTORY / "manifest.json")
     if not path.exists() and missing_ok:
         return None
+    return _parse_manifest(_bytes(path, MAX_MANIFEST_BYTES), project_key)
+
+
+def _parse_manifest(data: bytes, project_key: str = "") -> dict[str, Any]:
     try:
-        value = _object(_bytes(path, MAX_MANIFEST_BYTES).decode("utf-8"))
+        value = _object(data.decode("utf-8"))
     except UnicodeError as exc:
         raise RepositoryKnowledgeError("经验 manifest 不是有效 UTF-8。") from exc
     if value.get("kind") != KIND or type(value.get("schemaVersion")) is not int or value["schemaVersion"] != SCHEMA_VERSION:
@@ -364,6 +368,122 @@ def read(root: str | Path, entry_id: str, project_key: str = "") -> dict[str, An
     return _view(root, relative, value, data, _git_context(root))
 
 
+def _commit_tree_rows(root: Path, tree: str, name: str | None = None) -> list[tuple[bytes, bytes, str, bytes]]:
+    args = ["ls-tree", "-z", tree]
+    if name is not None:
+        args.extend(["--", name])
+    output = _git(root, *args)
+    if output is None:
+        raise RepositoryKnowledgeError("无法读取固定提交的经验目录。")
+    rows = []
+    seen = set()
+    for row in output.rstrip(b"\0").split(b"\0") if output else []:
+        metadata, separator, filename = row.partition(b"\t")
+        fields = metadata.split()
+        if not separator or len(fields) != 3 or filename in seen or not re.fullmatch(rb"(?:[0-9a-f]{40}|[0-9a-f]{64})", fields[2]):
+            raise RepositoryKnowledgeError("固定提交的经验目录格式无效。")
+        seen.add(filename)
+        rows.append((fields[0], fields[1], fields[2].decode("ascii"), filename))
+    return rows
+
+
+def _commit_child(root: Path, tree: str, name: str, *, directory: bool = False) -> str | None:
+    rows = _commit_tree_rows(root, tree, name)
+    if not rows:
+        return None
+    if len(rows) != 1 or rows[0][3] != name.encode("utf-8"):
+        raise RepositoryKnowledgeError("固定提交的经验路径不明确。")
+    mode, kind, oid, _ = rows[0]
+    if directory:
+        valid = mode == b"040000" and kind == b"tree"
+    else:
+        valid = mode in {b"100644", b"100755"} and kind == b"blob"
+    if not valid:
+        raise RepositoryKnowledgeError("固定提交的经验目录或文件不能是符号链接或特殊文件。")
+    return oid
+
+
+def _commit_blob(root: Path, oid: str, maximum: int) -> bytes:
+    size = _git(root, "cat-file", "-s", oid)
+    if size is None or not size.strip().isdigit() or int(size) > maximum:
+        raise RepositoryKnowledgeError("固定提交的经验文件无法读取或超过大小限制。")
+    data = _git(root, "cat-file", "blob", oid)
+    if data is None or len(data) != int(size) or len(data) > maximum:
+        raise RepositoryKnowledgeError("固定提交的经验文件无法完整读取。")
+    return data
+
+
+def _knowledge_tree_at_commit(root: Path, commit: str) -> str | None:
+    if not isinstance(commit, str) or not re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", commit):
+        raise RepositoryKnowledgeError("经验读取需要完整的固定提交编号。")
+    resolved = _git(root, "rev-parse", "--verify", "--end-of-options", f"{commit}^{{commit}}")
+    if resolved is None or resolved.strip() != commit.encode("ascii"):
+        raise RepositoryKnowledgeError("无法读取指定的经验提交。")
+    tree = commit
+    for part in DIRECTORY.parts:
+        tree = _commit_child(root, tree, part, directory=True)
+        if tree is None:
+            return None
+    return tree
+
+
+def enabled_at_commit(root: str | Path, commit: str) -> bool:
+    """Discover the selected manifest; parsing remains the reader's responsibility."""
+    root = _root(root)
+    tree = _knowledge_tree_at_commit(root, commit)
+    return tree is not None and _commit_child(root, tree, "manifest.json") is not None
+
+
+def scan_at_commit(root: str | Path, commit: str, project_key: str = "") -> list[dict[str, Any]]:
+    """Read a pinned Git tree without checking it out or changing any files."""
+    root = _root(root)
+    tree = _knowledge_tree_at_commit(root, commit)
+    if tree is None:
+        return []
+    manifest_oid = _commit_child(root, tree, "manifest.json")
+    if manifest_oid is None:
+        return []
+    manifest = _parse_manifest(_commit_blob(root, manifest_oid, MAX_MANIFEST_BYTES), project_key)
+    entries = _commit_child(root, tree, "entries", directory=True)
+    if entries is None:
+        return []
+    rows = _commit_tree_rows(root, entries)
+    if len(rows) > MAX_ENTRIES:
+        raise RepositoryKnowledgeError("经验条目数量超过限制。")
+    result, seen = [], set()
+    for mode, kind, oid, filename in rows:
+        if mode == b"120000":
+            raise RepositoryKnowledgeError("经验条目不能是符号链接。")
+        if not filename.endswith(b".md"):
+            continue
+        if mode not in {b"100644", b"100755"} or kind != b"blob":
+            raise RepositoryKnowledgeError("经验条目不是普通文件。")
+        try:
+            relative = DIRECTORY / "entries" / filename.decode("utf-8")
+        except UnicodeError as exc:
+            raise RepositoryKnowledgeError("经验文件名不是有效 UTF-8。") from exc
+        if b"/" in filename or filename in {b".", b".."}:
+            raise RepositoryKnowledgeError("经验路径越出仓库。")
+        data = _commit_blob(root, oid, MAX_ENTRY_BYTES)
+        value = _parse(data, manifest["projectKey"])
+        if value["id"] in seen:
+            raise RepositoryKnowledgeError("多个经验文件包含相同 ID，请保留一个明确版本后再操作。")
+        seen.add(value["id"])
+        item = _view(root, relative, value, data, None)
+        item["repository"].update(head=commit, commit=commit, revision=commit, readOnly=True,
+                                  git={"state": "committed", "detail": "从任务固定提交读取；未检查远端共享状态。"})
+        result.append(item)
+    return result
+
+
+def read_at_commit(root: str | Path, commit: str, entry_id: str, project_key: str = "") -> dict[str, Any]:
+    entry_id = _id(entry_id)
+    for item in scan_at_commit(root, commit, project_key):
+        if item["id"] == entry_id:
+            return item
+    raise RepositoryKnowledgeError("固定提交中未找到该仓库经验文件。")
+
+
 def _mkdir(root: Path, relative: Path) -> Path:
     path = root
     for part in relative.parts:
@@ -506,6 +626,20 @@ def as_memory(item: dict[str, Any]) -> dict[str, Any]:
 
 def search(root: str | Path, query: str, *, project_key: str = "", limit: int = 8,
            max_chars: int = 6000) -> list[dict[str, Any]]:
+    result = _search_items(scan(root, project_key, include_git=False), query, limit, max_chars)
+    if result:
+        context = _git_context(_root(root), include_refs=False)
+        for memory in result:
+            memory["repository"].update(head=context["head"], branch=context["branch"])
+    return result
+
+
+def search_at_commit(root: str | Path, commit: str, query: str, *, project_key: str = "", limit: int = 8,
+                     max_chars: int = 6000) -> list[dict[str, Any]]:
+    return _search_items(scan_at_commit(root, commit, project_key), query, limit, max_chars)
+
+
+def _search_items(items: list[dict[str, Any]], query: str, limit: int, max_chars: int) -> list[dict[str, Any]]:
     query = _text(query, "query", 4000).casefold()
     if type(limit) is not int or type(max_chars) is not int or limit < 1 or max_chars < 1:
         raise RepositoryKnowledgeError("检索数量与长度预算必须为正整数。")
@@ -513,7 +647,7 @@ def search(root: str | Path, query: str, *, project_key: str = "", limit: int = 
     for chunk in re.findall(r"[\u3400-\u9fff]+", query):
         tokens.update(chunk[index:index + 2] for index in range(len(chunk) - 1))
     ranked = []
-    for item in scan(root, project_key, include_git=False):
+    for item in items:
         memory = as_memory(item)
         if memory["status"] != "active":
             continue
@@ -531,8 +665,4 @@ def search(root: str | Path, query: str, *, project_key: str = "", limit: int = 
         used += size
         if len(result) >= min(limit, 20):
             break
-    if result:
-        context = _git_context(_root(root), include_refs=False)
-        for memory in result:
-            memory["repository"].update(head=context["head"], branch=context["branch"])
     return result

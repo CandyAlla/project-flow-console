@@ -319,11 +319,11 @@ assert.equal(calls.filter(call=>call.options.method==='POST').length,1);
 const run=fixture(), [q1]=page.decisionQuestions(run), browserStorage=storage();
 page.createAnswerDrafts(()=>browserStorage).save(run,q1.key,'custom','进入关卡时选择对应模式');
 const elements=new Map(), calls=[];
-for(const id of ['back-manager','refresh-report','download-report','print-report','page-error','page-status','report-root']){
+for(const id of ['back-manager','refresh-report','regenerate-report','previous-report','previous-report-note','download-report','print-report','page-error','page-status','report-root']){
  elements.set(id,{innerHTML:'',handlers:{},querySelectorAll(){return [];},setAttribute(){},addEventListener(name,fn){this.handlers[name]=fn;}});
 }
 const win={
- document:{getElementById:id=>elements.get(id)},localStorage:browserStorage,location:{href:'http://localhost/manager/analysis?project=project-a&version=2.2.0'},
+ document:{getElementById:id=>elements.get(id),addEventListener(){}},localStorage:browserStorage,location:{href:'http://localhost/manager/analysis?project=project-a&version=2.2.0'},
  addEventListener(){},fetch:async(path,options)=>{
   calls.push({path,options});let data;
   if(path.endsWith('/context')) data={projects:[{id:run.projectId}],token:'local-token'};

@@ -12,6 +12,24 @@ import shlex
 import task_rules
 
 
+def verification_row_origin(run, row):
+    recovery = (run or {}).get('reportRecovery') or {}
+    child = recovery.get('run') or {}
+    def normalized(value):
+        result = copy.deepcopy(value)
+        if result.get('status') == 'failed':
+            result['supersedes'] = []
+        return result
+    value = normalized(row)
+    if (recovery.get('status') == 'validated' and recovery.get('kind') == 'reportSupplement'
+            and child.get('runId') and child.get('finishedAt') and child.get('toolCompletions')
+            and child.get('sessionSlot') == 'reportSupplement'
+            and any(normalized(item) == value for item in recovery.get('addedVerification') or [])
+            and not any(normalized(item) == value for item in recovery.get('originalVerification') or [])):
+        return child
+    return run
+
+
 def command_text(value):
     if not isinstance(value, str) or not value.strip():
         return None
@@ -54,11 +72,21 @@ def partition_updates(task, report, run):
 
     for index, original in enumerate(updates):
         row = copy.deepcopy(original)
+        row_commands = commands
+        recovery = (run or {}).get('reportRecovery') or {}
+        if (recovery.get('status') == 'validated' and recovery.get('kind') == 'reportSupplement'
+                and original in (recovery.get('addedVerification') or [])
+                and original not in (recovery.get('originalVerification') or [])):
+            child = recovery.get('run') or {}
+            row_commands = ([item for item in child.get('commandExecutions') or []
+                             if isinstance(item, dict) and type(item.get('exitCode')) is int]
+                            if child.get('sessionSlot') == 'reportSupplement' and child.get('runId')
+                            and child.get('finishedAt') and child.get('toolCompletions') else [])
         identity = row.get('check_id'), row.get('scope')
         valid_identity = all(isinstance(value, str) and value.strip() for value in identity)
         binding = task_rules.check_binding(task, *identity) if valid_contract and valid_identity else None
         command = command_text(row.get('command'))
-        completed = [item for item in commands if command and command_text(item.get('command')) == command]
+        completed = [item for item in row_commands if command and command_text(item.get('command')) == command]
         has_evidence = isinstance(row.get('evidence'), str) and bool(row['evidence'].strip())
         receipt = bool(valid_run and command and completed and has_evidence)
 

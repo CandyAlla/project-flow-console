@@ -10,9 +10,12 @@ import director_check_recovery
 import director_scope_correction
 import review_evidence_dispatch
 import review_repair_window
+import recovery_inputs
+import recovery_progress
 
 POLICY = "until_review_v1"
 BATCH_STEPS = 6
+MAX_IMPLEMENTATION_INTERRUPTS = 3
 
 
 def enabled(execution: dict) -> bool:
@@ -20,9 +23,50 @@ def enabled(execution: dict) -> bool:
 
 
 def external_gap(execution: dict) -> bool:
-    recovery = execution.get("recovery") or {}
-    return any(item.get("status") == "open" for item in recovery.get("issues") or []
-               if isinstance(item, dict))
+    return bool(recovery_inputs.pure_external_issues(execution))
+
+
+def hold_no_progress(c, task_id: str, generation: str) -> bool:
+    """Stop repeated successful calls with no verified closure, keeping all gates."""
+    current = c.get_task_copy(task_id)
+    state = (current.get("execution") or {}).get("automaticRecovery") or {}
+    if state.get("generation") != generation or not recovery_progress.stalled(state):
+        return False
+    if ((current.get("execution") or {}).get("status") == "complete"
+            or not c.automatic_recovery_authorized(current, active=True)):
+        return False
+    with c.mutate_task(task_id) as live:
+        automatic = live["execution"].get("automaticRecovery") or {}
+        if (automatic.get("generation") != generation or not recovery_progress.stalled(automatic)
+                or not c.automatic_recovery_authorized(live, active=True)):
+            return False
+        automatic.update(status="waiting_for_change", stopReason="no_progress", nextRetryAt=None,
+            fingerprint=c.automatic_recovery_fingerprint(live),
+            reason="连续两轮未取得关闭检查项或审查问题的有效证据，已停止自动重复执行；请补充新依据或明确重新尝试。")
+        live["execution"]["status"] = "needs_attention"
+        c.add_event(live, automatic["reason"], "warning")
+    return True
+
+
+def record_readonly_progress(c, task_id: str, generation: str, before: dict) -> None:
+    """Bound malformed report and reclassification loops separately from transport."""
+    current = c.get_task_copy(task_id)
+    execution = current.get("execution") or {}
+    state = execution.get("automaticRecovery") or {}
+    if (state.get("generation") != generation or not c.automatic_recovery_authorized(current, active=True)
+            or state.get("status") in {"retry_scheduled", "retrying", "retry_exhausted", "paused"}):
+        return
+    after = c.automatic_recovery_progress_snapshot(task_id)
+    closed = recovery_progress.progress(before, after, review=True)
+    with c.mutate_task(task_id) as live:
+        automatic = live["execution"].get("automaticRecovery") or {}
+        if automatic.get("generation") != generation or not c.automatic_recovery_authorized(live, active=True):
+            return
+        automatic["noProgressReadOnly"] = 0 if closed else int(automatic.get("noProgressReadOnly") or 0) + 1
+        if closed:
+            automatic["noProgressRepairs"] = 0
+        automatic.setdefault("readOnlyProgressHistory", []).append({
+            "at": c.now_iso(), "closed": closed, "before": before, "after": after})
 
 
 def clean_review_target(c, root, value: str) -> bool:
@@ -57,7 +101,8 @@ def clean_review_target(c, root, value: str) -> bool:
 
 def schedule(c, task: dict, *, reason: str = "") -> bool:
     execution = task.get("execution") or {}
-    if not enabled(execution) or not c.automatic_recovery_authorized(task, active=True):
+    if (not enabled(execution) or not c.automatic_recovery_authorized(task, active=True)
+            or recovery_progress.stalled(execution.get("automaticRecovery") or {})):
         return False
     state = execution["automaticRecovery"]
     batch = int(state.get("continuationBatches") or 0) + 1
@@ -89,6 +134,17 @@ def recover_interrupted_implementation(c, task: dict, exc: Exception) -> bool:
         return True
     review_repair = bool(review_repair_window.finding_key(task)
                          and (execution.get("implementationAttempt") or {}).get("reviewRepairKey"))
+    automatic = execution.get("automaticRecovery") or {}
+    if enabled(execution) and c.automatic_recovery_authorized(task, active=True):
+        attempts = int(automatic.get("implementationInterruptions") or 0) + 1
+        automatic["implementationInterruptions"] = attempts
+        if attempts >= MAX_IMPLEMENTATION_INTERRUPTS:
+            automatic.update(status="waiting_for_change", stopReason="transport_exhausted", nextRetryAt=None,
+                fingerprint=c.automatic_recovery_fingerprint(task),
+                reason="实施连续中断，自动续接次数已用完；当前修改和失败记录保留，等待恢复连接后明确重试。")
+            execution["status"] = "needs_attention"
+            c.add_event(task, automatic["reason"], "warning")
+            return True
     if not schedule(c, task, reason=("Review 定向修复中断；稍后核对已保存的改动和命令回执，继续处理剩余问题。"
                                     if review_repair else "实施调用中断，已保留实际改动；稍后从当前文件重新核对并续修，不重放已完成步骤。")):
         return False
@@ -135,10 +191,11 @@ def run(c, task_id: str) -> None:
                 or not c.automatic_recovery_authorized(task, active=True)
                 or execution.get("status") == "complete"):
             return
-        if c.hold_stalled_review(task_id):
+        if hold_no_progress(c, task_id, generation) or c.hold_stalled_review(task_id):
             return
         feedback = str(state.get("feedback") or "")
         if c.automatic_rule_review_recovery_eligible(task, active=True):
+            progress_before = c.automatic_recovery_progress_snapshot(task_id)
             # A malformed/mismatched review is still review work. Retain every
             # original report while allowing a fresh read-only attempt.
             with c.mutate_task(task_id) as live:
@@ -147,12 +204,14 @@ def run(c, task_id: str) -> None:
                     return
                 live["execution"]["automaticRecovery"]["ruleReviewRetries"] = 0
             c.run_automatic_rule_review_recovery(task_id)
+            record_readonly_progress(c, task_id, generation, progress_before)
             continue
         if execution.get("phase") == "review" and execution.get("reviewStatus") == "complete":
             findings = (execution.get("review") or {}).get("findings") or []
             if (not findings and (execution.get("review") or {}).get("verdict") != "pass") or any(not isinstance(item, dict) or not all(isinstance(item.get(key), str) and item[key].strip()
                        for key in ("file", "title", "detail"))
                    or type(item.get("line")) is not int or item["line"] < 1 for item in findings):
+                progress_before = c.automatic_recovery_progress_snapshot(task_id)
                 # Missing review coordinates are a report defect, not a new
                 # product decision. Ask the independent reviewer to complete it.
                 with c.mutate_task(task_id) as live:
@@ -171,6 +230,7 @@ def run(c, task_id: str) -> None:
                 c.execution_job(task_id, "", retry_review_only=True,
                     acceptance_fix=execution.get("mode") == "acceptance_fix",
                     attachments=execution.get("attachments") or [], transport_guard=guard)
+                record_readonly_progress(c, task_id, generation, progress_before)
                 continue
         if c.automatic_review_recovery_eligible(task, active=True):
             c.run_automatic_review_recovery(task_id)
@@ -223,8 +283,15 @@ def run(c, task_id: str) -> None:
                         automatic.update(status="waiting_for_change", stopReason="external_input",
                             fingerprint=c.automatic_recovery_fingerprint(live),
                             reason="仍缺本地无法取得的必要输入；已保留具体缺口，其余工作和已确认决定不重做。")
+                        context = c.execution_recheck_context(live, c.git_status(c.Path(live["worktree"]["path"])))
+                        basis = recovery_inputs.external_wait_snapshot(live, context, feedback)
+                        if basis:
+                            automatic["externalWaitBasis"] = basis
                     else:
-                        schedule(c, live)
+                        automatic["noProgressReadOnly"] = int(automatic.get("noProgressReadOnly") or 0) + 1
+                        if not recovery_progress.stalled(automatic):
+                            schedule(c, live)
+                hold_no_progress(c, task_id, generation)
                 return
         task = c.get_task_copy(task_id)
         if ((task["execution"].get("automaticRecovery") or {}).get("generation") != generation
@@ -235,6 +302,7 @@ def run(c, task_id: str) -> None:
             return
         if c.resume_rechecked_verification(task_id, fast=execution.get("flowMode") == "fast"):
             continue  # A Review finding can return to implementation in this batch.
+        progress_before = c.automatic_recovery_progress_snapshot(task_id)
         with c.mutate_task(task_id) as live:
             automatic = live["execution"]["automaticRecovery"]
             if automatic.get("generation") != generation or not c.automatic_recovery_authorized(live, active=True):
@@ -244,7 +312,11 @@ def run(c, task_id: str) -> None:
         worker = c.quick_execution_job if execution.get("flowMode") == "fast" else c.execution_job
         worker(task_id, feedback, acceptance_fix=execution.get("mode") == "acceptance_fix",
                attachments=execution.get("attachments") or [])
-    if c.hold_stalled_review(task_id):
+        current = c.get_task_copy(task_id)
+        current_state = current["execution"].get("automaticRecovery") or {}
+        if current_state.get("status") not in {"retry_scheduled", "retrying", "retry_exhausted", "continuation_scheduled", "paused"}:
+            c.record_automatic_recovery_progress(task_id, generation, progress_before, review=True)
+    if hold_no_progress(c, task_id, generation) or c.hold_stalled_review(task_id):
         return
     with c.mutate_task(task_id) as live:
         if (live["execution"]["automaticRecovery"].get("generation") == generation
@@ -299,6 +371,8 @@ def poll(c) -> None:
                       if (task.get("execution", {}).get("automaticRecovery") or {}).get("status") == "continuation_scheduled"]
     for task_id, generation in candidates:
         try:
+            if c.hold_idle_task_token_budget(task_id):
+                continue
             with c.LOCK:
                 task = c.TASKS.get(task_id) or {}
                 state = (task.get("execution") or {}).get("automaticRecovery") or {}

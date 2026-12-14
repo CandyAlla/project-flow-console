@@ -114,7 +114,8 @@ process.stdout.write(JSON.stringify({ready,task,ui,saves,activations,calls,toast
                 "refreshProjectWorktrees", "refreshTaskSummaries", "bootProject", "boot",
                 "render", "renderTaskRuleContract", "renderShell", "switchProject", "cancelTaskNavigation", "cancelTaskDetailRefresh", "taskOpenPath", "flowStages", "renderAcceptanceModeControl",
                 "renderCommitAuthorization", "reviewedExternalScope", "renderReviewedExternalCommit",
-                "worktreeAdoptionScope", "renderWorktreeAdoption",
+                "worktreeAdoptionScope", "renderWorktreeAdoption", "renderDecisionImpact", "renderTaskTokenUsage",
+                "taskProgressView", "renderTaskProgress", "progressElapsed", "formatDateTime",
             )),
         ])
         return self.run_js("const config=" + json.dumps(options) + ";\n" + r"""

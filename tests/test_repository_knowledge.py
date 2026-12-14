@@ -409,6 +409,63 @@ class RepositoryKnowledgeTests(unittest.TestCase):
         self.assertEqual([call.args[1] for call in commands.call_args_list], ["rev-parse", "symbolic-ref"])
         self.assertEqual(result[0]["repository"]["git"]["state"], "unknown")
 
+    def test_commit_recall_reads_pinned_publication_without_checkout_or_dirty_files(self):
+        item = self.update(self.retain(), "publish")
+        self.commit_library()
+        pinned = self.git("rev-parse", "HEAD")
+        expected = self.candidate()["content"]
+        self.edit(item, content="New checkout content must not leak into pinned recall")
+        self.git("add", "Doc/knowledge")
+        self.git("commit", "-qm", "changed checkout knowledge")
+        self.path(item).write_text("broken uncommitted content")
+        before = (self.git("rev-parse", "HEAD"), self.git("status", "--porcelain=v1"), self.path(item).read_bytes())
+
+        rows = knowledge.search_at_commit(self.root, pinned, "存档", project_key=self.project_key)
+        self.assertEqual([row["id"] for row in rows], [item["entryId"]])
+        self.assertEqual(rows[0]["content"], expected)
+        self.assertEqual(rows[0]["repository"]["head"], pinned)
+        self.assertEqual(rows[0]["repository"]["branch"], "")
+        self.assertTrue(rows[0]["repository"]["readOnly"])
+        self.assertEqual(knowledge.read_at_commit(self.root, pinned, item["entryId"])["content"], expected)
+        self.assertEqual(before, (self.git("rev-parse", "HEAD"), self.git("status", "--porcelain=v1"), self.path(item).read_bytes()))
+
+    def test_commit_recall_missing_store_does_not_fall_back_to_current_branch(self):
+        empty = self.git("rev-parse", "HEAD")
+        item = self.update(self.retain(), "publish")
+        self.commit_library()
+        self.assertEqual(knowledge.scan_at_commit(self.root, empty, self.project_key), [])
+        self.assertEqual(knowledge.search_at_commit(self.root, empty, "存档"), [])
+        with self.assertRaisesRegex(knowledge.RepositoryKnowledgeError, "未找到"):
+            knowledge.read_at_commit(self.root, empty, item["entryId"])
+
+    def test_commit_recall_rejects_invalid_commit_manifest_and_unsafe_tree(self):
+        item = self.update(self.retain(), "publish")
+        self.commit_library()
+        pinned = self.git("rev-parse", "HEAD")
+        for commit in ("HEAD", "--all", "0" * 40):
+            with self.subTest(commit=commit), self.assertRaises(knowledge.RepositoryKnowledgeError):
+                knowledge.search_at_commit(self.root, commit, "")
+        with self.assertRaisesRegex(knowledge.RepositoryKnowledgeError, "身份不一致"):
+            knowledge.search_at_commit(self.root, pinned, "", project_key="wrong/project")
+        self.path(item).unlink()
+        self.path(item).symlink_to(self.root / "seed.txt")
+        self.commit_library()
+        with self.assertRaisesRegex(knowledge.RepositoryKnowledgeError, "符号链接"):
+            knowledge.search_at_commit(self.root, self.git("rev-parse", "HEAD"), "")
+
+    def test_commit_recall_rejects_oversized_and_duplicate_entries(self):
+        item = self.update(self.retain(), "publish")
+        original = self.path(item).read_bytes()
+        self.path(item).write_bytes(b"x" * (knowledge.MAX_ENTRY_BYTES + 1))
+        self.commit_library()
+        with self.assertRaisesRegex(knowledge.RepositoryKnowledgeError, "大小限制"):
+            knowledge.scan_at_commit(self.root, self.git("rev-parse", "HEAD"))
+        self.path(item).write_bytes(original)
+        (self.path(item).parent / "duplicate.md").write_bytes(original)
+        self.commit_library()
+        with self.assertRaisesRegex(knowledge.RepositoryKnowledgeError, "相同 ID"):
+            knowledge.scan_at_commit(self.root, self.git("rev-parse", "HEAD"))
+
     def test_memory_snapshot_is_independent_and_keeps_repository_evidence(self):
         item = self.update(self.retain(), "publish")
         original = copy.deepcopy(item)

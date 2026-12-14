@@ -92,7 +92,7 @@ def approved_criteria_instruction() -> str:
     )
 
 
-def recovery_prompt(task: dict[str, Any]) -> str:
+def recovery_prompt(task: dict[str, Any], *, issue_ids=None) -> str:
     """Expose all recorded blocking identities as guidance, never new evidence.
 
     This projection neither scans nor changes a result or gate. Callers refresh
@@ -109,6 +109,8 @@ def recovery_prompt(task: dict[str, Any]) -> str:
     gaps = []
     by_identity = {}
     for row in recovery_issue_identity.annotate_rows([row for row in rows if isinstance(row, dict)]):
+        if issue_ids is not None and row.get("recovery_issue_id") not in issue_ids:
+            continue
         if not isinstance(row, dict) or row.get("route") != "blocking":
             continue
         gap = {key: copy.deepcopy(row.get(key)) for key in (
@@ -159,7 +161,7 @@ def recovery_prompt(task: dict[str, Any]) -> str:
     )
 
 
-def recheck_evidence_prompt(task: dict[str, Any]) -> str:
+def recheck_evidence_prompt(task: dict[str, Any], *, issue_ids=None) -> str:
     """Expose current required-check records beside historical recovery issues.
 
     Callers refresh the server projection and protect its snapshot. This helper
@@ -179,7 +181,9 @@ def recheck_evidence_prompt(task: dict[str, Any]) -> str:
     ledger = result.get("verification")
     ledger = ledger if isinstance(ledger, list) else []
     projected = []
-    for row in rows:
+    for row in recovery_issue_identity.annotate_rows([row for row in rows if isinstance(row, dict)]):
+        if issue_ids is not None and row.get("recovery_issue_id") not in issue_ids:
+            continue
         if not isinstance(row, dict):
             continue
         binding = row.get("binding")

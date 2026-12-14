@@ -29,7 +29,7 @@ def task_binding(task):
     """Actual gate inputs, excluding operation progress and derived read views."""
     fields = ("stage", "worktree", "source", "sourceRead", "discussion", "plan", "ruleContract",
               "execution", "verification", "acceptanceMode", "acceptancePlatforms", "userInputHistory",
-              "bugfix", "knowledgeUsage", "archivedAt", "completion", "commitAuthorization", "reviewedCommitCandidate")
+              "bugfix", "knowledgeUsage", "archivedAt", "completion", "commitAuthorization", "reviewedCommitCandidate", "userCommitOverride")
     binding = {name: task.get(name) for name in fields}
     if "directorDecisionPending" in task:
         binding["directorDecisionPending"] = task["directorDecisionPending"]

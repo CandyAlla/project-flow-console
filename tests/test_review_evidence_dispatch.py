@@ -273,6 +273,101 @@ class ReviewEvidenceTests(unittest.TestCase):
         self.assertEqual([r["status"] for r in execution["evidenceReviewRuns"]], ["interrupted", "complete"])
         self.assertFalse(dispatch.pending(server, task, active=True))
 
+    def interrupt_review(self, task, *, code="timeout", old_fresh=False):
+        execution = task["execution"]
+        if old_fresh:
+            execution["requiresFreshReviewSession"] = True
+
+        def interrupt(identity, _operation, command, _cwd, _path, slot, **kwargs):
+            self.assertEqual(slot, "review")
+            self.assertNotIn("resume", command)
+            self.assertEqual(command[command.index("--sandbox") + 1], "read-only")
+            thread = "unfinished-review-thread"
+            run_id = server.knowledge_run_start(identity, "review", command[-1], "cli", self.repo)
+            event = {"type": "thread.started", "thread_id": thread}
+            server.knowledge_run_event(identity, run_id, event)
+            server.record_codex_event(identity, "execution", event, "review")
+            server.knowledge_run_status(identity, run_id, "failed", error="interrupted", transport_code=code)
+            if code == "structured_output":
+                execution["requiresFreshReviewSession"] = True
+            raise server.ExecutionServiceError("interrupted", code=code)
+
+        with mock.patch.object(server, "run_codex_structured", side_effect=interrupt):
+            with self.assertRaises(server.ExecutionServiceError) as raised:
+                dispatch.run(server, task["id"], execution["automaticRecovery"]["generation"])
+        self.assertTrue(server.schedule_execution_transport_retry(task, raised.exception))
+        execution["automaticRecovery"]["status"] = "retrying"
+        execution["status"] = "queued"
+
+    def test_timeout_continues_same_independent_review_and_requires_new_receipt(self):
+        task, digest, scope = self.seed(mixed=True)
+        self.interrupt_review(task, old_fresh=True)
+        execution = task["execution"]
+        interrupted = copy.deepcopy(execution["evidenceReviewRuns"][-1])
+        self.assertEqual(interrupted["continuation"]["threadId"], "unfinished-review-thread")
+
+        def resumed(identity, _operation, command, _cwd, _path, slot, **kwargs):
+            self.assertEqual((identity, slot), (task["id"], "review"))
+            self.assertIn("resume", command)
+            self.assertEqual(command[-2], "unfinished-review-thread")
+            self.assertIn("继续上一次未完成的 Code Review", command[-1])
+            self.assertTrue(dispatch.active_checks(identity))
+            self.assertEqual(execution["result"]["verification"][0]["status"], "skipped")
+            execution["lastCodexRun"] = {"sessionSlot": "review", "runId": "continued-review",
+                                         "finishedAt": "now", "toolCompletions": 2}
+            return {"verdict": "pass", "summary": "Checked remaining source", "findings": [],
+                    "verification_gaps": [], "rule_contract_digest": digest,
+                    "check_reviews": [{"check_id": "source-review", "scope": scope, "status": "passed",
+                                      "result": "Read candidate and caller", "evidence_refs": ["feature.cs:1"]}]}, command[-2]
+
+        with mock.patch.object(server, "run_codex_structured", side_effect=resumed) as review:
+            server.resume_transport_recovery(task["id"], execution["automaticRecovery"]["generation"])
+        review.assert_called_once()
+        self.assertEqual(execution["evidenceReviewRuns"][-1]["resumedFrom"], interrupted["id"])
+        self.assertEqual(execution["evidenceReviewRuns"][-1]["receipt"]["runId"], "continued-review")
+        self.assertFalse(task["verification"]["approved"])
+
+    def test_failed_review_preflight_retains_existing_session_reset(self):
+        task, _, _ = self.seed(mixed=True)
+        execution = task["execution"]
+        execution["requiresFreshReviewSession"] = True
+        with mock.patch.object(server, "run_review", side_effect=server.WorkflowError("Preflight unavailable")):
+            with self.assertRaises(server.WorkflowError):
+                dispatch.run(server, task["id"], execution["automaticRecovery"]["generation"])
+        self.assertTrue(execution["requiresFreshReviewSession"])
+        self.assertNotIn("continuation", execution["evidenceReviewRuns"][-1])
+
+    def test_changed_inputs_or_invalid_report_start_fresh_review(self):
+        cases = ("candidate", "evidence", "findings", "fresh", "thread", "binding", "schema", "missing_call")
+        for case in cases:
+            with self.subTest(case=case):
+                task, digest, scope = self.seed(mixed=True)
+                self.interrupt_review(task, code="structured_output" if case == "schema" else "timeout")
+                execution = task["execution"]
+                if case == "candidate":
+                    (self.repo / "feature.cs").write_text("class Feature { int changed; }\n")
+                elif case == "evidence":
+                    execution["result"]["manual_cases"] = [{"case_id": "new-evidence"}]
+                elif case == "findings":
+                    execution["previousReview"] = {"verdict": "needs_fix", "findings": []}
+                elif case == "fresh":
+                    execution["requiresFreshReviewSession"] = True
+                elif case == "thread":
+                    execution["reviewThreadId"] = "another-review-thread"
+                elif case == "binding":
+                    execution["reviewBindingErrors"] = ["current evidence differs"]
+                elif case == "missing_call":
+                    execution["evidenceReviewRuns"][-1].pop("continuation")
+                with mock.patch.object(server, "run_codex_structured", side_effect=self.reviewer(task, digest, scope)) as review:
+                    server.resume_transport_recovery(task["id"], execution["automaticRecovery"]["generation"])
+                if case == "candidate":
+                    # New bytes first need the normal ownership/recheck gate.
+                    review.assert_not_called()
+                else:
+                    review.assert_called_once()
+                self.assertNotIn("resumedFrom", execution["evidenceReviewRuns"][-1])
+                self.assertFalse(task["verification"]["approved"])
+
     def test_completed_repair_and_specialist_check_require_one_fresh_review(self):
         self.run_combined_repair(resume=True)
 

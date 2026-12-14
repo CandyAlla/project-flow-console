@@ -1,6 +1,7 @@
 """One-time, user-granted handoffs for ordinary manually managed tasks."""
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 from pathlib import Path
@@ -58,8 +59,12 @@ def initial_execution(task):
 def can_arm(task, kind):
     if not allowed(task):
         return False
+    if kind == "direct":
+        return False  # Only the explicit intake mode grants this handoff.
     if kind == "draft":
-        return task.get("stage") == "discuss" and (task.get("intake") or {}).get("mode") != "quick_change"
+        direct = (task.get("manualContinuation") or {}).get("direct") or {}
+        return (task.get("stage") == "discuss" and (task.get("intake") or {}).get("mode") != "quick_change"
+                and direct.get("status") != "armed")
     plan = task.get("plan") or {}
     if task.get("activeJob") or plan.get("status") != "ready" or plan.get("mode") == "direct":
         return False
@@ -87,7 +92,7 @@ def _target(c, task):
         head = checkout["head"]
         changes = c.worktree_change_snapshot(path)
         relative = task.get("paths", {}).get("planRelative")
-        if relative:
+        if relative and task["plan"].get("mode") != "direct":
             destination = path / relative
             draft = Path(task["plan"]["draftPath"])
             if destination.exists() and destination.resolve() != draft.resolve():
@@ -111,7 +116,7 @@ def _target(c, task):
 
 
 def offer(c, task, kind):
-    if kind not in {"draft", "execute"}:
+    if kind not in {"draft", "execute", "direct"}:
         raise c.WorkflowError("未知的续接授权。")
     state = (task.get("manualContinuation") or {}).get(kind) or {}
     result = {"id": state.get("id"), "status": state.get("status"), "revision": _revision(task, kind), "enabled": state.get("status") in {"armed", "preparing"},
@@ -148,9 +153,77 @@ def arm_draft(c, task):
         "revision": source.get("revision", 0), "firstRead": not source.get("revision")}
 
 
+def _direct_settings(task):
+    return digest([task.get("acceptanceMode"), task.get("acceptancePlatforms"),
+                   (task.get("execution") or {}).get("connectionMode"), task.get("handoffSchedule")])
+
+
+def _direct_material(task):
+    # Answers may explicitly add supporting documents. The latest discussion
+    # binds those; replacing the original request still invalidates this grant.
+    return digest([task.get("title"), task.get("source"), task.get("intake"),
+                   (task.get("worktree") or {}).get("base")])
+
+
+def arm_direct(c, task):
+    """Persist the user's intake choice; never infer this grant from old tasks."""
+    if (not allowed(task) or task.get("stage") != "discuss"
+            or (task.get("intake") or {}).get("workflowMode") != "direct"):
+        raise c.WorkflowError("当前任务不能授权澄清后直接执行。")
+    source = task.get("sourceRead") or {}
+    try:
+        source_file = _source_file(task)
+    except OSError as exc:
+        raise c.WorkflowError("无法读取任务的需求文件，请核对后再授权。") from exc
+    task.setdefault("manualContinuation", {})["direct"] = {
+        "id": str(uuid.uuid4()), "status": "armed", "at": c.now_iso(),
+        "material": _direct_material(task), "sourceFile": source_file, "settings": _direct_settings(task),
+        "revision": source.get("revision", 0), "firstRead": not source.get("revision")}
+
+
+def _prepare_direct(c, task, rec):
+    revision = (task.get("sourceRead") or {}).get("revision", 0)
+    if (task.get("stage") != "discuss" or _direct_material(task) != rec["material"]
+            or _source_file(task) != rec.get("sourceFile")
+            or not (revision == rec["revision"] or rec["firstRead"] and revision == 1)
+            or rec.get("settings") != _direct_settings(task)):
+        raise c.WorkflowError("直接执行的需求材料、基准或验收设置已变化，请核对后手动继续。")
+    if not c.workflow_gates.discussion_ready(task.get("discussion") or {}) or c.task_discussion_blocking_issues(task):
+        return False
+    evidence_basis = (task.get("discussion") or {}).get("evidenceReviewBasis")
+    if not evidence_basis:
+        raise c.WorkflowError("缺少本轮澄清的核实依据，请重新讨论后继续。")
+    context = c.planning_code_context(task)
+    c.require_current_discussion(task, evidence_basis)
+    c.require_current_director_decision(task)
+    c.ensure_flow_action_allowed(task, "plan/direct")
+    before = copy.deepcopy(task)
+    try:
+        c.prepare_direct_execution(task["id"])
+        # Keep preparation and the one-time execution grant atomic to pollers.
+        # A crash before this save never infers an execution grant.
+        target = _target(c, task)
+        if (target["head"] != context["head"]
+                or context.get("changesDigest") and target["changes"] != context["changesDigest"]
+                or _source_file(task) != rec.get("sourceFile")):
+            raise c.WorkflowError("澄清所核实的代码或需求文件已变化，请重新核对后继续。")
+    except (c.WorkflowError, OSError, ValueError):
+        # Keep discussion editable when the final preparation check fails.
+        task.clear()
+        task.update(before)
+        raise
+    task["manualContinuation"]["execute"] = {
+        "id": str(uuid.uuid4()), "at": c.now_iso(), "status": "armed", "origin": "direct",
+        "scope": plan_scope(task), "target": target, "mode": "standard", "reviewMethod": "standard"}
+    rec.update(status="handed_off", endedAt=c.now_iso())
+    c.add_event(task, "直接执行模式：澄清已完成，自动准备工作树并开始实施及独立 Review。", "ok")
+    c.save_task_locked(task)
+    return True
+
+
 def update(c, task_id, payload):
     kind = payload.get("kind")
-    if kind not in ("draft", "execute") or type(payload.get("enabled")) is not bool:
+    if kind not in ("draft", "execute", "direct") or type(payload.get("enabled")) is not bool:
         raise c.WorkflowError("请选择本次续接动作。")
     with c.mutate_task(task_id) as task:
         if payload.get("revision") != _revision(task, kind):
@@ -180,7 +253,7 @@ def update(c, task_id, payload):
                 task.setdefault("manualContinuation", {})[kind] = {
                     "id": str(uuid.uuid4()), "at": c.now_iso(), "status": "armed", "scope": current["basis"],
                     "target": target, "mode": payload["mode"], "reviewMethod": review}
-        name = "自动起草方案" if kind == "draft" else "批准后准备工作树并实施"
+        name = {"draft": "自动起草方案", "direct": "澄清后直接执行", "execute": "批准后准备工作树并实施"}[kind]
         c.add_event(task, ("已授权" if payload["enabled"] else "已撤销") + name + "。")
     if payload["enabled"]:
         advance(c, task_id, kind)
@@ -218,7 +291,10 @@ def advance(c, task_id, kind):
             return
         stage = task.get("stage")
         try:
-            if kind == "draft":
+            if kind == "direct":
+                if _prepare_direct(c, task, rec):
+                    advance(c, task_id, "execute")
+            elif kind == "draft":
                 if stage != "discuss" or not _draft_current(task, rec):
                     raise c.WorkflowError("需求材料、流程或基准已变化，请重新确认自动起草。")
                 if not c.workflow_gates.discussion_ready(task.get("discussion") or {}) or c.task_discussion_blocking_issues(task):

@@ -13,6 +13,7 @@ import check_dependencies
 from codex_output import parse_structured_output
 import recheck_evidence
 import recovery_issue_identity
+import recovery_inputs
 import verification_results
 
 
@@ -213,6 +214,22 @@ def normalize_blockers(blocking_issues: Any, technical_checks: Any = None, *,
     issues = [blocking_issues] if isinstance(blocking_issues, str) else list(blocking_issues or [])
     technical = [item for item in (technical_checks or []) if isinstance(item, dict)]
     known_ids = {_text(item.get("id")) for item in technical + [item for item in issues if isinstance(item, dict)]} - {""}
+    # Reports often repeat a keyed finding in a plain-text completion list.
+    # Bind that exact duplicate to its existing ID before hashing the prose.
+    # This also preserves identity after the keyed report updates its wording.
+    # Ambiguous equal descriptions from independent IDs remain independent;
+    # a closed row never supplies an alias capable of erasing a fresh blocker.
+    descriptions: dict[str, set[str]] = {}
+    active_sources = [item for item in issues if isinstance(item, dict)] + [
+        item for item in technical if item.get("status") in {"blocked", "open"}]
+    for item in active_sources:
+        # A normalized historical blocker omits status and may already have a
+        # resolved check elsewhere. Only explicitly open rows own new aliases.
+        if item.get("status") not in {"blocked", "open", "actionable"}:
+            continue
+        identity, finding = _text(item.get("id")), _clean_finding(item.get("finding"))
+        if identity and finding:
+            descriptions.setdefault(re.sub(r"\s+", " ", finding), set()).add(identity)
     by_id: dict[str, dict[str, Any]] = {}
     for item, is_technical in [(item, False) for item in issues] + [(item, True) for item in technical]:
         if is_technical and item.get("status") not in {"blocked", "open"}:
@@ -230,7 +247,9 @@ def normalize_blockers(blocking_issues: Any, technical_checks: Any = None, *,
             finding = matched[2].strip()
         if not identity:
             canonical = re.sub(r"\s+", " ", finding)
-            identity = "legacy-" + hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:20]
+            candidates = descriptions.get(canonical) or set()
+            identity = (next(iter(candidates)) if len(candidates) == 1 else
+                        "legacy-" + hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:20])
         evidence = data.get("evidence") if isinstance(data.get("evidence"), list) else []
         entry = {
             "id": identity, "finding": finding,
@@ -302,6 +321,31 @@ def build_blocker_recheck_prompt(
     return f"""只读核实当前任务阻塞，使用独立的新会话。禁止修改业务文件、修改其他任务、提交或合并 Git、启动实施、编译、Unity 或真机运行。
 本次输出只是是否可以继续原工作流的复核依据，不是实施完成、Review 通过或人工验收通过；禁止清空旧错误、把原 failed 改成 passed 或直接标记 completed。
 
+核实要求：
+1. 按最新用户规则重算旧阻塞的前提；只替代被明确更新的旧规则，其余批准范围仍有效。已有信息先查明，不能反复索要已给决定。
+2. 编译或其他通过证据必须核对所指 worktree、HEAD、相关代码摘要、平台和时间；不能把提交反馈时的上下文当作测试本身的版本证明。代码变化或证据不匹配时保留缺口。真实失败仍须保留。能从工具取得的代码信息自行读取，用户已说明的环境不重复索要；仍缺运行信息时，只提出能区分原因的最小验证动作。
+3. 已授权关联依赖可以只读定位其任务和 worktree，核实代码及接口是否存在。上游代码存在不等于当前消费侧完成；有明确且已授权的定向集成下一步时标记 actionable，不再当成缺产品决定，也不得写入上游或自动 merge。
+4. 未完成的实现不能写 resolved；可继续在原批准范围内实施的具体缺口标记 actionable，说明位置和下一步。确实缺少必要外部证据、产品决定或权限且无法在已有范围继续时标记 open。
+   尚未执行独立 Review、人工验收或 Commit 是后续流程步骤，不是代码待修问题；只在 summary/next_action 说明，由服务端续接，不要为这些步骤新增 open/actionable 问题。Review 已报告的真实缺陷仍逐项保留，不能以此规则忽略 needs_fix 或失败检查。
+   若已有必需实施检查的批准通过标准明确要求独立审查，且现在已具备派审条件，该检查的 next_action 写“安排独立审查。”，在 finding/evidence 交代审查范围及留待验收的事项。若必须先取得产品决定、权限或设备证据，写明真实先决条件并保持 open。继续逐项报告其他失败。
+5. 按项目策略应由用户运行且尚未运行的编译、设备、SDK/后台验证，若没有已知真实失败或实现缺口，标记 pending_verification 并给出验收动作；不伪造通过，也不把常规待验收重复当作实施前阻塞。既有或无关失败须给出对照证据，不能仅凭声称就忽略。
+   已知人工编译或运行失败若已有可定位的修前、修后证据，能核实对应源码修正已经具备，且剩余复测按策略须由用户执行、不影响继续其他实施检查和 Review，可归为 pending_verification。这里只转移流程归属，不关闭故障：原样保留错误、文件、候选版本、修正证据及复测步骤，必须生成必测人工用例，实际通过前不得批准验收或声称已修复验证完成。修正依据不明、当前同版本仍有失败、实现尚未修正或必需实施 verification 仍 failed 时，不得借此降级或解除检查门禁。
+   用户报告的现象与已确认违反需求的缺陷应分开判断。若最新澄清表明测试样本是否属于批准范围尚不确定，先引用原需求与对应实现核对适用前提；没有独立缺陷证据且不影响继续实施/Review 时，可保留原反馈为 pending_verification，明确未复现、未关闭，并给出范围内/范围外各自预期。不得把“可能不适用”写成 resolved，也不得仅因用户要求继续就降级已有失败证据或明确实现缺口。待验证项仍须进入后续验收，不得丢弃。
+   若当前代码摘要含服务端 baseline_log_assessment：这是服务端实际重跑并与 HEAD 对照的无关维护日志证据，不是 Agent 自报通过。仅对其中明确覆盖的检查，可将“阻塞本任务”的适用性标记 resolved，finding 必须说明“历史日志问题仍未修复，不阻塞本任务”，引用服务端证据。本任务日志已有效、原批准范围不含其他任务日志维护时，不再要求用户另建维护任务或等全库修复才能验收。原 verification.failed 保持 failed，其他实现缺口和实际运行失败仍分别保留；不得用此证据解除不相干的检查，也不得将其添加为当前业务任务的必测人工用例。
+   若含服务端 baseline_skill_assessment：当前与隔离 HEAD 的严格技能检查已实际对照，明确覆盖的旧 Cursor 入口或已跟踪缓存告警与本任务无关，且批准范围明确另行治理。仅关闭它们阻塞当前业务任务的适用性，保留严格检查 failed 和未修复治理事项，不要求用户再次授权、修复其他技能目录或把治理作为必测用例。本任务新引入的错误、真实业务失败、Review 和运行验收仍按原门禁处理；默认检查通过不能覆盖严格检查失败。
+   若含服务端 baseline_ending_assessment：固定版本的原检查仍 failed，独立诊断保留六个 idle 缺失并执行其余断言，预填检查已实际通过，资源/消费者及最新用户范围已核对。仅对其中覆盖的检查解除当前任务阻塞适用性，保留资源缺陷和原 failed；不要把所属其它功能的资源修复新增为当前预填任务的必测人工用例，也不能免除当前业务的独立 Review、编译或运行验收。
+6. 输出 can_continue、summary、checks。checks 每项必须有 id、status、finding、evidence（字符串数组）、next_action，以及给非技术读者看的 title 和 plain_finding；status 仅 open/resolved/actionable/pending_verification。每个输入阻塞 ID 原样输出且只出现一次；复核问题 ID 与 verification 的检查 ID 不同，同一检查 ID 多个范围不能产生重复问题 ID，新增缺口优先使用服务端 recovery_issue_id。resolved 必须提供可定位的关闭证据；pending_verification 也需非空证据，引用已核实的静态实现、明确未运行的事实及对应人工用例，不得伪造运行通过。open 或 actionable 必须给出具体下一步。发现新问题可新增唯一 ID，不能漏掉任何输入阻塞 ID。
+   若含服务端 baseline_host_projection_assessment：固定宿主投影检查在当前、HEAD 与批准任务起点重现相同首错，40 个源码和 4 个检查器输入相同。仅解除该精确检查阻塞当前任务的适用性，保留原 failed、全部历史差异及首错后未执行断言；不得修改无关宿主、把未执行断言写成通过或绕过独立 Review 和人工验收。
+   若含服务端 baseline_hrx_structure_assessment：固定历史 p12 检查器重跑保留原失败与未执行断言；服务端核对任务起点、未变的历史偏差及 10 个任务接缝余部和反例。仅对该精确历史检查解除当前任务阻塞适用性，不把全套历史检查写成通过；实际生命周期缺陷、HRX-C07 独立源码复核和后续 Review 仍须完成。
+   若含 baseline_country_floor_assessment，仅对其中列出的八项旧广告检查解除实施阻塞。保留原 failed、首错后未执行的断言、当前业务独立 Review 和 iOS 设备、事件、MAX 后台验收。
+   若含 baseline_r4h_legacy_assessment，仅对其中列出的旧 V4 和首通检查解除实施阻塞。保留旧 failed 和首错后未验证的路径；当前 R4H 业务、双端真实升级和独立 Review 按各自门禁处理。
+7. 可在本轮只读授权内实际重跑或读取仍缺证据的必需实施检查，将结果放入 verification；没有实际新检查或没有当前已批准检查契约则填 null。精确沿用已批准的 check_id 和 scope，command 填本轮工具实际执行的完整命令（可省略外层 shell 包装，不改写、截取或拼接），evidence 引用本轮输出或实际源码观察，supersedes 必须为空数组，不在只读复核中迁移其它检查身份。服务端会核对本轮命令完成回执及当前输入，再登记新结果；复述旧报告、只把问题标记 resolved 或沿用旧 PASS 不能刷新账本。不得回填验收阶段、Unity/真机或后台运行的 passed；原失败必须实际复测，不能用另一范围结果覆盖。尚未重查的项保留缺口，不编造证据。
+   历史阶段的只读或授权义务应读取对应阶段原始工具记录、当时规则和后续授权核对；后续已授权实施发生修改，不等于此前只读阶段违规。须提供实际读取原记录的本轮命令和依据，不自动排除该项，也不把它当成永久禁止已批准实施。
+8. 已查明旧检查与批准方案冲突时，保留 open 和真实 failed；finding 逐字引用旧 check_id、完整 scope 及与其冲突的批准规则 ID，给出明确取舍的来源，并记录本轮实际复测的原检查证据。已有授权交总监办理更正，只有需要新的产品决定才向用户提问。
+9. 存在 open 时 can_continue 必须为 false；没有 open 时必须为 true。无法继续的原因必须明确列为 open，不能只写在 summary。can_continue=true 仅允许进入原实施/Review 门禁，不代表已完成交付或已通过人工验收。仅按给定 JSON Schema 返回。
+{compound_guidance}
+{daily3_guidance}
+
 本次用户反馈（最高优先级；空白不表示撤回此前决定）：
 {user_feedback.strip() or '无新增反馈'}
 
@@ -319,28 +363,6 @@ def build_blocker_recheck_prompt(
 旧阻塞清单（只是待核实的历史主张，不能当作新证据；必须逐个覆盖这些 ID）：
 {_json(blockers)}
 
-核实要求：
-1. 按最新用户规则重算旧阻塞的前提；只替代被明确更新的旧规则，其余批准范围仍有效。已有信息先查明，不能反复索要已给决定。
-2. 编译或其他通过证据必须核对所指 worktree、HEAD、相关代码摘要、平台和时间；不能把提交反馈时的上下文当作测试本身的版本证明。代码变化或证据不匹配时保留缺口。真实失败仍须保留。能从工具取得的代码信息自行读取，用户已说明的环境不重复索要；仍缺运行信息时，只提出能区分原因的最小验证动作。
-3. 已授权关联依赖可以只读定位其任务和 worktree，核实代码及接口是否存在。上游代码存在不等于当前消费侧完成；有明确且已授权的定向集成下一步时标记 actionable，不再当成缺产品决定，也不得写入上游或自动 merge。
-4. 未完成的实现不能写 resolved；可继续在原批准范围内实施的具体缺口标记 actionable，说明位置和下一步。确实缺少必要外部证据、产品决定或权限且无法在已有范围继续时标记 open。
-   尚未执行独立 Review、人工验收或 Commit 是后续流程步骤，不是代码待修问题；只在 summary/next_action 说明，由服务端续接，不要为这些步骤新增 open/actionable 问题。Review 已报告的真实缺陷仍逐项保留，不能以此规则忽略 needs_fix 或失败检查。
-   若已有必需实施检查的批准通过标准明确要求独立审查，且现在已具备派审条件，该检查的 next_action 写“安排独立审查。”，在 finding/evidence 交代审查范围及留待验收的事项。若必须先取得产品决定、权限或设备证据，写明真实先决条件并保持 open。继续逐项报告其他失败。
-5. 按项目策略应由用户运行且尚未运行的编译、设备、SDK/后台验证，若没有已知真实失败或实现缺口，标记 pending_verification 并给出验收动作；不伪造通过，也不把常规待验收重复当作实施前阻塞。既有或无关失败须给出对照证据，不能仅凭声称就忽略。
-   已知人工编译或运行失败若已有可定位的修前、修后证据，能核实对应源码修正已经具备，且剩余复测按策略须由用户执行、不影响继续其他实施检查和 Review，可归为 pending_verification。这里只转移流程归属，不关闭故障：原样保留错误、文件、候选版本、修正证据及复测步骤，必须生成必测人工用例，实际通过前不得批准验收或声称已修复验证完成。修正依据不明、当前同版本仍有失败、实现尚未修正或必需实施 verification 仍 failed 时，不得借此降级或解除检查门禁。
-   用户报告的现象与已确认违反需求的缺陷应分开判断。若最新澄清表明测试样本是否属于批准范围尚不确定，先引用原需求与对应实现核对适用前提；没有独立缺陷证据且不影响继续实施/Review 时，可保留原反馈为 pending_verification，明确未复现、未关闭，并给出范围内/范围外各自预期。不得把“可能不适用”写成 resolved，也不得仅因用户要求继续就降级已有失败证据或明确实现缺口。待验证项仍须进入后续验收，不得丢弃。
-   若当前代码摘要含服务端 baseline_log_assessment：这是服务端实际重跑并与 HEAD 对照的无关维护日志证据，不是 Agent 自报通过。仅对其中明确覆盖的检查，可将“阻塞本任务”的适用性标记 resolved，finding 必须说明“历史日志问题仍未修复，不阻塞本任务”，引用服务端证据。本任务日志已有效、原批准范围不含其他任务日志维护时，不再要求用户另建维护任务或等全库修复才能验收。原 verification.failed 保持 failed，其他实现缺口和实际运行失败仍分别保留；不得用此证据解除不相干的检查，也不得将其添加为当前业务任务的必测人工用例。
-   若含服务端 baseline_skill_assessment：当前与隔离 HEAD 的严格技能检查已实际对照，明确覆盖的旧 Cursor 入口或已跟踪缓存告警与本任务无关，且批准范围明确另行治理。仅关闭它们阻塞当前业务任务的适用性，保留严格检查 failed 和未修复治理事项，不要求用户再次授权、修复其他技能目录或把治理作为必测用例。本任务新引入的错误、真实业务失败、Review 和运行验收仍按原门禁处理；默认检查通过不能覆盖严格检查失败。
-   若含服务端 baseline_ending_assessment：固定版本的原检查仍 failed，独立诊断保留六个 idle 缺失并执行其余断言，预填检查已实际通过，资源/消费者及最新用户范围已核对。仅对其中覆盖的检查解除当前任务阻塞适用性，保留资源缺陷和原 failed；不要把所属其它功能的资源修复新增为当前预填任务的必测人工用例，也不能免除当前业务的独立 Review、编译或运行验收。{compound_guidance}
-6. 输出 can_continue、summary、checks。checks 每项必须有 id、status、finding、evidence（字符串数组）、next_action，以及给非技术读者看的 title 和 plain_finding；status 仅 open/resolved/actionable/pending_verification。每个输入阻塞 ID 原样输出且只出现一次；复核问题 ID 与 verification 的检查 ID 不同，同一检查 ID 多个范围不能产生重复问题 ID，新增缺口优先使用服务端 recovery_issue_id。resolved 必须提供可定位的关闭证据；pending_verification 也需非空证据，引用已核实的静态实现、明确未运行的事实及对应人工用例，不得伪造运行通过。open 或 actionable 必须给出具体下一步。发现新问题可新增唯一 ID，不能漏掉任何输入阻塞 ID。
-   若含服务端 baseline_host_projection_assessment：固定宿主投影检查在当前、HEAD 与批准任务起点重现相同首错，40 个源码和 4 个检查器输入相同。仅解除该精确检查阻塞当前任务的适用性，保留原 failed、全部历史差异及首错后未执行断言；不得修改无关宿主、把未执行断言写成通过或绕过独立 Review 和人工验收。
-   若含服务端 baseline_hrx_structure_assessment：固定历史 p12 检查器重跑保留原失败与未执行断言；服务端核对任务起点、未变的历史偏差及 10 个任务接缝余部和反例。仅对该精确历史检查解除当前任务阻塞适用性，不把全套历史检查写成通过；实际生命周期缺陷、HRX-C07 独立源码复核和后续 Review 仍须完成。
-   若含 baseline_country_floor_assessment，仅对其中列出的八项旧广告检查解除实施阻塞。保留原 failed、首错后未执行的断言、当前业务独立 Review 和 iOS 设备、事件、MAX 后台验收。
-   若含 baseline_r4h_legacy_assessment，仅对其中列出的旧 V4 和首通检查解除实施阻塞。保留旧 failed 和首错后未验证的路径；当前 R4H 业务、双端真实升级和独立 Review 按各自门禁处理。{daily3_guidance}
-7. 可在本轮只读授权内实际重跑或读取仍缺证据的必需实施检查，将结果放入 verification；没有实际新检查或没有当前已批准检查契约则填 null。精确沿用已批准的 check_id 和 scope，command 填本轮工具实际执行的完整命令（可省略外层 shell 包装，不改写、截取或拼接），evidence 引用本轮输出或实际源码观察，supersedes 必须为空数组，不在只读复核中迁移其它检查身份。服务端会核对本轮命令完成回执及当前输入，再登记新结果；复述旧报告、只把问题标记 resolved 或沿用旧 PASS 不能刷新账本。不得回填验收阶段、Unity/真机或后台运行的 passed；原失败必须实际复测，不能用另一范围结果覆盖。尚未重查的项保留缺口，不编造证据。
-   历史阶段的只读或授权义务应读取对应阶段原始工具记录、当时规则和后续授权核对；后续已授权实施发生修改，不等于此前只读阶段违规。须提供实际读取原记录的本轮命令和依据，不自动排除该项，也不把它当成永久禁止已批准实施。
-8. 已查明旧检查与批准方案冲突时，保留 open 和真实 failed；finding 逐字引用旧 check_id、完整 scope 及与其冲突的批准规则 ID，给出明确取舍的来源，并记录本轮实际复测的原检查证据。已有授权交总监办理更正，只有需要新的产品决定才向用户提问。
-9. 存在 open 时 can_continue 必须为 false；没有 open 时必须为 true。无法继续的原因必须明确列为 open，不能只写在 summary。can_continue=true 仅允许进入原实施/Review 门禁，不代表已完成交付或已通过人工验收。仅按给定 JSON Schema 返回。
 """.strip()
 
 
@@ -433,13 +455,13 @@ def recovery_state(checks: Any, *, unchanged: bool = False) -> dict[str, Any]:
 
 
 def _recheck_inputs(task: dict[str, Any], context: dict[str, Any], feedback: str) -> dict[str, Any]:
-    inputs = []
-    for item in latest_user_inputs(task, limit=40):
-        value = {"note": item.get("note", ""), "answers": item.get("answers") or {}}
-        if value not in inputs:
-            inputs.append(value)
+    inputs = recovery_inputs.meaningful_user_inputs(task)
     # The same note may already be persisted by prepare_execution_request.
-    if feedback.strip() and not any(item["note"] == feedback.strip() for item in inputs):
+    choices = [(task.get("execution") or {}).get("lastRecoveryChoice"),
+               *((task.get("execution") or {}).get("recoveryChoiceHistory") or [])]
+    generated = any(isinstance(item, dict) and item.get("instruction") == feedback for item in choices)
+    if (not generated and not recovery_inputs.operational_note(feedback)
+            and not any(item["note"] == feedback.strip() for item in inputs)):
         inputs.insert(0, {"note": feedback.strip(), "answers": {}})
     basis = {key: context.get(key, "") for key in ("worktree", "head", "code_digest", "plan_digest", "attachment_digest")}
     if context.get("baseline_log_assessment"):
@@ -531,7 +553,8 @@ def recheck_dispatch(task: dict[str, Any], context: dict[str, Any], feedback: st
         reasons.append("previous_request_incomplete" if previous.get("status") != "complete"
                        else "issue_evidence_changed")
     rejected_ids = {_text(item.get("id")) for item in rejected_checks}
-    prior_issues = {item["issueId"]: item for item in prior_dispatch.get("issues", [])
+    prior_issues = {item["issueId"]: item for item in
+                    [*(prior_dispatch.get("issues") or []), *(prior_dispatch.get("reusedIssues") or [])]
                     if isinstance(item, dict) and item.get("issueId")}
     execution = task.get("execution") or {}
     review_defect_ids = {item["id"] for item in review_blockers(execution) if item["id"].startswith("review-finding-")}
@@ -593,7 +616,7 @@ def recheck_dispatch_message(dispatch: dict[str, Any]) -> str:
         reasons += list(dict.fromkeys(input_labels.get(key, "检查基线") for key in dispatch["changedInputs"]))
     reused = len(dispatch.get("reusedIssues", []))
     message = f"只读复核 {len(dispatch['issues'])} 项阻塞（" + "、".join(reasons) + "）。"
-    return message + (f"另有 {reused} 项沿用当前有效的原检查回执。" if reused else "")
+    return message + (f"另有 {reused} 项沿用依据未变化的原结论与证据。" if reused else "")
 
 
 def reusable_recheck_issues(task, blockers, previous, dispatch, evidence_context):
@@ -611,6 +634,14 @@ def reusable_recheck_issues(task, blockers, previous, dispatch, evidence_context
     rounds = [*(execution.get("blockerRecheckHistory") or []), previous]
     completed = {(record.get("run") or {}).get("runId"): record for record in rounds
                  if isinstance(record, dict) and record.get("status") == "complete"}
+    for record in rounds:
+        if not isinstance(record, dict) or record.get("status") != "complete":
+            continue
+        recovery = (record.get("run") or {}).get("reportRecovery") or {}
+        child = recovery.get("run") or {}
+        if (recovery.get("status") == "validated" and recovery.get("kind") == "reportSupplement"
+                and child.get("runId") and child.get("finishedAt") and child.get("toolCompletions")):
+            completed[child["runId"]] = record
     selected = {}
     for blocker in blockers:
         identity = blocker["id"]
@@ -658,6 +689,129 @@ def reusable_recheck_issues(task, blockers, previous, dispatch, evidence_context
             "runId": recorded["run_id"], "recordId": row["record_id"],
             "dependencyRevision": current["dependency_revision"],
         }
+    return selected
+
+
+def _whole_basis_issue_snapshot(blocker, matches, dispatch, evidence_context):
+    """Retain a negative classification without pretending its scope is known.
+
+    Legacy issues may not have an approved dependency inventory. They can only
+    reuse a prior classification when the *whole* candidate and all request
+    inputs are unchanged. Never infer a smaller input set from finding prose.
+    A malformed/failed declared observation is not eligible for this fallback.
+    """
+    required = ("worktree", "source_revision", "rule_contract_digest", "plan_revision",
+                "reuse_context_revision", "approved_plan_revision")
+    basis = dispatch.get("basis")
+    if (not isinstance(basis, dict) or not basis
+            or any(not evidence_context.get(key) for key in required)):
+        return None
+    # These values contain the approved observation set, including unknowns.
+    # An error in any observation leaves the candidate basis incomplete.
+    observations = evidence_context.get("check_dependencies")
+    if (not isinstance(observations, dict)
+            or any(not isinstance(value, dict) or value.get("error")
+                   for value in observations.values())):
+        return None
+    payload = {
+        "basis": basis,
+        "context": {key: evidence_context[key] for key in required},
+        "observations": observations,
+        "issue": {key: copy.deepcopy(blocker.get(key)) for key in
+                  ("id", "finding", "evidence", "next_action")},
+        "rows": matches,
+    }
+    return {"version": 2, "digest": _recheck_digest(payload), "basisKind": "whole_candidate"}
+
+
+def incremental_recheck_issues(task, blockers, previous, dispatch, evidence_context):
+    """Retain negative classifications only with complete, unchanged dependencies.
+
+    Snapshots are controller-owned observations, not model claims. Positive
+    closures still require reusable_recheck_issues' original execution receipt.
+    Missing/legacy declarations use the whole candidate; any source or input
+    change invalidates them. Invalid declared observations always recheck.
+    The caller stores dispatch even on forced rounds and merges every retained
+    issue back before evaluating can_continue and the full completion gates.
+    """
+    rows = recovery_issue_identity.annotate_rows(
+        (task.get("execution") or {}).get("checkResults", {}).get("items") or [])
+    global_basis = {key: value for key, value in (dispatch.get("basis") or {}).items()
+                    if key not in {"code_digest", "head", "blockers", "issues", "failed_checks"}}
+    snapshots = {}
+    for blocker in blockers:
+        identity = blocker["id"]
+        matches = [row for row in rows if row.get("recovery_issue_id") == identity]
+        if not matches:
+            fallback = _whole_basis_issue_snapshot(blocker, matches, dispatch, evidence_context)
+            if fallback:
+                snapshots[identity] = fallback
+            continue
+        try:
+            declarations = [check_dependencies.declaration(row.get("binding")) for row in matches]
+        except ValueError:
+            continue
+        if len(matches) != 1:
+            # Independent records cannot borrow a sibling's declared scope.
+            # They may only keep their negative classification on an exact
+            # whole-candidate match, never obtain a positive closure here.
+            if not any(declarations):
+                fallback = _whole_basis_issue_snapshot(blocker, matches, dispatch, evidence_context)
+                if fallback:
+                    snapshots[identity] = fallback
+            continue
+        row = matches[0]
+        binding = row.get("binding") or {}
+        paths = declarations[0]
+        if not paths:
+            fallback = _whole_basis_issue_snapshot(blocker, matches, dispatch, evidence_context)
+            if fallback:
+                snapshots[identity] = fallback
+            continue
+        current = verification_results.context_for_check(evidence_context, row, binding=binding)
+        required = ("worktree", "rule_contract_digest", "plan_revision", "reuse_context_revision",
+                    "input_paths_digest", "dependency_revision")
+        if (current.get("dependency_error") or any(not current.get(key) for key in required)
+                or not evidence_context.get("approved_plan_revision")):
+            continue
+        try:
+            observed = check_dependencies.manifest(current["worktree"], paths)
+            if not observed or any(value[0] == "missing" for value in observed.values()):
+                continue
+        except (OSError, ValueError):
+            continue
+        # Content-addressed ledger IDs include the original command/result.
+        # Derived text and global freshness may change after an unrelated edit;
+        # neither narrows the approved dependency inventory used above.
+        local = {key: copy.deepcopy(row.get(key)) for key in
+                 ("check_id", "scope", "record_id", "status", "source", "binding",
+                  "route", "next_step", "reason_category")}
+        snapshots[identity] = {"version": 1, "digest": _recheck_digest({
+            "global": global_basis, "context": {key: current[key] for key in required}, "row": local}),
+            "check_id": row.get("check_id"), "scope": row.get("scope")}
+    dispatch["issueEvidence"] = snapshots
+    # Current dispatch reasons, not the historical request, own force/rejection.
+    if (previous.get("status") != "complete" or previous.get("consumedAt")
+            or {"fresh_recheck_requested", "invalid_previous_report"} & set(dispatch.get("reasons") or [])):
+        return {}
+    old_snapshots = (previous.get("dispatch") or {}).get("issueEvidence") or {}
+    old_checks = (previous.get("result") or {}).get("checks") or []
+    checks_by_id = {}
+    for item in old_checks:
+        if isinstance(item, dict):
+            checks_by_id.setdefault(item.get("id"), []).append(item)
+    descriptions = {item["issueId"]: item for item in dispatch.get("issues") or []}
+    selected = {}
+    for identity, snapshot in snapshots.items():
+        checks = checks_by_id.get(identity) or []
+        item_reasons = set(descriptions.get(identity, {}).get("reasons") or [])
+        if (len(checks) != 1 or checks[0].get("status") not in {"open", "actionable", "pending_verification"}
+                or {"rejected_report_finding", "new_issue"} & item_reasons
+                or old_snapshots.get(identity) != snapshot):
+            continue
+        selected[identity] = {"issue": copy.deepcopy(checks[0]), **snapshot,
+                              "reuseKind": "unchanged_classification",
+                              "runId": (previous.get("run") or {}).get("runId", "")}
     return selected
 
 

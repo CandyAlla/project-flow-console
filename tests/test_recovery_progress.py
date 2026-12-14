@@ -54,6 +54,30 @@ class RecoveryProgressTests(unittest.TestCase):
         changed["review_verdict"] = None
         self.assertEqual(progress.progress(before, changed, review=True), [])
 
+    def test_continuous_repairs_stop_after_two_receipts_without_a_closure(self):
+        state = {"policy": "until_review_v1", "repairs": 8, "checks": 9}
+        before = self.view()
+        self.assertFalse(progress.record(state, before, before, at="one"))
+        self.assertFalse(progress.stalled(state))
+        self.assertEqual(progress.repair_limit(state), 9)
+        self.assertFalse(progress.record(state, before, before, at="replay"))
+        self.assertEqual(state["noProgressRepairs"], 1)
+        state["repairs"] += 1
+        self.assertFalse(progress.record(state, before, before, at="two"))
+        self.assertTrue(progress.stalled(state))
+        self.assertEqual(progress.repair_limit(state), state["repairs"])
+        self.assertEqual(progress.check_limit(state), state["checks"])
+
+    def test_trustworthy_closure_resets_consecutive_counter(self):
+        state = {"policy": "until_review_v1", "repairs": 1}
+        before = self.view()
+        progress.record(state, before, before, at="one")
+        state["repairs"] = 2
+        self.assertTrue(progress.record(state, before, self.view(("b",)), at="two"))
+        self.assertEqual(state["noProgressRepairs"], 0)
+        self.assertFalse(progress.stalled(state))
+        self.assertEqual(state["completedRepairCycles"], 2)
+
 
 if __name__ == "__main__":
     unittest.main()

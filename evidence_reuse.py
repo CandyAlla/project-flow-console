@@ -60,10 +60,18 @@ def _artifact(c, task, run):
                 or not path.is_file() or path.stat().st_size > 4_000_000):
             return None
         raw = path.read_bytes()
-        payload, _ = c.codex_output.parse_structured_output(raw.decode("utf-8"))
+        if run.get("reportRecovery"):
+            import read_only_report_recovery
+            recovered = read_only_report_recovery.recovered_artifact(run, c.task_dir(task["id"]))
+            if not recovered:
+                return None
+            payload, raw_hash = recovered
+        else:
+            payload, _ = c.codex_output.parse_structured_output(raw.decode("utf-8"))
+            raw_hash = hashlib.sha256(raw).hexdigest()
         if not isinstance(payload, dict) or payload.get("rule_contract_digest") != task_rules.current_digest(task):
             return None
-        return payload, hashlib.sha256(raw).hexdigest()
+        return payload, raw_hash
     except (AttributeError, KeyError, OSError, TypeError, ValueError):
         return None
 

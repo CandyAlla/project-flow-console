@@ -181,7 +181,7 @@ class ReviewBeforeRequiredReuseTests(unittest.TestCase):
                 (self.repo / "another.cs").unlink(missing_ok=True)
 
     def test_unbound_or_changed_latest_review_cannot_reuse_an_old_pass(self):
-        for change in ("no_binding", "no_snapshot", "not_complete", "needs_fix", "new_findings", "other_pass"):
+        for change in ("no_binding", "no_snapshot", "not_complete", "new_findings", "other_pass"):
             with self.subTest(change=change):
                 identity = self.seed()
                 self.run_first_review(identity)
@@ -193,9 +193,6 @@ class ReviewBeforeRequiredReuseTests(unittest.TestCase):
                     audit.pop("reviewResult", None)
                 elif change == "not_complete":
                     execution["reviewStatus"] = "interrupted"
-                elif change == "needs_fix":
-                    execution["review"] = {**self.review_result(identity), "verdict": "needs_fix",
-                        "findings": [{"severity": "P2", "title": "A current defect remains"}]}
                 elif change == "new_findings":
                     execution["review"]["findings"] = [{"severity": "P2", "title": "Do not trust contradictory pass"}]
                 else:

@@ -23,7 +23,7 @@ def _valid_id(value: Any) -> bool:
     return isinstance(value, str) and bool(_CONNECTION_ID.fullmatch(value))
 
 
-def _settings() -> dict[str, Any]:
+def _base_settings() -> dict[str, Any]:
     if not SETTINGS_PATH.exists():
         return {"version": 2, "connections": {}, "backgroundConnection": "default", "defaultDesktopConnection": "default"}
     settings = _read_json(SETTINGS_PATH, "Codex 连接配置")
@@ -89,6 +89,28 @@ def _settings() -> dict[str, Any]:
         if not _valid_id(selected):
             raise ConnectionError("Codex 默认连接必须是有效的连接 ID。")
         settings[name] = selected
+    return settings
+
+
+def _settings() -> dict[str, Any]:
+    """Read a fresh connection snapshot, including workbench model defaults."""
+    import global_settings
+
+    settings = _base_settings()
+    try:
+        overrides = global_settings.connection_overrides()
+    except global_settings.SettingsError as exc:
+        raise ConnectionError(str(exc)) from None
+    for mode, values in overrides.items():
+        config = {}
+        if values.get("model"):
+            config["model"] = values["model"]
+        if values.get("reasoningEffort"):
+            config["model_reasoning_effort"] = values["reasoningEffort"]
+        if mode == "default" and config:
+            settings["_defaultConfig"] = config
+        elif mode in settings["connections"]:
+            settings["connections"][mode]["config"].update(config)
     return settings
 
 
@@ -199,7 +221,12 @@ def _resolve(command: list[str], settings: dict[str, Any], mode: str, desktop: b
         _validate_desktop(settings, mode)
     env = os.environ.copy()
     if mode == "default":
-        return list(command), env
+        config = settings.get("_defaultConfig", {})
+        if config:
+            _reject_connection_overrides(command, config)
+        overrides = [argument for key, value in config.items()
+                     for argument in ("-c", f"{key}={json.dumps(value, ensure_ascii=False)}")]
+        return [command[0], *overrides, *command[1:]], env
     connection = settings["connections"][mode]
     home = _path(connection["home"], "home")
     if not desktop and settings.get("_legacy"):
@@ -229,9 +256,9 @@ def resolve(command: list[str], *, mode: str | None = None, desktop: bool = Fals
 
 
 def _rpc_overrides(method: str, settings: dict[str, Any], mode: str) -> dict[str, Any]:
-    if mode == "default" or method not in {"thread/start", "thread/resume", "turn/start"}:
+    if method not in {"thread/start", "thread/resume", "turn/start"}:
         return {}
-    config = settings["connections"][mode]["config"]
+    config = settings.get("_defaultConfig", {}) if mode == "default" else settings["connections"][mode]["config"]
     overrides = {"model": config["model"]} if "model" in config else {}
     if method in {"thread/start", "thread/resume"}:
         if "model_provider" in config:

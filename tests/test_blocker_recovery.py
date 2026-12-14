@@ -124,6 +124,62 @@ class BlockerNormalizationTests(unittest.TestCase):
         result[0]["evidence"].append("new")
         self.assertEqual(technical, original)
 
+    def test_reworded_keyed_finding_and_exact_plain_wrapper_keep_original_id(self):
+        original = recovery.normalize_blockers(["外部数据尚未提供"])[0]
+        updated = {**original, "finding": "当前仍缺 16 个实际报价", "status": "open",
+                   "evidence": ["原缺口保留"], "next_action": "提供实际报价"}
+        supplied = [updated["finding"], updated]
+        before = copy.deepcopy(supplied)
+        result = recovery.normalize_blockers(supplied)
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]["id"], original["id"])
+        self.assertEqual(result[0]["evidence"], updated["evidence"])
+        self.assertEqual(supplied, before)
+
+    def test_identical_description_with_two_ids_stays_ambiguous(self):
+        first = {"id": "BUG-1", "finding": "原操作仍失败", "status": "actionable"}
+        second = {**first, "id": "BUG-2"}
+        result = recovery.normalize_blockers([first, second, first["finding"]])
+        self.assertEqual(len(result), 3)
+        self.assertEqual({item["id"] for item in result if not item["id"].startswith("legacy-")},
+                         {"BUG-1", "BUG-2"})
+
+    def test_closed_row_cannot_own_a_new_plain_text_blocker(self):
+        for status in ("resolved", "pending_verification", "verified", None):
+            with self.subTest(status=status):
+                issue = {"id": "BUG-1", "finding": "原操作仍失败", "status": status}
+                result = recovery.normalize_blockers([issue, issue["finding"]])
+                self.assertEqual(len(result), 2)
+                self.assertTrue(any(item["id"].startswith("legacy-") for item in result))
+
+    def test_similar_prose_and_explicit_other_id_are_never_merged(self):
+        issue = {"id": "BUG-1", "finding": "原操作仍失败", "status": "actionable"}
+        result = recovery.normalize_blockers([issue, "原操作仍然失败", "BUG-2: 原操作仍失败"])
+        self.assertEqual(len(result), 3)
+        self.assertTrue(any(item["id"] == "BUG-2" for item in result))
+
+    def test_active_recheck_queue_uses_updated_key_and_preserves_new_unkeyed_negative(self):
+        context = {"worktree": "/repo", "head": "head", "code_digest": "source",
+                   "plan_digest": "plan", "attachment_digest": "materials"}
+        original = recovery.normalize_blockers(["原外部数据缺失"])[0]
+        updated = {**original, "finding": "最新范围内仍缺三项输入", "status": "open",
+                   "next_action": "补充三项输入"}
+        execution = {"blockerRecheck": {"status": "complete", "baseline": context,
+                         "blockers": [original], "result": {"checks": [updated]}},
+                     "completionBlockers": [updated["finding"]], "result": {"issues": [updated]}}
+        queued = recovery.current_recheck_blockers(execution, context)
+        self.assertEqual([item["id"] for item in queued], [original["id"]])
+        # Once the old keyed finding closes, an unbound repeat cannot borrow
+        # that status through a statusless historical blocker entry.
+        execution["blockerRecheck"]["result"]["checks"][0] = {**updated, "status": "resolved"}
+        execution["result"]["issues"] = []
+        execution["completionBlockers"] = [original["finding"]]
+        execution["blockerRecheck"]["blockers"][0]["id"] = "OLD-1"
+        execution["blockerRecheck"]["result"]["checks"][0]["id"] = "OLD-1"
+        queued = recovery.current_recheck_blockers(execution, context)
+        self.assertEqual(len(queued), 1)
+        self.assertTrue(queued[0]["id"].startswith("legacy-"))
+
 
 class RecheckContractTests(unittest.TestCase):
     def setUp(self):

@@ -301,7 +301,7 @@ class BlockerRecoveryFlowTests(unittest.TestCase):
                 def model_run(*_args, **_kwargs):
                     with server.mutate_task(task_id) as task:
                         recheck = task["execution"]["blockerRecheck"]
-                        identities = [item["id"] for item in recheck["blockers"]]
+                        identities = [item["id"] for item in recheck["modelBlockers"]]
                         dispatched.append(identities)
                         recheck["run"] = {"sessionSlot": "blockerRecheck", "runId": f"receipt-{len(dispatched)}",
                                           "finishedAt": server.now_iso(), "toolCompletions": 1,

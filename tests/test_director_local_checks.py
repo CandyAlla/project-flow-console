@@ -184,6 +184,25 @@ class DirectorLocalChecksTests(unittest.TestCase):
         self.assertEqual([row["status"] for row in self.rows], ["failed", "skipped"])
         self.assertFalse(self.task["verification"]["approved"])
 
+    def test_mixed_recovery_never_assigns_explicit_reviewer_check_to_the_writer(self):
+        # Structured executor wins even when a local failed sibling is repairable.
+        original_binding = self.rows[1]["binding"]
+        self.rows[1]["binding"] = {**original_binding, "executor": "independent_review"}
+        with mock.patch.object(task_rules, "validate_binding", return_value=[]), \
+                mock.patch.object(task_rules, "check_binding", side_effect=lambda task, key, scope:
+                    self.rows[1]["binding"] if key == "SAVE-REVIEW" else None):
+            self.recheck["acceptedResultFingerprint"] = server.execution_result_fingerprint(self.task)
+            self.assertEqual(self.step()[0], "running")
+            with mock.patch.object(server, "resume_rechecked_verification", return_value=False), \
+                    mock.patch.object(server, "execution_job") as writer, \
+                    mock.patch.object(server.baseline_ic50_checks, "supplement_upgrade_cases", return_value=False):
+                self.queue[0]()
+        writer.assert_called_once()
+        prompt = writer.call_args.args[1]
+        self.assertIn("HISTORY", prompt)
+        self.assertNotIn("SAVE-REVIEW", prompt)
+        self.assertEqual(self.rows[1]["status"], "skipped")
+
     def test_new_report_during_reprojection_does_not_dispatch_previous_actionable_finding(self):
         self.assertEqual(self.step()[0], "running")
 

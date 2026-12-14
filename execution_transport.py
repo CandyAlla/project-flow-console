@@ -57,8 +57,8 @@ def structured_output_retry_prompt(task: dict, digest: str) -> str:
     if failure.get("code") != "structured_output" or phase not in {"blocker_recheck", "review"}:
         return ""
     return ("\n\n上次只读调用的输出未通过结构校验，不是业务检查已经失败或通过。"
-            "本轮完整重新执行当前批准范围内的只读复核/Review，使用本轮真实工具证据；"
-            "旧输出及工具回执仅为历史，不得沿用为本轮通过。"
+            "先核对控制台提供的断点，仅补查尚无有效证据的范围；"
+            "格式修复及漏项补查由控制台单独处理，已有回执保留原来源，不得冒充本轮重新执行。"
             "最终仅输出一个符合当前Schema的JSON对象，补齐必填字段，不添加额外正文。"
             "rule_contract_digest如为必填，须逐字复制下列当前服务端值，不要自行缩写、计算或改写。\n"
             + json.dumps({"previous_format_error": str(failure.get("message") or "")[:2000],
@@ -207,7 +207,7 @@ def review_candidate_checks(report):
     for row in report.get("findings") if isinstance(report.get("findings"), list) else []:
         if not isinstance(row, dict):
             continue
-        finding = row.get("body") or row.get("description") or row.get("title")
+        finding = row.get("detail") or row.get("body") or row.get("description") or row.get("title")
         if not isinstance(finding, str) or not finding.strip():
             continue
         identity = hashlib.sha256(json.dumps(row, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:20]

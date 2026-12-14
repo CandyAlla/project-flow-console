@@ -259,6 +259,56 @@ class CheckDependenciesTests(unittest.TestCase):
             with self.subTest(paths=paths), self.assertRaises(ValueError):
                 dependencies.normalize_paths(paths)
 
+    def test_new_report_directory_spelling_is_canonical_but_legacy_hashing_stays_strict(self):
+        paths = ["src/", "src", "Doc/", "future/"]
+        before = dependencies.fingerprint(self.root, ["src"])
+        canonical = dependencies.normalize_report_paths(paths, field="rule_contract.checks[0].input_dependencies.paths",
+            path_kind=dependencies.report_path_kind(self.root))
+        self.assertEqual(canonical, ["Doc", "future", "src"])
+        self.assertEqual(paths, ["src/", "src", "Doc/", "future/"])
+        self.assertEqual(before, dependencies.fingerprint(self.root, ["src"]))
+        for operation in (dependencies.normalize_paths, dependencies.declaration_digest):
+            with self.assertRaises(ValueError):
+                operation(["src/"])
+
+    def test_new_report_path_errors_identify_original_field_and_value(self):
+        field = "rule_contract.checks[3].historical_sources.paths"
+        for path in ("src//", "src//nested/", "../src/", "src/../Doc/", ".git/", "src/.git/config/",
+                     "/absolute/", "src/logic.cs/", "src/*/", "src\\logic.cs/", "src/./"):
+            with self.subTest(path=path), self.assertRaises(ValueError) as caught:
+                dependencies.normalize_report_paths([path], field=field,
+                    path_kind=dependencies.report_path_kind(self.root))
+            self.assertIn(field + "[0]", str(caught.exception))
+            self.assertIn(repr(path), str(caught.exception))
+        for paths in (["src", "src"], ["src/", "src/"], ["src", "src/", "src"]):
+            with self.subTest(paths=paths), self.assertRaisesRegex(ValueError, "不得重复"):
+                dependencies.normalize_report_paths(paths, field=field,
+                    path_kind=dependencies.report_path_kind(self.root))
+
+    def test_new_report_uses_fixed_commit_types_instead_of_current_checkout(self):
+        head = self.git("rev-parse", "HEAD")
+        (self.root / "src/logic.cs").unlink()
+        (self.root / "src/logic.cs").mkdir()
+        field = "local_check_input_reviews[0].inputs.business_paths"
+        self.assertEqual(dependencies.normalize_report_paths(["src/logic.cs/"], field=field,
+            path_kind=dependencies.report_path_kind(self.root)), ["src/logic.cs"])
+        with self.assertRaisesRegex(ValueError, "不是目录"):
+            dependencies.normalize_report_paths(["src/logic.cs/"], field=field,
+                path_kind=dependencies.report_path_kind(self.root, head))
+        self.assertEqual(dependencies.normalize_report_paths(["src/", "new_directory/"], field=field,
+            path_kind=dependencies.report_path_kind(self.root, head)), ["new_directory", "src"])
+
+    def test_new_report_never_follows_symbolic_links_for_directory_suffixes(self):
+        (self.root / "link").symlink_to("src", target_is_directory=True)
+        self.git("add", "link")
+        self.git("commit", "-qm", "symlink")
+        head = self.git("rev-parse", "HEAD")
+        for revision in (None, head):
+            for path in ("link/", "link/logic.cs/"):
+                with self.subTest(revision=revision, path=path), self.assertRaisesRegex(ValueError, "符号链接"):
+                    dependencies.normalize_report_paths([path], field="inputs.paths",
+                        path_kind=dependencies.report_path_kind(self.root, revision))
+
     def test_legacy_digest_is_unchanged_with_explicit_defaults_and_new_fields_need_approval(self):
         task = self.task()
         original = copy.deepcopy(task)

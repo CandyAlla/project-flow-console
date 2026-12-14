@@ -24,7 +24,8 @@ class TaskRulesUiTests(unittest.TestCase):
         ).group() for name in ('escapeHTML', 'textItems', 'renderProjectSkillSources', 'renderRequirementEvidence',
                                'renderTaskRuleContract', 'renderUnifiedCheckResults', 'renderCommitAuthorization',
                                'reviewedExternalScope', 'renderReviewedExternalCommit', 'worktreeAdoptionScope',
-                               'renderWorktreeAdoption', 'renderDecisionImpact', 'render'))
+                               'renderWorktreeAdoption', 'renderDecisionImpact', 'renderTaskTokenUsage',
+                               'taskProgressView', 'renderTaskProgress', 'progressElapsed', 'formatDateTime', 'render'))
 
     def evaluate(self, expression, task=None, stage='discuss', setup=''):
         script = r'''
@@ -80,6 +81,20 @@ const post=()=>{throw new Error('Rendering cannot write');},api=()=>{throw new E
                                      'required': True, 'pass_criteria': '库存扣除，实验计数不增加'}})
         task['execution']['checkResults'] = {'schema_version': 1, 'task_id': task['id'], 'items': rows}
         return task
+
+    def test_progress_panel_is_visible_before_stage_content_without_changing_gates(self):
+        task = self.task()
+        task['stage'] = 'execute'
+        task['execution'].update(status='needs_attention', automaticRecovery={
+            'enabled': True, 'status': 'waiting_for_change', 'stopReason': 'external_input',
+            'reason': '需要设备日志',
+        })
+        result = self.evaluate('(()=>{render();return {html:stageContentEl.innerHTML,task};})()',
+                               task=task, stage='execute')
+        self.assertEqual(result['task'], task)
+        self.assertIn('当前动作：等待外部输入', result['html'])
+        self.assertIn('最近有效进展：尚无可核实的关闭记录', result['html'])
+        self.assertLess(result['html'].index('id="taskProgressPanel"'), result['html'].index('<stage-execute>'))
 
     def test_acceptance_page_puts_mode_choice_above_the_cases(self):
         # The mode control lives outside the stage renderer, so assert the composition itself.

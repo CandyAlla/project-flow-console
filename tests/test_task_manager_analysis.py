@@ -126,6 +126,36 @@ class AnalysisLifecycleTests(unittest.TestCase):
         self.assertEqual(run["coverage"]["requirementsWithReadPrd"], 2)
         self.assertEqual(run["status"], "partial")
 
+    def test_completed_report_update_rereads_changed_prd_and_preserves_old_snapshot(self):
+        before = copy.deepcopy(self.state)
+        bodies = ["The old rule applies to groups 2 through 4.", "The updated rule applies only to group 3."]
+        self.service.reader = mock.Mock(side_effect=[material(URL, body=body) for body in bodies])
+
+        def analyze(requirements, documents, code, context):
+            result = report(requirements, documents, code, context)
+            result["summary"] = documents[0]["body"]
+            result["requirementReviews"][0]["evidence"].append({
+                "kind": "document", "sourceId": "D001", "quote": documents[0]["body"],
+                "lineStart": 0, "lineEnd": 0,
+            })
+            return result
+
+        self.service.model = analyze
+        first = self.wait(self.start()["runId"])
+        old_path = self.service.directory / (first["runId"] + ".json")
+        original_bytes = old_path.read_bytes()
+        updated = self.wait(self.start()["runId"])
+        self.assertEqual((first["status"], updated["status"]), ("completed", "completed"))
+        self.assertNotEqual(first["runId"], updated["runId"])
+        self.assertEqual(self.service.reader.call_count, 2)
+        self.assertEqual(first["report"]["summary"], bodies[0])
+        self.assertEqual(updated["report"]["summary"], bodies[1])
+        self.assertNotEqual(first["documents"][0]["digest"], updated["documents"][0]["digest"])
+        self.assertEqual(old_path.read_bytes(), original_bytes)
+        self.assertEqual(self.state, before)
+        self.assertEqual(self.service.get("sample", "1.18.0", self.state, self.config,
+                                          run_id=first["runId"])["report"]["summary"], bodies[0])
+
     def test_empty_version_means_unassigned_not_all_requirements(self):
         self.state["requirements"].append({**self.state["requirements"][0], "id": SECOND, "version": ""})
         run = self.wait(self.start("")["runId"])
@@ -748,18 +778,22 @@ class AnalysisProcessTests(unittest.TestCase):
             self.assertLess(command.index("--sandbox"), command.index("resume"))
             self.assertEqual(command[command.index("-a") + 1], "never")
             self.assertIn("mcp_servers.writer.enabled=false", command)
-            for feature in ("shell_tool", "unified_exec", "apps", "plugins", "hooks", "browser_use", "computer_use", "multi_agent"):
+            for feature in ("apps", "plugins", "hooks", "browser_use", "computer_use", "multi_agent"):
                 self.assertIn(feature, command)
+            for feature in ("shell_tool", "unified_exec"):
+                self.assertNotIn(feature, command)
             self.assertIn('model_reasoning_effort="high"', command)
             self.assertNotIn("--output-schema", command)
             self.assertIn(FIRST, prompt)
-            self.assertIn("禁止再次检索", prompt)
+            self.assertIn("补齐尚未完成的代码核对", prompt)
+            self.assertIn(str(root), prompt)
+            self.assertEqual(command[command.index("-C") + 1], str(root))
             self.assertNotIn("UNIQUE_FULL_MATERIAL", prompt)
             self.assertNotIn("resume", captured[1][0])
             self.assertIn("UNIQUE_FULL_MATERIAL", captured[1][1])
             self.assertIn(context.report_correction, captured[1][1])
             self.assertIn("同一正文内的连续短片段", captured[1][1])
-            self.assertEqual([value["_modelThreadId"] for value in metadata if "_modelThreadId" in value], [SECOND, SECOND])
+            self.assertEqual([value["_modelThreadId"] for value in metadata if "_modelThreadId" in value], [SECOND, SECOND, "", SECOND])
             self.assertNotIn("never-log", json.dumps(metadata))
 
     def test_event_callback_cannot_turn_an_expired_process_into_success(self):

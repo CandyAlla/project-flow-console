@@ -322,6 +322,12 @@ def _original_report(task_id, recheck, source_dir):
     path = Path(run["outputPath"])
     try:
         directory = Path(source_dir).resolve()
+        if run.get("reportRecovery"):
+            import read_only_report_recovery
+            if directory.name != task_id:
+                return False
+            recovered = read_only_report_recovery.recovered_artifact(run, directory)
+            return bool(recovered and recovered[0] == (recheck.get("reportedResult") or {}))
         if (directory.name != task_id or not path.is_absolute() or path.parent != directory
                 or not re.fullmatch(r"blocker-recheck-\d+\.json", path.name)
                 or not path.is_file() or path.resolve() != path or path.stat().st_size > 4_000_000):
@@ -442,6 +448,13 @@ def handle(c, task, authorized, launch):
     rows = local_checks(execution, review_task=task)
     if not rows or not c.automatic_recovery_authorized(task) or task_rules.validate_binding(task):
         return None
+    local_rows = [row for row in rows
+                  if not (bound_review_check(task, row) and required_review_binding(row.get("binding")))]
+    if not local_rows:
+        # The dedicated evidence dispatcher owns pure Review obligations. If
+        # it declined (for example after an incomplete attempt), do not fall
+        # through to script retries or another implementation writer.
+        return "blocked", "独立审查仍缺当前检查回执；等待新的可核实资料或明确续接。"
     recheck = execution["blockerRecheck"]
     digest = task_rules.current_digest(task)
     result_digest = c.execution_result_fingerprint(task)
@@ -459,7 +472,7 @@ def handle(c, task, authorized, launch):
         return "blocked", "总监已核对本地检查，仍需补齐执行记录中列出的证据。"
     task_id = task["id"]
     generation = automatic["generation"]
-    names = "、".join(row["check_id"] for row in rows)
+    names = "、".join(row["check_id"] for row in local_rows)
 
     def prepare():
         with c.mutate_task(task_id) as live:
@@ -522,7 +535,9 @@ def handle(c, task, authorized, launch):
         reviewed_requirements = resumed and audit.get("passed") and audit.get("directorReviewRequirements")
         if resumed and not reviewed_requirements:
             return
-        actionable = {item["id"] for item in recheck["reportedResult"]["checks"] if item["status"] == "actionable"}
+        local_ids = {row["recovery_issue_id"] for row in local_rows}
+        actionable = {item["id"] for item in recheck["reportedResult"]["checks"]
+                      if item["status"] == "actionable" and item["id"] in local_ids}
         if reviewed_requirements or (actionable and not sole_review_check(task, rows)):
             # Work on the specific already-approved check. Carry all unresolved rows into the
             # implementation, whose fresh report and full review must pass the original gates.

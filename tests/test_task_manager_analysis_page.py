@@ -283,13 +283,125 @@ return html;
             if tag == "a":
                 self.assertTrue((attrs["href"] or "").startswith(("#", "https://", "http://")))
 
+    def test_update_reloads_prds_via_server_and_pins_new_run_without_carrying_answers(self) -> None:
+        self.run_js(r"""
+const calls=[], scope={projectId:'p',version:'1.18.0',runId:'run-1'};
+const previous=withBrief(), next={...fixture(),runId:'run-2',status:'reading',report:null};
+const saved={runId:'run-1',revision:'r1',answers:{}};
+const controller=page.createPageController(async(path,options)=>{
+ calls.push({path,options});
+ if(path.endsWith('/context')) return context();
+ if(path.includes('/director/resolutions')) return response({publication:saved,resolutions:[]});
+ return response({analysis:path.endsWith('/start')||path.endsWith('runId=run-2')?next:previous});
+},scope);
+await controller.refresh();
+const draftStorage=new Map(), storage={getItem:k=>draftStorage.get(k),setItem:(k,v)=>draftStorage.set(k,v)};
+const drafts=page.createAnswerDrafts(()=>storage), question=page.decisionQuestions(previous)[0];
+drafts.save(previous,question.key,'custom','原问题的答案');
+assert.equal((await controller.regenerate()).runId,'run-2');
+assert.equal(controller.model.run.status,'reading');assert.equal(scope.runId,'run-2');
+assert.equal(controller.model.publication,null);assert.deepEqual(controller.model.resolutions,[]);
+assert.deepEqual(drafts.read(next),{});assert.equal(drafts.read(previous)[question.key].note,'原问题的答案');
+const posts=calls.filter(call=>call.options.method==='POST');assert.equal(posts.length,1);
+assert.equal(posts[0].path,'/api/task-manager/analysis/start');
+assert.deepEqual(JSON.parse(posts[0].options.body),{projectId:'p',version:'1.18.0'});
+assert.equal(posts[0].options.headers['X-Requirement-Flow-Token'],'PRIVATE_ROOT_TOKEN');
+await controller.refresh();assert.ok(calls.some(call=>call.path.endsWith('runId=run-2')));
+assert.equal(await controller.regenerate(),null);
+assert.equal(calls.filter(call=>call.options.method==='POST').length,1);
+""")
+
+    def test_update_failure_or_wrong_scope_preserves_snapshot_and_link(self) -> None:
+        self.run_js(r"""
+let next=response({analysis:null});const scope={projectId:'p',version:'1.18.0',runId:'run-1'};
+const controller=page.createPageController(async(path,options)=>path.endsWith('/context')?context():options.method==='POST'?next:response({analysis:fixture()}),scope);
+await controller.refresh();const previous=controller.model.run;
+for(const invalid of [null,{...fixture(),projectId:'other'},{...fixture(),version:'2.0'},{...fixture(),status:'toString'},{...fixture(),runId:1}]) {
+ next=response({analysis:invalid});assert.equal(await controller.regenerate(),null);
+ assert.equal(controller.model.run,previous);assert.equal(scope.runId,'run-1');assert.ok(controller.model.error);
+}
+next={ok:false,status:409,json:async()=>({error:'已有版本分析正在运行'})};
+assert.equal(await controller.regenerate(),null);assert.equal(controller.model.run,previous);
+assert.equal(controller.model.error,'已有版本分析正在运行');assert.equal(scope.runId,'run-1');
+next={ok:true,json:async()=>{throw Error('invalid');}};
+assert.equal(await controller.regenerate(),null);assert.ok(controller.model.error.includes('有效数据'));
+assert.equal(controller.model.regenerating,false);
+""")
+
+    def test_update_deduplicates_requests_and_ignores_disposed_response(self) -> None:
+        self.run_js(r"""
+const pending=deferred(), calls=[], scope={projectId:'p',version:'1.18.0',runId:'run-1'};
+const controller=page.createPageController(async(path,options)=>{
+ calls.push({path,options});return path.endsWith('/context')?context():options.method==='POST'?pending.promise:response({analysis:fixture()});
+},scope);
+assert.equal(await controller.regenerate(),null);assert.equal(calls.length,0);
+await controller.refresh();const previous=controller.model.run;
+const first=controller.regenerate();assert.equal(controller.model.regenerating,true);
+await controller.regenerate();await controller.refresh();
+assert.equal(calls.filter(call=>call.options.method==='POST').length,1);
+controller.dispose();pending.resolve(response({analysis:{...fixture(),runId:'run-2',status:'reading'}}));
+assert.equal(await first,null);assert.equal(controller.model.run,previous);assert.equal(scope.runId,'run-1');
+""")
+
+    def test_update_button_pins_new_link_and_polls_until_completed(self) -> None:
+        self.run_js(r"""
+const elements=new Map(), events={}, documentEvents={}, calls=[], timers=new Map(), links=[];
+let timerId=0, next={...withBrief(),runId:'run-2',status:'reading',report:null};
+for(const id of ['back-manager','refresh-report','regenerate-report','previous-report','previous-report-note','download-report','print-report','page-error','page-status','report-root']){
+ elements.set(id,{innerHTML:'',handlers:{},querySelectorAll(){return [];},setAttribute(){},addEventListener(name,fn){this.handlers[name]=fn;}});
+}
+const doc={getElementById:id=>elements.get(id),hidden:false,addEventListener(name,fn){documentEvents[name]=fn;}};
+const win={document:doc,location:{href:'http://localhost/manager/analysis?project=p&version=1.18.0&runId=run-1'},
+ history:{replaceState(a,b,url){links.push(url);}},
+ addEventListener(name,fn){events[name]=fn;},setTimeout(fn){timers.set(++timerId,fn);return timerId;},clearTimeout(id){timers.delete(id);},
+ fetch:async(path,options)=>{calls.push({path,options});if(path.endsWith('/context'))return context();
+  if(path.includes('/director/resolutions'))return response({resolutions:[],publication:null});
+  return response({analysis:path.endsWith('/start')||path.endsWith('runId=run-2')?next:withBrief()});}
+};
+const controller=page.mount(win);await tick();
+assert.equal(calls.filter(call=>call.options.method==='POST').length,0);
+assert.equal(elements.get('regenerate-report').disabled,false);
+await elements.get('regenerate-report').handlers.click();
+assert.equal(calls.filter(call=>call.options.method==='POST').length,1);
+assert.equal(links.length,1);assert.equal(page.parseScope(links[0]).runId,'run-2');
+assert.equal(new URL(links[0]).searchParams.get('previousRunId'),'run-1');
+assert.equal(elements.get('previous-report-note').hidden,false);
+assert.equal(page.parseScope(elements.get('previous-report').href).runId,'run-1');
+assert.equal(elements.get('regenerate-report').disabled,true);
+assert.equal(elements.get('download-report').disabled,true);
+assert.equal(timers.size,1);
+doc.hidden=true;documentEvents.visibilitychange();assert.equal(timers.size,0);
+doc.hidden=false;documentEvents.visibilitychange();await tick();assert.equal(timers.size,1);
+next={...withBrief(),runId:'run-2',status:'completed'};
+const [id,poll]=timers.entries().next().value;timers.delete(id);poll();await tick();
+assert.equal(controller.model.run.status,'completed');assert.equal(timers.size,0);
+assert.equal(elements.get('regenerate-report').disabled,false);
+assert.equal(elements.get('download-report').disabled,false);
+events.pagehide();assert.equal(timers.size,0);
+""")
+
+    def test_previous_report_choice_response_cannot_overwrite_new_run(self) -> None:
+        self.run_js(r"""
+const pending=deferred();
+const controller=page.createPageController(async(path,options)=>{
+ if(path.endsWith('/context'))return context();
+ if(path.endsWith('/director/resolve'))return pending.promise;
+ if(path.endsWith('/start'))return response({analysis:{...fixture(),runId:'run-2',status:'reading',report:null}});
+ return response({analysis:fixture()});
+},{projectId:'p',version:'1.18.0',runId:'run-1'});
+await controller.refresh();const resolving=controller.resolve(['r1','r2'],'parallel');
+await controller.regenerate();pending.resolve(response({resolutions:[{choice:'parallel'}]}));
+assert.equal(await resolving,false);assert.deepEqual(controller.model.resolutions,[]);
+assert.equal(controller.model.run.runId,'run-2');
+""")
+
     def test_mount_refresh_and_download_clicks_use_only_get_and_export_same_snapshot(self) -> None:
         self.run_js(r"""
 const elements=new Map(), events={}, calls=[], downloads=[], blobs=[];
 const element=id=>({id,hidden:false,disabled:false,textContent:'',innerHTML:'',href:'',handlers:{},details:[],
  setAttribute(name,value){this[name]=value;},addEventListener(name,fn){this.handlers[name]=fn;},querySelectorAll(){return this.details;}});
-for(const id of ['back-manager','refresh-report','download-report','print-report','page-error','page-status','report-root'])elements.set(id,element(id));
-const doc={title:'',getElementById:id=>elements.get(id),body:{appendChild(){}},
+for(const id of ['back-manager','refresh-report','regenerate-report','previous-report','previous-report-note','download-report','print-report','page-error','page-status','report-root'])elements.set(id,element(id));
+const doc={title:'',getElementById:id=>elements.get(id),body:{appendChild(){}},addEventListener(){},
  createElement(){return {click(){downloads.push({href:this.href,name:this.download});},remove(){}};}};
 const cssPending=deferred();let shouldFail=false;
 const win={document:doc,location:{href:'http://localhost/manager/analysis?project=p&version=1.18.0&runId=run-1'},

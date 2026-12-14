@@ -24,7 +24,10 @@ from typing import Any
 from urllib.parse import quote, unquote, urlparse
 
 import server as controller
+import global_settings
 import task_queue
+import mac_sleep
+import sleep_activity
 
 
 TOOL_DIR = Path(__file__).resolve().parent
@@ -35,6 +38,7 @@ SETUP_SCRIPT = TOOL_DIR / "skills" / "project-flow-setup" / "scripts" / "configu
 SERVER_SCRIPT = TOOL_DIR / "server.py"
 MAX_BODY_BYTES = 12 * 1024 * 1024
 HUB_TOKEN = secrets.token_urlsafe(32)
+SLEEP_GUARD = mac_sleep.SleepGuard()
 PROJECT_ROUTE = re.compile(r"/api/projects/([a-z0-9]+(?:-[a-z0-9]+)*)(/.*)?")
 PROJECT_HTML_ROUTE = re.compile(r"/projects/([a-z0-9]+(?:-[a-z0-9]+)*)/task-html/(.+)")
 HUB_PROJECT_ACTION_ROUTE = re.compile(
@@ -483,6 +487,7 @@ def projects_payload() -> dict[str, Any]:
     return {
         "ok": True,
         "service": "DevConductor Project Hub",
+        "sleepPrevention": SLEEP_GUARD.status(),
         "token": HUB_TOKEN,
         "projects": projects,
         "errors": errors,
@@ -652,6 +657,12 @@ class HubHandler(BaseHTTPRequestHandler):
             if path == "/api/hub/projects":
                 self.send_json(projects_payload())
                 return
+            if path == "/api/settings":
+                if not self.token_allowed():
+                    self.send_error_json("控制令牌无效，请从本地控制台页面操作。", HTTPStatus.FORBIDDEN)
+                    return
+                self.send_json({"ok": True, **global_settings.snapshot()})
+                return
             if path in {"/api/hub/tasks", "/api/hub/knowledge"}:
                 if not self.token_allowed():
                     self.send_error_json("控制令牌无效，请从本地控制台页面操作。", HTTPStatus.FORBIDDEN)
@@ -678,6 +689,10 @@ class HubHandler(BaseHTTPRequestHandler):
                 "/": TOOL_DIR / "index.html",
                 "/index.html": TOOL_DIR / "index.html",
                 "/app.js": TOOL_DIR / "app.js",
+                "/settings": TOOL_DIR / "global-settings.html",
+                "/settings/": TOOL_DIR / "global-settings.html",
+                "/global-settings.js": TOOL_DIR / "global-settings.js",
+                "/global-settings.css": TOOL_DIR / "global-settings.css",
                 "/assets/favicon.ico": TOOL_DIR / "assets" / "favicon.ico",
                 "/assets/devconductor-cat-16.png": TOOL_DIR / "assets" / "devconductor-cat-16.png",
                 "/assets/devconductor-cat-32.png": TOOL_DIR / "assets" / "devconductor-cat-32.png",
@@ -694,6 +709,9 @@ class HubHandler(BaseHTTPRequestHandler):
                     "connect-src 'self'; img-src 'self' data: blob:; base-uri 'none'; frame-ancestors 'none'",
                 )
                 return
+        except global_settings.SettingsError as exc:
+            self.send_error_json(str(exc), exc.status)
+            return
         except (controller.WorkflowError, OSError, http.client.HTTPException) as exc:
             self.send_error_json(str(exc), HTTPStatus.BAD_GATEWAY)
             return
@@ -713,6 +731,9 @@ class HubHandler(BaseHTTPRequestHandler):
                 threading.Thread(target=self.server.shutdown, name="hub-shutdown", daemon=True).start()
                 return
             payload, body = self.read_json()
+            if path == "/api/settings":
+                self.send_json({"ok": True, **global_settings.save(payload)})
+                return
             if path == "/api/hub/knowledge/export":
                 self.send_json(export_hub_knowledge(payload))
                 return
@@ -739,6 +760,9 @@ class HubHandler(BaseHTTPRequestHandler):
                 project_id, suffix = project_match.groups()
                 self.forward_worker(project_id, "POST", "/api" + (suffix or ""), body)
                 return
+        except global_settings.SettingsError as exc:
+            self.send_error_json(str(exc), exc.status)
+            return
         except (controller.WorkflowError, controller.knowledge_portability.KnowledgePackageError, OSError, subprocess.SubprocessError, http.client.HTTPException) as exc:
             self.send_error_json(str(exc))
             return
@@ -761,6 +785,13 @@ class HubHandler(BaseHTTPRequestHandler):
         )
 
 
+def sleep_prevention_required(activity: sleep_activity.RuntimeActivity) -> bool:
+    analysis = sys.modules.get("task_manager_analysis")
+    if analysis is not None and any(analysis.active_counts(REGISTRY.runtime_base).values()):
+        return True
+    return activity.required()
+
+
 def main() -> int:
     global REGISTRY, WORKERS
     parser = argparse.ArgumentParser(description="Run the DevConductor multi-project hub.")
@@ -776,6 +807,8 @@ def main() -> int:
     projects, errors = REGISTRY.discover()
     args.runtime_root.mkdir(parents=True, exist_ok=True)
     server = ThreadingHTTPServer(("127.0.0.1", args.port), HubHandler)
+    sleep_activity_monitor = sleep_activity.RuntimeActivity(REGISTRY.runtime_base)
+    SLEEP_GUARD.start(lambda: sleep_prevention_required(sleep_activity_monitor))
     from director_scheduler import wake_project_workers
     director_stop = threading.Event()
     director = threading.Thread(target=wake_project_workers, args=(REGISTRY.runtime_base, WORKERS, director_stop),
@@ -797,6 +830,7 @@ def main() -> int:
         pass
     finally:
         director_stop.set()
+        SLEEP_GUARD.close()
         director.join()
         analysis = sys.modules.get("task_manager_analysis")
         if analysis is not None:

@@ -792,7 +792,7 @@
     const update = snapshot.enabled || entry.drafts.size
       ? `<button type="button" id="director-update" class="primary" ${disabled}>${entry.pending?.action === "queue" ? "正在更新…" : "更新队列"}</button>` : "";
     const policy = entry.drafts.size ? `${snapshot.enabled ? "托管中" : "托管已暂停"}，有 ${entry.drafts.size} 项勾选变更，点击「更新队列」后生效。`
-      : snapshot.enabled ? "托管中，现有队列会继续派发。调整勾选后，点击「更新队列」保存。" : "托管已暂停，可以先选好要派发的需求。";
+      : snapshot.enabled ? (selected.some(item => analysisStopped(item, snapshot)) ? "托管已开启，版本分析失败，相关需求暂停派发。请恢复分析后继续。" : "托管中，现有队列会继续派发。调整勾选后，点击「更新队列」保存。") : "托管已暂停，可以先选好要派发的需求。";
     return `<div class="director-heading"><div><h2>版本总监 · 全版本</h2><p class="director-summary">${summary || "勾选下方需求加入派活队列"} </p></div>
       <div class="director-actions"><button type="button" id="director-rule" ${disabled}>${ruleLabel}</button>${update}<button type="button" id="director-toggle" class="${snapshot.enabled ? "" : "primary"}" aria-pressed="${snapshot.enabled}" ${disabled}>${snapshot.enabled ? "暂停托管" : "开启托管"}</button></div></div>
       <p class="director-policy" role="status">${policy} 队列操作应用于整个版本，包含其他人员的需求。${entry.feedback ? " " + escapeHTML(entry.feedback) : ""}</p>${error}`;
@@ -918,7 +918,7 @@
 
   const ANALYSIS_ACTIVE = new Set(["queued", "reading", "analyzing"]);
   const ANALYSIS_STATUS = { waiting_materials: "等待恢复 PRD", queued: "等待分析", reading: "读取资料中", analyzing: "分析需求关系中", completed: "分析完成", partial: "部分材料分析", error: "分析失败", cancelled: "已取消" };
-  const ANALYSIS_PHASE = { queued: "等待开始分析", checking_code: "正在核对工作区", reading: "正在读取 PRD", analyzing: "正在核对需求依赖与代码交叉", validating: "正在复核分析结果", done: "本次处理已结束", interrupted: "分析已中断", cancelling: "正在取消", cancelled: "已取消", error: "发生错误" };
+  const ANALYSIS_PHASE = { queued: "等待开始分析", checking_code: "正在核对工作区", reading: "正在读取 PRD", analyzing: "正在核对需求依赖与代码交叉", retry_wait: "模型服务繁忙，等待自动重试", validating: "正在复核分析结果", done: "本次处理已结束", interrupted: "分析已中断", cancelling: "正在取消", cancelled: "已取消", error: "发生错误" };
   const analysisVersion = value => value === UNASSIGNED ? "" : text(value);
   const analysisKey = (projectId, version) => JSON.stringify([projectId, analysisVersion(version)]);
   function analysisReportHref(projectId, version, runId = "") {

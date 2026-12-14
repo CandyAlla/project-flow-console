@@ -15,6 +15,7 @@ import subprocess
 import sys
 import time
 import uuid
+import task_usage
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -724,16 +725,7 @@ def finish_run_call(task: dict[str, Any], run_id: str, *, at: str | None = None)
 
 
 def record_cli_usage(task: dict[str, Any], run_id: str, event: dict[str, Any]) -> None:
-    run = _run(_state(task), run_id)
-    if not run or run["transport"] != "cli":
-        return
-    if event.get("type") == "thread.started" and isinstance(event.get("thread_id"), str):
-        run["threadId"] = event["thread_id"]
-    if event.get("type") == "turn.completed" and isinstance(event.get("usage"), dict):
-        fields = ("input_tokens", "cached_input_tokens", "output_tokens")
-        reported = {key: value for key in fields if type(value := event["usage"].get(key)) is int and value >= 0}
-        if reported:
-            run["reportedTokens"] = reported
+    task_usage.record_event(task, run_id, event)
 
 
 def _read_paths(item: dict[str, Any], root: Path) -> list[str]:

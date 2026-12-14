@@ -13,7 +13,7 @@ from pathlib import Path, PurePosixPath
 import re
 import stat
 import subprocess
-from typing import Any
+from typing import Any, Callable
 
 MAX_FILES = 10000
 MAX_BYTES = 128 * 1024 * 1024
@@ -35,6 +35,94 @@ def normalize_paths(value: Any) -> list[str]:
     if len(result) != len(set(result)):
         raise ValueError("检查输入路径不得重复。")
     return sorted(result)
+
+
+def normalize_report_paths(value: Any, *, field: str,
+                           path_kind: Callable[[str], str]) -> list[str]:
+    """Canonicalize directory spelling only at new-report ingestion.
+
+    Stored declarations and their digests deliberately keep normalize_paths'
+    original strict contract. Missing paths remain valid future dependencies.
+    """
+    if not isinstance(value, list) or not value or len(value) > 128:
+        raise ValueError(f"{field}={value!r}：检查输入必须是非空且至多 128 项的仓库相对路径。")
+    seen, result = set(), set()
+    for index, original in enumerate(value):
+        location = f"{field}[{index}]={original!r}"
+        try:
+            trailing = isinstance(original, str) and original.endswith("/")
+            path = original[:-1] if trailing else original
+            # Removing exactly one slash never repairs //, traversal or .git.
+            normalize_paths([path])
+            if original in seen:
+                raise ValueError("检查输入路径不得重复。")
+            seen.add(original)
+            if trailing and path_kind(path) not in {"directory", "missing"}:
+                raise ValueError("路径以 / 结尾，但对应基线中的对象不是目录；不能把文件或符号链接改写为目录。")
+            result.add(path)
+        except (ValueError, OSError, subprocess.SubprocessError) as exc:
+            raise ValueError(f"{location}：{exc}") from exc
+    return sorted(result)
+
+
+def report_path_kind(repository: str | Path, revision: str | None = None) -> Callable[[str], str]:
+    """Build a cached, metadata-only type lookup against the specified baseline."""
+    root = Path(repository)
+    commit = None
+    kinds: dict[str, str] = {}
+
+    def lookup(path: str) -> str:
+        nonlocal commit
+        normalize_paths([path])
+        if revision is not None:
+            if commit is None:
+                if not isinstance(revision, str) or not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", revision):
+                    raise ValueError("目录类型核实必须使用完整的固定 Git 提交号。")
+                commit = _git(root, "rev-parse", "--verify", "--end-of-options", revision + "^{commit}").strip().decode("ascii")
+            parts = path.split("/")
+            for index in range(len(parts)):
+                prefix = "/".join(parts[:index + 1])
+                if prefix not in kinds:
+                    output = _git(root, "ls-tree", "-z", "--full-tree", commit, "--", prefix)
+                    kind = "missing"
+                    for record in output.split(b"\0"):
+                        if not record:
+                            continue
+                        metadata, raw_path = record.split(b"\t", 1)
+                        if os.fsdecode(raw_path) != prefix:
+                            continue
+                        mode, object_kind, _ = metadata.decode("ascii").split()
+                        kind = ("directory" if object_kind == "tree" else "submodule" if object_kind == "commit"
+                                else "symlink" if mode == "120000" else "file")
+                    kinds[prefix] = kind
+                if kinds[prefix] == "submodule":
+                    if index == len(parts) - 1:
+                        return "directory"
+                    raise ValueError("无法用父仓库提交确认子模块内部路径的目录类型。")
+                if kinds[prefix] != "directory":
+                    return kinds[prefix]
+            return "directory"
+        directory = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            parts = path.split("/")
+            for index, part in enumerate(parts):
+                try:
+                    info = os.stat(part, dir_fd=directory, follow_symlinks=False)
+                except FileNotFoundError:
+                    return "missing"
+                if stat.S_ISLNK(info.st_mode):
+                    return "symlink"
+                if not stat.S_ISDIR(info.st_mode):
+                    return "file"
+                if index < len(parts) - 1:
+                    child = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=directory)
+                    os.close(directory)
+                    directory = child
+            return "directory"
+        finally:
+            os.close(directory)
+
+    return lookup
 
 
 def identity(check_id: str, scope: str) -> str:

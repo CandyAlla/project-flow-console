@@ -365,6 +365,11 @@ def _retry_stale_planning(c, task, stage, section, authorized):
 
 
 def _retry_planning_format(c, task, stage, section, authorized):
+    if stage == "discuss" and section.get("reportRecovery"):
+        import discussion_report_controller
+        blocked = discussion_report_controller.retry_block(c, task)
+        if blocked:
+            return "blocked", blocked
     error = section.get("error") or ""
     if not (error.startswith("Codex 结构化结果校验失败；") or error == "Codex 结构化结果为空。"):
         return None
@@ -652,6 +657,13 @@ def _step(c, task, authorized, *, version=""):
             return _recover_acceptance(c, task, authorized)
         return "waiting", "独立审查后等待实际人工验收记录。"
     if stage == "execute":
+        if recovery.get("stopReason") in {"no_progress", "transport_exhausted", "token_budget", "report_recovery"}:
+            return "blocked", recovery.get("reason") or "自动执行已达到本轮上限，等待人工处理。"
+        if recovery.get("stopReason") == "external_input" and recovery.get("externalWaitBasis"):
+            import recovery_inputs
+            context = c.execution_recheck_context(task, c.git_status(c.Path(task["worktree"]["path"])))
+            if recovery_inputs.should_hold_external(task, context):
+                return "waiting", recovery.get("reason") or "等待外部资料或明确决定，未重复派发执行。"
         if recovery.get("status") == "paused":
             return "blocked", recovery.get("reason") or "执行已暂停。"
         if recovery.get("status") == "waiting_for_change":

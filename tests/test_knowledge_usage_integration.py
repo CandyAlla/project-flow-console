@@ -16,7 +16,14 @@ server = controller_helpers.server
 
 
 class KnowledgeUsageIntegrationTests(unittest.TestCase):
-    setUp = controller_helpers.ControllerTests.setUp
+    def setUp(self):
+        controller_helpers.ControllerTests.setUp(self)
+        # These cases exercise shared Memory Hub records, independently of the
+        # developer's currently selected project and repository-memory policy.
+        patcher = mock.patch.dict(server.PROJECT_PROFILE, {"knowledgeRepository": {"enabled": False}})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     tearDown = controller_helpers.ControllerTests.tearDown
     seed_execution_task = controller_helpers.ControllerTests.seed_execution_task
     quick_result = controller_helpers.ControllerTests.quick_result

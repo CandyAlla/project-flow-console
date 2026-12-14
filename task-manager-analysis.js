@@ -301,7 +301,7 @@
       html += `<p><a href="${escapeHTML(href)}">打开该版本当前材料，重新读取 PRD 或选择仅按需求表和代码分析</a></p>`;
     }
     if (run.materialResolution?.choice === "table_code") html += "<p>本次按用户选择，仅使用需求表和代码分析。</p>";
-    if (ACTIVE.has(run.status)) html += `<p class="snapshot-note">PRD 读取进度 ${Math.min(number(run.progress?.completed), number(run.progress?.total))} / ${number(run.progress?.total)} 份${run.status === "analyzing" ? "，正在分析需求与代码" : ""}。本页只读取分析记录，可点击“刷新报告”查看后续结果。</p>`;
+    if (ACTIVE.has(run.status)) html += `<p class="snapshot-note">PRD 读取进度 ${Math.min(number(run.progress?.completed), number(run.progress?.total))} / ${number(run.progress?.total)} 份${run.phase === "retry_wait" ? "，模型服务繁忙，等待自动重试" : run.status === "analyzing" ? "，正在分析需求与代码" : ""}。${options.interactive ? "本页会自动刷新，也可点击“刷新状态”查看后续结果。" : "这是下载时的分析状态。"}</p>`;
     html += `</div></header><nav class="wrap report-nav" aria-label="报告目录">${report ? '<a href="#agenda">讨论清单</a><a href="#delivery">推进建议</a><a href="#priorities">原优先级与建议</a>' : ""}<a href="#scope">资料范围</a></nav><main class="wrap">`;
     if (report) {
       html += `<section id="agenda"><p class="section-label">01 / 先看结论</p><h2>${brief ? "建议先讨论什么" : "报告列出的交叉与待确认事项"}</h2><p class="section-intro">${brief ? "每道题列出可选方案和影响，展开议题可查看依据。" : "这个历史报告没有单独的拍板清单。以下按原报告顺序展示解释、影响和建议，没有补造场景、已定规则或讨论优先级。"}</p>${agenda.length ? `<details class="agenda-index"><summary>查看全部 ${agenda.length} 项议题与讨论理由</summary><div class="table-scroll" role="region" tabindex="0" aria-label="讨论事项一览"><table class="agenda-table"><thead><tr><th>${brief ? "什么时候定" : "原报告顺序"}</th><th>要定的事</th><th>为什么要定</th></tr></thead><tbody>${agenda.map((item, index) => `<tr><th scope="row">${String(index + 1).padStart(2, "0")} · ${brief ? escapeHTML(STAGES[item.discussionStage]) : "分析发现"}</th><td><a href="#decision-${index + 1}">${escapeHTML(item.title || "待确认事项")}</a></td><td>${escapeHTML(item.reason || "原报告未说明排序理由。")}</td></tr>`).join("")}</tbody></table></div></details>` : '<p>本报告没有列出交叉发现；请继续查看待确认问题和材料覆盖，不能据此认定不存在冲突。</p>'}</section>`;
@@ -377,7 +377,7 @@
   }
 
   function createPageController(fetcher, scope, onChange = () => {}) {
-    const model = { scope, projectName: scope.projectId, run: null, loading: false, error: "", loaded: false,
+    const model = { scope, projectName: scope.projectId, run: null, loading: false, regenerating: false, error: "", loaded: false,
       publication: null, publishing: false, publicationError: "" };
     let token = "", contextLoaded = false, sequence = 0, disposed = false;
     async function get(path, authenticated = false) {
@@ -388,7 +388,7 @@
       return body;
     }
     async function refresh() {
-      if (disposed || model.loading || model.publishing) return;
+      if (disposed || model.loading || model.publishing || model.regenerating) return;
       const requestSequence = ++sequence;
       model.loading = true; model.error = ""; onChange();
       try {
@@ -428,26 +428,54 @@
       }
       return model.run;
     }
-    async function resolve(requirementIds, choice, orderIds = [], findingId = "") {
-      if (disposed || !token) return false;
+    async function regenerate() {
+      if (disposed || !token || !model.run || model.loading || model.publishing || model.regenerating || ACTIVE.has(model.run.status)) return null;
+      const requestSequence = ++sequence;
+      model.regenerating = true; model.error = ""; onChange();
       try {
-        const payload = { projectId: scope.projectId, version: scope.version, runId: model.run?.runId, requirementIds, choice, orderIds };
+        const response = await fetcher("/api/task-manager/analysis/start", { method: "POST", cache: "no-store", credentials: "same-origin",
+          headers: { "Content-Type": "application/json", "X-Requirement-Flow-Token": token },
+          body: JSON.stringify({ projectId: scope.projectId, version: scope.version }) });
+        let body;
+        try { body = await response.json(); } catch (_) { throw new Error("分析服务没有返回有效数据，请返回版本任务核对运行状态后重试。"); }
+        if (!response.ok || body?.ok === false) throw new Error(errorText(body?.error || `启动失败（${response.status}）`));
+        if (disposed || requestSequence !== sequence) return null;
+        const run = body?.analysis;
+        if (!run || run.projectId !== scope.projectId || text(run.version) !== scope.version || typeof run.runId !== "string" || !run.runId || !Object.prototype.hasOwnProperty.call(STATUS, run.status)) {
+          throw new Error("返回的分析与当前项目或版本不一致，已保留原报告。请返回版本任务核对运行状态。");
+        }
+        scope.runId = run.runId;
+        model.run = run; model.loaded = true; model.resolutions = []; model.publication = null; model.publicationError = "";
+        return run;
+      } catch (error) {
+        if (!disposed && requestSequence === sequence) model.error = errorText(error);
+        return null;
+      } finally {
+        if (!disposed && requestSequence === sequence) { model.regenerating = false; onChange(); }
+      }
+    }
+    async function resolve(requirementIds, choice, orderIds = [], findingId = "") {
+      if (disposed || !token || model.regenerating) return false;
+      const runId = model.run?.runId;
+      try {
+        const payload = { projectId: scope.projectId, version: scope.version, runId, requirementIds, choice, orderIds };
         if (findingId) payload.findingId = findingId;
         if (model.run?.decisionDigest) payload.decisionDigest = model.run.decisionDigest;
         const response = await fetcher("/api/task-manager/director/resolve", { method: "POST", cache: "no-store", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-Requirement-Flow-Token": token }, body: JSON.stringify(payload) });
         let body;
         try { body = await response.json(); } catch (_) { throw new Error("总监没有返回有效数据，选择可能没有记录成功。"); }
         if (!response.ok || body?.ok === false) throw new Error(errorText(body?.error || `记录失败（${response.status}）`));
+        if (disposed || model.run?.runId !== runId) return false;
         model.resolutions = records(body.resolutions); model.error = "";
         onChange();
         return true;
       } catch (error) {
-        model.error = errorText(error); onChange();
+        if (!disposed && model.run?.runId === runId) { model.error = errorText(error); onChange(); }
         return false;
       }
     }
     async function publish(drafts, confirmReplacement) {
-      if (disposed || !token || !model.run || model.loading || model.publishing || model.publicationError) return false;
+      if (disposed || !token || !model.run || model.loading || model.publishing || model.regenerating || model.publicationError) return false;
       const action = publicationAction(model.run, drafts, model.publication);
       if (action.disabled || (action.confirmation && !confirmReplacement?.(action.confirmation))) return false;
       const payload = { projectId: scope.projectId, version: scope.version, runId: model.run.runId,
@@ -480,7 +508,7 @@
         if (!disposed) onChange();
       }
     }
-    return { model, refresh, resolve, publish, dispose() { disposed = true; ++sequence; token = ""; } };
+    return { model, refresh, regenerate, resolve, publish, dispose() { disposed = true; ++sequence; token = ""; } };
   }
 
   function mount(win) {
@@ -489,12 +517,31 @@
     try { scope = parseScope(win.location.href); } catch (error) {
       $("page-error").textContent = errorText(error); $("page-error").hidden = false;
       $("page-status").textContent = "报告链接不可用。"; $("report-root").setAttribute("aria-busy", "false");
-      $("refresh-report").disabled = true; return null;
+      $("refresh-report").disabled = true; $("regenerate-report").disabled = true; return null;
     }
     $("back-manager").href = managerHref(scope);
-    let lastMarkup = "", downloading = false, cssText = "", lastRunKey = "";
+    function showPreviousReport(runId) {
+      if (!runId || runId === scope.runId) return;
+      const url = new URL(win.location.href);
+      url.searchParams.set("runId", runId);
+      url.searchParams.delete("previousRunId"); url.hash = "";
+      $("previous-report").href = url.href;
+      $("previous-report-note").hidden = false;
+    }
+    showPreviousReport(new URL(win.location.href).searchParams.get("previousRunId"));
+    let lastMarkup = "", downloading = false, cssText = "", lastRunKey = "", pollTimer = null, disposed = false;
     const drafts = createAnswerDrafts(() => win.localStorage);
     const controller = createPageController(win.fetch.bind(win), scope, render);
+    function stopPoll() {
+      if (pollTimer !== null) win.clearTimeout(pollTimer);
+      pollTimer = null;
+    }
+    function schedulePoll() {
+      stopPoll();
+      const model = controller.model;
+      if (disposed || doc.hidden || model.loading || model.publishing || model.regenerating || model.error || !ACTIVE.has(model.run?.status)) return;
+      pollTimer = win.setTimeout(() => { pollTimer = null; controller.refresh(); }, 2000);
+    }
     function revealTarget(hash) {
       let target;
       try { target = $(decodeURIComponent(text(hash).replace(/^#/, ""))); } catch (_) { return; }
@@ -505,14 +552,18 @@
     }
     function render() {
       const model = controller.model;
-      $("page-error").hidden = !model.error; $("page-error").textContent = model.error ? `${model.run ? "读取未成功，当前保留上次快照。" : ""}${model.error}` : "";
-      $("page-status").textContent = model.loading ? "正在读取分析快照…" : model.loaded ? scope.runId ? "正在查看指定分析快照。刷新只重新读取这份记录。" : "正在查看这个版本最近的分析记录。刷新只读取已有结果。" : "尚未成功读取报告。";
-      $("refresh-report").disabled = model.loading || model.publishing; $("refresh-report").textContent = model.loading ? "正在刷新…" : "刷新报告";
+      $("page-error").hidden = !model.error; $("page-error").textContent = model.error ? `${model.run ? "操作未成功，当前保留上次快照。" : ""}${model.error}` : "";
+      const running = ACTIVE.has(model.run?.status);
+      $("page-status").textContent = model.regenerating ? "正在启动更新，将重新读取此版本 PRD 并生成新报告…" : model.loading ? "正在读取分析快照…" : model.loaded ? running ? "正在更新分析，完成后本页会自动显示新的 HTML 结论。" : `${scope.runId ? "正在查看指定分析快照。" : "正在查看这个版本最近的分析记录。"}文档有更新时，点“更新 HTML”重新读取 PRD 并生成新报告；旧报告和原有答案保留。` : "尚未成功读取报告。";
+      $("refresh-report").disabled = model.loading || model.publishing || model.regenerating; $("refresh-report").textContent = model.loading ? "正在刷新…" : "刷新状态";
+      $("regenerate-report").disabled = !model.run || model.loading || model.publishing || model.regenerating || running;
+      $("regenerate-report").textContent = model.regenerating ? "正在启动…" : running ? "正在更新…" : "更新 HTML";
       $("download-report").disabled = downloading || !model.run?.report; $("print-report").disabled = !model.run?.report;
-      $("report-root").setAttribute("aria-busy", String(model.loading));
+      $("report-root").setAttribute("aria-busy", String(model.loading || model.regenerating));
+      schedulePoll();
       if (!model.loaded && !model.run) return;
       const answers = drafts.read(model.run, model.publication);
-      const markup = renderReport(model.run, { ...model, interactive: true, answers, draftStatus: drafts.message });
+      const markup = renderReport(model.run, { ...model, loading: model.loading || model.regenerating, interactive: true, answers, draftStatus: drafts.message });
       if (markup !== lastMarkup) {
         const runKey = JSON.stringify([model.run?.projectId, model.run?.version, model.run?.runId]);
         const opened = runKey === lastRunKey ? [...$("report-root").querySelectorAll("details")].map(detail => detail.open) : [];
@@ -524,6 +575,18 @@
       doc.title = `${model.projectName} ${versionName(scope.version)} · 需求交叉与拍板清单`;
     }
     $("refresh-report").addEventListener("click", () => controller.refresh());
+    $("regenerate-report").addEventListener("click", async () => {
+      const previousRunId = controller.model.run?.runId;
+      const run = await controller.regenerate();
+      if (!run || disposed) return;
+      const url = new URL(win.location.href);
+      url.searchParams.set("runId", run.runId);
+      if (previousRunId && previousRunId !== run.runId) url.searchParams.set("previousRunId", previousRunId);
+      url.hash = "";
+      win.history.replaceState(null, "", url.href);
+      showPreviousReport(previousRunId);
+      await controller.refresh();
+    });
     function updateAnswer(target, clear = false) {
       const key = target.dataset.answer || target.dataset.answerNote || target.dataset.clearAnswer;
       const question = decisionQuestions(controller.model.run).find(item => item.key === key);
@@ -599,7 +662,11 @@
       } catch (error) { controller.model.error = errorText(error); }
       finally { downloading = false; render(); }
     });
-    win.addEventListener("pagehide", () => controller.dispose());
+    doc.addEventListener("visibilitychange", () => {
+      if (doc.hidden) stopPoll();
+      else if (ACTIVE.has(controller.model.run?.status)) controller.refresh();
+    });
+    win.addEventListener("pagehide", () => { disposed = true; stopPoll(); controller.dispose(); });
     controller.refresh();
     return controller;
   }

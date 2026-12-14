@@ -217,7 +217,7 @@ let post = async (url, payload) => { requests.push({url, payload}); return {task
         task = self.task()
         task["execution"].update(completionBlockers=[], recovery={"status": "ready_for_verification", "issues": [], "next_action": "复验首胜入口"})
         result = self.evaluate("recheckExecutionBlockers().then(() => ({requests, html: renderExecutionRecovery({...task.execution, status: 'needs_attention'})}))", task)
-        self.assertEqual(result["requests"][0]["payload"], {"feedback": "", "recheckBlockers": True, "mode": "fast"})
+        self.assertEqual(result["requests"][0]["payload"], {"feedback": "", "images": [], "recheckBlockers": True, "mode": "fast"})
         self.assertIn("复验首胜入口", result["html"])
         self.assertNotIn("依赖 &lt;未接入&gt;", result["html"])
 
@@ -300,7 +300,7 @@ fields.recheckExecutionBlockers = {disabled: true, classList: {toggle: (name, va
         self.assertFalse(result["button"]["disabled"])
         self.assertTrue(result["button"]["primary"])
         self.assertEqual(len(result["requests"]), 1)
-        self.assertEqual(result["requests"][0]["payload"], {"feedback": "已更新关联工作树", "recheckBlockers": True, "mode": "fast"})
+        self.assertEqual(result["requests"][0]["payload"], {"feedback": "已更新关联工作树", "images": [], "recheckBlockers": True, "mode": "fast"})
         self.assertEqual(result["ui"]["executionBlockerNote"], "")
         result = self.evaluate("recheckExecutionBlockers().then(() => ({ui, toasts}))", task, setup + 'post = async () => {throw new Error("提交失败");};', fields={"executionBlockerNote": {"value": "新证据说明"}})
         self.assertEqual(result["ui"]["executionBlockerNote"], "新证据说明")
@@ -422,7 +422,7 @@ post = async (url, payload) => {
         result = self.evaluate("(() => { const before = JSON.stringify(task); const html = renderExecute(); return recheckExecutionBlockers(true).then(() => ({html, requests, unchanged: before === JSON.stringify(task)})); })()", task, setup="post = async (url, payload) => {requests.push({url, payload}); return {task};};")
         self.assertIn('id="refreshExecutionEvidence"', result["html"])
         self.assertIn("重新读取外部证据", result["html"])
-        self.assertEqual(result["requests"][0]["payload"], {"feedback": "", "recheckBlockers": True, "mode": "fast", "forceRecheck": True})
+        self.assertEqual(result["requests"][0]["payload"], {"feedback": "", "images": [], "recheckBlockers": True, "mode": "fast", "forceRecheck": True})
         self.assertTrue(result["unchanged"])
 
     def test_primary_mouse_event_or_truthy_values_never_force_evidence_refresh(self):
@@ -576,7 +576,7 @@ document.querySelector = selector => elements[selector];
 
     def test_recheck_captures_current_field_and_clears_only_after_success(self):
         result = self.evaluate("recheckExecutionBlockers().then(() => ({requests, ui, task}))", fields={"executionBlockerNote": {"value": "  已补齐依赖  "}})
-        self.assertEqual(result["requests"], [{"url": "/api/tasks/blocked-task/execute", "payload": {"feedback": "已补齐依赖", "recheckBlockers": True, "mode": "fast"}}])
+        self.assertEqual(result["requests"], [{"url": "/api/tasks/blocked-task/execute", "payload": {"feedback": "已补齐依赖", "images": [], "recheckBlockers": True, "mode": "fast"}}])
         self.assertEqual(result["ui"]["executionBlockerNote"], "")
         self.assertEqual(result["ui"]["taskViews"]["blocked-task"]["executionBlockerNote"], "")
         self.assertEqual(result["task"]["execution"]["status"], "running")

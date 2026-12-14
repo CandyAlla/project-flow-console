@@ -53,6 +53,31 @@ class ContinuationRaceTests(unittest.TestCase):
         self.assertLessEqual(fixtures.server.recovery_progress.check_limit(state), 4)
         self.assertLessEqual(fixtures.server.recovery_progress.repair_limit(state), 3)
 
+    def test_implementation_interruptions_are_bounded_without_spending_business_repairs(self):
+        class ServiceError(Exception):
+            code = "disconnected"
+        class PartialError(Exception):
+            pass
+        task = {"execution": {"phase": "implementation", "status": "interrupted",
+            "automaticRecovery": {"policy": continuation.POLICY, "enabled": True,
+                                  "generation": "same", "repairs": 0, "status": "armed"}}}
+        events = []
+        c = types.SimpleNamespace(PartialWorkflowError=PartialError, ExecutionServiceError=ServiceError,
+            automatic_recovery_authorized=lambda *_, **__: True,
+            automatic_recovery_fingerprint=lambda _: "same-input", time=types.SimpleNamespace(time=lambda: 1),
+            add_event=lambda _task, message, *_args: events.append(message))
+        for number in range(3):
+            self.assertTrue(continuation.recover_interrupted_implementation(c, task, ServiceError()))
+            if number < 2:
+                self.assertEqual(task["execution"]["automaticRecovery"]["status"], "continuation_scheduled")
+        state = task["execution"]["automaticRecovery"]
+        self.assertEqual(state["status"], "waiting_for_change")
+        self.assertEqual(state["stopReason"], "transport_exhausted")
+        self.assertIsNone(state["nextRetryAt"])
+        self.assertEqual(state["repairs"], 0)
+        self.assertEqual(state["generation"], "same")
+        self.assertEqual(task["execution"]["status"], "needs_attention")
+
 
 class CleanConsumerTests(unittest.TestCase):
     setUp = fixtures.ControllerTests.setUp

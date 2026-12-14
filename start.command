@@ -16,16 +16,15 @@ URL="http://127.0.0.1:${PORT}/"
 
 cd "$SCRIPT_DIR"
 
+CONTROLLER_RUNNING=0
 if /usr/bin/curl --silent --fail "${URL}${HEALTH_PATH}" >/dev/null 2>&1; then
-  /usr/bin/open "$URL"
-  exit 0
+  CONTROLLER_RUNNING=1
 fi
 
 # Keep an already-running legacy single-project service untouched. Its active jobs
 # must finish in the process that owns them; the Hub can take over after restart.
-if [[ -z "$PROFILE" ]] && /usr/bin/curl --silent --fail "${URL}api/health" >/dev/null 2>&1; then
-  /usr/bin/open "$URL"
-  exit 0
+if [[ "$CONTROLLER_RUNNING" == "0" && -z "$PROFILE" ]] && /usr/bin/curl --silent --fail "${URL}api/health" >/dev/null 2>&1; then
+  CONTROLLER_RUNNING=1
 fi
 
 MEMORY_PID=""
@@ -39,12 +38,25 @@ cleanup_memory() {
 }
 trap cleanup_memory EXIT INT TERM
 if [[ "${DEVCONDUCTOR_MEMORY_AUTOSTART:-1}" != "0" ]] && ! /usr/bin/curl --silent --fail "$MEMORY_URL" >/dev/null 2>&1; then
-  /usr/bin/python3 "$SCRIPT_DIR/memory_hub.py" --port "$MEMORY_PORT" &
-  MEMORY_PID="$!"
+  if [[ "$CONTROLLER_RUNNING" == "1" ]]; then
+    # The existing controller outlives this launcher. Keep its recovered memory
+    # service independent of the launcher's EXIT cleanup and Terminal lifetime.
+    /bin/mkdir -p "$SCRIPT_DIR/.runtime/memory"
+    /usr/bin/nohup /usr/bin/python3 "$SCRIPT_DIR/memory_hub.py" --port "$MEMORY_PORT" \
+      </dev/null >>"$SCRIPT_DIR/.runtime/memory/service.log" 2>&1 &!
+  else
+    /usr/bin/python3 "$SCRIPT_DIR/memory_hub.py" --port "$MEMORY_PORT" &
+    MEMORY_PID="$!"
+  fi
   for _ in {1..20}; do
     /usr/bin/curl --silent --fail "$MEMORY_URL" >/dev/null 2>&1 && break
     /bin/sleep 0.1
   done
+fi
+
+if [[ "$CONTROLLER_RUNNING" == "1" ]]; then
+  /usr/bin/open "$URL"
+  exit 0
 fi
 
 (

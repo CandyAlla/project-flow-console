@@ -109,7 +109,7 @@ class ExecutionContinuationTests(unittest.TestCase):
     def test_fast_implementation_runs_independent_review_before_device_commit(self):
         self.check_fast_delivery(True)
 
-    def test_repeated_review_repairs_cross_batch_without_new_click_or_reset(self):
+    def test_repeated_review_repairs_stop_after_two_without_verified_progress(self):
         task_id = self.seed_case()
         attempts = []
         payload = self.implementation_result(finding="", outcome="completed")
@@ -119,42 +119,43 @@ class ExecutionContinuationTests(unittest.TestCase):
             self.write(self.code_path, f"class Feature {{ public int Revision => {len(attempts)}; }}\n")
             return copy.deepcopy(payload), None
         def review(*_args, **_kwargs):
-            return {"verdict": "pass", "findings": []} if len(attempts) == 8 else copy.deepcopy(original_review)
+            return copy.deepcopy(original_review)
         with mock.patch.object(server.time, "time", return_value=1_800_000_000.0) as clock, \
                 self.services(implementation=implement, classification=AssertionError("Concrete finding needs repair"), review=review) as calls:
             task = self.start(task_id, calls)
             automatic = task["execution"]["automaticRecovery"]
-            self.assertEqual(automatic["status"], "continuation_scheduled")
-            self.assertGreater(automatic["repairs"], 3)
+            self.assertEqual(automatic["status"], "waiting_for_change")
+            self.assertEqual(automatic["stopReason"], "no_progress")
+            self.assertEqual(automatic["repairs"], 2)
             generation, repairs = automatic["generation"], automatic["repairs"]
             inputs = copy.deepcopy(task.get("userInputHistory"))
             count = len(attempts)
             for _ in range(3):
                 server.poll_automatic_execution_recovery()
                 self.drain(calls)
-            self.assertEqual(len(attempts), count, "A scheduled batch must respect its due time")
+            self.assertEqual(len(attempts), count, "Unchanged evidence must not restart a stopped task")
             self.assert_unapproved(task)
-            clock.return_value = automatic["nextRetryAt"] + 0.01
+            clock.return_value += 600
             server.poll_automatic_execution_recovery()
             self.drain(calls)
             task = server.get_task_copy(task_id)
-        self.assertEqual(len(attempts), 8)
-        self.assertEqual(task["stage"], "verify")
-        self.assertEqual(task["execution"]["review"]["verdict"], "pass")
+        self.assertEqual(len(attempts), 3, "Initial implementation plus two unsuccessful repairs")
+        self.assertEqual(task["stage"], "execute")
+        self.assertEqual(task["execution"]["review"], original_review)
         self.assertEqual(task["execution"]["automaticRecovery"]["generation"], generation)
-        self.assertGreater(task["execution"]["automaticRecovery"]["repairs"], repairs)
+        self.assertEqual(task["execution"]["automaticRecovery"]["repairs"], repairs)
         self.assertEqual(task.get("userInputHistory"), inputs)
         self.assertTrue(all(item["review"] == original_review for item in task["execution"]["reviewRepairHistory"]))
-        self.assertEqual(len(calls["threads"]), 2)
+        self.assertEqual(len(calls["threads"]), 1)
         self.assert_unapproved(task)
 
-    def test_review_and_failed_implementation_checks_can_alternate_until_complete(self):
+    def test_alternating_reports_without_current_check_evidence_do_not_earn_more_repairs(self):
         task_id = self.seed_case()
         attempts = []
         def implement(*_args, **_kwargs):
             attempt = len(attempts) + 1
             attempts.append(attempt)
-            failed = attempt in {2, 5}
+            failed = attempt == 2
             self.write(self.code_path, f"class Feature {{ public int Revision => {attempt}; public bool Wired => {str(not failed).lower()}; }}\n")
             result = self.implementation_result(finding="", outcome="partial" if failed else "completed")
             result["verification"].append({"check_id": "wiring", "scope": "Feature.Wired",
@@ -166,30 +167,28 @@ class ExecutionContinuationTests(unittest.TestCase):
                 for issue in server.get_task_copy(task_id)["execution"].get("recovery", {}).get("issues", [])]
             return result, None
         def review(*_args, **_kwargs):
-            return {"verdict": "pass", "findings": []} if len(attempts) >= 8 else self.concrete_review()
+            return {"verdict": "pass", "findings": []} if len(attempts) >= 4 else self.concrete_review()
         with mock.patch.object(server.time, "time", return_value=1_800_000_000.0) as clock, \
                 self.services(implementation=implement,
                     classification=lambda *_a, **_k: self.classification(task_id, status="actionable", next_action="Repair the locally reproducible wiring"),
                     review=review) as calls:
             task = self.start(task_id, calls)
-            for _ in range(4):
-                if task["execution"]["status"] == "complete":
-                    break
-                automatic = task["execution"]["automaticRecovery"]
-                self.assertEqual(automatic["status"], "continuation_scheduled")
-                clock.return_value = automatic["nextRetryAt"] + 0.01
+            automatic = task["execution"]["automaticRecovery"]
+            self.assertEqual(automatic["status"], "waiting_for_change")
+            self.assertEqual(automatic["stopReason"], "no_progress")
+            for _ in range(3):
                 server.poll_automatic_execution_recovery()
                 self.drain(calls)
                 task = server.get_task_copy(task_id)
-        self.assertEqual(len(attempts), 8)
-        self.assertEqual(task["stage"], "verify")
-        self.assertEqual(task["execution"]["review"]["verdict"], "pass")
+        self.assertEqual(len(attempts), 3)
+        self.assertEqual(task["stage"], "execute")
+        self.assertEqual(task["execution"]["review"]["verdict"], "needs_fix")
         history = task["execution"]["result"].get("verification_history") or []
         self.assertTrue(any(item.get("item", {}).get("check_id") == "wiring"
                             and item["item"].get("status") == "failed" for item in history))
         self.assert_unapproved(task)
 
-    def test_service_outage_continues_after_the_old_three_retry_limit(self):
+    def test_service_outage_stops_after_three_retries_preserving_implementation(self):
         task_id = self.seed_case()
         payload = self.implementation_result(finding="", outcome="completed")
         attempts = []
@@ -202,42 +201,85 @@ class ExecutionContinuationTests(unittest.TestCase):
                 self.services(implementation=(payload, None), classification=AssertionError("No business reclassification"), review=review) as calls:
             task = self.start(task_id, calls)
             generation = task["execution"]["automaticRecovery"]["generation"]
-            for _ in range(5):
+            for _ in range(3):
                 task = self.advance_retry(task_id, clock, calls)
-            self.assertEqual(len(attempts), 6)
-        self.assertEqual(task["stage"], "verify")
+            self.assertEqual(len(attempts), 4)
+            self.assertEqual(task["execution"]["automaticRecovery"]["status"], "retry_exhausted")
+            clock.return_value += 3600
+            for _ in range(3):
+                server.poll_automatic_execution_recovery()
+                self.drain(calls)
+            self.assertEqual(len(attempts), 4)
+        self.assertEqual(task["stage"], "execute")
         self.assertEqual(task["execution"]["automaticRecovery"]["generation"], generation)
-        self.assertEqual(task["execution"]["automaticRecovery"]["transportRetries"], 5)
+        self.assertEqual(task["execution"]["automaticRecovery"]["transportRetries"], 3)
+        self.assertEqual(task["execution"]["result"]["outcome"], "completed")
         calls["standard"].assert_called_once()
         self.assert_unapproved(task)
 
-    def test_empty_needs_fix_reports_continue_read_only_across_batches_until_pass(self):
+    def test_empty_needs_fix_reports_stop_after_two_unsuccessful_completions(self):
         task_id = self.seed_case()
         payload = self.implementation_result(finding="", outcome="completed")
         attempts = []
         incomplete = {"verdict": "needs_fix", "summary": "Reviewer did not locate the reported issue", "findings": []}
         def review(*_args, **_kwargs):
             attempts.append(len(attempts) + 1)
-            return copy.deepcopy(incomplete) if len(attempts) <= 7 else {"verdict": "pass", "findings": []}
+            return copy.deepcopy(incomplete)
         with mock.patch.object(server.time, "time", return_value=1_800_000_000.0) as clock, \
                 self.services(implementation=(payload, None), classification=AssertionError("Report completion is read-only Review"), review=review) as calls:
             task = self.start(task_id, calls)
             automatic = task["execution"]["automaticRecovery"]
-            self.assertEqual(automatic["status"], "continuation_scheduled")
-            self.assertGreaterEqual(len(attempts), 6)
+            self.assertEqual(automatic["status"], "waiting_for_change")
+            self.assertEqual(automatic["stopReason"], "no_progress")
+            self.assertEqual(automatic["noProgressReadOnly"], 2)
             self.assertEqual(automatic["repairs"], 0, "Missing findings do not authorize speculative business edits")
             self.assertEqual(task["stage"], "execute")
             self.assertEqual(task["execution"]["review"], incomplete)
             self.assert_unapproved(task)
+            clock.return_value += 600
+            server.poll_automatic_execution_recovery()
+            self.drain(calls)
+            task = server.get_task_copy(task_id)
+        self.assertEqual(len(attempts), 3, "Initial report plus two unsuccessful report completion attempts")
+        calls["standard"].assert_called_once()
+        self.assertEqual(task["stage"], "execute")
+        self.assertEqual(task["execution"]["review"], incomplete)
+        reports = task["execution"].get("reviewRepairHistory", []) + task["execution"].get("ruleReviewHistory", [])
+        self.assertTrue(reports)
+        self.assertTrue(all(row["review"] == incomplete for row in reports))
+        self.assert_unapproved(task)
+
+    def test_verified_review_closures_continue_across_batches_without_new_click(self):
+        task_id = self.seed_case()
+        attempts = []
+        payload = self.implementation_result(finding="", outcome="completed")
+        original_review = self.concrete_review()
+        def implement(*_args, **_kwargs):
+            attempts.append(len(attempts) + 1)
+            self.write(self.code_path, f"class Feature {{ public int Revision => {len(attempts)}; }}\n")
+            return copy.deepcopy(payload), None
+        def review(*_args, **_kwargs):
+            if len(attempts) >= 8:
+                return {"verdict": "pass", "findings": []}
+            result = copy.deepcopy(original_review)
+            result["findings"] = [{**result["findings"][0], "title": f"Required callback {index} is missing"}
+                                  for index in range(len(attempts), 8)]
+            return result
+        with mock.patch.object(server.time, "time", return_value=1_800_000_000.0) as clock, \
+                self.services(implementation=implement, classification=AssertionError("Concrete Review findings"), review=review) as calls:
+            task = self.start(task_id, calls)
+            automatic = task["execution"]["automaticRecovery"]
+            self.assertEqual(automatic["status"], "continuation_scheduled")
+            generation = automatic["generation"]
             clock.return_value = automatic["nextRetryAt"] + 0.01
             server.poll_automatic_execution_recovery()
             self.drain(calls)
             task = server.get_task_copy(task_id)
         self.assertEqual(len(attempts), 8)
-        calls["standard"].assert_called_once()
         self.assertEqual(task["stage"], "verify")
         self.assertEqual(task["execution"]["review"]["verdict"], "pass")
-        self.assertTrue(all(row["review"] == incomplete for row in task["execution"]["reviewRepairHistory"]))
+        self.assertEqual(task["execution"]["automaticRecovery"]["generation"], generation)
+        self.assertEqual(task["execution"]["automaticRecovery"]["noProgressRepairs"], 0)
         self.assert_unapproved(task)
 
     def test_missing_review_coordinates_are_completed_read_only_with_late_result_guards(self):
