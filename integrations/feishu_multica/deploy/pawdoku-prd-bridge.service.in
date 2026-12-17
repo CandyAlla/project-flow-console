@@ -1,0 +1,18 @@
+[Unit]
+Description=Pawdoku Feishu to Multica PRD review bridge
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=@INSTALL_DIR@
+ExecStart=@PYTHON@ -m integrations.feishu_multica --config @CONFIG@ serve
+Environment=PYTHONUNBUFFERED=1
+Environment=PATH=@PATH@
+UMask=0077
+Restart=no
+TimeoutStopSec=30
+KillSignal=SIGTERM
+
+[Install]
+WantedBy=default.target
