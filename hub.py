@@ -41,6 +41,24 @@ SERVER_SCRIPT = TOOL_DIR / "server.py"
 MAX_BODY_BYTES = 12 * 1024 * 1024
 HUB_TOKEN = secrets.token_urlsafe(32)
 SLEEP_GUARD = mac_sleep.SleepGuard()
+_PICKER_LOCK = threading.Lock()
+_PICK_PROJECT_DIRECTORY = """
+ObjC.import("AppKit");
+const app = $.NSApplication.sharedApplication;
+app.setActivationPolicy($.NSApplicationActivationPolicyAccessory);
+const panel = $.NSOpenPanel.openPanel;
+panel.message = "选择 Git 项目根目录";
+panel.canChooseDirectories = true;
+panel.canChooseFiles = false;
+panel.allowsMultipleSelection = false;
+panel.canCreateDirectories = false;
+app.activateIgnoringOtherApps(true);
+const response = panel.runModal;
+if (response !== $.NSModalResponseOK && response !== $.NSModalResponseCancel) {
+    throw new Error("NSOpenPanel failed");
+}
+response === $.NSModalResponseOK ? ObjC.unwrap(panel.URL.path) : "";
+"""
 PROJECT_ROUTE = re.compile(r"/api/projects/([a-z0-9]+(?:-[a-z0-9]+)*)(/.*)?")
 PROJECT_HTML_ROUTE = re.compile(r"/projects/([a-z0-9]+(?:-[a-z0-9]+)*)/task-html/(.+)")
 HUB_PROJECT_ACTION_ROUTE = re.compile(
@@ -65,6 +83,32 @@ def now_iso() -> str:
 
 def safe_log(value: Any, limit: int = 2000) -> str:
     return re.sub(r"\s+", " ", str(value or "").replace("\x00", " ")).strip()[:limit]
+
+
+def pick_project_directory() -> str | None:
+    """Run AppKit on the main thread of a separate process. Cancel returns no path."""
+    if sys.platform != "darwin":
+        raise controller.WorkflowError("仅 macOS 支持选择文件夹，请手动输入绝对路径。")
+    if not _PICKER_LOCK.acquire(blocking=False):
+        raise controller.WorkflowError("已有文件夹选择窗口打开，请先完成或取消选择。")
+    try:
+        result = subprocess.run(
+            ["/usr/bin/osascript", "-l", "JavaScript", "-"], input=_PICK_PROJECT_DIRECTORY,
+            encoding="utf-8", capture_output=True, timeout=300, check=True,
+        )
+    except subprocess.TimeoutExpired:
+        raise controller.WorkflowError("选择文件夹超时，请重试或手动输入路径。") from None
+    except (OSError, subprocess.CalledProcessError, UnicodeError):
+        raise controller.WorkflowError("无法打开文件夹选择窗口，请重试或手动输入路径。") from None
+    finally:
+        _PICKER_LOCK.release()
+    selected = result.stdout.removesuffix("\n")
+    if not selected:
+        return None
+    if (not selected.startswith("/") or "\n" in selected or "\x00" in selected
+            or selected != selected.strip() or not Path(selected).is_dir()):
+        raise controller.WorkflowError("所选目录无法使用，请重新选择。")
+    return selected
 
 
 def bounded_env_int(name: str, default: int, minimum: int, maximum: int) -> int:
@@ -480,6 +524,7 @@ def projects_payload() -> dict[str, Any]:
     return {
         "ok": True,
         "service": "DevConductor Project Hub",
+        "projectDirectoryPicker": sys.platform == "darwin",
         "deliveryConsole": True,
         "sleepPrevention": SLEEP_GUARD.status(),
         "token": HUB_TOKEN,
@@ -736,6 +781,9 @@ class HubHandler(BaseHTTPRequestHandler):
                 return
             if path == "/api/hub/knowledge/export":
                 self.send_json(export_hub_knowledge(payload))
+                return
+            if path == "/api/hub/projects/pick-directory":
+                self.send_json({"ok": True, "repoRoot": pick_project_directory()})
                 return
             if path == "/api/hub/projects/preview":
                 result = REGISTRY.setup_project(payload, dry_run=True)

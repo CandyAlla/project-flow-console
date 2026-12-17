@@ -312,6 +312,13 @@
     .project-dialog-head { display: flex; justify-content: space-between; gap: 18px; padding: 20px 22px 16px; border-bottom: 1px solid var(--line); }
     .project-dialog-head p { margin: 6px 0 0; color: var(--muted); font-size: .84rem; }
     .project-dialog-body { padding: 20px 22px; }
+    .project-directory-input { display: flex; gap: 8px; }
+    .project-directory-input input { min-width: 0; }
+    .project-directory-input button { color: var(--accent); }
+    #addProjectRepoFields, #addProjectProfileFields { margin-top: 18px; }
+    @media (max-width: 480px) {
+      .project-directory-input { flex-direction: column; }
+    }
     .project-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 14px 22px 20px; border-top: 1px solid var(--line); }
     .project-preview { max-height: 240px; margin: 18px 0 0; padding: 12px; overflow: auto; border: 1px solid var(--line); background: var(--code); color: #354252; font-size: .78rem; white-space: pre-wrap; }
     .project-config-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; }
@@ -1976,7 +1983,15 @@
           </select>
         </div>
         <div id="addProjectRepoFields">
-          <div class="field"><label for="addProjectRepoRoot">Git 项目根目录</label><input class="mono" id="addProjectRepoRoot" type="text" placeholder="/absolute/path/to/project"><span class="hint">只读扫描 Git、项目规则和目录惯例；确认后仅生成 Profile，不创建 Worktree。</span></div>
+          <div class="field">
+            <label for="addProjectRepoRoot">Git 项目根目录</label>
+            <div class="project-directory-input">
+              <input class="mono" id="addProjectRepoRoot" type="text" placeholder="/absolute/path/to/project">
+              <button id="pickProjectDirectoryButton" type="button" hidden>选择文件夹</button>
+            </div>
+            <div id="pickProjectDirectoryError" role="alert" class="hint callout danger" hidden></div>
+            <span class="hint">只读扫描 Git、项目规则和目录惯例；确认后仅生成 Profile，不创建 Worktree。</span>
+          </div>
           <div class="field"><label for="addProjectRepositoryUrl">共享项目 Git 地址（可选覆盖）</label><input class="mono" id="addProjectRepositoryUrl" type="url" placeholder="默认自动读取 git remote origin"><span class="hint">用于跨电脑识别同一项目；不会使用本机绝对路径。SSH、HTTPS 和 scp 风格地址会规范化为同一个项目身份。</span></div>
           <div class="field"><label for="addProjectName">显示名称（可选）</label><input id="addProjectName" type="text" placeholder="默认使用仓库目录名"></div>
           <div class="field"><label for="addProjectId">项目 ID（可选）</label><input class="mono" id="addProjectId" type="text" placeholder="lowercase-kebab-case"></div>

@@ -121,6 +121,7 @@
   const knowledgeSelection = new Set();
   let hubDataLoading = false;
   let pendingProjectDraft = null;
+  let projectDraftRevision = 0;
   let configuringProjectId = "";
   let versionSelection = null;
   let task = null;
@@ -198,6 +199,10 @@
   const hubHomeButtonEl = document.querySelector("#hubHomeButton");
   const addProjectButtonEl = document.querySelector("#addProjectButton");
   const addProjectDialogEl = document.querySelector("#addProjectDialog");
+  const pickProjectDirectoryButton = document.querySelector("#pickProjectDirectoryButton");
+  const pickProjectDirectoryError = document.querySelector("#pickProjectDirectoryError");
+  const previewProjectButton = document.querySelector("#previewProjectButton");
+  const confirmAddProjectButton = document.querySelector("#confirmAddProjectButton");
   const projectConfigDialogEl = document.querySelector("#projectConfigDialog");
   const versionDialog = document.querySelector("#versionDialog");
   const versionSelect = document.querySelector("#versionSelect");
@@ -305,16 +310,16 @@
     if (button) switchProject(button.dataset.projectId);
   });
   hubDashboardEl?.addEventListener("click", handleHubDashboardClick);
+  addProjectDialogEl?.addEventListener("input", invalidateProjectPreview);
+  pickProjectDirectoryButton?.addEventListener("click", pickProjectDirectory);
   document.querySelector("#addProjectMode")?.addEventListener("change", (event) => {
     const profileMode = event.target.value === "profile";
     document.querySelector("#addProjectRepoFields").hidden = profileMode;
     document.querySelector("#addProjectProfileFields").hidden = !profileMode;
-    document.querySelector("#addProjectPreview").hidden = true;
-    document.querySelector("#confirmAddProjectButton").disabled = true;
-    pendingProjectDraft = null;
+    invalidateProjectPreview();
   });
-  document.querySelector("#previewProjectButton")?.addEventListener("click", previewProject);
-  document.querySelector("#confirmAddProjectButton")?.addEventListener("click", confirmAddProject);
+  previewProjectButton?.addEventListener("click", previewProject);
+  confirmAddProjectButton?.addEventListener("click", confirmAddProject);
   document.querySelector("#saveProjectConfigButton")?.addEventListener("click", saveProjectConfig);
   document.querySelector("#selectVersionButton")?.addEventListener("click", () => openVersionSelection());
   versionSelect?.addEventListener("change", renderVersionChoice);
@@ -514,6 +519,7 @@
       hubToken = payload.token;
       token = hubToken;
       hubProjects = payload.projects;
+      pickProjectDirectoryButton.hidden = payload.projectDirectoryPicker !== true;
       hubErrors = payload.errors || [];
       hubScheduler = payload.scheduler || hubScheduler;
       if (!currentProjectId || !hubProjects.some((project) => project.id === currentProjectId)) {
@@ -741,10 +747,44 @@
 
   function openAddProjectDialog() {
     if (!hubMode) return;
+    invalidateProjectPreview();
+    addProjectDialogEl.showModal();
+  }
+
+  function invalidateProjectPreview() {
+    projectDraftRevision += 1;
     pendingProjectDraft = null;
     document.querySelector("#addProjectPreview").hidden = true;
-    document.querySelector("#confirmAddProjectButton").disabled = true;
-    addProjectDialogEl.showModal();
+    confirmAddProjectButton.disabled = true;
+    pickProjectDirectoryError.hidden = true;
+  }
+
+  async function pickProjectDirectory() {
+    if (pickProjectDirectoryButton.disabled) return;
+    const revision = projectDraftRevision;
+    const isCurrent = () => addProjectDialogEl.open && revision === projectDraftRevision;
+    pickProjectDirectoryError.hidden = true;
+    pickProjectDirectoryButton.disabled = previewProjectButton.disabled = confirmAddProjectButton.disabled = true;
+    pickProjectDirectoryButton.textContent = "选择中…";
+    try {
+      const { repoRoot } = await post("/api/hub/projects/pick-directory");
+      if (!isCurrent() || !repoRoot) return;
+      const input = document.querySelector("#addProjectRepoRoot");
+      if (input.value !== repoRoot) {
+        input.value = repoRoot;
+        invalidateProjectPreview();
+      }
+      input.focus();
+      input.setSelectionRange(repoRoot.length, repoRoot.length);
+    } catch (error) {
+      if (!isCurrent()) return;
+      pickProjectDirectoryError.textContent = error.message || "无法选择文件夹，请手动输入路径。";
+      pickProjectDirectoryError.hidden = false;
+    } finally {
+      pickProjectDirectoryButton.textContent = "选择文件夹";
+      pickProjectDirectoryButton.disabled = previewProjectButton.disabled = false;
+      confirmAddProjectButton.disabled = !pendingProjectDraft;
+    }
   }
 
   function versionDialogCurrent(selection) {
@@ -913,9 +953,12 @@
   }
 
   async function previewProject() {
-    pendingProjectDraft = projectDraftPayload();
     await withAction(async () => {
-      const result = await api("/api/hub/projects/preview", { method: "POST", body: JSON.stringify(pendingProjectDraft) });
+      invalidateProjectPreview();
+      const revision = projectDraftRevision;
+      const draft = projectDraftPayload();
+      const result = await post("/api/hub/projects/preview", draft);
+      if (!addProjectDialogEl.open || revision !== projectDraftRevision) return;
       const preview = document.querySelector("#addProjectPreview");
       preview.textContent = JSON.stringify({
         id: result.profile.id,
@@ -930,12 +973,14 @@
         warnings: result.warnings || []
       }, null, 2);
       preview.hidden = false;
-      document.querySelector("#confirmAddProjectButton").disabled = false;
+      pendingProjectDraft = draft;
+      confirmAddProjectButton.disabled = pickProjectDirectoryButton.disabled;
     });
   }
 
   async function confirmAddProject() {
     if (!pendingProjectDraft) return;
+    if (JSON.stringify(pendingProjectDraft) !== JSON.stringify(projectDraftPayload())) return invalidateProjectPreview();
     await withAction(async () => {
       const result = await api("/api/hub/projects", { method: "POST", body: JSON.stringify(pendingProjectDraft) });
       hubProjects = result.projects || hubProjects;

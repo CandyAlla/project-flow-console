@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import io
 import json
 import subprocess
 import tempfile
@@ -19,6 +20,60 @@ SPEC.loader.exec_module(hub)
 
 def run(command: list[str], cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
     return subprocess.run(command, cwd=cwd, text=True, capture_output=True, check=False)
+
+
+@mock.patch.object(hub.sys, "platform", "darwin")
+class ProjectDirectoryPickerTests(unittest.TestCase):
+    def test_picks_one_absolute_directory_and_cancel_returns_none(self):
+        with tempfile.TemporaryDirectory(prefix="项目 A ") as folder, mock.patch.object(hub.subprocess, "run") as run_picker:
+            run_picker.return_value.stdout = folder + "\n"
+            self.assertEqual(hub.pick_project_directory(), folder)
+            self.assertEqual(run_picker.call_args.args[0], ["/usr/bin/osascript", "-l", "JavaScript", "-"])
+            self.assertNotIn(folder, run_picker.call_args.kwargs["input"])
+            run_picker.return_value.stdout = "\n"
+            self.assertIsNone(hub.pick_project_directory())
+
+    def test_invalid_selection_and_failures_allow_retry(self):
+        with mock.patch.object(hub.subprocess, "run") as run_picker:
+            for output in ("relative", str(HUB_PATH), str(TOOL_DIR) + "\n/"):
+                run_picker.return_value.stdout = output + "\n"
+                with self.assertRaises(hub.controller.WorkflowError):
+                    hub.pick_project_directory()
+            run_picker.side_effect = subprocess.TimeoutExpired("osascript", 300)
+            with self.assertRaisesRegex(hub.controller.WorkflowError, "超时"):
+                hub.pick_project_directory()
+            run_picker.side_effect = OSError("private")
+            with self.assertRaisesRegex(hub.controller.WorkflowError, "手动输入"):
+                hub.pick_project_directory()
+            run_picker.side_effect = None
+            run_picker.return_value.stdout = str(TOOL_DIR) + "\n"
+            self.assertEqual(hub.pick_project_directory(), str(TOOL_DIR))
+
+    def test_unsupported_platform_and_duplicate_requests_never_launch_panel(self):
+        with mock.patch.object(hub.subprocess, "run") as run_picker:
+            with mock.patch.object(hub.sys, "platform", "linux"), self.assertRaisesRegex(hub.controller.WorkflowError, "macOS"):
+                hub.pick_project_directory()
+            with hub._PICKER_LOCK, self.assertRaisesRegex(hub.controller.WorkflowError, "已有"):
+                hub.pick_project_directory()
+            run_picker.assert_not_called()
+
+    def test_only_authenticated_local_post_can_pick_and_does_not_register(self):
+        handler = object.__new__(hub.HubHandler)
+        handler.path = "/api/hub/projects/pick-directory"
+        handler.headers = {"Host": "localhost", "Content-Length": "2"}
+        handler.rfile = io.BytesIO(b"{}")
+        handler.send_json = mock.Mock()
+        with mock.patch.object(hub, "pick_project_directory", return_value=None) as pick:
+            handler.do_POST()
+            self.assertEqual(handler.send_json.call_args.args[1], 403)
+            handler.headers.update({"Host": "example.org", "X-Requirement-Flow-Token": hub.HUB_TOKEN})
+            handler.do_POST()
+            self.assertEqual(handler.send_json.call_args.args[1], 403)
+            pick.assert_not_called()
+            handler.headers["Host"] = "127.0.0.1:4318"
+            handler.do_POST()
+            pick.assert_called_once_with()
+            handler.send_json.assert_called_with({"ok": True, "repoRoot": None})
 
 
 class ProjectHubTests(unittest.TestCase):
@@ -157,6 +212,8 @@ class ProjectHubTests(unittest.TestCase):
         self.assertIn('id="projectRail"', html)
         self.assertIn('id="hubDashboard"', html)
         self.assertIn('id="addProjectDialog"', html)
+        self.assertIn('id="pickProjectDirectoryButton" type="button"', html)
+        self.assertIn('post("/api/hub/projects/pick-directory")', app)
         self.assertIn('id="addProjectRepositoryUrl"', html)
         self.assertIn('id="projectConfigDialog"', html)
         self.assertIn('id="stopServiceButton"', html)
