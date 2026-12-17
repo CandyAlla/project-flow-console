@@ -110,6 +110,19 @@ def read_only_report(content, schema, slot, *, blockers=None, rule_digest=""):
     validate_recheck = slot == "blockerRecheck" and blockers
     try:
         payload, notes = parse(content, schema)
+        if validate_recheck:
+            combined = blocker_recovery.combine_repeated_checks(payload)
+            if combined:
+                try:
+                    parse(json.dumps(combined), schema)
+                    blocker_recovery.validate_recheck_result(combined, blockers,
+                        expected_rule_contract_digest=rule_digest)
+                except ValueError:
+                    # A missing obligation may still be supplemented under its
+                    # exact identity. Never accept an incomplete combined file.
+                    return payload, notes, None
+                return combined, notes, {"validationError": "复核 ID 重复。",
+                    "changes": ["相同复核项仅合并证据，保留所有原始输出。"]}
         return payload, notes, None
     except codex_output.StructuredOutputError as original:
         if str(original).startswith("结构化输出 Schema"):

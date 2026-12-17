@@ -9861,6 +9861,10 @@ def reusable_interrupted_recheck(task: dict[str, Any], context: dict[str, Any], 
     """
     execution = task.get("execution") or {}
     interrupted = execution.get("blockerRecheck") or {}
+    diagnostics = execution.get("recheckDiagnostics") or interrupted.get("rejection") or {}
+    if (diagnostics.get("status") != "superseded" and
+            (diagnostics.get("negative_findings") or diagnostics.get("kind") in {"report_invalid", "structured_output"})):
+        return None
     if (interrupted.get("status") != "error" or interrupted.get("consumedAt")
             or not interrupted.get("requestFingerprint")
             or not blocker_recovery.same_recheck_basis(interrupted, context)):
@@ -10150,7 +10154,8 @@ def _recheck_execution_blockers_once(task_id: str, feedback: str, *, entry_guard
             and (force_refresh or dependencies_changed or previous_recheck.get("requestFingerprint") != fingerprint)):
         # A new user observation (including "still reproduces") can invalidate
         # an earlier resolution even when the source has not changed.
-        blockers = blocker_recovery.normalize_blockers(previous_checks + blockers)
+        counterexamples = blocker_recovery.additional_claims(execution, previous_recheck)
+        blockers = blocker_recovery.normalize_blockers(previous_checks + blockers + counterexamples)
     if not blockers:
         if previous_recheck.get("status") == "complete" and blocker_recovery.same_recheck_basis(previous_recheck, context):
             with mutate_task(task_id) as live:
@@ -10164,12 +10169,27 @@ def _recheck_execution_blockers_once(task_id: str, feedback: str, *, entry_guard
     reconciliation = post_adoption_reconciliation.supplement(task)
     incremental = blocker_recovery.incremental_recheck_issues(task, blockers, previous_recheck, dispatch, reuse_context)
     reused_issues = {}
-    if not force_refresh and not reconciliation and previous_recheck.get("status") == "complete":
+    # A new local evidence gap invalidates the *request* cache, not the
+    # independent receipts for the other obligations. Explicit refresh,
+    # rejected evidence and adoption reconciliation still request fresh work.
+    if (execution.get("forceBlockerRecheck") is not True and not rejected_negatives
+            and not reconciliation and previous_recheck.get("status") == "complete"):
         reused_issues = blocker_recovery.reusable_recheck_issues(task, blockers, previous_recheck, dispatch, reuse_context)
         reused_issues.update(incremental)
+        if local_gaps:
+            due = {row["recovery_issue_id"] for row in local_gaps}
+            prior = previous_recheck.get("dispatch") or {}
+            assigned = {item["issueId"] for item in [*(prior.get("issues") or []), *(prior.get("reusedIssues") or [])]
+                        if item.get("responsibility") == "local_check"}
+            for issue in dispatch["issues"]:
+                identity = issue["issueId"]
+                if (issue.get("canonicalIssueId", identity) in due and
+                        (identity not in assigned or identity not in incremental)):
+                    reused_issues.pop(identity, None)
     if reused_issues:
-        dispatch["reusedIssues"] = [{key: value for key, value in item.items() if key != "issue"}
-                                    | {"issueId": identity} for identity, item in reused_issues.items()]
+        dispatch["reusedIssues"] = [
+            {**item, **{key: value for key, value in reused_issues[item["issueId"]].items() if key != "issue"}}
+            for item in dispatch["issues"] if item["issueId"] in reused_issues]
         dispatch["issues"] = [item for item in dispatch["issues"] if item["issueId"] not in reused_issues]
     model_blockers = [blocker for blocker in blockers if blocker["id"] not in reused_issues]
 
@@ -10229,7 +10249,7 @@ def _recheck_execution_blockers_once(task_id: str, feedback: str, *, entry_guard
     prompt += "\n\n" + check_results.approved_criteria_instruction()
     selected_ids = ({value for issue in dispatch["issues"] for value in
                      (issue["issueId"], issue.get("canonicalIssueId")) if value}
-                    if all(issue.get("check") for issue in dispatch["issues"]) else None)
+                    if reused_issues or all(issue.get("check") for issue in dispatch["issues"]) else None)
     prompt += "\n\n" + check_results.recovery_prompt(task, issue_ids=selected_ids)
     prompt += "\n\n" + check_results.recheck_evidence_prompt(task, issue_ids=selected_ids)
     prompt += historical_material
@@ -10291,7 +10311,12 @@ def _recheck_execution_blockers_once(task_id: str, feedback: str, *, entry_guard
                 observation = recheck_rejections.diagnostic(
                     raw_report, kind=kind, message=safe_log(exc, 2000), baseline=context,
                     current_basis=current_basis, run=current_recheck.get("run"), at=now_iso(),
-                    blockers=[] if supplementary else model_blockers)
+                    # The original row can contain a new counterexample even
+                    # when it has the same ID as a previously passed check.
+                    blockers=[] if (supplementary or getattr(exc, "local_recovery_exhausted", False)
+                                    or kind == "report_invalid"
+                                    or kind == "structured_output" and previous_result.get("can_continue"))
+                    else model_blockers)
                 recheck_rejections.save(live["execution"], observation, raw_report)
                 current_recheck.update({"status": "error", "error": safe_log(exc, 2000)})
 
@@ -10353,6 +10378,13 @@ def _recheck_execution_blockers_once(task_id: str, feedback: str, *, entry_guard
         current_context = require_current_recheck_evidence(current_task)
         result = blocker_recovery.validate_recheck_result(
             result, model_blockers, expected_rule_contract_digest=task_rules.current_digest(task))
+        if reused_issues:
+            retained_pairs = {(item["check"]["check_id"], item["check"]["scope"])
+                              for item in dispatch["reusedIssues"] if item.get("check")}
+            if (any(item["id"] in reused_issues for item in result["checks"])
+                    or any((row.get("check_id"), row.get("scope")) in retained_pairs
+                           for row in result.get("verification") or [])):
+                raise ValueError("增量复核不得替换本次未派发的项目，新增发现已保留待核对。")
         post_adoption_reconciliation.validate_report(result, reconciliation)
         adoption = recheck_evidence.partition_updates(
             current_task, result, (current_task["execution"].get("blockerRecheck") or {}).get("run"))

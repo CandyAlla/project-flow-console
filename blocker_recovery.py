@@ -387,6 +387,37 @@ def parse_recheck_output(content, schema, blockers, *, expected_rule_contract_di
         return restored, [*notes, RECHECK_ROUTING_REPAIR]
 
 
+def combine_repeated_checks(payload):
+    """Combine only complete rows identical except for their evidence lists.
+
+    Keep the raw source and strict validator separate. No competing status,
+    different finding or missing evidence may disappear behind a duplicate.
+    """
+    checks = payload.get("checks") if isinstance(payload, dict) else None
+    if not isinstance(checks, list):
+        return None
+    unique = {}
+    for row in checks:
+        if not isinstance(row, dict) or not _CHECK_FIELDS <= row.keys():
+            return None
+        identity = _text(row["id"])
+        evidence = row["evidence"]
+        if (not identity or identity != row["id"] or not isinstance(evidence, list)
+                or any(not _text(item) for item in evidence)
+                or row["status"] == "resolved" and not evidence):
+            return None
+        if identity not in unique:
+            unique[identity] = copy.deepcopy(row)
+            continue
+        existing = unique[identity]
+        if _json({**row, "evidence": []}) != _json({**existing, "evidence": []}):
+            return None
+        existing["evidence"] = list(dict.fromkeys([*existing["evidence"], *evidence]))
+    if len(unique) != len(checks):
+        return {**payload, "checks": list(unique.values())}
+    return None
+
+
 def validate_recheck_result(
     result: Any, blockers: list[dict[str, Any]], *, expected_rule_contract_digest: str = "",
 ) -> dict[str, Any]:
@@ -510,13 +541,52 @@ def new_local_evidence_gaps(execution, context):
     previous = execution.get("blockerRecheck") or {}
     assigned = set()
     if same_recheck_basis(previous, context):
-        for issue in (previous.get("dispatch") or {}).get("issues") or []:
+        dispatch = previous.get("dispatch") or {}
+        for issue in [*(dispatch.get("issues") or []), *(dispatch.get("reusedIssues") or [])]:
             check = issue.get("check") or {}
             if issue.get("responsibility") == "local_check":
                 assigned.add((check.get("check_id"), check.get("scope")))
     return [row for row in ledger.get("items") or [] if row.get("route") == "blocking"
             and row.get("next_step") == "refresh_evidence" and (row.get("binding") or {}).get("executor") == "local_check"
             and (row.get("check_id"), row.get("scope")) not in assigned]
+
+
+def _source_claims(execution, rows):
+    """Observe individual claims, including independent claims sharing a check ID."""
+    claims = {}
+    result = execution.get("result") or {}
+    for field, values in (("blockers", execution.get("completionBlockers")), ("issues", result.get("issues"))):
+        for raw in ([values] if isinstance(values, str) else values or []):
+            if field == "issues" and (not isinstance(raw, dict) or raw.get("status") not in {"open", "actionable"}):
+                continue
+            for claim in normalize_blockers([raw], check_rows=rows):
+                # Canonicalizing the prefix of an old string does not change its facts.
+                digest = _recheck_digest([field, claim if isinstance(raw, str) else raw])
+                claims.setdefault(claim["id"], {})[digest] = claim
+    return claims
+
+
+def additional_claims(execution, previous):
+    """An existing receipt cannot settle a later counterexample under the same ID."""
+    prior = previous.get("dispatch") or {}
+    recorded = {item.get("canonicalIssueId", item["issueId"]): item["claimDigests"]
+                for item in [*(prior.get("issues") or []), *(prior.get("reusedIssues") or [])]
+                if isinstance(item, dict) and item.get("issueId") and isinstance(item.get("claimDigests"), list)}
+    rows = (execution.get("checkResults") or {}).get("items") or []
+    old = {item["id"]: item for item in normalize_blockers(previous.get("blockers"), check_rows=rows)}
+    output = []
+    for identity, claims in _source_claims(execution, rows).items():
+        if identity not in recorded and identity not in old:
+            continue
+        for digest, claim in claims.items():
+            if (digest in recorded.get(identity, [])
+                    or identity not in recorded and claim == old.get(identity)):
+                continue
+            # Preserve the original ID in the finding, not as a ledger alias.
+            # Ordinary reconciliation may close the check, never this assertion.
+            output.append({**claim, "id": "new-claim-" + digest,
+                           "finding": f"需单独核实与 {identity} 关联的新情况。{claim['finding']}"})
+    return output
 
 
 def recheck_dispatch(task: dict[str, Any], context: dict[str, Any], feedback: str,
@@ -560,19 +630,28 @@ def recheck_dispatch(task: dict[str, Any], context: dict[str, Any], feedback: st
     review_defect_ids = {item["id"] for item in review_blockers(execution) if item["id"].startswith("review-finding-")}
     check_results = execution.get("checkResults") or {}
     rows = recovery_issue_identity.annotate_rows(check_results.get("items") or [])
+    # Compare incoming obligations, not the wording from a later AI report.
+    # A new or changed assertion under an existing ID must never inherit an
+    # older classification just because its check command stayed the same.
+    claims = _source_claims(execution, rows)
     issues = []
     for blocker in blockers:
         identity = blocker["id"]
         normalized = reconcile_check_issues([blocker], rows)
         canonical_id = normalized[0]["id"] if normalized else identity
         matches = [row for row in rows if row["recovery_issue_id"] == canonical_id]
-        issue = {"issueId": identity}
+        issue = {"issueId": identity, "claimDigests": sorted(claims.get(canonical_id, {}))}
         if matches:
             row = matches[0]
             if canonical_id != identity:
                 issue["canonicalIssueId"] = canonical_id
             issue["check"] = {"check_id": row.get("check_id"), "scope": row.get("scope"),
                               "record_ids": sorted({item["record_id"] for item in matches if item.get("record_id")})}
+            try:
+                paths = check_dependencies.declaration(row.get("binding")) if len(matches) == 1 else None
+            except ValueError:
+                paths = None
+            issue["inputScope"] = {"mode": "approved_paths", "paths": paths} if paths else {"mode": "whole_candidate"}
             steps = {item.get("next_step") for item in matches}
             if len(steps) == 1:
                 step = next(iter(steps))
@@ -622,7 +701,7 @@ def recheck_dispatch_message(dispatch: dict[str, Any]) -> str:
 def reusable_recheck_issues(task, blockers, previous, dispatch, evidence_context):
     """Select prior resolved issues backed by an exact, current check receipt."""
     changed = dispatch.get("changedInputs")
-    if changed is None or set(changed) - {"code_digest", "failed_checks"}:
+    if changed is None or set(changed) - {"code_digest", "failed_checks", "blockers", "issues"}:
         return {}
     if not evidence_context.get("approved_plan_revision") or not evidence_context.get("reuse_context_revision"):
         return {}
@@ -631,6 +710,11 @@ def reusable_recheck_issues(task, blockers, previous, dispatch, evidence_context
     ledger = (execution.get("result") or {}).get("verification") or []
     previous_resolved = {issue["id"]: issue for issue in (previous.get("result") or {}).get("checks", [])
                          if issue.get("status") == "resolved"}
+    prior_dispatch = previous.get("dispatch") or {}
+    old_claims = {item["issueId"]: item.get("claimDigests") for item in
+                  [*(prior_dispatch.get("issues") or []), *(prior_dispatch.get("reusedIssues") or [])]
+                  if isinstance(item, dict) and isinstance(item.get("issueId"), str)}
+    claims = {item["issueId"]: item.get("claimDigests") for item in dispatch.get("issues") or []}
     rounds = [*(execution.get("blockerRecheckHistory") or []), previous]
     completed = {(record.get("run") or {}).get("runId"): record for record in rounds
                  if isinstance(record, dict) and record.get("status") == "complete"}
@@ -646,7 +730,8 @@ def reusable_recheck_issues(task, blockers, previous, dispatch, evidence_context
     for blocker in blockers:
         identity = blocker["id"]
         prior = previous_resolved.get(identity)
-        if not prior:
+        if not prior or (set(changed) & {"blockers", "issues"}
+                         and (not claims.get(identity) or old_claims.get(identity) != claims[identity])):
             continue
         # Restrict reuse to exact server check identities. Historical text
         # aliases and other semantic findings still get their own review.
@@ -664,7 +749,22 @@ def reusable_recheck_issues(task, blockers, previous, dispatch, evidence_context
         binding = row.get("binding") or {}
         if (row.get("route") != "passed" or row.get("status") != "passed"
                 or row.get("source") != "reported" or binding.get("required") is not True
-                or binding.get("phase") != "implementation" or not check_dependencies.declaration(binding)):
+                or binding.get("phase") != "implementation"):
+            continue
+        try:
+            paths = check_dependencies.declaration(binding)
+            if paths:
+                manifest = check_dependencies.manifest(evidence_context["worktree"], paths)
+                if not manifest or any(value[0] == "missing" for value in manifest.values()):
+                    continue
+            elif ("code_digest" in changed or "input_dependencies" in binding
+                  or not claims.get(identity) or old_claims.get(identity) != claims[identity]
+                  or not evidence_context.get("source_revision")
+                  or previous.get("dependencyObservation") != {
+                      "revision": evidence_context["reuse_context_revision"],
+                      "checks": evidence_context.get("check_dependencies") or {}}):
+                continue
+        except (KeyError, OSError, ValueError):
             continue
         index = row.get("verification_index")
         if type(index) is not int or not 0 <= index < len(ledger):
@@ -687,7 +787,8 @@ def reusable_recheck_issues(task, blockers, previous, dispatch, evidence_context
         selected[identity] = {
             "issue": copy.deepcopy(prior), "check_id": pair[0], "scope": pair[1],
             "runId": recorded["run_id"], "recordId": row["record_id"],
-            "dependencyRevision": current["dependency_revision"],
+            "dependencyRevision": current.get("dependency_revision") or current["source_revision"],
+            "reuseKind": "verified_receipt" if paths else "whole_candidate_receipt",
         }
     return selected
 
@@ -739,6 +840,7 @@ def incremental_recheck_issues(task, blockers, previous, dispatch, evidence_cont
     global_basis = {key: value for key, value in (dispatch.get("basis") or {}).items()
                     if key not in {"code_digest", "head", "blockers", "issues", "failed_checks"}}
     snapshots = {}
+    descriptions = {item["issueId"]: item for item in dispatch.get("issues") or []}
     for blocker in blockers:
         identity = blocker["id"]
         matches = [row for row in rows if row.get("recovery_issue_id") == identity]
@@ -786,8 +888,9 @@ def incremental_recheck_issues(task, blockers, previous, dispatch, evidence_cont
         local = {key: copy.deepcopy(row.get(key)) for key in
                  ("check_id", "scope", "record_id", "status", "source", "binding",
                   "route", "next_step", "reason_category")}
-        snapshots[identity] = {"version": 1, "digest": _recheck_digest({
-            "global": global_basis, "context": {key: current[key] for key in required}, "row": local}),
+        snapshots[identity] = {"version": 3, "digest": _recheck_digest({
+            "global": global_basis, "context": {key: current[key] for key in required}, "row": local,
+            "claimDigests": descriptions.get(identity, {}).get("claimDigests")}),
             "check_id": row.get("check_id"), "scope": row.get("scope")}
     dispatch["issueEvidence"] = snapshots
     # Current dispatch reasons, not the historical request, own force/rejection.
@@ -800,7 +903,6 @@ def incremental_recheck_issues(task, blockers, previous, dispatch, evidence_cont
     for item in old_checks:
         if isinstance(item, dict):
             checks_by_id.setdefault(item.get("id"), []).append(item)
-    descriptions = {item["issueId"]: item for item in dispatch.get("issues") or []}
     selected = {}
     for identity, snapshot in snapshots.items():
         checks = checks_by_id.get(identity) or []

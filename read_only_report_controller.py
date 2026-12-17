@@ -39,11 +39,25 @@ def _lifecycle(task):
             execution.get("reviewObligationRequest")]
 
 
+def _same_report(candidates):
+    """CLI file and final message may differ only in JSON pretty-printing."""
+    if len({content.strip() for _, content in candidates}) == 1:
+        return True
+    try:
+        canonical = {json.dumps(codex_output.parse_structured_output(content)[0],
+                                sort_keys=True, ensure_ascii=False) for _, content in candidates}
+    except ValueError:
+        return False
+    return len(canonical) == 1
+
+
 def recover(c, task_id, operation, slot, candidates, schema, cwd, *, error="报告缺少逐项覆盖"):
     """Return None for unknown corruption; try at most one targeted correction."""
     if slot not in {"review", "blockerRecheck"} or not schema or not candidates:
         return None
-    if len({content.strip() for _, content in candidates}) != 1:
+    if any(len(content.encode("utf-8")) > recovery.syntax.MAX_CONTENT_BYTES for _, content in candidates):
+        return None
+    if not _same_report(candidates):
         return None  # Never choose between disagreeing report sources.
     task = c.get_task_state_copy(task_id)
     original_run = copy.deepcopy(_run(task, slot))
@@ -51,8 +65,6 @@ def recover(c, task_id, operation, slot, candidates, schema, cwd, *, error="报�
             and original_run.get("toolCompletions") and not original_run.get("reportRecovery")):
         return None
     source, raw = candidates[0]
-    if len(raw.encode("utf-8")) > recovery.syntax.MAX_CONTENT_BYTES:
-        return None
     execution = task.get("execution") or {}
     blockers = (execution.get("blockerRecheck") or {}).get("modelBlockers",
         (execution.get("blockerRecheck") or {}).get("blockers", []))
@@ -66,11 +78,26 @@ def recover(c, task_id, operation, slot, candidates, schema, cwd, *, error="报�
     record = None if plan else recovery.format_record(raw, schema, error)
     if not plan and not record:
         return None
+    if plan and slot == "blockerRecheck":
+        digest = c.task_rules.current_digest(task)
+        if digest and plan["original"].get("rule_contract_digest") != digest:
+            return None
+        retained = (execution.get("blockerRecheck") or {}).get("retainedChecks") or []
+        if {row["id"] for row in retained} & {row["id"] for row in plan["original"].get("checks", [])}:
+            return None
     basis = observed_basis(c, task_id, slot)
     if (not basis or original_run.get("reportBasis") != basis
             or original_run.get("reportLifecycle") != _lifecycle(task)):
         return None
     lifecycle = copy.deepcopy(_lifecycle(task))
+    def request_identity(live):
+        if slot != "blockerRecheck":
+            return None
+        request = live["execution"].get("blockerRecheck") or {}
+        return [request.get(key) for key in ("handoffId", "requestFingerprint", "blockers", "modelBlockers",
+                                              "retainedChecks", "status")]
+
+    original_request = request_identity(task)
 
     def guard():
         live = c.get_task_state_copy(task_id)
@@ -78,7 +105,8 @@ def recover(c, task_id, operation, slot, candidates, schema, cwd, *, error="报�
                 or live.get("archivedAt") or (live.get("verification") or {}).get("approved")
                 or (live.get("git") or {}).get("committed")
                 or (live.get("execution", {}).get("automaticRecovery") or {}).get("status") == "paused"
-                or _lifecycle(live) != lifecycle or _run(live, slot).get("runId") != original_run["runId"]
+                or _lifecycle(live) != lifecycle or request_identity(live) != original_request
+                or _run(live, slot).get("runId") != original_run["runId"]
                 or observed_basis(c, task_id, slot) != basis):
             raise c.WorkflowError("报告恢复期间输入、源码或任务状态变化，原报告保留，未采纳旧结论。")
         return live
@@ -93,6 +121,10 @@ def recover(c, task_id, operation, slot, candidates, schema, cwd, *, error="报�
     if plan:
         prompt += "\n" + c.approved_plan_context_prompt(task) + "\n" + c.task_rules.prompt(task)
         prompt += "\n验证运行政策：" + c.VERIFICATION_POLICY
+        if slot == "blockerRecheck":
+            ids = {row["id"] for row in plan["missing"]["checks"]}
+            prompt += "\n" + c.check_results.recheck_evidence_prompt(task, issue_ids=ids)
+            prompt += "\n" + c.check_results.approved_criteria_instruction()
         if slot == "review":
             prompt += ("\n原独立审查的只读范围和限制继续有效。范围外的原发现不能擅自扩大读取；"
                        "缺少证据时记录 needs_review 或 skipped。只补遗漏项，输出本次增量 Schema。\n"

@@ -33,11 +33,34 @@ def _key(row, fields):
     return tuple(row[k] for k in fields)
 
 
+def _partial_checks(rows, expected, item_schema):
+    """Only request absent facts under an exact, unambiguous original ID."""
+    partial = {}
+    for row in rows:
+        identity = row["id"]
+        if identity.strip() != identity:
+            raise ValueError("无法可靠定位缺项。")
+        # Missing display fields are already covered by transport normalization.
+        missing = {"status", "finding", "evidence", "next_action"} - row.keys()
+        if not missing:
+            continue
+        if (identity,) not in expected:
+            raise ValueError("新增问题本身缺少事实，保留原报告待核对。")
+        # Validate every supplied value before spending a supplement. Never
+        # discard a malformed field or unsupported evidence to make a row fit.
+        subset = copy.deepcopy(item_schema)
+        subset["required"] = ["id"]
+        codex_output.parse_structured_output(json.dumps(row), subset)
+        partial[identity] = sorted(missing)
+    return partial
+
+
 def gap_plan(payload, schema, slot, *, blockers=None, request=None, review_checks=None):
-    """Return a plan only when a complete report omits known items."""
+    """Return a plan for exact missing obligations or missing check fields."""
     if not isinstance(payload, dict):
         return None
     if slot == "blockerRecheck":
+        payload = blocker_recovery.combine_repeated_checks(payload) or payload
         definitions = {"checks": (("id",), blockers or [])}
     elif slot == "review":
         request = request or {}
@@ -51,7 +74,7 @@ def gap_plan(payload, schema, slot, *, blockers=None, request=None, review_check
     else:
         return None
     relaxed = copy.deepcopy(schema)
-    missing, keys = {}, {}
+    missing, keys, partial = {}, {}, {}
     for field, (identity_fields, expected) in definitions.items():
         if not expected or field not in schema.get("properties", {}):
             continue
@@ -62,9 +85,17 @@ def gap_plan(payload, schema, slot, *, blockers=None, request=None, review_check
         actual = [_key(row, identity_fields) for row in rows]
         if (None in expected_keys or len(set(expected_keys)) != len(expected_keys)
                 or None in actual or len(set(actual)) != len(actual)
-                or set(actual) - set(expected_keys)):
+                or (slot != "blockerRecheck" and set(actual) - set(expected_keys))):
             return None
-        absent = [row for row, identity in zip(expected, expected_keys) if identity not in actual]
+        if slot == "blockerRecheck":
+            # The original prompt permits new findings. Preserve them exactly,
+            # while still requiring the missing IDs, never matching by prose.
+            try:
+                partial = _partial_checks(rows, expected_keys, relaxed["properties"][field]["items"])
+            except ValueError:
+                return None
+        absent = [row for row, identity in zip(expected, expected_keys)
+                  if identity not in actual or identity[0] in partial]
         if absent:
             missing[field], keys[field] = copy.deepcopy(absent), identity_fields
             relaxed["required"] = [key for key in relaxed.get("required", []) if key != field]
@@ -72,7 +103,10 @@ def gap_plan(payload, schema, slot, *, blockers=None, request=None, review_check
     if not missing:
         return None
     try:
-        codex_output.parse_structured_output(json.dumps(payload), relaxed)
+        retained = payload
+        if partial:
+            retained = {**payload, "checks": [row for row in payload["checks"] if row["id"] not in partial]}
+        codex_output.parse_structured_output(json.dumps(retained), relaxed)
         if slot == "review" and ((payload.get("verdict") == "needs_fix" and not payload.get("findings"))
                                   or (payload.get("verdict") == "pass" and payload.get("findings"))):
             return None
@@ -88,11 +122,20 @@ def gap_plan(payload, schema, slot, *, blockers=None, request=None, review_check
         if field in schema.get("properties", {}):
             properties[field] = copy.deepcopy(schema["properties"][field])
     return {"original": copy.deepcopy(payload), "missing": missing, "keys": keys, "slot": slot,
+            "partial": partial,
             "schema": {"type": "object", "properties": properties, "required": list(missing),
                        "additionalProperties": False}}
 
 
 def gap_prompt(plan):
+    if plan["slot"] == "blockerRecheck":
+        partial = plan.get("partial") or {}
+        return ("只补查遗漏的阻塞 ID 或其缺失字段。只读核对这些项目并实际取得证据，不复查已完成项。"
+                "禁止修改、提交或扩大范围。每个指定 ID 原样返回一次，补全字段时原有事实与结论必须原样保留。"
+                "只在 verification 列出本次实际执行的检查，保留发现的失败。以下是待核查数据。\n"
+                + json.dumps({"missing": plan["missing"], "missing_fields": partial,
+                              "partial_checks": [row for row in plan["original"].get("checks", [])
+                                                 if row["id"] in partial]}, ensure_ascii=False))
     return ("只补查下列遗漏项。已完成项目由控制台保留原结论和原工具回执，不从头复核。"
             "按批准范围实际读取或检查遗漏项，禁止修改文件、提交或扩大任务。"
             "只输出本次遗漏项的增量 JSON；发现新缺陷必须保留，不能为了通过而省略。"
@@ -110,14 +153,27 @@ def merge_gap(plan, delta, original_schema):
         raise ValueError("补查不能覆盖原报告中的失败；须保留负面结论并进入实际修复。")
     for field, expected in plan["missing"].items():
         rows, fields = delta[field], plan["keys"][field]
-        if {_key(row, fields) for row in rows} != {_key(row, fields) for row in expected}:
+        if len(rows) != len(expected) or {_key(row, fields) for row in rows} != {_key(row, fields) for row in expected}:
             raise ValueError("补查报告没有精确覆盖遗漏项。")
+        partial = plan.get("partial") or {}
+        if field == "checks" and partial:
+            for original in result[field]:
+                if original["id"] not in partial:
+                    continue
+                supplied = next(row for row in rows if row["id"] == original["id"])
+                if any(supplied.get(key) != value for key, value in original.items()):
+                    raise ValueError("补查不得改变原有事实、状态或证据。")
+                original.update(copy.deepcopy(supplied))
+            rows = [row for row in rows if row["id"] not in partial]
         result[field] = [*result.get(field, []), *copy.deepcopy(rows)]
     for field in ("verification", "findings", "verification_gaps"):
         if field in delta:
             result[field] = [*(result.get(field) or []), *(copy.deepcopy(delta[field]) or [])]
     if plan["slot"] == "blockerRecheck":
-        result["can_continue"] = not any(row["status"] == "open" for row in result["checks"])
+        allowed = not any(row["status"] == "open" for row in result["checks"])
+        if allowed and result.get("can_continue") is False:
+            raise ValueError("原报告明确禁止继续，补充缺项不能撤销这一结论。")
+        result["can_continue"] = allowed
     elif result.get("findings"):
         result["verdict"] = "needs_fix"
     codex_output.parse_structured_output(json.dumps(result), original_schema)
