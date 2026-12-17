@@ -2059,6 +2059,11 @@ def save_task_locked(task: dict[str, Any]) -> None:
         else:
             knowledge_usage.observe_task_wait(task, "")
     task["agentMemory"] = build_agent_memory(task)
+    _persist_task_files(task)
+
+
+def _persist_task_files(task: dict[str, Any]) -> None:
+    """Write one prepared snapshot without advancing its clock or wait history."""
     persist_agent_memory(task)
     path = task_file(task["id"])
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -12337,7 +12342,7 @@ def start_ordinary_execution(task_id: str, payload: dict, *, continuation_id: st
                 # launch must leave the original repair retryable.
                 live.clear()
                 live.update(original)
-                save_task_locked(live)
+                _persist_task_files(live)
             raise
 
 

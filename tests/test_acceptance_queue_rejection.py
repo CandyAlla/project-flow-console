@@ -5,7 +5,6 @@ isolated Git fixture. Only model replies and the global process lease are mocked
 """
 import contextlib
 import copy
-import json
 from pathlib import Path
 import unittest
 from unittest import mock
@@ -56,10 +55,14 @@ class AcceptanceQueueRejectionTests(unittest.TestCase):
 
         race = (mock.patch.object(server, "prepare_execution_request", side_effect=stop_after_prepare)
                 if reason == "late_shutdown" else contextlib.nullcontext())
+        # Force a clock boundary so a rollback cannot silently rewrite the
+        # original agent memory's timestamp when the test finishes quickly.
+        clock = (mock.patch.object(server, "now_iso", return_value="2035-01-01T00:00:00+08:00")
+                 if reason == "late_shutdown" else contextlib.nullcontext())
         try:
             with self.services(implementation=AssertionError("Rejected request cannot implement"),
                     classification=AssertionError("Rejected request cannot classify"),
-                    review=AssertionError("Rejected request cannot review")) as calls, race:
+                    review=AssertionError("Rejected request cannot review")) as calls, race, clock:
                 response = self.post(task_id, payload)
             response.send_json.assert_not_called()
             response.send_error_json.assert_called_once()
@@ -72,16 +75,8 @@ class AcceptanceQueueRejectionTests(unittest.TestCase):
             server.TASKS.pop(owner_id, None)
         # Includes stage, original report, old Review, checked cases, user-input
         # history, feedback and automatic-recovery generation, not just status.
-        if reason == "late_shutdown":
-            # A rollback may update its save time; all business state must be
-            # restored in memory and on disk before accepting another request.
-            business = lambda task: {key: value for key, value in task.items() if key != "updatedAt"}
-            self.assertEqual(business(server.TASKS[task_id]), business(before))
-            self.assertEqual(business(json.loads(server.task_file(task_id).read_bytes())),
-                             business(json.loads(persisted)))
-        else:
-            self.assertEqual(server.TASKS[task_id], before)
-            self.assertEqual(server.task_file(task_id).read_bytes(), persisted)
+        self.assertEqual(server.TASKS[task_id], before)
+        self.assertEqual(server.task_file(task_id).read_bytes(), persisted)
         return task_id, original, payload, before
 
     def assert_retry_stays_targeted(self, mode, reason):
