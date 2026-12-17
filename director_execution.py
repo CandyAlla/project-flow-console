@@ -25,6 +25,7 @@ import review_evidence_dispatch
 import lark_source
 import source_reading
 import task_rules
+import task_usage
 
 
 ARCHIVED_DECISION_CHANGE = "业务决定已更新，原归档验收未覆盖新决定。需要继续时先恢复任务。"
@@ -613,6 +614,14 @@ def _step(c, task, authorized, *, version=""):
     if c.manual_completion_active(task):
         return "blocked", "任务已关闭，缺少可用于结项的独立审查或验收结果。"
     _permit(authorized)
+    if stage in {"discuss", "plan", "execute"}:
+        if recovery.get("stopReason") in task_usage.BUDGET_STOPS:
+            return "blocked", recovery.get("reason") or "请核对任务预算后手动继续。"
+        # Decline before an automatic retry can consume a planning or repair attempt.
+        try:
+            task_usage.require_budget(task)
+        except task_usage.BudgetExceeded as exc:
+            return "blocked", str(exc)
     if stage == "execute" and recovery.get("enabled") and recovery.get("status") in {
             "armed", "checking", "repairing", "continuation_scheduled", "retry_scheduled", "retrying"}:
         return ("repair" if recovery["status"] == "repairing" else "running",

@@ -53,6 +53,7 @@ import recheck_rejections
 import recovery_progress
 import recovery_inputs
 import execution_continuation
+import implementation_checkpoint
 import review_repair_window
 import review_evidence_dispatch
 import local_repair_dispatch
@@ -1272,6 +1273,13 @@ def knowledge_run_start(task_id: str, operation: str, prompt: str, transport: st
     with LOCK:
         require_task_token_budget(task_id)
         with mutate_task(task_id) as task:
+            # Planning has no execution generation. Clear its wait only when
+            # the user has resumed that phase and a new call is actually admitted.
+            state = (task.get("execution") or {}).get("automaticRecovery") or {}
+            if (task.get("stage") in {"discuss", "plan"} and operation in {"discussion", "plan"}
+                    and state.get("stopReason") in task_usage.BUDGET_STOPS and state.get("budgetReady")):
+                for key in ("status", "stopReason", "budgetReady", "reason", "nextRetryAt"):
+                    state.pop(key, None)
             return knowledge_usage.begin_run(task, operation, prompt, transport, cwd)
 
 
@@ -1285,11 +1293,18 @@ def require_task_token_budget(task_id: str) -> None:
             task_usage.require_budget(task)
         except task_usage.BudgetExceeded as exc:
             error = str(exc)
-            state = task.setdefault("execution", {}).setdefault("automaticRecovery", {})
-            if state.get("stopReason") != "token_budget":
-                add_event(task, error, "warning")
-            state.update(status="waiting_for_change", stopReason="token_budget", nextRetryAt=None, reason=error)
-            save_task_locked(task)
+            state = (task.get("execution") or {}).get("automaticRecovery") or {}
+            # A budget denial must not revoke a pause or erase another gate.
+            if (state.get("status") not in {"paused", "retry_exhausted"} and task_id not in CANCEL_REQUESTED
+                    and not task.get("archivedAt") and not manual_completion_active(task)
+                    and not (state.get("status") == "waiting_for_change" and state.get("stopReason")
+                             and state["stopReason"] not in task_usage.BUDGET_STOPS)):
+                if state.get("stopReason") != exc.reason or state.get("reason") != error:
+                    state = task.setdefault("execution", {}).setdefault("automaticRecovery", {})
+                    add_event(task, error, "warning")
+                    state.update(status="waiting_for_change", stopReason=exc.reason, nextRetryAt=None,
+                                 budgetReady=False, reason=error)
+                    save_task_locked(task)
             raise WorkflowError(error) from exc
 
 
@@ -1305,28 +1320,48 @@ def hold_idle_task_token_budget(task_id: str) -> bool:
                 or execution.get("status") == "complete"
                 or (task.get("verification") or {}).get("approved") or (task.get("git") or {}).get("committed")
                 or not automatic.get("enabled") or automatic.get("status") == "paused"
-                or not task_usage.view(task)["hasBudgetReached"]):
+                or not task_usage.blocked(task)):
             return False
-        if automatic.get("stopReason") != "token_budget":
-            try:
-                require_task_token_budget(task_id)
-            except WorkflowError:
-                pass  # The durable wait, rather than an exception, is the poll result.
+        try:
+            require_task_token_budget(task_id)
+        except WorkflowError:
+            pass  # The durable wait, rather than an exception, is the poll result.
         return True
 
 
 def set_task_token_budget(task_id: str, payload: dict) -> dict:
-    if set(payload) != {"budgetTokens"}:
-        raise WorkflowError("请提供 budgetTokens；空值或 0 表示不设上限。")
+    if not isinstance(payload, dict) or set(payload) not in ({"budgetTokens"}, {"executionBudget"}):
+        raise WorkflowError("请单独提供 Token 预算或执行预算。")
     with mutate_task(task_id) as task:
         if task.get("archivedAt") or manual_completion_active(task):
             raise WorkflowError("请先恢复任务再修改预算。")
+        # A legacy task can be over the default limit before the first poll.
+        # Validate without side effects, then disarm any due retry using the OLD
+        # limits, under the same lock as the grant.
+        update = {}
         try:
-            task_usage.set_budget(task, payload["budgetTokens"])
+            if "executionBudget" in payload:
+                task_usage.set_execution_limits(update, payload["executionBudget"])
+            else:
+                update["tokenUsage"] = copy.deepcopy(task.get("tokenUsage") or {})
+                task_usage.set_budget(update, payload["budgetTokens"])
         except ValueError as exc:
             raise WorkflowError(str(exc)) from exc
-        add_event(task, "已更新本任务 Token 预算；达到预算时停止启动下一轮。", "info")
         hold_idle_task_token_budget(task_id)
+        task.update(update)
+        if "executionBudget" in payload:
+            limits = task["executionBudget"]
+            add_event(task, f"已调整任务累计上限为 {limits['calls']} 次调用、{limits['activeMinutes']} 分钟活跃时间、"
+                      f"{limits['additionalWrites']} 次追加实施。0 表示该项不限制。未触发自动续接。", "info")
+        else:
+            add_event(task, "已更新本任务 Token 预算；达到预算时停止启动下一轮。", "info")
+        hold_idle_task_token_budget(task_id)
+        state = (task.get("execution") or {}).get("automaticRecovery") or {}
+        if (state.get("stopReason") in task_usage.BUDGET_STOPS and state.get("status") == "waiting_for_change"
+                and not task_usage.blocked(task)):
+            if task["execution"].get("error") == state.get("reason"):
+                task["execution"]["error"] = ""
+            state.update(budgetReady=True, reason="预算已调整。核对保留的结果后，请手动继续当前任务。")
     return get_task_copy(task_id)
 
 
@@ -2188,6 +2223,7 @@ def get_task_copy(task_id: str, *, observe_delivery: bool = False) -> dict[str, 
     refresh_repository_usage(result)
     result["knowledgeUsageView"] = knowledge_usage.view(result, knowledge_worktree(result))
     result["tokenUsageView"] = task_usage.view(result)
+    result["tokenUsageView"]["executionBudget"]["resumeCheckpoint"] = recovery_choices.budget_checkpoint(result)
     choices = recovery_choices.derive(result)
     if isinstance(result.get("execution"), dict):
         result["execution"].pop("recoveryChoices", None)
@@ -2996,9 +3032,14 @@ def load_tasks() -> None:
                 execution = task.get("execution")
                 business_recovery_changed = commit_business_recheck.recover(task, now_iso(), DEVICE_CONTROLLER)
                 commit_recovery_changed = commit_operations.recover(task, now_iso())
-                restored_continuation = False if manually_completed else execution_continuation.restore(DEVICE_CONTROLLER, task)
+                recovery = (execution or {}).get("automaticRecovery") or {}
+                # A saved wait (including a budget that was just increased)
+                # is not an interrupted worker or a new execution grant.
+                keep_wait = (manually_completed or recovery.get("stopReason") in task_usage.BUDGET_STOPS
+                             or recovery.get("status") == "waiting_for_change" and recovery.get("stopReason") == "no_progress")
+                restored_continuation = False if keep_wait else execution_continuation.restore(DEVICE_CONTROLLER, task)
                 execution = task.get("execution")
-                if not manually_completed and not restored_continuation and isinstance(execution, dict) and (execution.get("automaticRecovery") or {}).get("enabled"):
+                if not keep_wait and not restored_continuation and isinstance(execution, dict) and (execution.get("automaticRecovery") or {}).get("enabled"):
                     if execution.get("status") in {"queued", "running", "interrupted"}:
                         execution["status"] = "interrupted"
                         execution["error"] = "服务在本轮执行期间重启，已有结果保留；请提交继续请求后恢复。"
@@ -3011,14 +3052,14 @@ def load_tasks() -> None:
                             execution["automaticRecovery"].update({"status": "paused",
                                 "reason": "服务重启中断了本轮；尚不能安全自动重放，执行断点已保留。"})
                 if (
-                    not manually_completed and isinstance(execution, dict)
+                    not keep_wait and isinstance(execution, dict)
                     and execution.get("status") in {"error", "interrupted"}
                     and execution.get("phase") == "review"
                     and isinstance(execution.get("review"), dict)
                 ):
                     execution["previousReview"] = execution["review"]
                     execution["review"] = None
-                restored_transport = False if manually_completed else restore_legacy_transport_wait(task)
+                restored_transport = False if keep_wait else restore_legacy_transport_wait(task)
                 if not manually_completed:
                     device_acceptance.recover(task, now_iso())
                 if reconcile_completed_execution_stage(task):
@@ -5296,6 +5337,7 @@ def _run_codex_structured(
     timeout_preservation_message: str = "已有结果与 Worktree 改动均已保留。",
     usage_trace: dict[str, str] | None = None,
 ) -> tuple[dict[str, Any], str | None]:
+    require_task_token_budget(task_id)  # Before rotating any previous output or checkpoint.
     command = list(command)
     usage_trace = usage_trace if usage_trace is not None else {}
     report_call = operation in {"readOnlyReportRepair", "reportSupplement"}
@@ -5306,6 +5348,7 @@ def _run_codex_structured(
         command[-1] = knowledge_request_prompt(task_id, usage_stage, command[-1])
         request_task = get_task_state_copy(task_id)  # May include a new recall.
         command[-1] += director_guidance_prompt(request_task, operation)
+        command[-1] += task_usage.pacing_instruction(request_task, usage_stage)
     rules_digest = task_rules.current_digest(request_task)
     if session_slot in {"execution", "review", "blockerRecheck", "commitBusinessChecks"}:
         command[-1] += "\n\n" + approved_plan_context_prompt(request_task)
@@ -5709,6 +5752,7 @@ def run_app_server_structured(
     allow_docs_root: bool,
     attachments: Any = None,
 ) -> tuple[dict[str, Any], str]:
+    require_task_token_budget(task_id)
     transport_task = get_task_copy(task_id)
     session_slot = "review" if operation == "review" else "execution"
     if not CODEX_BIN:
@@ -5743,6 +5787,7 @@ def run_app_server_structured(
         client.reasoning_stage = usage_stage
         prompt = knowledge_request_prompt(task_id, usage_stage, prompt)
         prompt += director_guidance_prompt(get_task_state_copy(task_id), operation)
+        prompt += task_usage.pacing_instruction(transport_task, usage_stage)
         if operation in {"execution", "review", "blocker_recheck", "commitBusinessChecks"}:
             prompt += "\n\n" + approved_plan_context_prompt(get_task_copy(task_id))
         prompt += execution_transport.structured_output_retry_prompt(
@@ -6109,6 +6154,12 @@ def launch_job(task_id: str, job_name: str, target: Callable[[], None], *, plan_
                                 and section.get("status") not in {"needs_attention", "complete", "completed"})):
                         section["status"] = "interrupted"
                     add_event(task, "停止后的调用诊断已保留；任务仍按原暂停状态等待。", "info")
+                elif job_name == "execution" and (section.get("automaticRecovery") or {}).get("stopReason") in task_usage.BUDGET_STOPS:
+                    # No new model work was admitted. Preserve the last result
+                    # and keep Review-only recovery reachable after a top-up.
+                    section.update(status="needs_attention", error=section["automaticRecovery"].get("reason", ""))
+                    if section.get("phase") == "review" and section.get("result") and not section.get("review"):
+                        section["reviewStatus"] = "budget_wait"
                 else:
                     section["status"] = "partial" if isinstance(exc, PartialWorkflowError) else "error"
                     if job_name == commit_operations.JOB:
@@ -6125,7 +6176,7 @@ def launch_job(task_id: str, job_name: str, target: Callable[[], None], *, plan_
                     if job_name == "execution" and not scheduled:
                         scheduled = execution_continuation.recover_interrupted_implementation(DEVICE_CONTROLLER, task, exc)
                     if (job_name == "execution" and section.get("automaticRecovery") and not scheduled
-                            and section["automaticRecovery"].get("stopReason") != "token_budget"):
+                            and section["automaticRecovery"].get("stopReason") not in task_usage.BUDGET_STOPS):
                         section["automaticRecovery"].update({"status": "paused",
                             "reason": "本轮执行中断，已保留结果；不会自动重复失败的调用。"})
                     review_timeout = bool(
@@ -7672,11 +7723,20 @@ def arm_automatic_recovery(execution: dict[str, Any], feedback: str = "", *, con
             maxRepairs=None, maxTransportRetries=len(TRANSPORT_RETRY_DELAYS), continuationBatches=0,
             maxNoProgressRepairs=recovery_progress.MAX_NO_PROGRESS_REPAIRS,
             reason="沿用已批准范围持续实施、检查和独立 Review；完成后自动进入验收或 Commit。")
-    if preserve_progress and previous.get("policy") == execution_continuation.POLICY:
+    # A temporary read-only verification changes the policy, not the history
+    # of the continuous task which entered it.
+    if preserve_progress and (previous.get("policy") == execution_continuation.POLICY
+                              or previous.get("readOnlyVerification") and "continuationBatches" in previous):
         for key in ("checks", "repairs", "progressCredits", "progressHistory", "transportRetries",
                     "continuationBatches", "noProgressRepairs", "noProgressReadOnly", "readOnlyProgressHistory",
                     "completedRepairCycles", "implementationInterruptions", "externalWaitBasis",
-                    "externalWaitPolicy", "manualRetryHistory"):
+                    "externalWaitPolicy", "manualRetryHistory", "noProgressCause"):
+            if key in previous:
+                execution["automaticRecovery"][key] = previous[key]
+    elif preserve_progress and continuous and previous.get("progressHistory"):
+        # An explicit upgrade from the finite policy keeps its recorded work.
+        # Do not transfer legacy limits or grant a new attempt to a closed gate.
+        for key in ("repairs", "progressHistory", "readOnlyProgressHistory"):
             if key in previous:
                 execution["automaticRecovery"][key] = previous[key]
 
@@ -7773,7 +7833,7 @@ def schedule_execution_transport_retry(task: dict[str, Any], exc: Exception) -> 
                     "source": candidate["source"], "recordedAt": now_iso()})
     if getattr(exc, "local_recovery_exhausted", False):
         failure["retryable"] = False
-        if automatic.get("stopReason") == "token_budget":
+        if automatic.get("stopReason") in task_usage.BUDGET_STOPS:
             automatic["nextRetryAt"] = None
             return True
         automatic.update(status="waiting_for_change", stopReason="report_recovery", nextRetryAt=None,
@@ -7870,6 +7930,7 @@ def resume_transport_recovery(task_id: str, generation: str) -> None:
                     and execution_continuation.enabled(live["execution"])
                     and automatic_recovery_authorized(live, active=True)):
                 state.update(status="armed", nextRetryAt=None)
+        execution_continuation.finish_resumed_repair(DEVICE_CONTROLLER, task_id, generation)
         return
     if phase not in {"review", "blocker_recheck"}:
         raise WorkflowError("中断阶段不能安全自动重放，已有执行断点保留。")
@@ -7960,7 +8021,8 @@ def automatic_recovery_authorized(task: dict[str, Any], *, active: bool = False)
     execution = task.get("execution") or {}
     automatic = execution.get("automaticRecovery") or {}
     if (not automatic.get("enabled") or automatic.get("status") == "paused" or SERVER_SHUTTING_DOWN.is_set()
-            or (not active and task_usage.view(task)["hasBudgetReached"])):
+            or automatic.get("stopReason") in task_usage.BUDGET_STOPS
+            or (not active and task_usage.blocked(task))):
         return False
     if (task.get("id") in CANCEL_REQUESTED or task.get("archivedAt")
             or (task.get("verification") or {}).get("approved") or (task.get("git") or {}).get("committed")):
@@ -8121,6 +8183,8 @@ def run_automatic_review_recovery(task_id: str) -> None:
             return
         state.update({"status": "repairing", "repairKind": "review", "repairs": int(state.get("repairs") or 0) + 1,
                       "reason": f"正在自动修复 Review 的 {len(review['findings'])} 项问题，修复后重新独立审查；无需重复点击。"})
+        if execution_continuation.enabled(live["execution"]):
+            state["pendingRepairProgress"] = {"before": progress_before, "repair": state["repairs"]}
         state.pop("reviewRepairBlockedReason", None)
         live["execution"].setdefault("reviewRepairHistory", []).append({
             "time": now_iso(), "generation": generation, "review": review,
@@ -8155,8 +8219,20 @@ def record_automatic_recovery_progress(task_id: str, generation: str, before: di
     after = automatic_recovery_progress_snapshot(task_id)
     with mutate_task(task_id) as live:
         state = live.get("execution", {}).get("automaticRecovery") or {}
-        if state.get("generation") != generation or not automatic_recovery_authorized(live, active=True):
+        if state.get("generation") != generation:
             return False
+        if execution_continuation.enabled(live["execution"]):
+            pending = state.get("pendingRepairProgress") or {}
+            if (state.get("status") in {"retry_scheduled", "retrying", "retry_exhausted", "continuation_scheduled", "paused"}
+                    or state.get("stopReason") in {"execution_budget", "token_budget"}
+                    or pending and (pending.get("repair") != state.get("repairs") or pending.get("before") != before)):
+                return False
+            if live["execution"].get("status") == "complete":
+                state.pop("pendingRepairProgress", None)
+                return False
+        if not automatic_recovery_authorized(live, active=True):
+            return False
+        state.pop("pendingRepairProgress", None)
         earned = recovery_progress.record(state, before, after, at=now_iso(), review=review)
         state["implementationInterruptions"] = 0
         if earned:
@@ -8545,7 +8621,7 @@ def poll_automatic_execution_recovery() -> None:
                 AUTO_RECOVERY_OBSERVATIONS.pop(task_id, None)
                 continue
             automatic = task["execution"]["automaticRecovery"]
-            if automatic.get("stopReason") in {"no_progress", "transport_exhausted", "token_budget", "report_recovery"}:
+            if automatic.get("stopReason") in {"no_progress", "transport_exhausted", "report_recovery"} | task_usage.BUDGET_STOPS:
                 AUTO_RECOVERY_OBSERVATIONS.pop(task_id, None)
                 continue
             wait_context = execution_recheck_context(task, git_status(Path(task["worktree"]["path"])))
@@ -9076,6 +9152,11 @@ def run_tracked_implementation(task_id, before_snapshot, prompt, *args, review_r
     prompt += supplemental_materials.handoff(DEVICE_CONTROLLER, task)
     attempt_id = str(uuid.uuid4())
     guard = {"attemptId": attempt_id, "basis": implementation_adoption_basis(task)}
+    prompt, batch = implementation_checkpoint.prepare(DEVICE_CONTROLLER, task, before_snapshot, prompt)
+    if batch:
+        guard["implementationBatch"] = batch
+        if batch.get("first") or implementation_checkpoint.current(task):
+            kwargs["timeout_seconds"] = kwargs.get("timeout_seconds") or ACCEPTANCE_FIX_TIMEOUT_SECONDS
     timing_basis = observed_implementation_handoff_basis(task, worktree, review_repair)
     with mutate_task(task_id) as live:
         extra = {}
@@ -9088,8 +9169,9 @@ def run_tracked_implementation(task_id, before_snapshot, prompt, *args, review_r
                 if basis:
                     extra["reviewRepairBasis"] = basis["inputs"]
                     extra["reviewRepairApprovedPlan"] = review_retry_progress.digest(live.get("plan") or {})
-                    prompt = review_repair_window.resume_instruction(
-                        live, review_repair_window.pending_review(live["execution"]), before_snapshot, basis) + prompt
+                    if not live["execution"].get("implementationCheckpoint") or implementation_checkpoint.current(live):
+                        prompt = review_repair_window.resume_instruction(
+                            live, review_repair_window.pending_review(live["execution"]), before_snapshot, basis) + prompt
             window = review_repair_window.reserve(live, attempt_id, before_snapshot, ACCEPTANCE_FIX_HARD_TIMEOUT_SECONDS)
             if window:
                 extra["reviewRepairWindow"] = window
@@ -9123,7 +9205,7 @@ def run_tracked_implementation(task_id, before_snapshot, prompt, *args, review_r
             **extra,
         }
 
-    def capture(status, reported_files=None, *, hard_timeout=False):
+    def capture(status, reported_files=None, *, timeout=False, hard_timeout=False):
         with LOCK:
             process = ACTIVE_PROCESSES.get(task_id)
             if process is not None and process.poll() is None:
@@ -9144,6 +9226,8 @@ def run_tracked_implementation(task_id, before_snapshot, prompt, *args, review_r
                            attributedChangedFiles=live["execution"]["writeOwnershipObservation"]["attributedChangedFiles"],
                            unattributedChangedFiles=live["execution"]["writeOwnershipObservation"]["unattributedChangedFiles"])
             if status == "interrupted":
+                if timeout:
+                    implementation_checkpoint.save(DEVICE_CONTROLLER, live, batch, after, timeout=True)
                 if attempt.get("reviewRepairKey"):
                     attempt["reviewRepairHardTimeout"] = hard_timeout
                 add_event(live, f"实施中断后已保留 {len(changed)} 个文件的实际变化，并按写入证据区分归属；原失败与验收门禁继续保留。", "warning")
@@ -9153,11 +9237,13 @@ def run_tracked_implementation(task_id, before_snapshot, prompt, *args, review_r
         result, thread = run_implementation(task_id, prompt, *args, **kwargs)
     except Exception as exc:
         try:
-            capture("interrupted", hard_timeout=isinstance(exc, ExecutionServiceError)
-                    and exc.code == "timeout" and review_repair_window.hard_timeout(exc))
+            timeout = isinstance(exc, ExecutionServiceError) and exc.code == "timeout"
+            capture("interrupted", timeout=timeout, hard_timeout=timeout and review_repair_window.hard_timeout(exc))
         except Exception as ownership_error:
             with contextlib.suppress(Exception):
                 add_job_log(task_id, "execution", f"实施中断后的文件归属未能保存：{ownership_error}", "warning")
+            if batch and timeout:
+                raise WorkflowError("实施已超时，但无法核实文件归属和断点。保留现场，暂停自动续写。") from ownership_error
         raise
     after = capture("completed", result.get("changed_files"))
     with LOCK:
@@ -9824,6 +9910,14 @@ def run_review(
     return payload
 
 
+def budget_review_pending(execution: dict) -> bool:
+    """Resuming a budget hold cannot discard existing independent findings."""
+    state = execution.get("automaticRecovery") or {}
+    review = execution.get("review") or execution.get("previousReview") or {}
+    return (execution.get("reviewStatus") == "budget_wait" or
+            (state.get("stopReason") in task_usage.BUDGET_STOPS and review.get("verdict") == "needs_fix"))
+
+
 def should_retry_review_only(task: dict[str, Any], feedback: str, reset_session: bool) -> bool:
     execution = task.get("execution", {})
     effective_phase = execution.get("phase")
@@ -9836,7 +9930,8 @@ def should_retry_review_only(task: dict[str, Any], feedback: str, reset_session:
         and not reset_session
         and (execution.get("status") in {"error", "interrupted"}
              or (execution.get("status") == "needs_attention"
-                 and (execution.get("reviewBindingErrors") or review_retry_progress.stopped(execution))
+                 and (execution.get("reviewBindingErrors") or review_retry_progress.stopped(execution)
+                      or execution.get("reviewStatus") == "budget_wait")
                  and not task_rules.validate_binding(task)))
         and effective_phase == "review"
         and isinstance(execution.get("result"), dict)
@@ -11122,6 +11217,7 @@ def resume_rechecked_verification(task_id: str, *, fast: bool = False) -> bool:
         review = {"verdict": "skipped", "summary": "快速模式已核对既有实现及阻塞证据；原问题仍须人工复验。",
                   "findings": [], "verification_gaps": ["独立 Code Review 未运行；尚未人工验收通过。"]}
     else:
+        require_task_token_budget(task_id)
         committed_repair = commit_business_repair.committed_review_context(DEVICE_CONTROLLER, get_task_copy(task_id))
         previous_run_id = (get_task_copy(task_id)["execution"].get("lastCodexRun") or {}).get("runId")
         with mutate_task(task_id) as live:
@@ -11427,6 +11523,9 @@ def execution_job(
     task = get_task_copy(task_id)
     previous_execution = task.get("execution", {})
     previous_review = previous_execution.get("review") if isinstance(previous_execution.get("review"), dict) else None
+    if (not previous_review and previous_execution.get("reviewStatus") == "budget_wait"
+            and (previous_execution.get("previousReview") or {}).get("verdict") == "needs_fix"):
+        previous_review = previous_execution["previousReview"]
     if ((retry_review_only or repair_guard) and not previous_review
             and review_repair_window.pending_review(previous_execution).get("verdict") == "needs_fix"):
         # A service interruption cleared the in-flight Review, not the original
@@ -11613,6 +11712,10 @@ def execution_job(
                 "revision": int(verification.get("revision") or 0) + 1,
             })
         if not retry_review_only:
+            batch = (implementation_guard or {}).get("implementationBatch")
+            if batch and batch.get("files"):
+                surviving = set(execution_delivery_paths(live, after_snapshot, []))
+                round_changed_files = sorted(set(round_changed_files) | (set(batch["files"]) & surviving))
             if acceptance_fix or bugfix_active:
                 live["execution"]["roundResult"] = fix_result
             else:
@@ -11620,6 +11723,10 @@ def execution_job(
             live["execution"]["roundChangedFiles"] = round_changed_files
             # All writing modes recorded their delta before parsing/merging the
             # report. Replaying it here would misclassify updated owned files.
+            if implementation_checkpoint.defer(DEVICE_CONTROLLER, live, batch, result, after_snapshot):
+                live["git"] = {**decorate_git_status_for_task(live, review_input_status, after_snapshot),
+                               "committed": False, "commitId": ""}
+                return
         if isinstance(live["execution"].get("review"), dict):
             live["execution"]["previousReview"] = live["execution"]["review"]
         live["execution"]["review"] = None
@@ -11715,6 +11822,7 @@ def execution_job(
                     and not (live.get("verification") or {}).get("approved")
                     and not (live.get("git") or {}).get("committed"))))
 
+    require_task_token_budget(task_id)
     review_dispatch = str(uuid.uuid4())
     with mutate_task(task_id) as live:
         require_current_implementation_attempt(live, implementation_guard)
@@ -11805,6 +11913,8 @@ def quick_mode_prompt(base_prompt: str, *, continuous: bool = False) -> str:
 
 def quick_resume_files(task: dict[str, Any], current_snapshot: dict[str, str]) -> list[str]:
     execution = task.get("execution") if isinstance(task.get("execution"), dict) else {}
+    if execution.get("implementationCheckpoint") and not implementation_checkpoint.current(task):
+        return []
     resumable_status = execution.get("status") in {"error", "interrupted", "partial", "needs_attention"}
     if execution.get("flowMode") != "fast" or not (execution.get("resumeFromCheckpoint") or resumable_status):
         return []
@@ -11923,9 +12033,11 @@ def quick_execution_job(
     request_prompt += prepare_historical_check_sources(task)
     request_prompt += supplemental_materials.handoff(DEVICE_CONTROLLER, task)
     timing_basis = observed_implementation_handoff_basis(task, worktree)
-    timing_inputs = implementation_adoption_basis(task) if timing_basis else None
+    timing_inputs = implementation_adoption_basis(task) if timing_basis or execution_generation else None
     with mutate_task(task_id) as live:
         require_generation(live)
+        if execution_generation and timing_inputs != implementation_adoption_basis(live):
+            raise WorkflowError("准备快速实施期间原始输入或检查结果已变化，请按当前依据重新核对。")
         execution = live.setdefault("execution", {})
         quick_attempt = str(uuid.uuid4())
         write_ownership.begin(execution, quick_attempt, worktree, now_iso())
@@ -11951,6 +12063,17 @@ def quick_execution_job(
         live["stage"] = "bugfix" if bugfix_active else "execute"
         message = "从已有 Worktree Diff 断点续跑；只补齐未完成修改、自检和结构化结果。" if resume_files else "使用持久后台执行 Thread 启动快速模式；本轮不运行独立 Code Review。"
         add_event(live, message, "ok")
+        quick_basis = implementation_adoption_basis(live)
+
+    def require_quick_attempt(live):
+        require_generation(live)
+        if ((live["execution"].get("writeOwnership") or {}).get("attemptId") != quick_attempt
+                or quick_basis != implementation_adoption_basis(live)):
+            raise WorkflowError("快速实施期间输入、文件归属或检查结果已变化，保留新证据，未采用旧报告。")
+
+    prepared = get_task_state_copy(task_id)
+    require_quick_attempt(prepared)
+    request_prompt, batch = implementation_checkpoint.prepare(DEVICE_CONTROLLER, prepared, before_snapshot, request_prompt)
     try:
         payload, thread_id = run_app_server_structured(
             task_id,
@@ -11969,10 +12092,11 @@ def quick_execution_job(
         attempt_changed_files = changed_paths_between(before_snapshot, after_snapshot)
         cumulative_files = compact_strings(resume_files + attempt_changed_files, 80, 1200)
         cumulative_files = [path for path in cumulative_files if path in after_snapshot]
-        if cumulative_files:
+        timeout = isinstance(exc, ExecutionServiceError) and exc.code == "timeout"
+        if cumulative_files or (timeout and batch):
             status = git_status(worktree)
             with mutate_task(task_id) as live:
-                require_generation(live)
+                require_quick_attempt(live)
                 execution = live.setdefault("execution", {})
                 logs = execution.get("logs") if isinstance(execution.get("logs"), list) else []
                 previous_checkpoint = execution.get("checkpoint") if isinstance(execution.get("checkpoint"), dict) else {}
@@ -11985,9 +12109,13 @@ def quick_execution_job(
                     "diffStat": status.get("diffStat", ""),
                     "reason": safe_log(exc, 1200),
                 }
-                record_task_change_delta(live, before_snapshot, after_snapshot)
+                record_task_change_delta(live, before_snapshot, after_snapshot, attempt_id=quick_attempt)
+                if timeout:
+                    implementation_checkpoint.save(DEVICE_CONTROLLER, live, batch, after_snapshot, timeout=True)
                 execution.update({"status": "partial", "phase": "implementation"})
                 live["git"] = {**decorate_git_status_for_task(live, status, after_snapshot), "committed": False, "commitId": ""}
+            if not cumulative_files:
+                raise
             raise PartialWorkflowError(
                 f"{safe_log(exc, 1000)} 检测到 {len(cumulative_files)} 个执行文件已有改动，已保存断点；请继续现有修改并完成自检。"
             ) from exc
@@ -12024,7 +12152,7 @@ def quick_execution_job(
     }
     status = git_status(worktree)
     with mutate_task(task_id) as live:
-        require_generation(live)
+        require_quick_attempt(live)
         live.setdefault("sessions", {})["app"] = thread_id
         live["execution"].update({
             "status": "running",
@@ -12039,7 +12167,7 @@ def quick_execution_job(
             "error": "",
         })
         consume_execution_recheck(live["execution"])
-        record_task_change_delta(live, before_snapshot, after_snapshot, reported_files=reported_files)
+        record_task_change_delta(live, before_snapshot, after_snapshot, reported_files=reported_files, attempt_id=quick_attempt)
         live["git"] = {**decorate_git_status_for_task(live, status, after_snapshot), "committed": False, "commitId": ""}
         if remapped_checks is not None:
             verification = live.setdefault("verification", {})
@@ -12049,6 +12177,12 @@ def quick_execution_job(
                 "note": "",
                 "revision": int(verification.get("revision") or 0) + 1,
             })
+        if implementation_checkpoint.defer(DEVICE_CONTROLLER, live, batch, result, after_snapshot):
+            live["execution"]["checkpoint"] = {
+                "changedFiles": execution_delivery_paths(live, after_snapshot, attempt_changed_files),
+                "createdAt": now_iso(), "reason": live["execution"]["automaticRecovery"]["reason"],
+            }
+            return
         if hold_incomplete_execution(live, result, after_snapshot, attempt_changed_files,
                                      bugfix_active, allow_review_handoff=True, handoff_attempt=quick_attempt):
             live["execution"]["checkpoint"] = {
@@ -12111,7 +12245,7 @@ def prepare_execution_request(
         raise WorkflowError("当前改动将超出轻量执行范围。请说明如何在原范围内继续，扩大范围需要另建完整方案。")
     explicit_force = force_recheck
     if recovery_progress.stalled(current_execution.get("automaticRecovery") or {}) and not explicit_force:
-        raise WorkflowError("连续两轮没有有效进展，已停止自动执行。请先处理所列问题，再使用“核对后重新尝试”明确开启新一轮。")
+        raise WorkflowError(recovery_progress.stop_reason(current_execution["automaticRecovery"]))
     automatic = current_execution.get("automaticRecovery") or {}
     if not explicit_force and (automatic.get("stopReason") == "transport_exhausted"
                                or automatic.get("status") == "retry_exhausted"):
@@ -12120,11 +12254,12 @@ def prepare_execution_request(
         wait_context = execution_recheck_context(current, git_status(Path(current["worktree"]["path"])))
         if recovery_inputs.should_hold_external(current, wait_context, feedback):
             raise WorkflowError("仍在等待外部资料或明确决定；本次没有新增依据，未重复启动复核。请提供所列缺口的资料后继续。")
-    stopped_review_retry = ((review_retry_progress.stopped(current_execution)
+    stopped_review_retry = ((current_execution.get("reviewStatus") == "budget_wait"
+                            or review_retry_progress.stopped(current_execution)
                             or current_execution.get("phase") == "stopping"
                             and current_execution.get("cancelledFromPhase") == "review")
                            and should_retry_review_only(current, feedback, reset_session))
-    if stopped_review_retry:
+    if stopped_review_retry or budget_review_pending(current_execution):
         flow_mode = "standard"
     require_director_checkout_base(current.get("worktree") or {})
     commit_business_repair.require_standard(DEVICE_CONTROLLER, current, flow_mode)
@@ -12389,6 +12524,7 @@ def prepare_execution_request(
                 "implementationInterruptions": automatic.get("implementationInterruptions", 0)})
             automatic.update(noProgressRepairs=0, noProgressReadOnly=0,
                              transportRetries=0, implementationInterruptions=0)
+            automatic.pop("noProgressCause", None)
         if selection and selection.get("localRepairScope"):
             execution["localRepairDispatch"]["generation"] = execution["automaticRecovery"]["generation"]
             execution["localRepairDispatchHistory"][-1] = copy.deepcopy(execution["localRepairDispatch"])
@@ -12396,6 +12532,14 @@ def prepare_execution_request(
             "blocker_recheck" if recheck_blockers else "review"
             if flow_mode == "standard" and should_retry_review_only(current, feedback, reset_session)
             else "implementation")
+        # A Review-only retry (including a budget top-up) completes the same
+        # repair. A new implementation must never inherit its pending receipt.
+        previous_state = current_execution.get("automaticRecovery") or {}
+        pending = previous_state.get("pendingRepairProgress") or {}
+        if (execution["queuedExecutionPhase"] == "review" and not readonly_verify
+                and pending.get("repair") == execution["automaticRecovery"].get("repairs")
+                and isinstance(pending.get("before"), dict)):
+            execution["automaticRecovery"]["pendingRepairProgress"] = copy.deepcopy(pending)
         if readonly_verify:
             execution["automaticRecovery"].update(readOnlyVerification=True,
                 reason="仅核对已有修复及必要检查，满足全部门禁后继续独立 Review；不自动转入实施。")
@@ -12410,13 +12554,15 @@ def start_ordinary_execution(task_id: str, payload: dict, *, continuation_id: st
     flow_mode = str(payload.get("mode") or (task.get("execution") or {}).get("defaultMode") or "standard")
     if flow_mode not in {"fast", "standard"}:
         raise WorkflowError("执行模式必须是 fast 或 standard。")
-    if (task.get("execution") or {}).get("reviewBindingErrors") and current_review_binding(task):
+    if (budget_review_pending(task.get("execution") or {})
+            or (task.get("execution") or {}).get("reviewBindingErrors") and current_review_binding(task)):
         flow_mode = "standard"
     feedback = str(payload.get("feedback") or "").strip()[:4000]
     images = decode_feedback_images(payload.get("images"))
     reset_session = payload.get("resetSession") is True
     recheck_blockers = payload.get("recheckBlockers") is True
-    if ((review_retry_progress.stopped(task.get("execution") or {})
+    if (((task.get("execution") or {}).get("reviewStatus") == "budget_wait"
+            or review_retry_progress.stopped(task.get("execution") or {})
             or (task.get("execution") or {}).get("phase") == "stopping"
             and (task.get("execution") or {}).get("cancelledFromPhase") == "review")
             and should_retry_review_only(task, feedback, reset_session)):
@@ -12431,6 +12577,7 @@ def start_ordinary_execution(task_id: str, payload: dict, *, continuation_id: st
         live = TASKS[task_id]
         require_job_launchable(live, "execution")
         ensure_flow_action_allowed(live, "execute", acceptance_fix=acceptance_fix)
+        require_task_token_budget(task_id)
         original = copy.deepcopy(live)
         attachments = persist_feedback_images(task_id, images, attachment_category) if images else []
         try:
@@ -12444,6 +12591,14 @@ def start_ordinary_execution(task_id: str, payload: dict, *, continuation_id: st
             )
             if live["execution"].get("recheckBlockers") and recheck_rejections.pending_checks(live["execution"]):
                 retry_review_only = False  # Classify candidates before any repair or Review.
+            if (not continuation_id and not retry_review_only and not acceptance_fix and not feedback
+                    and not images and not reset_session and not recheck_blockers
+                    and not payload.get("forceRecheck") and payload.get("connectionMode") is None):
+                generation = implementation_checkpoint.transfer_after_budget(DEVICE_CONTROLLER, original, live)
+                if generation:
+                    launch_job(task_id, "execution", lambda: execution_continuation.resume(
+                        DEVICE_CONTROLLER, task_id, generation))
+                    return
             if flow_mode == "fast":
                 launch_job(
                     task_id, "execution",
@@ -12507,6 +12662,8 @@ def accept_partial_acceptance_fix(task_id: str) -> dict[str, Any]:
             raise WorkflowError("当前任务不在执行阶段，不能接受执行断点。")
         if execution.get("status") != "partial" or execution.get("mode") != "acceptance_fix":
             raise WorkflowError("只有人工验收返修的部分完成断点可以人工接受。")
+        if implementation_checkpoint.current(task).get("status") == "slice_saved":
+            raise WorkflowError("分段实施尚未完成，请继续剩余范围并完成独立审查。")
         if not manual_cases:
             raise WorkflowError("当前断点没有可恢复的人工验收清单，必须继续执行生成验收结果。")
         require_plan_unblocked(task)

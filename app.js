@@ -83,6 +83,7 @@
     knowledgeUsageOpen: false,
     tokenUsageOpen: false,
     tokenBudgetDraft: null,
+    executionBudgetDraft: null,
     knowledgeUsageNotes: {},
     executionMode: "fast",
     executionBlockerNote: "",
@@ -334,7 +335,7 @@
   versionDialog?.addEventListener("close", () => { if (!versionDialog.open) versionSelection = null; });
 
   const taskViewKeys = [
-    "answerPublication", "tokenUsageOpen", "tokenBudgetDraft",
+    "answerPublication", "tokenUsageOpen", "tokenBudgetDraft", "executionBudgetDraft",
     "planReviewLocal", "autoDraftAtIntake", "requirePlanApproval", "intakeChosen", "processExpanded",
     "managerRequirementId", "managerCreatedTaskId", "managerBindingPending", "deliveryDraft",
     "module", "viewStage", "knowledgeFilter", "knowledgeScopeFilter", "intakeMode", "workflowMode", "deliveryKind", "acceptanceMode", "acceptancePlatforms", "deviceAcceptanceDraft", "deviceReviewNotes", "deviceBugfixOpen", "sourceType", "title", "sourceUrl", "sourceReader", "attachmentPolicy", "sourceText", "sourceFileName", "baseBranch",
@@ -2834,7 +2835,7 @@
           return `${archiveNotice}${renderOutcomeSummary(task)}${health?.capabilities?.handoffReview ? renderHandoffReview() : ""}${renderCodexAppPanel()}
             ${settings ? `<section class="section"><details ${disclose ? "open" : ""}><summary>续接、验收与提交设置</summary>${settings}</details></section>` : ""}
             ${referenceLast ? progress : ""}${stageView}
-            <section class="section"><details><summary>过程详情 · 耗时、检查记录与用量</summary>${referenceLast ? "" : progress}${background}</details></section>`;
+            <section class="section"><details ${task.tokenUsageView?.executionBudget?.reached?.length || task.tokenUsageView?.hasBudgetReached ? "open" : ""}><summary>过程详情 · 耗时、检查记录与用量</summary>${referenceLast ? "" : progress}${background}</details></section>`;
         }
         return referenceLast
           ? `${archiveNotice}${progress}${settings}${completedNotice}${stageView}${renderCodexAppPanel()}${background}`
@@ -3655,7 +3656,7 @@
         : `运行中 · 排队 ${elapsed(active.segments?.queue_wait_ms)}`;
       jobRows.unshift(`<li>${escapeHTML(jobNames[active.job] || active.job)} · ${escapeHTML(status)}</li>`);
     }
-    const waitReasons = { plan_approval: "等待批准方案", manual_verification: "等待人工验收", discussion_answers: "等待回答需求问题", retry_scheduled: "等待重试", disconnect_retry_scheduled: "断线后等待重试", continuation_scheduled: "等待自动续接", waiting_for_change: "等待新证据", external_input: "等待外部输入", no_progress: "连续两轮无有效进展", token_budget: "等待调整 Token 预算", transport_exhausted: "连续中断，等待处理" };
+    const waitReasons = { plan_approval: "等待批准方案", manual_verification: "等待人工验收", discussion_answers: "等待回答需求问题", retry_scheduled: "等待重试", disconnect_retry_scheduled: "断线后等待重试", continuation_scheduled: "等待自动续接", waiting_for_change: "等待新证据", external_input: "等待外部输入", no_progress: "连续两轮无有效进展", token_budget: "等待调整 Token 预算", execution_budget: "等待核对执行预算", transport_exhausted: "连续中断，等待处理" };
     const waitRows = [...(timing?.waitHistory || []), ...(timing?.wait ? [timing.wait] : [])].slice(-5).reverse().map(wait => {
       const label = waitReasons[wait.reason] || (wait.kind === "user_wait_ms" ? "等待用户" : "等待外部条件");
       return `<li>${escapeHTML(label)} · ${escapeHTML(wait.endedAt ? elapsed(wait.durationMs) : `自 ${formatTime(wait.startedAt)} 起`)}</li>`;
@@ -3775,7 +3776,7 @@
     const executionActive = running && value.activeJob === "execution";
     const phases = { implementation: "实施与自检", review: "独立 Review", blocker_recheck: "核实变化与阻塞", stopping: "安全停止当前操作" };
     const jobs = { commit_business_recheck: "业务检查与独立补审", sourceRead: "读取需求", discussion: "需求讨论", plan: "生成方案", worktree: "准备工作树", execution: phases[execution.phase] || "实施与检查", ask: "只读问答", knowledge: "提炼经验", deviceAcceptance: "设备验收" };
-    const stopReasons = { no_progress: "连续两轮无有效进展，等待处理", external_input: "等待外部输入", token_budget: "等待调整任务 Token 预算", report_recovery: "等待核对报告缺口", transport_exhausted: "连续中断，等待处理" };
+    const stopReasons = { no_progress: "连续两轮无有效进展，等待处理", external_input: "等待外部输入", token_budget: "等待调整任务 Token 预算", execution_budget: "等待核对执行预算", report_recovery: "等待核对报告缺口", transport_exhausted: "连续中断，等待处理" };
     const waitLabels = { plan_approval: "等待批准方案", manual_verification: "等待人工验收", discussion_answers: "等待回答需求问题", retry_scheduled: "等待连接重试", disconnect_retry_scheduled: "断线后等待重试", continuation_scheduled: "等待自动续接", waiting_for_change: "等待新证据", paused: "自动恢复已暂停", retry_exhausted: "自动重试已用完，等待处理" };
     const closedTask = Boolean(value.archivedAt || value.manualCompletion?.at);
     const recovering = !closedTask && !running && value.verification?.approved !== true && !value.git?.committed
@@ -3830,7 +3831,8 @@
           && ["pass", "needs_fix"].includes(after.review_verdict) && !current.size && ![...newReview].some(id => !oldReview.has(id))) {
         for (const id of oldReview) if (!newReview.has(id)) confirmed.add(`review:${id}`);
       }
-      const closed = [...new Set(receipt.closed.filter(id => typeof id === "string" && confirmed.has(id)))];
+      const credited = Array.isArray(receipt.credited) ? new Set(receipt.credited) : null;
+      const closed = [...new Set(receipt.closed.filter(id => typeof id === "string" && confirmed.has(id) && (!credited || credited.has(id))))];
       if (closed.length) validReceipts.push({ at: receipt.at, closed });
     }
     validReceipts.sort((left, right) => Date.parse(right.at) - Date.parse(left.at));
@@ -4574,6 +4576,7 @@
   }
 
   function executionRecoveryState(section = task?.execution) {
+    if (task?.tokenUsageView?.executionBudget?.resumeCheckpoint && section === task.execution) return null;
     const attention = ["needs_attention", "blocked", "failed"].includes(section?.status) && section.phase === "implementation";
     const retry = section?.phase === "blocker_recheck" && ["error", "failed", "interrupted", "needs_attention", "blocked"].includes(section.status);
     if (!attention && !retry) return null;
@@ -4648,6 +4651,7 @@
       enabled: automatic.enabled === true,
       status: automatic.status,
       stopReason: String(automatic.stopReason || ""),
+      budgetReady: automatic.budgetReady === true,
       continuous: automatic.policy === "until_review_v1",
       checks: Math.max(0, Math.floor(Number(automatic.checks) || 0)),
       repairs: Math.max(0, Math.floor(Number(automatic.repairs) || 0)),
@@ -4672,6 +4676,8 @@
   function automaticRecoveryLabel(automatic) {
     if (automatic.stopReason === "no_progress") return "连续两轮无进展 · 等待处理";
     if (automatic.stopReason === "external_input") return "等待外部输入";
+    if (automatic.budgetReady && ["token_budget", "execution_budget"].includes(automatic.stopReason)) return "预算已调整 · 待继续";
+    if (automatic.stopReason === "execution_budget") return "等待核对执行预算";
     if (automatic.stopReason === "token_budget") return "已达到任务 Token 预算";
     if (automatic.stopReason === "transport_exhausted") return "连续中断 · 等待处理";
     if (automatic.continuous && automatic.status === "continuation_scheduled") return "等待后台继续处理";
@@ -4713,9 +4719,12 @@
   function renderAutomaticRecovery(section = task?.execution) {
     const automatic = automaticRecoveryState(section);
     if (!automatic) return "";
-    if (automatic.status === "waiting_for_change" && ["no_progress", "transport_exhausted", "token_budget", "external_input", "report_recovery"].includes(automatic.stopReason)) {
+    if (automatic.status === "waiting_for_change" && ["no_progress", "transport_exhausted", "token_budget", "execution_budget", "external_input", "report_recovery"].includes(automatic.stopReason)) {
       const retry = ["no_progress", "transport_exhausted"].includes(automatic.stopReason);
-      const hint = automatic.stopReason === "external_input" ? "提供所列缺口的资料或明确决定后再继续；普通继续和无关代码变化不会重新派发。"
+      const hint = automatic.budgetReady && ["token_budget", "execution_budget"].includes(automatic.stopReason)
+        ? (section.reviewStatus === "budget_wait" ? "已有实施结果，下次仅继续独立审查。" : "继续前会重新核对当前依据。")
+        : automatic.stopReason === "external_input" ? "提供所列缺口的资料或明确决定后再继续；普通继续和无关代码变化不会重新派发。"
+        : automatic.stopReason === "execution_budget" ? "在下方用量面板核对调用、活跃时间和追加实施次数。保存上限不会启动任务。"
         : automatic.stopReason === "token_budget" ? "请在本任务 Token 用量中调整预算，再继续执行。"
         : automatic.stopReason === "report_recovery" ? "请核对保留的原报告和局部缺口，再决定是否继续。"
         : "先核对尚未关闭的问题；明确重试会开启新的有限次数，原失败、历史用量和验收义务仍保留。";
@@ -5283,7 +5292,7 @@
     const reviewPhase = section.phase === "review" || section.phase === "stopping" && section.cancelledFromPhase === "review";
     const reviewInterrupted = interrupted && reviewPhase && Boolean(section.result);
     const reviewBindingRetry = reviewPhase && Boolean(section.result)
-      && (textItems(section.reviewBindingErrors).length > 0 || section.reviewRetryProgress?.stopped === true);
+      && (textItems(section.reviewBindingErrors).length > 0 || section.reviewRetryProgress?.stopped === true || section.reviewStatus === "budget_wait");
     const recovery = executionRecoveryState(section);
     const recoveryChoices = executionRecoveryChoices(section);
     const implementationBlocked = Boolean(recovery);
@@ -5294,7 +5303,8 @@
       : section.status === "needs_attention" && section.error
       ? callout(`<strong>执行尚未完成：</strong>${escapeHTML(section.error)}`, "danger")
       : interrupted ? callout(`<strong>${reviewInterrupted ? "实现已完成，Code Review 中断" : partial ? "执行已部分完成" : "执行中断"}：</strong>${escapeHTML(section.error)}`, reviewInterrupted || partial ? "warning" : "danger") : "";
-    const canAcceptPartial = partial && section.mode === "acceptance_fix" && Boolean(section.result?.manual_cases?.length);
+    const resumeSlice = task.tokenUsageView?.executionBudget?.resumeCheckpoint;
+    const canAcceptPartial = partial && !resumeSlice && section.mode === "acceptance_fix" && Boolean(section.result?.manual_cases?.length);
     const needs = section.status === "needs_attention";
     const needsReviewFix = needs && section.phase === "review";
     const fast = ui.executionMode !== "standard";
@@ -5310,8 +5320,8 @@
       ${checkpoint}
       ${recoveryChoices?.context === "review" ? "" : reviewPanel(section.review || (reviewBindingRetry ? section.previousReview : null))}
       ${implementationBlocked && !recoveryChoices ? renderExecutionRecoveryInput() : ""}
-      ${recoveryChoices || reviewBindingRetry ? "" : renderExecutionModeSelector("execution")}
-      <div class="actions"><div class="actions-secondary"><span class="hint">${reviewBindingRetry ? "保留已有实现；按标准流程重新执行当前规则的独立 Review。" : recoveryChoices ? "提交选择后沿用既有流程，处理结果由服务端核实后更新。" : reviewInterrupted ? "实现结果已保留；Git 状态未变化时会续接上次 Review，并从剩余范围继续。" : "实施、检查和独立 Review 通过后自动进入验收或 Commit；提交仍由你操作。"}</span>${renderExecutionEvidenceRefresh(recovery)}${canAcceptPartial && !recoveryChoices ? '<button id="acceptPartialExecution">接受当前断点，返回人工验收</button>' : ""}${canResetSession && !recoveryChoices ? `<button class="danger" id="resetExecutionSession">放弃旧${fast ? "后台执行 Thread" : " execution 会话"}，用任务记忆重建</button>` : ""}</div><div class="actions-primary">${recoveryChoices ? "" : implementationBlocked ? renderExecutionRecoveryButton(recovery) : `<button class="primary" id="executePlan">${reviewBindingRetry ? "按当前规则重新审查" : partial && fast ? "继续现有修改并完成自检" : needsReviewFix ? fast ? "快速处理 Review 发现" : "根据 Review 继续执行" : needs ? "继续处理执行待办" : reviewInterrupted && !fast ? "继续上次 Code Review" : interrupted ? fast ? "从断点快速重试" : "重试原 execution 会话" : executeLabel}</button>`}</div></div>${eventLogDetails()}`;
+      ${recoveryChoices || reviewBindingRetry || resumeSlice ? "" : renderExecutionModeSelector("execution")}
+      <div class="actions"><div class="actions-secondary"><span class="hint">${reviewBindingRetry ? "保留已有实现；按标准流程重新执行当前规则的独立 Review。" : recoveryChoices ? "提交选择后沿用既有流程，处理结果由服务端核实后更新。" : reviewInterrupted ? "实现结果已保留；Git 状态未变化时会续接上次 Review，并从剩余范围继续。" : "实施、检查和独立 Review 通过后自动进入验收或 Commit；提交仍由你操作。"}</span>${renderExecutionEvidenceRefresh(recovery)}${canAcceptPartial && !recoveryChoices ? '<button id="acceptPartialExecution">接受当前断点，返回人工验收</button>' : ""}${canResetSession && !recoveryChoices ? `<button class="danger" id="resetExecutionSession">放弃旧${fast ? "后台执行 Thread" : " execution 会话"}，用任务记忆重建</button>` : ""}</div><div class="actions-primary">${recoveryChoices ? "" : implementationBlocked ? renderExecutionRecoveryButton(recovery) : `<button class="primary" id="executePlan"${resumeSlice && !section.automaticRecovery?.budgetReady ? " disabled" : ""}>${resumeSlice ? "从已保存的断点继续" : section.reviewStatus === "budget_wait" ? "继续独立 Review" : reviewBindingRetry ? "按当前规则重新审查" : partial && fast ? "继续现有修改并完成自检" : needsReviewFix ? fast ? "快速处理 Review 发现" : "根据 Review 继续执行" : needs ? "继续处理执行待办" : reviewInterrupted && !fast ? "继续上次 Code Review" : interrupted ? fast ? "从断点快速重试" : "重试原 execution 会话" : executeLabel}</button>`}</div></div>${eventLogDetails()}`;
   }
 
   function textItems(value) {
@@ -6449,7 +6459,7 @@
       const reviewPhase = section.phase === "review" || section.phase === "stopping" && section.cancelledFromPhase === "review";
       const retryReviewOnly = interrupted && reviewPhase && section.result;
       const reviewBindingRetry = reviewPhase && Boolean(section.result)
-        && (textItems(section.reviewBindingErrors).length > 0 || section.reviewRetryProgress?.stopped === true);
+        && (textItems(section.reviewBindingErrors).length > 0 || section.reviewRetryProgress?.stopped === true || section.reviewStatus === "budget_wait");
       const selectedFast = ui.executionMode !== "standard";
       return `${renderAutomaticRecovery(section)}${renderUnifiedCheckResults(section)}<section class="section">${recovery ? renderExecutionRecovery(section) : reviewBindingRetry ? callout("<strong>原 Review 报告保留，需按当前规则重新审查。</strong> 已有实现和待复验项目保留。", "warning") : interrupted ? callout(`<strong>${partial ? "Bug 修改已部分完成" : "Bug 修改中断"}：</strong>${escapeHTML(section.error)}`, partial ? "warning" : "danger") : callout(needsReviewFix ? "<strong>Bug 修复 Review 仍有发现。</strong> 继续只处理本轮 finding，不会重新执行 Plan。" : `<strong>Bug 修改有待处理项。</strong>${escapeHTML(section.error || "继续当前 Bug 的修改与检查。")}`, needsReviewFix ? "danger" : "warning")}</section>
         ${recoveryChoices?.context === "review" ? reviewPanel(section.review || section.previousReview) : ""}
@@ -6487,13 +6497,57 @@
     if (!task || !usage) return "";
     const count = value => Number.isSafeInteger(value) && value >= 0 ? value.toLocaleString("zh-CN") : "未记录";
     const editable = !busy && !task.archivedAt && !task.manualCompletion?.at && task.detailState?.status !== "pending";
+    const execution = usage.executionBudget;
+    const blocked = Boolean(execution?.reached?.length);
+    let executionPanel = "";
+    if (execution?.limits) {
+      const fields = [
+        ["calls", "累计调用", execution.calls, "次"],
+        ["activeMinutes", "活跃时间", Math.floor(execution.activeMs / 60000), "分钟"],
+        ["additionalWrites", "追加实施", execution.additionalWrites, "次"]
+      ].map(([key, label, value, unit]) => {
+        const draft = ui.executionBudgetDraft?.[key] ?? execution.limits[key];
+        return `<div class="field"><label for="executionBudget-${key}">${label}已用 ${count(value)} ${unit} · 上限</label>
+          <input id="executionBudget-${key}" type="text" inputmode="numeric" maxlength="16" value="${escapeHTML(String(draft))}" ${editable ? "" : "disabled"}></div>`;
+      }).join("");
+      executionPanel = `<section class="section" data-execution-budget><h3>任务执行预算</h3>
+        ${blocked ? callout(escapeHTML(execution.reason), "warning") : execution.near ? callout("至少一项已用到 75%。" + escapeHTML(execution.suggestion), "warning") : ""}
+        <div class="summary-grid">${fields}</div>
+        ${execution.trackedRepairs ? `<p class="hint">有进展记录的 ${count(execution.trackedRepairs)} 轮返修中，${count(execution.effectiveRepairs)} 轮进一步解决了问题。</p>` : ""}
+        <p class="hint">按任务累计，0 表示该项不限制。活跃时间不含已识别的排队、休眠和断线等待，${count(execution.missingTiming)} 次缺少完整计时。追加实施包含首次实施后的返修、重试与分段续做。</p>
+        <p class="hint">其中阻塞复核 ${count(execution.rechecks)} 次，失败或中止 ${count(execution.failedOrStopped)} 次，超时 ${count(execution.timeouts)} 次。达到任一上限后保留本轮结果，暂停下一次调用。修改上限不会自动继续。</p>
+        <button type="button" id="saveExecutionBudget" ${editable ? "" : "disabled"}>保存执行预算</button></section>`;
+    }
     const budget = ui.tokenBudgetDraft ?? (usage.budgetTokens == null ? "" : String(usage.budgetTokens));
     const reached = usage.hasBudgetReached === true;
     const coverage = usage.coverage === "partial"
       ? `用量不完整：${count(usage.missingRuns)} 轮未上报，${count(usage.partialRuns)} 轮仅有部分回执。以下累计值是已知用量。`
       : "已汇总当前记录的调用回执。";
     const rows = (usage.stages || []).map(row => `<tr><td>${escapeHTML(knowledgeUsageStageLabel(row.stage))}</td><td>${count(row.runs)}</td><td>${count(row.input_tokens)}</td><td>${count(row.cached_input_tokens)}</td><td>${count(row.output_tokens)}</td><td>${count(row.totalTokens)}</td></tr>`).join("");
-    return `<details class="agent-memory token-usage" id="taskTokenUsagePanel" ${ui.tokenUsageOpen || reached ? "open" : ""}><summary><span>本任务 Token 用量</span><small>${count(usage.totalTokens)} 已报告${usage.budgetTokens != null ? ` / ${count(usage.budgetTokens)} 预算` : " · 未设预算"}${reached ? " · 已达预算" : ""}</small></summary><div class="agent-memory-body">${reached ? callout("已达到任务预算，不再启动下一轮。调整预算后可从当前进度继续。", "warning") : ""}<p class="hint">${escapeHTML(coverage)}${usage.cachedUnknownRuns ? ` ${count(usage.cachedUnknownRuns)} 轮未提供缓存输入明细。` : ""}</p><div class="summary-grid"><div class="summary-item"><span>输入</span><strong>${count(usage.input_tokens)}</strong></div><div class="summary-item"><span>其中缓存输入</span><strong>${count(usage.cached_input_tokens)}</strong></div><div class="summary-item"><span>输出</span><strong>${count(usage.output_tokens)}</strong></div></div>${rows ? `<div class="token-usage-table"><table><thead><tr><th>阶段</th><th>轮次</th><th>输入</th><th>缓存输入</th><th>输出</th><th>合计</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="hint">尚无调用记录。</p>'}<div class="field"><label for="taskTokenBudget">本任务总 Token 预算</label><input id="taskTokenBudget" type="text" inputmode="numeric" maxlength="16" value="${escapeHTML(budget)}" placeholder="留空或 0 表示不设上限" ${editable ? "" : "disabled"}><span class="hint">预算按输入与输出之和计算，缓存输入已包含在输入中。达到预算后停止下一轮；当前调用可能在结束时才上报，因此可能超出预算。未上报用量不作估算，Token 数也不等于费用。</span><div><button type="button" id="saveTaskTokenBudget" ${editable ? "" : "disabled"}>保存预算</button></div></div></div></details>`;
+    return `<details class="agent-memory token-usage" id="taskTokenUsagePanel" ${ui.tokenUsageOpen || reached || blocked ? "open" : ""}><summary><span>本任务 Token 用量${execution ? "与执行预算" : ""}</span><small>${count(usage.totalTokens)} 已报告${usage.budgetTokens != null ? ` / ${count(usage.budgetTokens)} 预算` : " · 未设 Token 上限"}${reached || blocked ? " · 已达预算" : ""}</small></summary><div class="agent-memory-body">${executionPanel}${reached ? callout("已达到任务预算，不再启动下一轮。调整预算后可从当前进度继续。", "warning") : ""}<p class="hint">${escapeHTML(coverage)}${usage.cachedUnknownRuns ? ` ${count(usage.cachedUnknownRuns)} 轮未提供缓存输入明细。` : ""}</p><div class="summary-grid"><div class="summary-item"><span>输入</span><strong>${count(usage.input_tokens)}</strong></div><div class="summary-item"><span>其中缓存输入</span><strong>${count(usage.cached_input_tokens)}</strong></div><div class="summary-item"><span>输出</span><strong>${count(usage.output_tokens)}</strong></div></div>${rows ? `<div class="token-usage-table"><table><thead><tr><th>阶段</th><th>轮次</th><th>输入</th><th>缓存输入</th><th>输出</th><th>合计</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="hint">尚无调用记录。</p>'}<div class="field"><label for="taskTokenBudget">本任务总 Token 预算</label><input id="taskTokenBudget" type="text" inputmode="numeric" maxlength="16" value="${escapeHTML(budget)}" placeholder="留空或 0 表示不设上限" ${editable ? "" : "disabled"}><span class="hint">预算按输入与输出之和计算，缓存输入已包含在输入中。达到预算后停止下一轮；当前调用可能在结束时才上报，因此可能超出预算。未上报用量不作估算，Token 数也不等于费用。</span><div><button type="button" id="saveTaskTokenBudget" ${editable ? "" : "disabled"}>保存预算</button></div></div></div></details>`;
+  }
+
+  async function saveExecutionBudget() {
+    if (!task?.tokenUsageView?.executionBudget || busy || task.archivedAt || task.manualCompletion?.at) return;
+    const executionBudget = {};
+    for (const name of ["calls", "activeMinutes", "additionalWrites"]) {
+      const raw = String(document.getElementById("executionBudget-" + name)?.value ?? "").trim();
+      if (!/^\d+$/.test(raw) || !Number.isSafeInteger(Number(raw))) {
+        showToast("上限须为非负整数，0 表示该项不限制。", true);
+        return;
+      }
+      executionBudget[name] = Number(raw);
+    }
+    const taskId = task.id, projectId = currentProjectId;
+    await withAction(async () => {
+      const response = await post(`/api/tasks/${encodeURIComponent(taskId)}/token-budget`, { executionBudget });
+      if (task?.id === taskId && currentProjectId === projectId) {
+        ui.executionBudgetDraft = null;
+        ui.tokenUsageOpen = true;
+        setTask(response.task, false);
+        showToast("已保存执行预算。如需继续，请手动启动。");
+      }
+    });
   }
 
   async function saveTaskTokenBudget() {
@@ -6850,6 +6904,13 @@
     on("taskTokenUsagePanel", "toggle", event => { ui.tokenUsageOpen = event.currentTarget.open; saveUi(); });
     on("taskTokenBudget", "input", event => { ui.tokenBudgetDraft = event.currentTarget.value; saveUi(); });
     on("saveTaskTokenBudget", "click", saveTaskTokenBudget);
+    for (const name of ["calls", "activeMinutes", "additionalWrites"]) {
+      on("executionBudget-" + name, "input", event => {
+        ui.executionBudgetDraft = { ...ui.executionBudgetDraft, [name]: event.currentTarget.value };
+        saveUi();
+      });
+    }
+    on("saveExecutionBudget", "click", saveExecutionBudget);
     on("decisionImpactAction", "click", event => {
       const action = event.currentTarget.dataset.action;
       const taskId = task.id, project = currentProjectId, runId = task.directorDecisionImpact.id;
@@ -7782,8 +7843,8 @@
       const reviewOnly = !feedback && !resetSession && (task?.execution?.phase === "review" || cancelledReview)
         && ["needs_attention", "error", "interrupted"].includes(task.execution.status)
         && Boolean(task.execution.result)
-        && (cancelledReview || textItems(task.execution.reviewBindingErrors).length > 0 || task.execution.reviewRetryProgress?.stopped === true);
-      const result = await post(`/api/tasks/${task.id}/execute`, { feedback, resetSession, images, mode: reviewOnly ? "standard" : ui.executionMode, reviewMethod: ui.reviewMethod || task.execution?.reviewMethod || "standard", checks: ui.checks });
+        && (cancelledReview || task.execution.reviewStatus === "budget_wait" || textItems(task.execution.reviewBindingErrors).length > 0 || task.execution.reviewRetryProgress?.stopped === true);
+      const result = await post(`/api/tasks/${task.id}/execute`, { feedback, resetSession, images, mode: reviewOnly ? "standard" : task.tokenUsageView?.executionBudget?.resumeCheckpoint ? task.execution.flowMode : ui.executionMode, reviewMethod: task.tokenUsageView?.executionBudget?.resumeCheckpoint ? task.execution.reviewMethod || "standard" : ui.reviewMethod || task.execution?.reviewMethod || "standard", checks: ui.checks });
       ui.verificationNote = "";
       clearFeedbackImages("verification");
       setTask(result.task, true);

@@ -24,7 +24,7 @@ DECISIONS = {"action", "reference", "not_applicable", "conflict", "uncertain"}
 REVIEW_VERDICTS = {"supported", "needs_fix", "pending_verification", "not_applicable"}
 TERMINAL_FAILURES = {"failed", "cancelled", "interrupted", "error"}
 SENT_STATUSES = {"started", "submitted", "completed", "failed", "cancelled", "interrupted", "error"}
-IMPLEMENTATION_STAGES = {"execution", "acceptance-fix", "acceptance_fix", "bugfix"}
+IMPLEMENTATION_STAGES = task_usage.WRITE_STAGES
 PLANNING_STAGES = {"discussion", "plan"}
 
 # Timing is deliberately kept as an additive, task-local read model.  Older
@@ -697,6 +697,8 @@ def mark_run(task: dict[str, Any], run_id: str, status: str, *, at: str | None =
         timing["finishedAt"] = now
         timing["state"] = status
         _recompute_timing(timing, end=now)
+    if meta.get("transport_code"):
+        run["transportCode"] = _text(meta["transport_code"], 80)
     for key in ("threadId", "turnId", "error", "mode", "sourceRevision", "outputPath"):
         if key in meta:
             run[key] = _text(meta[key], 4000)
@@ -722,6 +724,9 @@ def finish_run_call(task: dict[str, Any], run_id: str, *, at: str | None = None)
         now = at or _now()
         _close_reconnect(run["timing"], now, "call_ended")
         _open_timing_segment(run, "controller_handling_ms", at=now)
+        # A report supplement can start before the parent is marked terminal.
+        # Charge the observed call now. Terminal accounting recomputes, never adds.
+        _recompute_timing(run["timing"], end=now)
 
 
 def record_cli_usage(task: dict[str, Any], run_id: str, event: dict[str, Any]) -> None:

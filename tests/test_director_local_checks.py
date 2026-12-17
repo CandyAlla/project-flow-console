@@ -77,6 +77,30 @@ class DirectorLocalChecksTests(unittest.TestCase):
     def step(self):
         return director_execution._step(server, copy.deepcopy(self.task), lambda: True)
 
+    def test_budget_gate_precedes_auto_dispatch_and_preserves_retry_count(self):
+        self.task["executionBudget"] = {"calls": 1, "activeMinutes": 0, "additionalWrites": 0}
+        self.task["knowledgeUsage"] = {"runs": [{"id": "only-call", "stage": "discussion"}]}
+        for stage in ("discuss", "plan", "execute"):
+            self.task["stage"] = stage
+            before = copy.deepcopy(self.task)
+            status, reason = self.step()
+            self.assertEqual(status, "blocked")
+            self.assertIn("任务上限", reason)
+            self.assertEqual(before, self.task)
+            self.assertFalse(self.queue)
+        self.task["stage"] = "discuss"
+        # A new discussion has no existing external-input wait to preserve.
+        self.execution["automaticRecovery"] = {}
+        identity = self.task["id"]
+        with self.assertRaises(server.WorkflowError):
+            server.require_task_token_budget(identity)
+        server.set_task_token_budget(identity, {"executionBudget": {
+            "calls": 4, "activeMinutes": 0, "additionalWrites": 0}})
+        self.assertIn("手动继续", self.step()[1])
+        self.assertFalse(self.queue)
+        server.knowledge_run_start(identity, "discussion", "resume", "cli", ".")
+        self.assertNotIn("stopReason", self.execution["automaticRecovery"])
+
     def test_local_failed_script_and_required_review_are_dispatched_with_their_evidence_intact(self):
         before = copy.deepcopy((self.execution["result"], self.rows, self.recheck, self.task["verification"]))
         self.assertEqual(director_check_recovery.local_checks(self.execution), self.rows)
@@ -170,6 +194,8 @@ class DirectorLocalChecksTests(unittest.TestCase):
         self.assertEqual(len(self.queue), 1)
 
     def test_actionable_history_check_reaches_approved_implementation_after_reprojection(self):
+        state = self.execution["automaticRecovery"]
+        state.update(noProgressRepairs=1, repairs=1, progressHistory=[{"repair": 1, "closed": []}])
         self.assertEqual(self.step()[0], "running")
         with mock.patch.object(server, "resume_rechecked_verification", return_value=False) as resume, \
              mock.patch.object(server, "execution_job") as implementation, \
@@ -183,6 +209,11 @@ class DirectorLocalChecksTests(unittest.TestCase):
         self.assertIn("SAVE-REVIEW", instruction)
         self.assertEqual([row["status"] for row in self.rows], ["failed", "skipped"])
         self.assertFalse(self.task["verification"]["approved"])
+        self.assertEqual([receipt["repair"] for receipt in state["progressHistory"]], [1, 2])
+        self.assertNotIn("pendingRepairProgress", state)
+        server.run_automatic_execution_recovery(self.task["id"])
+        self.assertEqual(state["stopReason"], "no_progress")
+        self.assertEqual(state["noProgressRepairs"], 2)
 
     def test_mixed_recovery_never_assigns_explicit_reviewer_check_to_the_writer(self):
         # Structured executor wins even when a local failed sibling is repairable.

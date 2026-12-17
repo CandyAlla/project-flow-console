@@ -9,7 +9,9 @@ import re
 import blocker_recovery
 import execution_transport
 import recovery_issue_identity
+import recovery_progress
 import save_upgrade_checks
+import task_usage
 import task_rules
 
 
@@ -442,6 +444,7 @@ def handle(c, task, authorized, launch):
             or execution.get("flowMode", "standard") != "standard" or automatic.get("policy") != "until_review_v1"
             or automatic.get("status") != "waiting_for_change"
             or automatic.get("stopReason") not in {"external_input", "local_check_evidence"}
+            or recovery_progress.stalled(automatic)
             or blocker_recovery.readonly_verification(execution)
             or (execution.get("review") or {}).get("verdict") == "needs_fix"):
         return None
@@ -544,15 +547,22 @@ def handle(c, task, authorized, launch):
             prompt = ("总监续接批准范围内的本地检查：" + names + "。保留历史失败，逐项对照固定起点和当前代码。"
                       "旧断言只在批准范围内按有效规则适配，运行完整检查及反例，保留尚未执行的断言。"
                       "结合实际独立审查和批准标准补齐实施证据。设备、编译及真实包升级按原验收安排执行。")
+            if task_usage.blocked(now):
+                c.require_task_token_budget(task_id)
+            progress_before = c.automatic_recovery_progress_snapshot(task_id)
             with c.mutate_task(task_id) as saved:
                 if saved != now or not c.automatic_recovery_authorized(saved, active=True):
                     return
                 active = saved["execution"]
                 active.update(recheckBlockers=False)
                 active.pop("forceBlockerRecheck", None)
-                active["automaticRecovery"].update(status="repairing", repairs=int(active["automaticRecovery"].get("repairs") or 0) + 1)
+                automatic = active["automaticRecovery"]
+                automatic.pop("stopReason", None)
+                automatic.update(status="repairing", repairs=int(automatic.get("repairs") or 0) + 1)
+                automatic["pendingRepairProgress"] = {"before": progress_before, "repair": automatic["repairs"]}
                 c.add_event(saved, prompt)
             c.execution_job(task_id, prompt)
+            c.record_automatic_recovery_progress(task_id, generation, progress_before, review=True)
             return
         with c.mutate_task(task_id) as saved:
             if saved == now:

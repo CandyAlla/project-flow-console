@@ -55,6 +55,17 @@ assert.match(html,/墙钟经过，包含休眠/);
 assert.doesNotMatch(html,/持续执行中|[0-9]+%|<device>/);
 """)
 
+    def test_repeated_closure_does_not_move_last_progress(self):
+        self.run_case(r"""
+task.execution.automaticRecovery.progressHistory = [receipt];
+task.execution.automaticRecovery.readOnlyProgressHistory = [
+  {...receipt, at:'2026-12-11T07:57:00Z', credited:[]},
+  {...receipt, at:'2026-12-11T07:58:00Z', credited:[secondCheck]}];
+assert.equal(taskProgressView().lastProgress.at, at);
+task.execution.automaticRecovery.stopReason='execution_budget';
+assert.equal(taskProgressView().action,'等待核对执行预算');
+""")
+
     def test_logs_report_churn_and_invalid_receipts_never_count_as_closure(self):
         self.run_case(r"""
 task.updatedAt = '2026-12-11T07:59:59Z';

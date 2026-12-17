@@ -84,6 +84,19 @@ let post = async (url, payload) => { requests.push({url, payload}); return {task
             "execution": {"status": "needs_attention", "phase": "implementation", "completionBlockers": ["依赖 <未接入>", "依赖 <未接入>", "尚未验证", " "]},
         }
 
+    def test_budgeted_slice_requires_topup_then_offers_ordinary_continue(self):
+        task = self.task()
+        task["tokenUsageView"] = {"executionBudget": {"resumeCheckpoint": True}}
+        task["execution"].update(status="partial", mode="acceptance_fix", result={"manual_cases": ["check"]})
+        for ready in (False, True):
+            task["execution"]["automaticRecovery"] = dict(status="waiting_for_change",
+                stopReason="execution_budget", budgetReady=ready, enabled=True)
+            html = self.evaluate("renderExecute()", task)
+            self.assertIn('id="executePlan"', html)
+            self.assertEqual('id="executePlan" disabled' in html, not ready)
+            self.assertNotIn('id="recheckExecutionBlockers"', html)
+            self.assertNotIn('id="acceptPartialExecution"', html)
+
     def test_execution_blockers_have_distinct_escaped_deduplicated_recovery_controls(self):
         html = self.evaluate("renderExecute()", ui={"executionBlockerNote": "已经处理 <依赖>"})
         self.assertEqual(html.count("<li>依赖 &lt;未接入&gt;</li>"), 1)

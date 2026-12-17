@@ -11,10 +11,101 @@ from typing import Any
 FIELDS = ("input_tokens", "cached_input_tokens", "output_tokens")
 CAMEL_FIELDS = dict(zip(FIELDS, ("inputTokens", "cachedInputTokens", "outputTokens")))
 MAX_BUDGET = 9_007_199_254_740_991  # Shared with JavaScript's safe integer range.
+DEFAULT_LIMITS = {"calls": 32, "activeMinutes": 360, "additionalWrites": 8}
+BUDGET_STOPS = {"token_budget", "execution_budget"}
+WRITE_STAGES = {"execution", "acceptance-fix", "acceptance_fix", "bugfix"}
 
 
 class BudgetExceeded(ValueError):
-    pass
+    def __init__(self, message: str, reason: str = "token_budget"):
+        super().__init__(message)
+        self.reason = reason
+
+
+def _valid_limits(limits) -> bool:
+    return (isinstance(limits, dict) and limits.keys() == DEFAULT_LIMITS.keys()
+            and all(type(v) is int and 0 <= v <= MAX_BUDGET for v in limits.values()))
+
+
+def set_execution_limits(task: dict, limits: dict) -> None:
+    """Absolute task totals. A grant changes limits only, never authorizes a run."""
+    if not _valid_limits(limits):
+        raise ValueError("请提供调用次数、活跃分钟和追加实施次数的非负整数上限。0 表示该项不限制。")
+    task["executionBudget"] = dict(limits)
+
+
+def execution_budget(task: dict) -> dict:
+    """Count distinct controller attempts, even if no token receipt was returned.
+
+    A stage is durable across resets and manual retries. Historical records do
+    not reliably distinguish a repair from a resumed implementation, so show
+    the observable number of additional write attempts instead.
+    """
+    limits = task.get("executionBudget")
+    if not _valid_limits(limits):
+        limits = DEFAULT_LIMITS
+    seen = set()
+    active_ms = missing = writes = timeouts = rechecks = failed = 0
+    for row in (task.get("knowledgeUsage") or {}).get("runs") or []:
+        if not isinstance(row, dict) or not isinstance(row.get("id"), str) or not row["id"] or row["id"] in seen:
+            continue
+        seen.add(row["id"])
+        stage = str(row.get("stage"))
+        writes += stage in WRITE_STAGES
+        rechecks += stage == "blocker-recheck"
+        failed += row.get("status") in ("failed", "error", "interrupted", "cancelled")
+        timeouts += (row.get("transportCode") == "timeout" or "分钟绝对上限" in str(row.get("error") or ""))
+        timing = row.get("timing")
+        net = timing.get("netSegments") if isinstance(timing, dict) else None
+        ms = net.get("active_call_ms") if isinstance(net, dict) else None
+        if type(ms) is int and ms >= 0:
+            active_ms += ms
+        else:
+            missing += 1
+    additional = max(0, writes - 1)
+    checks = [("calls", len(seen), "调用次数", 1), ("activeMinutes", active_ms, "活跃时长", 60000),
+              ("additionalWrites", additional, "追加实施次数", 1)]
+    reached = [label for key, value, label, factor in checks if limits[key] and value >= limits[key] * factor]
+    near = any(limits[key] and value * 4 >= limits[key] * factor * 3 for key, value, _, factor in checks)
+    recovery = (task.get("execution") or {}).get("automaticRecovery") or {}
+    receipts = [r for r in recovery.get("progressHistory") or []
+                if isinstance(r, dict) and isinstance(r.get("credited"), list)]
+    effective = sum(bool(r["credited"]) for r in receipts)
+    suggestion = ""
+    if near:
+        if recovery.get("noProgressCause") in ("reopened", "returned"):
+            suggestion = "待解决的问题反复出现。请先核对最近一次有效进展和重新打开的问题。"
+        elif timeouts >= 2:
+            suggestion = f"已有 {timeouts} 次超时。请核对断点和未完成项，缩小单次处理范围。"
+        elif rechecks >= 3 and rechecks * 3 >= len(seen):
+            suggestion = f"已有 {rechecks} 次阻塞复核。请先核对新增证据和未关闭项。"
+        elif additional >= 2:
+            suggestion = "请先核对反复出现的审查问题，保留已通过的有效证据。"
+        elif failed:
+            suggestion = "请先检查中断和失败记录，确认上次结果能否继续使用。"
+        else:
+            suggestion = "请核对剩余工作和验收条件。"
+    reason = ""
+    if reached:
+        reason = ("、".join(reached) + "达到任务上限。"
+                  f"已记录 {len(seen)} 次调用、{active_ms // 60000} 分钟活跃时间、{additional} 次追加实施。"
+                  + suggestion + "如需继续，请调整执行预算后手动继续。")
+    return {"limits": dict(limits), "calls": len(seen), "activeMs": active_ms,
+            "trackedRepairs": len(receipts), "effectiveRepairs": effective,
+            "missingTiming": missing, "additionalWrites": additional, "timeouts": timeouts,
+            "failedOrStopped": failed, "rechecks": rechecks, "near": near, "reached": reached,
+            "suggestion": suggestion, "reason": reason}
+
+
+def pacing_instruction(task: dict, stage: str) -> str:
+    if stage not in WRITE_STAGES:
+        return ""
+    stats = execution_budget(task)
+    if not stats["near"] or stats["reached"]:
+        return ""
+    return ("\n\n本任务已使用至少一项执行预算的四分之三。先核对已有改动和有效回执，"
+            "按未关闭问题逐项完成最小修改和对应复测，及时保存可续接的结果。"
+            "保持原批准范围、全部必检查项与独立审查要求，缺口必须如实列明。")
 
 
 def _state(task: dict) -> dict:
@@ -165,10 +256,17 @@ def view(task: dict) -> dict:
             "remainingTokens": max(0, budget - total) if budget is not None else None,
             "hasBudgetReached": budget is not None and total >= budget,
             "exceeded": budget is not None and total > budget,
-            "budgetPolicy": "before_next_run"}
+            "budgetPolicy": "before_next_run", "executionBudget": execution_budget(task)}
+
+
+def blocked(task: dict) -> bool:
+    usage = view(task)
+    return usage["hasBudgetReached"] or bool(usage["executionBudget"]["reached"])
 
 
 def require_budget(task: dict) -> None:
     usage = view(task)
     if usage["hasBudgetReached"]:
         raise BudgetExceeded(f"本任务已报告用量 {usage['totalTokens']:,} tokens，达到预算 {usage['budgetTokens']:,}；已停止启动下一轮。请调整任务预算后继续。")
+    if usage["executionBudget"]["reached"]:
+        raise BudgetExceeded(usage["executionBudget"]["reason"], "execution_budget")

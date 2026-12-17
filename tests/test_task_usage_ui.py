@@ -13,7 +13,7 @@ NODE = shutil.which("node")
 class TaskUsageUiTests(unittest.TestCase):
     def run_case(self, body):
         source = (ROOT / "app.js").read_text()
-        names = ("renderTaskTokenUsage", "saveTaskTokenBudget", "knowledgeUsageStageLabel", "escapeHTML",
+        names = ("renderTaskTokenUsage", "saveTaskTokenBudget", "saveExecutionBudget", "knowledgeUsageStageLabel", "escapeHTML",
                  "automaticRecoveryState", "automaticRecoveryLabel", "renderAutomaticRecovery",
                  "restartBoundedRecovery")
         functions = "\n".join(re.search(rf"^  (?:async )?function {name}\([^\n]*\) \{{.*?^  \}}", source, re.M | re.S).group() for name in names)
@@ -46,6 +46,36 @@ assert.match(html,/2 轮未上报，1 轮仅有部分回执/);
 assert.match(html,/已达到任务预算/);
 assert.match(html,/独立 Review/);
 task.archivedAt='now';assert.match(renderTaskTokenUsage(),/id="saveTaskTokenBudget" disabled/);
+""")
+
+    def test_execution_limits_survive_refresh_and_never_authorize_work(self):
+        self.run_case("""
+assert.doesNotMatch(renderTaskTokenUsage(),/saveExecutionBudget/);
+const limits = {calls:32, activeMinutes:360, additionalWrites:8};
+task.tokenUsageView.executionBudget={limits, calls:28, activeMs:22200000, additionalWrites:7,
+  missingTiming:2, rechecks:9, failedOrStopped:1, timeouts:1, reached:['活跃时长'], reason:'暂停 <unsafe>'};
+ui.executionBudgetDraft={calls:'36'};
+const html=renderTaskTokenUsage();
+assert.match(html,/id="taskTokenUsagePanel" open/);
+assert.match(html,/活跃时间已用 370 分钟/);
+assert.match(html,/value="36"/);
+assert.match(html,/暂停 &lt;unsafe&gt;/);
+assert.match(html,/2 次缺少完整计时/);
+assert.doesNotMatch(html,/<unsafe>/);
+const values={calls:'36',activeMinutes:'420',additionalWrites:'0'};
+document.getElementById=id=>({value:values[id.replace('executionBudget-','')]});
+await saveExecutionBudget();
+assert.deepEqual(requests,[{path:'/api/tasks/test/token-budget',
+  payload:{executionBudget:{calls:36,activeMinutes:420,additionalWrites:0}}}]);
+assert.deepEqual(navigation,[false]);
+assert.equal(ui.executionBudgetDraft,null);
+for (const raw of ['', '-1', '2.5', 'NaN', '9007199254740992']) {
+  values.calls=raw; await saveExecutionBudget();
+}
+assert.equal(requests.length,1);
+task.archivedAt='archived';values.calls='99';await saveExecutionBudget();
+assert.equal(requests.length,1);
+assert.match(renderTaskTokenUsage(),/id="saveExecutionBudget" disabled/);
 """)
 
     def test_budget_uses_validated_integer_and_preserves_current_stage(self):

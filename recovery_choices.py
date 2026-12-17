@@ -14,7 +14,9 @@ from typing import Any
 import approved_plan
 from blocker_recovery import confirms_skill_warning_scope, skill_warning_scope_conflict
 import check_specs
+import implementation_checkpoint
 import review_retry_progress
+import task_usage
 import task_rules
 import local_repair_dispatch
 
@@ -88,8 +90,18 @@ def _revision(task: dict[str, Any]) -> str:
     return "recovery-v1-" + hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
 
+def budget_checkpoint(task: dict) -> bool:
+    """Prefer ordinary continuation over starting a new repair at a saved slice."""
+    execution = _mapping(task.get("execution"))
+    state = _mapping(execution.get("automaticRecovery"))
+    return bool(execution.get("phase") == "implementation" and state.get("status") == "waiting_for_change"
+                and state.get("stopReason") in task_usage.BUDGET_STOPS and implementation_checkpoint.current(task))
+
+
 def derive(task: dict[str, Any]) -> dict[str, Any] | None:
     """Return a transient UI projection, never mutate task or approve anything."""
+    if budget_checkpoint(task) or _mapping(task.get("execution")).get("reviewStatus") == "budget_wait":
+        return None
     context = _context(task)
     local_scope = local_repair_dispatch.scope(task)
     candidates = local_repair_dispatch.explicit_candidates(task)

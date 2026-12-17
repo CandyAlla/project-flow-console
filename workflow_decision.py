@@ -119,7 +119,7 @@ def decide(task, *, inside=False):
         return step("verify", "按本轮必测清单核对并记录实际结果。", "验收负责人", "确认验收")
     if stage != "execute":
         return step("inspect", "查看本轮交付和后续记录。", "任务负责人")
-    if stop in {"no_progress", "transport_exhausted", "token_budget", "report_recovery", "scope_change"} or recovery_progress.stalled(state):
+    if stop in {"no_progress", "transport_exhausted", "token_budget", "execution_budget", "report_recovery", "scope_change"} or recovery_progress.stalled(state):
         return step("stop", state.get("reason") or "本轮已停止。需要新证据或明确重试。", "任务负责人", "核对后继续")
     if state.get("status") == "paused":
         return step("pause", state.get("reason") or "已暂停执行。", "任务负责人", "恢复执行")
