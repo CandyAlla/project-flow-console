@@ -100,6 +100,7 @@ import knowledge_usage
 import task_usage
 import device_acceptance
 import delivery_handoff
+import delivery_status
 import delivery_http
 import manual_continuation
 import commit_check_recheck
@@ -115,6 +116,7 @@ import sleep_activity
 import check_scope_correction
 import external_commit_registration
 import external_chain_review
+import handoff_review
 import commit_handoff
 import reviewed_worktree_adoption
 import director_scope_correction
@@ -2029,6 +2031,8 @@ def feedback_attachment_paths(task_id: str, attachments: Any) -> list[Path]:
 def save_task_locked(task: dict[str, Any]) -> None:
     task.pop("detailState", None)  # Transient loading status belongs to responses only.
     task.pop("userCommitOverrideView", None)
+    task.pop("deliveryStatus", None)
+    task.pop("nextActionView", None)
     task.pop("queueState", None)
     task.pop("hasExecutionBlockers", None)
     task.pop("ruleContractView", None)
@@ -2095,6 +2099,24 @@ def get_task_state_copy(task_id: str) -> dict[str, Any]:
         return copy.deepcopy(task)
 
 
+def _with_delivery(row, status):
+    """Align the recommendation with the read model without granting an action."""
+    row["deliveryStatus"] = status
+    if status["hold"] or status["action"] in {"integrate", "review_device", "device"}:
+        row["nextActionView"] = {**row["nextActionView"], "action": status["action"],
+                                 "reason": status["next"], "owner": status["owner"],
+                                 "authorization": "操作前重新核实权限与当前依据"}
+    return row
+
+
+def _delivery_versions():
+    try:
+        return task_manager.bound_task_versions(RUNTIME_BASE, PROJECT_ID)
+    except task_manager.ManagerError:
+        # A missing manager must never hide the underlying task.
+        return {}
+
+
 def get_task_snapshot(task_id: str) -> dict[str, Any]:
     """Return saved content immediately; current evidence is fetched separately.
 
@@ -2114,6 +2136,7 @@ def get_task_snapshot(task_id: str) -> dict[str, Any]:
         result, approval_ready=delivery_handoff.approval_status(DEVICE_CONTROLLER, result) == "ready")
     result["commitAuthorizationScope"] = commit_handoff.scope(result)
     result["manualContinuationBasis"] = manual_continuation.client_bases(result)
+    status = delivery_status.for_task(result, state=snapshot_state, decision=result["pendingDecision"], observe=False)
     result["detailState"] = {"status": "pending"}
     for field in ("knowledgeUsageView", "tokenUsageView", "currentSkillResolution", "ruleContractView"):
         result.pop(field, None)
@@ -2135,16 +2158,22 @@ def get_task_snapshot(task_id: str) -> dict[str, Any]:
     result["queueState"] = snapshot_queue_state
     result["hasExecutionBlockers"] = snapshot_blockers
     result["nextActionView"] = workflow_decision.decide(result)
-    return result
+    return _with_delivery(result, status)
 
 
 @verification_results.source_snapshot_scope()
-def get_task_copy(task_id: str) -> dict[str, Any]:
+def get_task_copy(task_id: str, *, observe_delivery: bool = False) -> dict[str, Any]:
     with LOCK:
         task = TASKS.get(task_id)
         if not task:
             raise WorkflowError("任务不存在或本地状态已被清理。")
         result = copy.deepcopy(task)
+    # Use saved evidence for the cross-page summary. The detail builder below
+    # decorates old checks and must not accidentally turn them into new receipts.
+    if observe_delivery:
+        status = delivery_status.for_task(result, REPO_ROOT, _delivery_versions().get(task_id, ""),
+                                          state=task_state(result), controller=DEVICE_CONTROLLER,
+                                          context=(RUNTIME_BASE, PROJECT_ID))
     if result.get("userCommitOverride"):
         result["userCommitOverrideView"] = batch_commit_override.view(DEVICE_CONTROLLER, result)
     result["commitAuthorizationScope"] = commit_handoff.scope(result)
@@ -2252,7 +2281,7 @@ def get_task_copy(task_id: str) -> dict[str, Any]:
     if result.get("checkTimingAmendments"):
         result["ruleContractView"] = task_rules.view(result)
     result["nextActionView"] = workflow_decision.decide(result)
-    return result
+    return _with_delivery(result, status) if observe_delivery else result
 
 
 def task_discussion_blocking_issues(task: dict[str, Any]) -> list[str]:
@@ -2506,7 +2535,7 @@ def return_plan_to_discussion(task_id: str) -> dict[str, Any]:
     return get_task_copy(task_id)
 
 
-def task_summary(task: dict[str, Any]) -> dict[str, Any]:
+def _summary_inputs(task: dict[str, Any]) -> tuple[dict, dict]:
     worktree = task.get("worktree", {})
     memory = task.get("agentMemory") or build_agent_memory(task)
     sessions = memory.get("sessions") or {}
@@ -2516,7 +2545,7 @@ def task_summary(task: dict[str, Any]) -> dict[str, Any]:
     timing = task.get("runtimeObservability") or {}
     state = task_state(task)
     approval_ready = delivery_handoff.approval_status(DEVICE_CONTROLLER, task) == "ready"
-    return {
+    row = {
         "id": task.get("id", ""),
         "title": task.get("title", "未命名需求"),
         "createdAt": task.get("createdAt", ""),
@@ -2569,14 +2598,24 @@ def task_summary(task: dict[str, Any]) -> dict[str, Any]:
             "sessionCount": sum(1 for value in sessions.values() if value),
         },
     }
+    return row, delivery_status.snapshot(task, decision=row["pendingDecision"], state=state)
+
+
+def task_summary(task: dict[str, Any]) -> dict[str, Any]:
+    row, facts = _summary_inputs(task)
+    return _with_delivery(row, delivery_status.present(facts, observe=False))
 
 
 def list_task_summaries() -> list[dict[str, Any]]:
     with LOCK:
         ordered = sorted(TASKS.values(), key=lambda item: item.get("updatedAt", ""), reverse=True)
-        # Summary extraction is read-only; copy only the small returned rows,
-        # not every task's complete execution/knowledge history on each poll.
-        return [copy.deepcopy(task_summary(task)) for task in ordered]
+        rows = [copy.deepcopy(_summary_inputs(task)) for task in ordered]
+    # Never hold the task lock across SQLite or Git. The queue can change
+    # independently of task.json when someone commits in an existing worktree.
+    versions = _delivery_versions()
+    return [_with_delivery(row, delivery_status.present(facts, REPO_ROOT, versions.get(row["id"], ""),
+                                                                 context=(RUNTIME_BASE, PROJECT_ID)))
+            for row, facts in rows]
 
 
 def list_knowledge_candidates(*, repository_root: Path | None = None) -> list[dict[str, Any]]:
@@ -3973,6 +4012,7 @@ def git_status(worktree: Path) -> dict[str, Any]:
     status_result = subprocess.run(
         ["git", "status", "--porcelain=v1", "-z", "--untracked-files=all"],
         cwd=worktree,
+        env={**os.environ, "GIT_OPTIONAL_LOCKS": "0", "GIT_NO_LAZY_FETCH": "1"},
         capture_output=True,
         check=False,
     )
@@ -5447,7 +5487,7 @@ def _run_codex_structured(
         item = event.get("item") or {}
         if event.get("type") == "item.completed":
             if review_chain:
-                read = external_chain_review.observed_patch(item, review_chain)
+                read = external_chain_review.observed_patch(item, review_chain, cwd)
                 if read and read not in chain_reads:
                     chain_reads.append(read)
             if item.get("type") in {"command_execution", "file_change", "mcp_tool_call"}:
@@ -7770,7 +7810,37 @@ def schedule_execution_transport_retry(task: dict[str, Any], exc: Exception) -> 
     return True
 
 
+def hold_delivery_recovery(task_id: str, generation=None) -> bool:
+    """Check both before queueing and on admission after a wait for a job slot."""
+    with LOCK:
+        task = TASKS.get(task_id)
+        if not task:
+            return True
+        execution = task.get("execution") or {}
+        probe = {"stage": task.get("stage"), "worktree": dict(task.get("worktree") or {}),
+                 "git": {"committed": (task.get("git") or {}).get("committed")},
+                 "execution": {"initialCheckHead": execution.get("initialCheckHead")},
+                 "bugfix": {"fromCommit": dict((task.get("bugfix") or {}).get("fromCommit") or {})}}
+    if not delivery_status.review_before_recovery(probe, REPO_ROOT):
+        return False
+    if generation is not None:
+        with LOCK:
+            active = TASKS.get(task_id) or {}
+            automatic = (active.get("execution") or {}).get("automaticRecovery") or {}
+            if (automatic.get("generation") == generation and active.get("activeJob") == "execution"
+                    and automatic_recovery_authorized(active, active=True)):
+                with mutate_task(task_id) as live:
+                    reason = "自动续接前发现提交或工作树已变化，请先核对已有成果。"
+                    live["execution"]["status"] = "needs_attention"
+                    live["execution"]["automaticRecovery"].update(enabled=False, status="paused",
+                        stopReason="checkout_change", reason=reason, nextRetryAt=None)
+                    add_event(live, reason, "warning")
+    return True
+
+
 def resume_transport_recovery(task_id: str, generation: str) -> None:
+    if hold_delivery_recovery(task_id, generation):
+        return
     task = get_task_copy(task_id)
     execution = task.get("execution") or {}
     automatic = execution.get("automaticRecovery") or {}
@@ -7835,7 +7905,7 @@ def poll_transport_recovery() -> None:
                       if (task.get("execution", {}).get("automaticRecovery") or {}).get("status") == "retry_scheduled"]
     for task_id in candidates:
         try:
-            if hold_idle_task_token_budget(task_id):
+            if hold_idle_task_token_budget(task_id) or hold_delivery_recovery(task_id):
                 continue
             with LOCK:
                 task = TASKS.get(task_id) or {}
@@ -8026,6 +8096,8 @@ def run_automatic_review_recovery(task_id: str) -> None:
     execution = task["execution"]
     automatic = execution["automaticRecovery"]
     generation = automatic["generation"]
+    if hold_delivery_recovery(task_id, generation):
+        return
     reason = ("本轮自动返修次数已用完，Review 仍有具体问题；原发现保留，等待新代码或补充说明后继续。"
               if int(automatic.get("repairs") or 0) >= recovery_progress.repair_limit(automatic)
               else review_repair_scope_problem(task))
@@ -8277,8 +8349,11 @@ def run_automatic_execution_recovery(task_id: str) -> None:
     def current_authorized() -> bool:
         current = get_task_copy(task_id)
         return (automatic_recovery_authorized(current, active=True)
-                and (current["execution"].get("automaticRecovery") or {}).get("generation") == generation)
+                and (current["execution"].get("automaticRecovery") or {}).get("generation") == generation
+                and not hold_delivery_recovery(task_id, generation))
 
+    if hold_delivery_recovery(task_id, generation):
+        return
     try:
         run_automatic_rule_review_recovery(task_id)
         task = get_task_copy(task_id)
@@ -8400,6 +8475,8 @@ def prepare_pending_review_recheck(task: dict[str, Any]) -> bool:
 
 
 def resume_observed_automatic_recovery(task_id: str, generation: str, fingerprint: str) -> None:
+    if hold_delivery_recovery(task_id, generation):
+        return
     # Polling fingerprints the saved check routes. A UI projection can change
     # those routes for the same checkout. Execution rechecks its own live gates.
     task = get_task_state_copy(task_id)
@@ -8464,7 +8541,7 @@ def poll_automatic_execution_recovery() -> None:
     for task in candidates:
         task_id = task["id"]
         try:
-            if not automatic_recovery_eligible(task):
+            if not automatic_recovery_eligible(task) or delivery_status.review_before_recovery(task, REPO_ROOT):
                 AUTO_RECOVERY_OBSERVATIONS.pop(task_id, None)
                 continue
             automatic = task["execution"]["automaticRecovery"]
@@ -9414,6 +9491,9 @@ def run_review(
     # An empty previous_review requests full scope, not disposal of open findings.
     # Keep the source for obligations separate from the focused-review prompt.
     obligation_source = previous_review or (task.get("execution") or {}).get("review")
+    if (not obligation_source and task.get("activeJob") == commit_business_recheck.JOB
+            and commit_business_recheck.state(task).get("mode") == "handoff"):
+        obligation_source = (task.get("execution") or {}).get("previousReview")
     obligation_request = review_obligations.request(obligation_source, {}, prior, pending_request=pending_request)
     finding_paths = sorted({path for item in obligation_request.get("obligations", [])
                             if (path := write_ownership.relative_path(item["finding"]["file"], worktree))
@@ -9464,6 +9544,11 @@ def run_review(
         changed_files if changed_files is not None else task.get("execution", {}).get("result", {}).get("changed_files"),
         80, 1200,
     )
+    handoff = commit_business_recheck.state(task)
+    if (committed_head and handoff.get("mode") == "handoff"
+            and task.get("activeJob") == commit_business_recheck.JOB):
+        # This scope comes from the verified commit chain, not model output.
+        reported_review_files = handoff["externalChain"]["reviewPaths"]
     empty_source_recheck = review_obligations.full_review_required(obligation_request)
     if empty_source_recheck:
         # A prior empty repair verdict proves no region passed. Recheck the
@@ -9571,7 +9656,10 @@ def run_review(
     chain_record = commit_business_recheck.state(task)
     chain_review = (committed_head and chain_record.get("externalChain") and chain_record.get("head") == committed_head
                     and task.get("activeJob") == commit_business_recheck.JOB)
+    review_checks = (task.get("execution") or {}).get("pendingReviewChecks") or review_evidence_dispatch.active_checks(task_id)
     if chain_review:
+        if chain_record.get("mode") == "handoff":
+            review_checks = review_evidence_dispatch.active_checks(task_id)
         if not review_files:
             changed_file_scope = "\n全部文件均由原审查及控制器逐笔比对覆盖，本轮核对提交链依据、当前业务检查和待验事项。\n"
         changed_file_scope += external_chain_review.prompt(chain_record["externalChain"], chain_record["runId"])
@@ -9620,7 +9708,7 @@ def run_review(
 {changed_file_scope}
 {focus}
 {review_obligations.prompt(obligation_request)}
-{workflow_review_gate.review_check_prompt((task.get("execution") or {}).get("pendingReviewChecks") or review_evidence_dispatch.active_checks(task_id))}
+{workflow_review_gate.review_check_prompt(review_checks)}
 {commit_business_repair.review_prompt(task)}
 {baseline_text}
 没有可执行 finding 时 verdict=pass；只要存在 P0-P3 finding 就 verdict=needs_fix。只按 JSON Schema 输出。
@@ -12532,6 +12620,11 @@ def approve_manual_verification(task_id: str, checks: Any, note: str, *, expecte
         proposed = copy.deepcopy(task)
         proposed["verification"] = next_verification
         require_knowledge_usage(proposed, "commit")
+        handoff = commit_business_recheck.state(task)
+        if handoff.get("mode") == "handoff":
+            # The user is approving this exact, independently reviewed
+            # checkout. A stale or still-pending registration cannot qualify.
+            commit_business_recheck.require_current(DEVICE_CONTROLLER, task)
         task["verification"] = next_verification
         if "knowledgeUsage" in proposed:
             task["knowledgeUsage"] = proposed["knowledgeUsage"]
@@ -12550,6 +12643,10 @@ def approve_manual_verification(task_id: str, checks: Any, note: str, *, expecte
             complete_bugfix_cycle(task, task["git"]["commitId"])
             task["stage"] = "bugfix"
             task["maxStageIndex"] = max(task["maxStageIndex"], STAGE_INDEX["bugfix"])
+            if handoff.get("mode") == "handoff":
+                handoff["manualAcceptanceTransition"] = {
+                    "commitId": task["git"]["commitId"], "origin": handoff["resultSignature"],
+                    "signature": commit_business_recheck.signature(task)}
             add_event(task, "已登记提交的人工验收已确认通过。", "ok")
         elif isinstance(task.get("bugfix"), dict) and task["bugfix"].get("status") in {"running", "verify"}:
             task["bugfix"]["status"] = "commit"
@@ -14613,7 +14710,7 @@ def health_payload() -> dict[str, Any]:
         "skills": copy.deepcopy(SKILL_CHAINS),
         "skillResolution": {stage: skill_resolution(stage) for stage in SKILL_CHAINS},
         "verification": {"sources": list(VERIFICATION_SOURCES), "policy": VERIFICATION_POLICY},
-        "capabilities": {"initializeSubmodules": INITIALIZE_SUBMODULES, "executionBlockerRecheck": True,
+        "capabilities": {"handoffReview": True, "initializeSubmodules": INITIALIZE_SUBMODULES, "executionBlockerRecheck": True,
                          "backgroundCommit": True,
                          "scopedCheckEvidence": True, "progressBasedRecovery": True,
                          "directorCheckScopeCorrection": callable(director_scope_correction.handle),
@@ -14853,12 +14950,16 @@ class WorkflowHandler(BaseHTTPRequestHandler):
                 return
             match = re.fullmatch(r"/api/tasks/([0-9a-f-]+)", path)
             if match:
-                self.send_json({"ok": True, "task": get_task_copy(match.group(1))})
+                self.send_json({"ok": True, "task": get_task_copy(match.group(1), observe_delivery=True)})
+                return
+            match = re.fullmatch(r"/api/tasks/([0-9a-f-]+)/handoff-review", path)
+            if match:
+                self.send_json({"ok": True, "candidate": handoff_review.preview(DEVICE_CONTROLLER, match.group(1))})
                 return
             match = re.fullmatch(r"/api/tasks/([0-9a-f-]+)/git-status", path)
             if match:
                 refresh_git_task(match.group(1))
-                self.send_json({"ok": True, "task": get_task_copy(match.group(1))})
+                self.send_json({"ok": True, "task": get_task_copy(match.group(1), observe_delivery=True)})
                 return
         except global_settings.SettingsError as exc:
             self.send_error_json(str(exc), exc.status)
@@ -15013,6 +15114,12 @@ class WorkflowHandler(BaseHTTPRequestHandler):
             if commit_recheck:
                 task = commit_check_recheck.refresh(DEVICE_CONTROLLER, commit_recheck.group(1), str(payload.get("digest") or ""))
                 self.send_json({"ok": True, "task": task})
+                return
+            handoff = re.fullmatch(r"/api/tasks/([0-9a-f-]+)/handoff-review", path)
+            if handoff:
+                task = handoff_review.submit(DEVICE_CONTROLLER, handoff.group(1), payload)
+                self.send_json({"ok": True, "task": task},
+                               HTTPStatus.ACCEPTED if payload.get("action") == "review" else HTTPStatus.OK)
                 return
             business_recheck = re.fullmatch(r"/api/tasks/([0-9a-f-]+)/commit/recheck-business", path)
             if business_recheck:

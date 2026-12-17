@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import copy
+from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import datetime
 import json
@@ -30,6 +31,16 @@ def active_checks(task_id):
     # Review can never use this list to authorize an implementation gate.
     request = _review_request.get()
     return request[1] if request and request[0] == task_id else []
+
+
+@contextmanager
+def review_scope(task_id, checks):
+    """Limit independent check prompts and schemas to this one reviewer call."""
+    token = _review_request.set((task_id, checks))
+    try:
+        yield
+    finally:
+        _review_request.reset(token)
 
 
 def _checks(task):

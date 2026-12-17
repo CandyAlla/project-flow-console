@@ -4,6 +4,7 @@ import copy
 import hashlib
 import json
 import tempfile
+import uuid
 from pathlib import Path
 
 import approved_plan
@@ -38,7 +39,7 @@ def archive(c, task):
         return
     previous = task["directorDecisionPending"]
     body = {key: task[key] for key in (
-        "stage", "discussion", "plan", "execution", "verification", "git", "bugfix", "ruleContract",
+        "stage", "worktree", "discussion", "plan", "execution", "verification", "git", "bugfix", "ruleContract",
         "commitAuthorization", "manualContinuation", "deviceAcceptance", "reviewedExternalRegistration") if key in task}
     body.update(priorGuidance=previous, newGuidance=task["directorGuidance"])
     data = json.dumps(body, ensure_ascii=False, sort_keys=True).encode()
@@ -123,6 +124,77 @@ def reopen(c, task):
 
 
 JOB = "directorDecisionImpact"
+DELIVERY_WAIT = "业务决定已变更，请在原任务核对现有成果并确认是否重新澄清。"
+
+
+def needs_delivery_notice(task, guidance):
+    return changed(task.get("directorGuidance") or {}, guidance) or (
+        "directorDecisionPending" in task and not task.get(JOB))
+
+
+def _delivery_notice(task, head):
+    answers = [item.get("answer") for item in task["directorGuidance"].get("decisions") or []
+               if isinstance(item, dict) and item.get("answer")]
+    message = "、".join(map(str, answers))[:360] or "此前的业务决定已撤回"
+    checkout = head[:12] if head else "尚待核对的工作树"
+    return {"status": "interrupted", "id": str(uuid.uuid4()), "deliveryHold": True, "head": head,
+            "error": f"最新决定为“{message}”。任务已暂停。确认后将保留原记录与工作树，"
+                     f"以 {checkout} 为起点重新澄清并恢复托管。已有提交仍须审查和验收。"}
+
+
+def notify_delivery(c, task_id, key, guidance, authorized):
+    """A new vote cannot reset work held for owner review. Present an explicit choice."""
+    task = c.get_task_state_copy(task_id)
+    if (task.get("directorRequirementId") not in {None, "", key} or task.get("archivedAt")
+            or c.task_has_active_work(task) or c.manual_completion_active(task)
+            or not needs_delivery_notice(task, guidance)):
+        raise c.WorkflowError("任务状态已变化，请重新核对业务决定。")
+    updated = copy.deepcopy(task)
+    updated.setdefault("directorDecisionPending", updated.get("directorGuidance") or {})
+    updated["directorGuidance"] = copy.deepcopy(guidance)
+    tree = task["worktree"]
+    head = c.validate_existing_worktree(tree["path"], tree["branch"])["head"]
+    updated[JOB] = _delivery_notice(updated, head)
+    with c.mutate_task(task_id) as live:
+        if live != task or not authorized():
+            raise c.WorkflowError("托管或交付依据已变化，尚未调整任务。")
+        archive(c, updated)
+        updated.pop("commitAuthorization", None)
+        manual_continuation.revoke_pending(c, updated)
+        live.clear()
+        live.update(updated)
+        c.add_event(live, DELIVERY_WAIT, "warning")
+
+
+def _confirm_delivery(c, task, record):
+    """The existing retry button is the only transition out of this held vote."""
+    key = task["id"]
+    candidate = copy.deepcopy(task)
+    tree = candidate["worktree"]
+    head = c.validate_existing_worktree(tree["path"], tree["branch"])["head"]
+    if c.checkout_execution_owner(task):
+        raise c.WorkflowError("任务工作树仍在使用，请等待执行结束。")
+    if head != record.get("head"):
+        with c.mutate_task(key) as live:
+            if live != task:
+                raise c.WorkflowError("任务已变化，请刷新后再核对。")
+            live[JOB] = _delivery_notice(task, head)
+            live[JOB]["error"] = "任务提交已变化，本次未恢复。" + live[JOB]["error"]
+        return c.get_task_snapshot(key)
+    if not c.require_current_director_decision({k: v for k, v in task.items() if k != "directorDecisionPending"}):
+        raise c.WorkflowError("原任务尚未启用托管，请先核对版本和关联。")
+    reopen(c, candidate)
+    if c.validate_existing_worktree(tree["path"], tree["branch"])["head"] != head:
+        raise c.WorkflowError("核对期间任务提交已变化，未恢复托管。")
+    # The user reviewed this exact starting point. Never infer a registered
+    # submission or an acceptance result from the reopened checkout.
+    tree["preparedCommit"] = head
+    with c.mutate_task(key) as live:
+        if live != task or c.task_has_active_work(live) or not c.require_current_director_decision(candidate):
+            raise c.WorkflowError("任务或业务决定已变化，请刷新后重新核对。")
+        live.clear()
+        live.update(candidate)
+    return c.get_task_snapshot(key)
 
 
 def control(c, task_id, action, run_id):
@@ -137,10 +209,12 @@ def control(c, task_id, action, run_id):
         if (action != "retry" or task.get("activeJob")
                 or not (record.get("userPaused") or record.get("status") in {"error", "interrupted", "partial"})):
             raise c.WorkflowError("当前业务决定复核没有可重试的中断。")
-        with c.mutate_task(task_id) as live:
-            live.pop(JOB, None)
-            c.add_event(live, "已请求总监在托管队列下次推进时重新核对业务决定。")
-        return c.get_task_snapshot(task_id)
+        if not record.get("deliveryHold"):
+            with c.mutate_task(task_id) as live:
+                live.pop(JOB, None)
+                c.add_event(live, "已请求总监在托管队列下次推进时重新核对业务决定。")
+            return c.get_task_snapshot(task_id)
+    return _confirm_delivery(c, task, record)
 
 
 def _changes(task):

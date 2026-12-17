@@ -9,6 +9,7 @@ import itertools
 from pathlib import Path
 import re
 import shlex
+import subprocess
 
 import blocker_recovery
 import commit_handoff
@@ -166,6 +167,12 @@ def schema(value, packet):
                        "impacts": {"type": "array", "items": {"type": "object", "additionalProperties": False,
                                                                "properties": fields, "required": list(fields)}}},
         "required": ["digest", "request_id", "chain_impact", "impacts"]}
+    if packet.get("handoffBlockers"):
+        closure = {"id": {"type": "string"}, "resolved": {"type": "boolean"}, "evidence": {"type": "string"}}
+        review = result["properties"]["external_chain_review"]
+        review["properties"]["resolutions"] = {"type": "array", "items": {
+            "type": "object", "additionalProperties": False, "properties": closure, "required": list(closure)}}
+        review["required"].append("resolutions")
     result["required"].append("external_chain_review")
     return result
 
@@ -180,9 +187,26 @@ def prompt(packet, request_id):
              "base": packet["base"], "head": packet["head"], "commits": commits,
              "controllerVerifiedPathCount": len(packet["files"]) - len(required),
              "files": [row for row in packet["files"] if row["path"] in required]}
-    commands = [inspection_command(row["sha"], row["reviewPaths"]) for row in packet["commits"] if row["reviewPaths"]]
-    return ("\n多笔外部提交差异补审。控制器已逐笔核对全部路径归属、对象和模式，并逐文件对齐原审查指纹。"
-            "相同且仅触及一次的文件由该记录覆盖。只读取下列需补审路径的 Git 文本补丁，二进制比对另核实际对象。"
+    if packet.get("handoff"):
+        intro = ("\n用户确认核对原任务分支上的已有提交。此前实施或审查不完整，所有路径都须独立审查。"
+                 "按批准范围核对归属、遗漏和无关改动。归属不清或实施缺口未关闭时必须给出 needs_fix。")
+        if packet.get("handoffBlockers"):
+            facts["unresolved"] = packet["handoffBlockers"]
+            intro += ("原实施阻塞逐条填写 external_chain_review.resolutions 的 id、resolved 和本轮独立核查证据 evidence。"
+                      "未解决或没有当前证据须明确行文并保持 resolved=false，不得把未做的验收写为通过。")
+        commands = []
+        for row in packet["commits"]:
+            segments = row.get("patchSegments") or {}
+            paths = [p for p in row["reviewPaths"] if p not in segments]
+            commands.extend(inspection_command(row["sha"], paths[i:i + 4]) for i in range(0, len(paths), 4))
+            for path, areas in segments.items():
+                commands.extend(segment_command(row["sha"], path, area) for area in areas)
+        intro += "大文件已按行拆开，须逐段完整读取；按下列命令分别调用工具，不要合并输出。"
+    else:
+        intro = ("\n多笔外部提交差异补审。控制器已逐笔核对全部路径归属、对象和模式，并逐文件对齐原审查指纹。"
+                 "相同且仅触及一次的文件由该记录覆盖。")
+        commands = [inspection_command(row["sha"], row["reviewPaths"]) for row in packet["commits"] if row["reviewPaths"]]
+    return (intro + "只读取下列需补审路径的 Git 文本补丁，二进制比对另核实际对象。"
             "输出截断时按文件拆读。无 reviewEntries 的步骤由控制器记录覆盖。\n"
             + "\n".join(commands) + "\n按各步 reviewEntries 核对实际差异及其对原批准规则的影响。"
             "同一文件若在中途改变后还原则核对每一跳。对清单 files 中每个路径，在 external_chain_review.impacts "
@@ -200,13 +224,18 @@ def inspection_command(sha, paths):
                        *[":(literal)" + path for path in paths]])
 
 
-def _patch_command(command, packet):
+def _argv(command):
     try:
         argv = shlex.split(command)
         if len(argv) == 3 and argv[0] in {"/bin/zsh", "/bin/bash", "/bin/sh"} and argv[1] in {"-c", "-lc"}:
             argv = shlex.split(argv[2])
+        return argv
     except (TypeError, ValueError):
         return None
+
+
+def _patch_command(command, packet):
+    argv = _argv(command)
     if not argv or argv.pop(0) not in {"git", "/usr/bin/git", "/opt/homebrew/bin/git"}:
         return None
     global_options = set(itertools.takewhile(lambda token: token in {
@@ -250,54 +279,197 @@ def _header_paths(path):
         yield f"diff --git {wrap}a/{body}{wrap} {wrap}b/{body}{wrap}"
 
 
-def observed_patch(event, packet):
+def patch_stats(root, parent, head):
+    """Independent totals also catch a whole missing hunk after a valid one."""
+    data = external._git(root, "diff", "--numstat", "--no-ext-diff", "--no-textconv", "--no-renames",
+                         "-z", parent, head, "--")
+    result = {}
+    for record in data.split(b"\0"):
+        if record:
+            added, removed, path = record.split(b"\t", 2)
+            result[os.fsdecode(path)] = ("binary" if added == removed == b"-" else [int(added), int(removed)])
+    return result
+
+
+def _patch_totals(body, entry):
+    lines = body.removesuffix("\n").split("\n")
+    if not lines or not body.endswith("\n"):
+        return None
+    mode = re.compile(r"(?:old|new|new file|deleted file) mode [0-7]{6}")
+    if not any(line.startswith("@@") for line in lines):
+        if re.fullmatch(r"Binary files .+ differ", lines[-1]):
+            return "binary"
+        # A chmod, creation of an empty file or deletion of an empty file
+        # legitimately produces no text hunk.
+        if (not any(mode.fullmatch(line) for line in lines)
+                or any(not (mode.fullmatch(line) or line.startswith("index ")) for line in lines)):
+            return None
+        if entry:
+            before, after = entry["beforeMode"], entry["afterMode"]
+            required = (["new file mode " + after] if before == "000000" else
+                        ["deleted file mode " + before] if after == "000000" else
+                        ["old mode " + before, "new mode " + after])
+            if before == after or any(value not in lines for value in required):
+                return None
+        return [0, 0]
+    index = next(i for i, line in enumerate(lines) if line.startswith("@@"))
+    if index < 2 or not lines[index - 2].startswith("--- ") or not lines[index - 1].startswith("+++ "):
+        return None
+    added = removed = 0
+    while index < len(lines):
+        hunk = re.fullmatch(r"@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@.*", lines[index])
+        if not hunk:
+            return None
+        old, new = (int(value or "1") for value in hunk.groups())
+        index += 1
+        start = added + removed
+        while index < len(lines) and not lines[index].startswith("@@"):
+            line = lines[index]
+            index += 1
+            if line.startswith("+"):
+                added += 1
+                new -= 1
+            elif line.startswith("-"):
+                removed += 1
+                old -= 1
+            elif line.startswith(" "):
+                old -= 1
+                new -= 1
+            elif line != r"\ No newline at end of file":
+                return None
+        if old or new or added + removed == start:
+            return None
+    return [added, removed]
+
+
+def segment_command(sha, path, area):
+    return inspection_command(sha, [path]) + " | sed -n '" + area["lines"] + "p'"
+
+
+def patch_segments(root, commit):
+    """Bind large file reads to the exact bytes of the canonical Git patch."""
+    paths = commit["reviewPaths"]
+    command = shlex.split(inspection_command(commit["sha"], paths))
+    raw = external._git(root, *command[2:]).decode("utf-8", errors="replace").replace("\r\n", "\n")
+    headers = {header: path for path in paths for header in _header_paths(path)}
+    result = {}
+    for block in re.split(r"(?m)^(?=diff --git )", raw):
+        header, _, body = block.partition("\n")
+        path = headers.get(header)
+        if not path or len(block.encode("utf-8")) <= 12_000:
+            continue
+        if _patch_totals(body, commit["entries"][path]) != commit["patchStats"][path]:
+            raise ValueError("无法核对完整文件补丁，不能拆分读取。")
+        start, data, areas = 1, bytearray(), []
+        for index, line in enumerate(block.removesuffix("\n").split("\n"), 1):
+            data.extend((line + "\n").encode("utf-8"))
+            if len(data) >= 8000:
+                areas.append({"lines": f"{start},{index}", "sha256": hashlib.sha256(data).hexdigest()})
+                start, data = index + 1, bytearray()
+        if data:
+            areas.append({"lines": f"{start},{index}", "sha256": hashlib.sha256(data).hexdigest()})
+        result[path] = areas
+    return result
+
+
+def _segment(command, packet, digest):
+    argv = _argv(command)
+    if not argv or argv[-4:-1] != ["|", "sed", "-n"]:
+        return None
+    for row in packet["commits"]:
+        for path, areas in (row.get("patchSegments") or {}).items():
+            for area in areas:
+                if digest == area["sha256"] and argv == _argv(segment_command(row["sha"], path, area)):
+                    return row["sha"], path, area["lines"]
+    return None
+
+
+def observed_patch(event, packet, worktree=None):
     output = event.get("aggregated_output")
     if (event.get("type") != "command_execution" or type(event.get("exit_code")) is not int
-            or event["exit_code"] != 0 or not isinstance(event.get("command"), str) or not isinstance(output, str)):
+            or event["exit_code"] != 0 or not isinstance(event.get("command"), str) or not isinstance(output, str)
+            or event.get("truncated") or event.get("output_truncated")):
         return None
+    data = output.replace("\r\n", "\n").encode("utf-8", errors="surrogateescape")
+    digest = hashlib.sha256(data).hexdigest()
+    segment = _segment(event["command"], packet, digest)
+    if segment:
+        sha, path, lines = segment
+        return {"sha": sha, "paths": [path], "command": event["command"], "segment": lines,
+                "outputSha256": digest, "outputBytes": len(data)}
     parsed = _patch_command(event["command"], packet)
     if not parsed:
         return None
     sha, selected = parsed
+    if re.search(r"(?im)(?:\d+ (?:tokens?|lines?|bytes?|characters?) truncated|^[.…\[]*\s*output (?:was )?truncated)", output):
+        return None
+    commit = next(row for row in packet["commits"] if row["sha"] == sha)
+    expected = commit.get("patchStats")
+    if expected is None and worktree is not None:
+        try:
+            expected = patch_stats(worktree, commit["parent"], sha)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return None
     headers = {header: path for path in selected for header in _header_paths(path)}
     blocks = re.split(r"(?m)^(?=diff --git )", output)
     observed = set()
     for block in blocks:
         header, _, body = block.partition("\n")
-        if header in headers and (re.search(r"(?m)^@@ .* @@|^Binary files .+ differ$", body)
-                or re.search(r"(?m)^(old|new|new file|deleted file) mode [0-7]+$", body) and "\n--- " not in body):
-            observed.add(headers[header])
+        if header in headers:
+            path = headers[header]
+            totals = _patch_totals(body, (commit.get("entries") or {}).get(path))
+            if totals is not None and (expected is None or totals == expected.get(path)):
+                observed.add(path)
     if not observed:
         return None
     data = output.encode("utf-8", errors="surrogateescape")
-    return {"sha": sha, "paths": sorted(observed), "command": event["command"],
+    read = {"sha": sha, "paths": sorted(observed), "command": event["command"],
             "outputSha256": hashlib.sha256(data).hexdigest(), "outputBytes": len(data)}
+    if expected is not None:
+        read["patchStats"] = {path: expected[path] for path in read["paths"]}
+    return read
 
 
 def _patch_coverage(run, packet):
     coverage = {}
+    segments = {}
     for read in run.get("externalPatchReads") or []:
         if not isinstance(read, dict) or not isinstance(read.get("command"), str):
             return False
+        if read.get("segment"):
+            area = _segment(read["command"], packet, read.get("outputSha256"))
+            if (not area or area[0] != read.get("sha") or [area[1]] != read.get("paths")
+                    or area[2] != read["segment"] or type(read.get("outputBytes")) is not int or read["outputBytes"] <= 0):
+                return False
+            segments.setdefault(area[:2], set()).add(area[2])
+            continue
         parsed = _patch_command(read["command"], packet)
         if (not parsed or parsed[0] != read.get("sha") or not isinstance(read.get("paths"), list)
                 or not all(isinstance(path, str) and path in parsed[1] for path in read["paths"])
                 or not re.fullmatch(r"[0-9a-f]{64}", str(read.get("outputSha256")))
                 or type(read.get("outputBytes")) is not int or read["outputBytes"] <= 0):
             return False
+        expected = next(row for row in packet["commits"] if row["sha"] == parsed[0]).get("patchStats")
+        if expected is not None and read.get("patchStats") != {path: expected.get(path) for path in read["paths"]}:
+            return False
         coverage.setdefault(parsed[0], set()).update(read["paths"])
+    for row in packet["commits"]:
+        for path, areas in (row.get("patchSegments") or {}).items():
+            if areas and segments.get((row["sha"], path)) == {area["lines"] for area in areas}:
+                coverage.setdefault(row["sha"], set()).add(path)
     return all(coverage.get(row["sha"], set()) == set(row["reviewPaths"]) for row in packet["commits"])
 
 
 def validate_review(c, task, record):
     packet, run, review = record["externalChain"], record.get("reviewRun") or {}, record.get("review") or {}
-    original = record["externalOrigin"]["run"]
+    original = ((record.get("checksRun") or record["priorTransport"]) if record.get("mode") == "handoff"
+                else record["externalOrigin"]["run"])
     artifact = evidence_reuse._artifact(c, task, run)
     report = review.get("external_chain_review") or {}
     paths = set(packet["reviewPaths"])
     impacts = report.get("impacts")
     if (not artifact or artifact[0] != review or run.get("sessionSlot") != "review" or not run.get("threadId")
-            or run["runId"] == original["runId"] or run["threadId"] == original["threadId"]
+            or run["runId"] == original["runId"] or run["threadId"] == original.get("threadId")
             or not _patch_coverage(run, packet)
             or not record.get("runId") or report.get("request_id") != record["runId"]
             or report.get("digest") != packet["digest"] or not isinstance(report.get("chain_impact"), str)
@@ -307,12 +479,21 @@ def validate_review(c, task, record):
                    or not all(isinstance(row.get(key), str) and row[key].strip() for key in ("impact", "evidence"))
                    for row in impacts) or {row["path"] for row in impacts} != paths):
         raise c.WorkflowError("缺少绑定本次提交链、逐文件影响和真实工具运行的全新独立补审回执。")
+    if packet.get("handoffBlockers"):
+        requested = {row["id"] for row in packet["handoffBlockers"]}
+        rows = report.get("resolutions")
+        if (not isinstance(rows, list) or len(rows) != len(requested)
+                or any(not isinstance(row, dict) or not isinstance(row.get("id"), str)
+                       or row.get("resolved") is not True or not isinstance(row.get("evidence"), str)
+                       or not row["evidence"].strip() for row in rows)
+                or {row["id"] for row in rows} != requested):
+            raise c.WorkflowError("仍有实施阻塞缺少对应的独立核查证据，原问题和验收条件保留。")
 
 
 def require_registration(c, task, request):
     import commit_business_recheck as business
     record = business.state(task)
-    if (not isinstance(request, dict) or not record.get("externalChain") or not business.current(c, task)
+    if (not isinstance(request, dict) or record.get("mode") == "handoff" or not record.get("externalChain") or not business.current(c, task)
             or record.get("status") != "complete" or record.get("review", {}).get("verdict") != "pass"
             or record["review"].get("findings") or not request.get("runId")
             or request["runId"] != (record.get("reviewRun") or {}).get("runId")

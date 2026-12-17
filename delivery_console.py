@@ -12,8 +12,8 @@ from functools import lru_cache
 from pathlib import Path
 
 import delivery_handoff
+import delivery_status
 import device_acceptance
-import director_plan
 import director_scheduler
 import task_manager
 import task_queue
@@ -63,70 +63,65 @@ def base_version(task):
     return re.sub(r"_(android|ios)$", "", match[1]) if match else str(task.get("version") or "")
 
 
-def _classify(task, queue, decision):
-    if queue in {"done", "archived"}:
-        return "idle", "", ""
-    if queue in {"running", "queued"}:
-        return "automatic", "控制器", "上次记录为运行中" if queue == "running" else "已排队"
-    if "directorDecisionPending" in task:
-        return "mine", "产品", "核对已变更的业务决定"
-    if decision:
-        return "mine", "需求负责人", "核对方案与审批条件" if decision["stage"] == "plan" else "确认业务问题"
-    if any((task.get(k) or {}).get("status") in {"interrupted", "error", "failed"}
-           for k in ("sourceRead", "discussion", "plan", "worktree", "execution", "bugfix", "deviceAcceptance")):
-        return "exception", "执行负责人", "检查失败或中断的环节"
-    if task_queue.has_execution_blockers(task):
-        return "exception", "执行负责人", "核对未关闭的检查与返修"
-    if queue == "pendingTesting":
-        if device_acceptance.enabled(task):
-            return "external", "出包与测试负责人", "核对候选包与真机轮次"
-        return "mine", "验收人", "核对提交前人工验收"
-    if (task.get("verification") or {}).get("approved") and not (task.get("git") or {}).get("committed"):
-        return "mine", "开发", "核对提交范围和授权"
-    if task.get("stage") in {"execute", "commit", "bugfix"}:
-        return "mine", "开发", "核对已有成果与审查范围"
-    return "idle", "", ""
-
-
 @lru_cache(maxsize=2048)
 def _summary(path, stamp):
     # Cache compact immutable-by-convention projections, never raw prompts, logs or checkout data.
     task = read_task(path)
-    plan = task.get("plan") or {}
-    approval = (task.get("stage") == "plan" and plan.get("status") == "ready"
-                and not plan.get("approved") and (not director_plan.managed(task)
-                or director_plan.manual_approval_requested(task)))
+    approval = delivery_handoff.approval_status(None, task) == "ready"
     decision = delivery_handoff.pending_decision(task, approval_ready=approval)
-    queue = task_queue.queue_state(task)
-    category, owner, reason = _classify(task, queue, decision)
+    return ({key: task.get(key) or "" for key in ("id", "title", "stage", "archivedAt", "updatedAt",
+                                                       "createdAt", "activeJob", "jobState")},
+            delivery_status.snapshot(task, decision=decision),
+            decision, base_version(task), _grouping(task, decision),
+            sum(1 for item in (task.get("knowledge") or {}).get("candidates") or []
+                if isinstance(item, dict) and item.get("status") == "pending"))
+
+
+def _grouping(task, decision):
     schedule = task.get("handoffSchedule") or {}
     discussion = task.get("discussion") or {}
     publication = discussion.get("questionPublication")
     version = base_version(task)
     branch = schedule.get("buildBranch") or (task.get("worktree") or {}).get("base") or ""
-    group = task["id"]
+    decision_group = ""
     if decision and decision["stage"] == "discuss" and publication:
-        group = digest([version, publication, discussion.get("sourceRevision"), decision])
-    elif category == "external" and branch:
-        group = digest([version, branch, task.get("acceptancePlatforms"), schedule.get("buildWindowAt")])
-    return {**{key: task.get(key) or "" for key in ("id", "title", "stage", "archivedAt", "updatedAt",
-                                                    "createdAt", "activeJob", "jobState")},
-            "queueState": queue, "state": "attention" if queue == "pendingTesting" else queue,
-            "pendingDecision": decision, "category": category, "owner": owner, "reason": reason,
-            "version": version, "group": group, "scheduledAt": schedule.get(
-                "buildWindowAt" if category == "external" else "planReviewAt") or "",
-            "knowledgePending": sum(1 for item in (task.get("knowledge") or {}).get("candidates") or []
-                                    if isinstance(item, dict) and item.get("status") == "pending")}
+        decision_group = digest([version, publication, discussion.get("sourceRevision"), decision])
+    return decision_group, branch, task.get("acceptancePlatforms"), schedule.get("buildWindowAt"), schedule.get("planReviewAt")
 
 
-def summaries(runtime, project):
+def _row(saved, repo, versions, observe, context):
+    row, facts, decision, base, grouping, knowledge = saved
+    decision_group, branch, platforms, window, appointment = grouping
+    version = versions.get(row["id"]) or base
+    status = delivery_status.present(facts, repo, version, observe=observe, context=context)
+    queue = status["queueState"]
+    group = decision_group or row["id"]
+    scheduled = appointment if decision else ""
+    branch = status.get("branch") or branch
+    if status["category"] == "external" and status["action"] == "device":
+        scheduled = window
+        if branch:
+            group = digest([version, branch, status.get("head"), platforms, window])
+    return {**row, "queueState": queue, "state": "attention" if queue == "pendingTesting" else queue,
+            "pendingDecision": decision, "category": status["category"], "owner": status["owner"],
+            "reason": status["next"], "deliveryStatus": status, "version": version,
+            "group": group, "scheduledAt": scheduled or "", "knowledgePending": knowledge}
+
+
+def summaries(runtime, project, *, repo=None, observe=False):
     rows, errors = [], []
+    versions = {}
+    if observe and repo:
+        try:
+            versions = task_manager.bound_task_versions(runtime, project)
+        except task_manager.ManagerError:
+            errors.append({"profilePath": project, "error": "无法读取任务绑定版本，出包范围待核实"})
     for path in sorted((project_dir(runtime, project) / "tasks").glob("*/task.json")):
         try:
             path = task_path(runtime, project, path.parent.name)
             stat = path.stat()
             row = _summary(path, (stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns))
-            rows.append(copy.deepcopy(row))
+            rows.append(_row(copy.deepcopy(row), repo, versions, observe, (runtime, project)))
         except (ValueError, OSError, TypeError, AttributeError, KeyError, IndexError):
             errors.append({"profilePath": project + "/" + path.parent.name, "error": "任务摘要读取失败，状态未知"})
     return rows, errors
@@ -136,7 +131,7 @@ def inbox(runtime, projects):
     tasks, groups, errors = [], {}, []
     for p in projects:
         try:
-            rows, warnings = summaries(runtime, p["id"])
+            rows, warnings = summaries(runtime, p["id"], repo=p.get("repoRoot"), observe=True)
             errors.extend(warnings)
         except (ValueError, OSError):
             errors.append({"profilePath": p["id"], "error": "项目记录不可用，状态未知"})
@@ -201,7 +196,7 @@ def changes(repo, base, head):
     return sorted(set(filter(None, raw.split("\0")))) if raw is not None else None
 
 
-def candidate(repo_root, task, branch="", version=""):
+def references(repo_root, task, branch="", version=""):
     """Local history is a lead. Only the original controller can register reviewed work."""
     wt = task.get("worktree") or {}
     state = task.get("git") or {}
@@ -220,12 +215,46 @@ def candidate(repo_root, task, branch="", version=""):
             selected, source = profile["dispatchBranch"], "version"
         except (task_manager.ManagerError, OSError):
             pass
-    base = resolve(repo_root, wt.get("preparedCommit") or execution.get("initialCheckHead") or wt.get("base"))
+    prepared, initial = wt.get("preparedCommit"), execution.get("initialCheckHead")
+    if task.get("stage") == "bugfix" and not state.get("committed"):
+        # Only the repair's own pinned origin establishes newly committed work.
+        prepared = ((task.get("bugfix") or {}).get("fromCommit") or {}).get("startHead")
+        initial = None
+        base = resolve(repo_root, prepared)
+    else:
+        base = resolve(repo_root, prepared or initial or wt.get("base"))
+    # The controller pins the implementation start after prerequisite sync.
+    # A later retry must not mistake those inherited commits for new work.
+    if prepared and initial and initial != prepared:
+        start = resolve(repo_root, initial)
+        base = start if is_ancestor(repo_root, base, start) else ""
     tip = resolve(repo_root, wt.get("branch"), ref=True)
     registered = state.get("committed") is True and bool(state.get("commitId"))
     commit = resolve(repo_root, state.get("commitId")) if registered else tip if tip and base and tip != base else ""
     included = is_ancestor(repo_root, commit, head)
     linear_base = is_ancestor(repo_root, base, commit) if base != commit else False
+    # Validate the registered checkout itself. A detached checkout or a
+    # moved task branch may disagree with the ref recorded on the task.
+    checkout = ""
+    if wt.get("path"):
+        listing = git(repo_root, "worktree", "list", "--porcelain", "-z") or ""
+        for entry in listing.split("\0\0"):
+            fields = dict(field.split(" ", 1) for field in entry.split("\0") if " " in field)
+            if fields.get("worktree") == wt["path"] and "prunable" not in fields:
+                checkout = fields.get("HEAD", "")
+                break
+    return {"branch": selected, "branchSource": source, "head": head, "base": base,
+            "taskBranch": wt.get("branch") or "", "taskHead": tip, "checkoutHead": checkout, "commit": commit,
+            "included": included, "linearBase": linear_base, "registered": registered,
+            "recordedCommit": state.get("commitId") or "", "version": version}
+
+
+def candidate(repo_root, task, branch="", version=""):
+    refs = references(repo_root, task, branch, version)
+    base, commit, head = refs["base"], refs["commit"], refs["head"]
+    included, linear_base = refs["included"], refs["linearBase"]
+    registered = refs["registered"]
+    execution = task.get("execution") or {}
     paths = changes(repo_root, base if linear_base else "", commit)
     later = changes(repo_root, commit, head) if included and head != commit else []
     touched = sorted(set(paths or []) & set(later or []))
@@ -253,11 +282,9 @@ def candidate(repo_root, task, branch="", version=""):
     review = execution.get("review") or {}
     if review.get("verdict") != "pass":
         issues.append("没有独立审查通过记录" if review.get("verdict") != "skipped" else "原审查已跳过，需补审")
-    return {"branch": selected, "branchSource": source, "head": head, "base": base,
-            "taskBranch": wt.get("branch") or "", "taskHead": tip, "commit": commit, "included": included,
-            "registered": registered, "recordedCommit": state.get("commitId") or "", "changedPaths": paths or [],
+    return {**refs, "changedPaths": paths or [],
             "overlap": touched, "returnedToBase": reverted, "issues": issues, "review": review.get("verdict") or "unknown",
-            "version": version, "requirementId": "", "ruleDigest": digest([
+            "requirementId": "", "ruleDigest": digest([
                 task.get("ruleContract"), (task.get("plan") or {}).get("ruleContractDigest"),
                 task.get("directorDecisionHistory"), task.get("checkTimingAmendments"),
                 task.get("sourceText"), task.get("sourceUrl"), task.get("source"),
@@ -284,6 +311,10 @@ def task_projection(runtime_base, project_id, repo_root, task, version="", requi
             raise ValueError("需求与任务的关联已改变，请刷新版本清单。")
         material = manager_delivery._material(row, manager_delivery._evidence(manager, project_id, version))
         code["ruleDigest"] = digest([code["ruleDigest"], material])
+    status = delivery_status.for_task(task, repo_root, code["version"], candidate=code,
+                                      context=(runtime_base, project_id))
+    if status["action"] == "upstream":
+        code["issues"] = ["仅同步已审查的前置提交，尚无本任务的独立改动。"]
     release = release_evidence.view(runtime_base, project_id, task, code)
     execution = task.get("execution") or {}
     schedule = task.get("handoffSchedule") or {}
@@ -295,6 +326,7 @@ def task_projection(runtime_base, project_id, repo_root, task, version="", requi
             "acceptanceMode": task.get("acceptanceMode") or device_acceptance.MANUAL,
             "workflowMode": (task.get("intake") or {}).get("workflowMode") or "",
             "buildWindowAt": schedule.get("buildWindowAt") or "", "queueState": task_queue.queue_state(task),
+            "deliveryStatus": status,
             "candidate": code, "release": release,
             "checks": [{"id": str(c.get("id") or c.get("check_id") or "")[:100],
                         "status": str(c.get("status") or "unknown")[:60]}

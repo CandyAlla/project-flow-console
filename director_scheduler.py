@@ -16,7 +16,7 @@ import director_decision_revision
 import director_handoff
 import manager_delivery
 from director_decisions import answered_dependency, covers_finding
-from director_execution import ARCHIVED_DECISION_CHANGE, overlap_commit
+from director_execution import ARCHIVED_DECISION_CHANGE, delivery_hold, overlap_commit
 from task_manager import Manager, ManagerError, manager_root
 
 
@@ -148,6 +148,8 @@ def _after(other, requirements, items, prerequisites, wait, *, require_code=Fals
     """Hold until ``other`` is done, or return "" and remember the task whose output must be visible."""
     row = requirements[other]
     item = items.get(other, {})
+    if item.get("deliveryHeld"):
+        return wait + "「" + row["title"] + "」核对交付依据并完成验收。"
     shared = row.get("sharedDelivery") or {}
     if shared and shared.get("status") != "revoked":
         if shared.get("status") != "confirmed" or shared.get("accepted") is not True:
@@ -179,6 +181,8 @@ def _after(other, requirements, items, prerequisites, wait, *, require_code=Fals
 
 
 def _overlap_wait(peer):
+    if peer.get("deliveryHeld"):
+        return "核对当前提交与审查依据。"
     reason = peer.get("reason") or ""
     if peer.get("status") == "waiting":
         if reason.startswith("验收负责人处理仍未解决的真机失败项"):
@@ -325,6 +329,8 @@ def _conditions(key, requirements, items, report, resolutions=None, *, first_dis
             return "版本规则有冲突，请在版本分析页选择怎么排：" + finding["title"], []
         for other in ids:
             peer = items.get(other, {})
+            if other != key and peer.get("deliveryHeld") and (first_dispatch or not items[key].get("started")):
+                return f"等待涉及同一段代码的需求「{requirements[other]['title']}」" + _overlap_wait(peer), []
             if other != key and peer.get("started") and (first_dispatch or not items[key].get("started")):
                 task_id = peer.get("taskId")
                 commit = (overlap_commits or {}).get(task_id)
@@ -364,6 +370,8 @@ def _predecessor_change(controller, prerequisites, bindings, items, publication)
             task = controller.TASKS.get(task_id) or {}
             key = bindings.get(task_id) or task.get("directorRequirementId")
             label = task.get("title") or "前置任务"
+            if items.get(key, {}).get("deliveryHeld"):
+                return f"前置需求「{label}」仍需核对当前交付依据。"
             if ((items.get(key) or {}).get("status") == "archived_unverified"
                     or task.get("archivedAt") and not (task.get("verification") or {}).get("approved")):
                 return f"前置需求「{label}」已归档，等待补齐验收依据。"
@@ -452,7 +460,24 @@ def dispatch_version(controller, store, manager, project, version, analysis_serv
     for key in candidates:
         if not items[key]["started"] and not items[key]["taskId"] and pending(manager.root.parent.parent, project, key):
             shared_handoffs[key] = ("已有聊天成果待核对，请先关联任务补审或撤销接入。", None)
-    held = {key for key, (reason, _) in shared_handoffs.items() if reason}
+    # Check the actual task even when an old queue wait would prevent ever
+    # reaching advance(). This lookup must not start a worker or change the
+    # checkout. Keep the original dependency receipts for later admission.
+    delivery_holds = {}
+    for key in candidates:
+        task_id = items[key]["taskId"]
+        if not task_id:
+            continue
+        with controller.LOCK:
+            task = controller.TASKS.get(task_id) or {}
+            if task.get("stage") not in {"execute", "commit", "verify", "bugfix"}:
+                continue
+            task = copy.deepcopy(task)
+        hold = delivery_hold(controller, task, version, items[key]["prerequisites"])
+        if hold:
+            delivery_holds[key] = hold
+            items[key]["deliveryHeld"] = True
+    held = {key for key, (reason, _) in shared_handoffs.items() if reason} | set(delivery_holds)
     admissions = {key for key in candidates if not items[key]["started"] and key not in held}
     # Before predecessor receipts were stored, recover the gates for an existing
     # checkout from a validated report. Post-implementation acceptance is local to its task.
@@ -503,7 +528,7 @@ def dispatch_version(controller, store, manager, project, version, analysis_serv
     bindings = {(row.get("binding") or {})["taskId"]: key for key, row in requirements.items()
                 if (row.get("binding") or {}).get("taskId")}
     with controller.LOCK:
-        in_development = {key for key in candidates if items[key]["started"] and
+        in_development = {key for key in candidates if key not in held and items[key]["started"] and
                           (controller.TASKS.get(items[key]["taskId"]) or {}).get("stage") in {"discuss", "plan", "worktree", "execute", "commit"}}
     # Older queues saved [] even when an unbound predecessor with a manual
     # completion note had released a hard dependency. Recover only verifiable
@@ -528,7 +553,7 @@ def dispatch_version(controller, store, manager, project, version, analysis_serv
         with controller.LOCK:
             for item in items.values():
                 task_id = item["taskId"]
-                if item["started"] and task_id:
+                if item["started"] and task_id and not item.get("deliveryHeld"):
                     commit = overlap_commit(controller.TASKS.get(task_id) or {})
                     if commit:
                         overlap_commits[task_id] = commit
@@ -564,7 +589,10 @@ def dispatch_version(controller, store, manager, project, version, analysis_serv
                     if predecessor not in prerequisites:
                         prerequisites.append(predecessor)
         shared_reason, shared_receipt = shared_handoffs.get(key, ("", None))
-        if shared_reason:
+        hold = delivery_holds.get(key)
+        if hold:
+            reason, analysis_run_id, receipt = hold[1], "", None
+        elif shared_reason:
             reason, analysis_run_id, receipt = shared_reason, "", None
         elif shared_receipt and shared_receipt not in prerequisites:
             prerequisites.append(shared_receipt)
@@ -580,6 +608,7 @@ def dispatch_version(controller, store, manager, project, version, analysis_serv
                 reason = _predecessor_change(controller, prerequisites, bindings, items, publication)
         live_activity = None
         pending_mode = False
+        delivery_notice = None
         if reason and item.get("taskId"):
             from director_execution import active_job_status, archived_status
             archived = None
@@ -589,6 +618,10 @@ def dispatch_version(controller, store, manager, project, version, analysis_serv
                     live_activity = active_job_status(live)
                 elif live.get("archivedAt") and item["started"]:
                     archived = controller.get_task_state_copy(item["taskId"])
+                elif hold:
+                    guidance = _task_guidance(key, requirements, resolutions, publication, prerequisites)
+                    if director_decision_revision.needs_delivery_notice(live, guidance):
+                        delivery_notice = guidance
                 else:
                     pending_mode = director_device_acceptance.pending(controller, requirement, live)
             if archived:
@@ -596,7 +629,8 @@ def dispatch_version(controller, store, manager, project, version, analysis_serv
                 live_activity = archived_status(controller, archived, guidance)
             if live_activity:
                 reason, analysis_run_id = "", ""
-        if (reason and not pending_mode and item["status"] == "waiting"
+        wait_status = hold[0] if hold else "waiting"
+        if (reason and not pending_mode and delivery_notice is None and item["status"] == wait_status
                 and item["reason"] == reason and item["analysisRunId"] == analysis_run_id):
             continue
         lease = store.claim(project, version, key, revisit_completed=item["status"] == "completed",
@@ -615,7 +649,11 @@ def dispatch_version(controller, store, manager, project, version, analysis_serv
                 # director dispatch. Observation alone does not admit its next step.
                 status, reason = live_activity
             elif reason:
-                status = "waiting"
+                status = wait_status
+                if delivery_notice is not None and lease["bound"]:
+                    director_decision_revision.notify_delivery(controller, lease["taskId"], key,
+                                                               delivery_notice, authorized)
+                    status, reason = "waiting", director_decision_revision.DELIVERY_WAIT
                 if pending_mode and lease["bound"]:
                     director_device_acceptance.adopt(controller, requirement, lease["taskId"], authorized)
             else:

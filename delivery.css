@@ -41,6 +41,12 @@ main{width:min(1200px,92%);margin:32px auto 90px;overflow-wrap:anywhere}
 .pack a{display:block;margin-top:9px}
 .row{display:grid;gap:18px;grid-template-columns:minmax(175px,1.3fr) 1fr 1.05fr 1.1fr auto;align-items:center;padding:16px 0;border-top:1px solid var(--line);font-size:.92rem}
 .row>div>*{display:block}
+.delivery-facts{display:grid;gap:6px;line-height:1.55}
+.delivery-facts strong{color:var(--blue)}
+.delivery-facts .warn strong{color:inherit}
+.delivery-facts details{margin:0;font-size:.85rem}
+.panel>.delivery-facts{background:var(--light);border-radius:9px;padding:15px;margin-bottom:12px}
+.review-link{display:inline-block;font-weight:600;margin:0 0 16px}
 .row>div>*+*{margin-top:3px}
 .row:last-child{padding-bottom:0}
 .panel>.bar{margin-bottom:12px}

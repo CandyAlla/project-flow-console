@@ -2,15 +2,16 @@
 from datetime import datetime, timezone
 import hashlib
 import json
-import re
 import subprocess
 
+import collaboration_report
 import device_acceptance
+import workflow_gates
+import delivery_status
 import director_discussion_recovery
 import director_plan
 import discussion_handoffs
 import supplemental_materials
-import director_scheduler
 import task_manager
 
 
@@ -75,6 +76,11 @@ def update(c, task_id, payload):
         task["handoffSchedule"] = schedule
 
 
+def saved_plan_issues(plan):
+    return workflow_gates.plan_blocking_issues(plan) + collaboration_report.validate(
+        (plan.get("result") or {}).get("collaboration"))
+
+
 def approval_status(c, task):
     if not can_schedule(task, "planReviewAt"):
         return ""
@@ -83,7 +89,8 @@ def approval_status(c, task):
     if (task.get("stage") != "plan" or (task.get("plan") or {}).get("status") != "ready"
             or task.get("activeJob")):
         return "preparing"
-    return "blocked" if supplemental_materials.binding_problem(task, "plan") or c.task_plan_blocking_issues(task) else "ready"
+    issues = c.task_plan_blocking_issues(task) if c else saved_plan_issues(task["plan"])
+    return "blocked" if supplemental_materials.binding_problem(task, "plan") or issues else "ready"
 
 
 def pending_decision(task, *, approval_ready=False):
@@ -135,58 +142,46 @@ def _row(c, task):
             "approvalBasis": schedule_basis(task, "planReviewAt") if approval else "",
             "buildBasis": schedule_basis(task, "buildWindowAt") if build else "",
             "build": build, "commit": git.get("commitId") or "", "platforms": platforms,
-            "schedule": dict(task.get("handoffSchedule") or {}), "base": (task.get("worktree") or {}).get("base") or ""}
+            "schedule": dict(task.get("handoffSchedule") or {})}
 
 
 def checklist(c):
     with c.LOCK:
-        rows = [row for task in c.TASKS.values() if (row := _row(c, task))]
+        rows = []
+        facts = {}
+        for task in c.TASKS.values():
+            row = _row(c, task)
+            if row:
+                rows.append(row)
+                facts[row["id"]] = delivery_status.snapshot(task)
     try:
         versions = task_manager.bound_task_versions(c.RUNTIME_BASE, c.PROJECT_ID) if rows else {}
     except task_manager.ManagerError as exc:
         raise c.WorkflowError(str(exc)) from exc
-    _attach_build_targets(c, rows, versions)
-    return sorted(rows, key=lambda row: (row["version"], row.get("branch", ""), row["title"], row["id"]))
-
-
-def _attach_build_targets(c, rows, versions):
-    version_targets = {}
-    branch_heads = {}
+    import delivery_console
     for row in rows:
-        version = versions.get(row["id"], "")
-        base = row.pop("base")
-        match = re.fullmatch(r"(?:feature/|worktree/feature-|release/)(v?\d+\.\d+[\w.-]*)", base)
-        base_version = re.sub(r"_(android|ios)$", "", match[1]) if match else ""
-        row["version"] = version or base_version
-        if not row["platforms"]:
-            continue
-        branch = row["schedule"].get("buildBranch")
-        source = "selected" if branch else ""
-        head = ""
-        if not branch and base_version and (not version or base_version == version):
-            branch, source = base, "base"
-        if not branch and version:
-            if version not in version_targets:
-                try:
-                    profile, tip = director_scheduler.dispatch_baseline(c.PROJECT_PROFILE, version)
-                    selected = profile.get("dispatchBranch")
-                    version_refs = {version, f"feature/{version}", f"release/{version}", f"worktree/feature-{version}"}
-                    version_targets[version] = (selected, tip) if selected in version_refs else ("", "")
-                except task_manager.ManagerError:
-                    version_targets[version] = ("", "")
-            branch, head = version_targets[version]
-            source = "version" if branch else ""
-        if branch and not head:
-            if branch not in branch_heads:
-                result = c.run_command(["git", "rev-parse", "--verify", f"refs/heads/{branch}^{{commit}}"], c.REPO_ROOT)
-                branch_heads[branch] = result.stdout.strip() if result.returncode == 0 else ""
-            head = branch_heads[branch]
-        included = None
-        if head and re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", row["commit"]):
-            code = c.run_command(["git", "merge-base", "--is-ancestor", row["commit"], head], c.REPO_ROOT).returncode
-            if code in (0, 1):
-                included = code == 0
-        row.update(branch=branch or "", branchSource=source, head=head, included=included)
+        identity = row["id"]
+        inputs = facts[identity]
+        probe = inputs.get("probe") or {}
+        version = versions.get(identity) or delivery_console.base_version(probe)
+        row["version"] = version
+        check = None
+        if (inputs.get("pending") and inputs.get("stage") == "verify" and not inputs["checks"]
+                and hasattr(c, "get_task_state_copy")):
+            # Only verify a consistent snapshot. No USB discovery or job start.
+            snapshot = c.get_task_state_copy(identity)
+            if schedule_basis(snapshot, "buildWindowAt") != row["buildBasis"] or _row(c, snapshot) is None:
+                raise c.WorkflowError("交接依据已变化，请刷新清单。")
+            inputs = delivery_status.snapshot(snapshot)
+            check = (c, snapshot)
+        # A single Git observation drives both the build group and the advice.
+        refs = None
+        if row["platforms"]:
+            refs = delivery_console.references(c.REPO_ROOT, inputs.get("probe", probe), version=version)
+            row.update({k: refs[k] for k in ("branch", "branchSource", "head", "included")})
+        row["deliveryStatus"] = delivery_status.present(inputs, c.REPO_ROOT, version, candidate=refs,
+                                                        verify=check, context=(c.RUNTIME_BASE, c.PROJECT_ID))
+    return sorted(rows, key=lambda row: (row["version"], row.get("branch", ""), row["title"], row["id"]))
 
 
 def director_device_wait(c, task, version):
@@ -209,7 +204,14 @@ def director_device_wait(c, task, version):
     if not missing:
         return failure + review
     try:
-        _attach_build_targets(c, [row], {task["id"]: version})
+        import delivery_console
+        refs = delivery_console.references(c.REPO_ROOT, task, version=version)
+        row.update(branch=refs["branch"], included=None)
+        if refs["commit"] and refs["head"]:
+            # Revalidate the exact observed pair through the director's Git runner.
+            result = c.run_command(["git", "merge-base", "--is-ancestor", refs["commit"], refs["head"]], c.REPO_ROOT)
+            if result.returncode in (0, 1):
+                row["included"] = result.returncode == 0
     except (OSError, subprocess.SubprocessError):
         row.update(branch="", included=None)
     platforms = "、".join(labels[platform] for platform in missing)

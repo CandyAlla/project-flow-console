@@ -33,6 +33,7 @@ class ContinuationRaceTests(unittest.TestCase):
                 c = types.SimpleNamespace(
                     get_task_copy=lambda _: copy.deepcopy(task), mutate_task=mutate,
                     hold_stalled_review=lambda _: False,
+                    hold_delivery_recovery=mock.Mock(return_value=False),
                     automatic_recovery_authorized=lambda t, **_: t["execution"]["automaticRecovery"]["enabled"],
                     automatic_rule_review_recovery_eligible=lambda *_, **__: False,
                     automatic_recovery_eligible=lambda *_, **__: True,
@@ -40,6 +41,7 @@ class ContinuationRaceTests(unittest.TestCase):
                     prepare_direct_check_recovery=scope_check,
                     recheck_execution_blockers=recheck)
                 continuation.run(c, "fixture")
+                c.hold_delivery_recovery.assert_called_once_with("fixture", "old")
                 recheck.assert_not_called()
                 state = task["execution"]["automaticRecovery"]
                 self.assertEqual(state["checks"], 0)

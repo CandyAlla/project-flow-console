@@ -261,6 +261,18 @@
     .hub-inbox article { display: grid; grid-template-columns: minmax(0,1fr) auto; padding: 14px 18px; gap: 12px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
     .hub-inbox strong { display: block; margin: .3rem 0; }
     .hub-inbox p { margin: .25rem 0; }
+    .delivery-status { display: grid; gap: 8px; margin: 10px 0; padding: 13px 15px; background: var(--soft); border-radius: 8px; line-height: 1.55; overflow-wrap: anywhere; }
+    .delivery-status.compact { margin: 4px 0 8px; gap: 3px; padding: 0; background: none; font-size: .9rem; }
+    .delivery-progress { color: var(--accent-strong); font-weight: 670; }
+    [data-delivery-category="exception"] .delivery-progress { color: var(--danger); }
+    [data-delivery-category="external"] .delivery-progress { color: var(--warning); }
+    .delivery-status .delivery-risk, .handoff-review .delivery-risk { color: var(--warning); font-size: .83rem; }
+    .delivery-risk ul { margin: 3px 0; padding-left: 18px; }
+    .handoff-review, .handoff-paths, .hub-list-item { overflow-wrap: anywhere; }
+    .handoff-review button, #deliveryHandoffsBody button { white-space: normal; }
+    .handoff-paths { max-height: 260px; overflow-y: auto; font-size: .85rem; }
+    .handoff-paths summary { position: sticky; top: 0; background: var(--surface); }
+    .handoff-review .choice { margin: 12px 0; }
     .inbox-members button { white-space: normal; text-align: left; min-width: 0; }
     .hub-inbox a,.project-card-actions a { font-size: .84rem; font-weight: 650; color: var(--accent-strong); }
     @media (max-width: 700px) { .hub-inbox article { grid-template-columns: minmax(0,1fr); } }
@@ -430,7 +442,8 @@
     .task-card-meta, .task-card-state { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); font-size: .74rem; }
     .task-card-meta > span:first-child, .task-card-state > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .task-card-meta > span:last-child { flex: 0 0 auto; white-space: nowrap; }
-    .task-card-state strong { flex: 0 0 auto; white-space: nowrap; color: #465568; font-size: .75rem; }
+    .task-card-state strong { min-width: 0; overflow-wrap: anywhere; white-space: normal; color: #465568; font-size: .75rem; }
+    .task-card-next { display: block; font-size: .75rem; line-height: 1.45; white-space: normal; overflow-wrap: anywhere; color: var(--muted); }
     .task-card[data-state="running"] .task-card-state strong { color: var(--accent); }
     .task-card[data-state="queued"] .task-card-state strong { color: var(--warning); }
     .task-card[data-state="pendingTesting"] .task-card-state strong { color: var(--warning); }

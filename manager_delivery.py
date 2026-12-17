@@ -15,7 +15,7 @@ from pathlib import Path
 import device_case_platforms
 import task_rules
 import verification_results
-from task_manager import Manager, ManagerError, _json, _now, _project, _text, enabled, manager_root
+from task_manager import Manager, ManagerError, _json, _now, _project, _text, bound_task_versions, enabled, manager_root
 
 _TASK = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 
@@ -25,12 +25,11 @@ def _digest(value):
 
 
 @lru_cache(maxsize=2048)
-def _task_state(path, project, stamp):
-    """Cache only the fields used by the version table, never the full task."""
+def _task_state(path, stamp):
+    """Only cache the small persisted inputs. Worktree tips can change independently."""
     from delivery_console import read_task
+    from delivery_status import snapshot
     task = read_task(path)
-    if task.get("projectId", project) != project:
-        raise ValueError("任务不属于此项目。")
     plan = task.get("plan") or {}
     execution = task.get("execution") or {}
     discussion = (task.get("discussion") or {}).get("result") or {}
@@ -38,30 +37,77 @@ def _task_state(path, project, stamp):
     def first(items):
         return [str(items[0])[:500]] if isinstance(items, list) and items else []
 
-    return {**{key: task.get(key) for key in ("id", "stage", "title", "archivedAt", "updatedAt", "activeJob", "jobState")},
-            "execution": {"status": execution.get("status"), "phase": execution.get("phase"),
-                          "error": str(execution.get("error") or "")[:500],
-                          "result": {"summary": str((execution.get("result") or {}).get("summary") or "")[:500]}},
-            "plan": {"approved": plan.get("approved"), "blockingIssues": first(plan.get("blockingIssues"))},
-            "discussion": {"result": {"blocking_issues": first(discussion.get("blocking_issues"))}},
-            "bugfix": {"status": (task.get("bugfix") or {}).get("status")},
-            "git": {"committed": (task.get("git") or {}).get("committed")},
-            "verification": {"approved": (task.get("verification") or {}).get("approved")}}
+    return snapshot(task), {
+        **{key: task.get(key) for key in ("id", "stage", "title", "archivedAt", "updatedAt", "activeJob", "jobState",
+                                         "acceptanceMode", "acceptancePlatforms")},
+        "execution": {"status": execution.get("status"), "phase": execution.get("phase"),
+                      "error": str(execution.get("error") or "")[:500],
+                      "result": {"summary": str((execution.get("result") or {}).get("summary") or "")[:500]}},
+        "plan": {"approved": plan.get("approved"), "blockingIssues": first(plan.get("blockingIssues"))},
+        "discussion": {"result": {"blocking_issues": first(discussion.get("blocking_issues"))}},
+        "bugfix": {"status": (task.get("bugfix") or {}).get("status")},
+        "git": {"committed": (task.get("git") or {}).get("committed")},
+        "verification": {"approved": (task.get("verification") or {}).get("approved")},
+    }
 
 
-def task_states(runtime, project):
+def upstream(runtime_base, project, task_id, version="", *, repo_root=None):
+    """Supply reviewed predecessor heads as display hints. Admission rechecks the full gate."""
+    from delivery_console import read_task, task_path
+    from delivery_status import for_task
+    from director_execution import overlap_commit
+    from director_store import bound_predecessors
+    matches = []
+    for key, original in bound_predecessors(manager_root(runtime_base), project, task_id, version):
+        try:
+            previous = read_task(task_path(runtime_base, project, key))
+            current = overlap_commit(previous)
+            if current and not for_task(previous, repo_root, version)["hold"]:
+                matches.append((original, current))
+        except (OSError, ValueError, AttributeError, IndexError, KeyError, TypeError):
+            continue
+    return matches
+
+
+def _observe(runtime, project, key, repo_root, version):
+    from delivery_console import task_path
+    from delivery_status import present
+    path = task_path(runtime, project, key)
+    stat = path.stat()
+    facts, row = _task_state(path, (stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns))
+    return {**row, "deliveryStatus": present(facts, repo_root, version, context=(runtime, project))}
+
+
+def task_states(runtime, project, repo_root=""):
     """The manager is an observer. No project worker or follow-up job is started."""
-    from delivery_console import project_dir, task_path
+    from delivery_console import project_dir
+    versions = bound_task_versions(runtime, project)
     rows, errors = [], []
     for path in sorted((project_dir(runtime, project) / "tasks").glob("*/task.json")):
         key = path.parent.name
         try:
-            path = task_path(runtime, project, key)
-            stat = path.stat()
-            rows.append(_task_state(path, project, (stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)))
+            rows.append(_observe(runtime, project, key, repo_root, versions.get(key, "")))
         except (OSError, ValueError, AttributeError, IndexError, KeyError, TypeError):
             errors.append(key)
     return {"ok": True, "projectId": project, "tasks": rows, "unreadable": errors}
+
+
+def attach_director_delivery(runtime, state, repo_root):
+    """Overlay current evidence on a queue snapshot. Never write it back or acquire a lease."""
+    for item in state["items"]:
+        if not item.get("selected") or not item.get("taskId"):
+            continue
+        try:
+            task = _observe(runtime, state["projectId"], item["taskId"], repo_root, state["version"])
+        except (OSError, ValueError, AttributeError, IndexError, KeyError, TypeError):
+            item["deliveryError"] = "执行任务暂不可读，请核对关联及任务记录。"
+            continue
+        item["deliveryStatus"] = task["deliveryStatus"]
+        if item["deliveryStatus"]["hold"] and item["status"] in {"waiting", "queued"}:
+            # Keep the original dependency visible as a scheduling condition.
+            item["queueReason"] = item["reason"]
+            item["reason"] = item["deliveryStatus"]["next"]
+            item["analysisRunId"] = ""
 
 
 def _task(base, project, key):

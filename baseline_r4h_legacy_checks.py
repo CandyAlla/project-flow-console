@@ -13,7 +13,6 @@ import baseline_log_checks as logs
 import baseline_skill_checks
 from blocker_recovery import latest_user_inputs, validate_recheck_result
 import check_specs
-import device_acceptance
 import reviewed_check_inputs as reviewed
 import save_upgrade_checks
 import task_rules
@@ -95,6 +94,8 @@ _DELIVERY_SUFFIX = re.compile(
 def _scope_only_note(task, note):
     suffix = _DELIVERY_SUFFIX.search(note)
     if suffix:
+        # Device acceptance imports the review gate, which loads this check registry.
+        import device_acceptance
         subject = suffix["subject"]
         if subject and subject != "本任务" and subject not in re.findall(r"[A-Za-z][A-Za-z0-9_-]*", task.get("title", "")):
             return False

@@ -190,7 +190,8 @@ def run(c, task_id: str) -> None:
         state = execution.get("automaticRecovery") or {}
         if (state.get("generation") != generation
                 or not c.automatic_recovery_authorized(task, active=True)
-                or execution.get("status") == "complete"):
+                or execution.get("status") == "complete"
+                or c.hold_delivery_recovery(task_id, generation)):
             return
         if hold_no_progress(c, task_id, generation) or c.hold_stalled_review(task_id):
             return
@@ -301,7 +302,8 @@ def run(c, task_id: str) -> None:
                 return
         task = c.get_task_copy(task_id)
         if ((task["execution"].get("automaticRecovery") or {}).get("generation") != generation
-                or not c.automatic_recovery_authorized(task, active=True)):
+                or not c.automatic_recovery_authorized(task, active=True)
+                or c.hold_delivery_recovery(task_id, generation)):
             return
         execution = task["execution"]
         if not direct and director_check_recovery.wait_for_required_review(c, task, generation):
@@ -334,6 +336,8 @@ def run(c, task_id: str) -> None:
 
 
 def resume(c, task_id: str, generation: str) -> None:
+    if c.hold_delivery_recovery(task_id, generation):
+        return
     with c.mutate_task(task_id) as task:
         state = task["execution"].get("automaticRecovery") or {}
         if (state.get("generation") != generation or state.get("status") != "continuation_scheduled"
@@ -377,7 +381,7 @@ def poll(c) -> None:
                       if (task.get("execution", {}).get("automaticRecovery") or {}).get("status") == "continuation_scheduled"]
     for task_id, generation in candidates:
         try:
-            if c.hold_idle_task_token_budget(task_id):
+            if c.hold_idle_task_token_budget(task_id) or c.hold_delivery_recovery(task_id):
                 continue
             with c.LOCK:
                 task = c.TASKS.get(task_id) or {}

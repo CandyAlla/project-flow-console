@@ -43,6 +43,7 @@
   function next(t) {
     const c = t.candidate;
     if (t.archivedAt) return "归档记录，只读";
+    if (t.deliveryStatus?.next) return t.deliveryStatus.next;
     if (t.workflowMode === "analysis") return "只分析，查看原结论";
     if (t.queueState === "running" || t.queueState === "queued") return "等待当前任务";
     if (t.release.platforms.some(p => p.device.failures?.length)) return "开发核对失败与返修";
@@ -50,6 +51,27 @@
     if (c.commit && !c.registered) return "开发核对成果归属与补审";
     if (!t.approved && t.acceptanceMode !== "device_after_commit") return "验收人确认必测项";
     return c.issues[0] || t.release.platforms.flatMap(p => p.issues)[0] || "查阅交付记录";
+  }
+  function statusDetail(t, compact = false) {
+    const status = t.deliveryStatus;
+    if (!status || t.archivedAt) return `<span class="warn">${esc(next(t))}</span>`;
+    const gate = status.preflight;
+    const blockers = gate?.blockers || [];
+    const risks = (status.risks || []).filter(r => !blockers.includes(r) && (compact || !t.candidate.issues.includes(r)));
+    const ready = gate?.ready;
+    const label = ready === false ? "验收前有阻塞" : blockers.length ? "验收条件待核实"
+      : ready === true ? "预检未发现阻塞，启动时仍会复核" : "";
+    const warning = (title, items) => {
+      if (!title) return "";
+      if (!items.length) return `<small>${esc(title)}</small>`;
+      return compact ? `<details><summary class="warn">${esc(title)} · ${items.length} 项</summary>${list(items)}</details>`
+        : `<div class="warn"><strong>${esc(title)}</strong>${list(items)}</div>`;
+    };
+    return `<div class="delivery-facts">
+      <strong>${esc(status.progress)}</strong>
+      <div>${status.owner ? `${esc(status.owner)} · ` : ""}${esc(next(t))}</div>
+      ${warning(label, blockers)}${risks.length ? warning("需留意", risks) : ""}
+    </div>`;
   }
   function packList(tasks) {
     const packs = new Map();
@@ -66,8 +88,8 @@
     return `<section class="panel"><h2>出包与验收安排</h2><p class="sub">按版本、平台、分支、候选提交与产物分组。预约与原审批仍在任务的“审批与出包”。</p>
       <div class="packs">${[...packs.values()].map(({p,c,items}) => `<div class="pack">
         <h3>${platform(p.platform)} · ${esc(c.version || "版本待核")} · ${short(c.head)}</h3>
-        <small>${esc(c.branch || "出包分支未知")} · ${esc(p.build?.buildId || "出包负责人待补回执")}</small>
-        ${items.map(t => `<a href="${href({task:t.id})}">${esc(t.title)}</a><small>${esc(t.candidate.included === true ? next(t) : "先核对缺少的任务提交")}${t.buildWindowAt ? " · " + pretty(t.buildWindowAt) : ""}</small>`).join("")}
+        <small>${esc(c.branch || "出包分支未知")} · ${esc(p.build?.buildId || "尚无构建回执")}</small>
+        ${items.map(t => `<a href="${href({task:t.id})}">${esc(t.title)}</a><small>${t.deliveryStatus?.preflight?.ready === false ? "验收前有阻塞 · " : ""}${esc(t.deliveryStatus || t.candidate.included === true ? next(t) : "先核对缺少的任务提交")}${t.buildWindowAt ? " · " + pretty(t.buildWindowAt) : ""}</small>`).join("")}
       </div>`).join("")}</div></section>`;
   }
   function referrals(rows) {
@@ -98,16 +120,16 @@
   function renderBoard(data) {
     const {tasks,requirements} = data;
     const unbound = requirements.filter(r => !r.taskId && r.sharedDelivery?.status !== "confirmed");
-    const overview = stats([["清单任务", tasks.length],["发现成果待登记",tasks.filter(t => !t.committed && t.candidate.commit).length],
+    const overview = stats([["清单任务", tasks.length],["发现成果待登记",tasks.filter(t => t.deliveryStatus ? t.deliveryStatus.action === "reconcile" : !t.committed && t.candidate.commit).length],
       ["原任务未批准验收",tasks.filter(t => !t.approved && t.workflowMode !== "analysis").length],
       ["后续路径重叠",tasks.filter(t => t.candidate.overlap.length).length]]);
     const body = tasks.map(t => {
       const c = t.candidate, req = requirements.find(r => r.taskId === t.id);
       return `<article class="row"><div><strong>${esc(t.title || t.id)}</strong>
         <small>${esc([t.version || "独立任务",req?.owner,pretty(t.updatedAt)].filter(Boolean).join(" · "))}</small></div>
-        <div>${short(c.commit)}<small>${c.registered ? "已登记" : "未登记"} · ${history(c)}</small></div>
+        <div>${short(c.commit)}<small>${t.deliveryStatus?.action === "upstream" ? "前置提交" : c.registered ? "已登记" : "未登记"} · ${history(c)}</small></div>
         <div>${esc(approvals(t))}<small>${c.overlap.length ? "重叠 " + c.overlap.length + " 个路径" : esc(c.branch || "目标待核对")}</small></div>
-        <div class="warn">${esc(next(t))}</div><a href="${href({task:t.id})}">查看依据 →</a></article>`;
+        <div>${statusDetail(t,true)}</div><a href="${href({task:t.id})}">查看依据 →</a></article>`;
     }).join("");
     $("content").innerHTML = overview + referrals(data.intakes) +
       `<section class="panel"><div class="bar"><h2>任务与交付缺口</h2><a href="${href({archived:archived ? "0":"1"})}">${version ? (archived ? "收起独立归档" : "含独立归档任务") : (archived ? "只看活跃任务" : "含归档任务")}</a></div>
@@ -124,11 +146,13 @@
     const c = item.candidate, branch = c.branch, view = item.release;
     const readonly = item.archivedAt || item.workflowMode === "analysis" || ["queued","running"].includes(item.queueState);
     $("title").textContent = item.title || item.id;
-    $("content").innerHTML = `<div class="bar"><a href="${href({})}">← 版本清单</a><a href="${original(task)}">在原任务核对、补审与验收 →</a></div>
-      <section class="panel"><div class="bar"><div><h2>${esc(next(item))}</h2><p class="sub">${esc(approvals(item))} · ${item.approved ? "原任务已批准" : "原任务未批准"} · ${item.acceptanceMode === "device_after_commit" ? "提交后设备验收" : "提交前人工验收"}</p></div>
+    $("content").innerHTML = `<div class="bar"><a href="${href({})}">← 版本清单</a><a href="${original(task)}">查看原任务 →</a></div>
+      <section class="panel"><div class="bar"><div><h2>${item.deliveryStatus ? "当前交付进度" : esc(next(item))}</h2><p class="sub">${esc(approvals(item))} · ${item.approved ? "原任务已批准" : "原任务未批准"} · ${item.acceptanceMode === "device_after_commit" ? "提交后设备验收" : "提交前人工验收"}</p></div>
       <span class="pill">${esc(item.version || "独立任务")}</span></div>
+      ${item.deliveryStatus ? statusDetail(item) : ""}
+      ${!readonly && ["reconcile","preflight"].includes(item.deliveryStatus?.action) ? `<a class="review-link" href="${original(task)}">到原任务核对提交范围与补审条件 →</a>` : ""}
       <form class="tools" id="branchForm"><label>本地出包分支 <input name="branch" value="${esc(branch)}" required maxlength="255"></label><button>只读比对</button></form>
-      ${facts([["任务基线",c.base],["任务分支最新提交",c.taskHead], [c.registered ? "原任务登记" : "发现的候选，未登记",c.recordedCommit || c.commit],["出包候选 · " + history(c),c.head]])}
+      ${facts([["任务基线",c.base],["任务分支最新提交",c.taskHead], [item.deliveryStatus?.action === "upstream" ? "前置提交" : c.registered ? "原任务登记" : "发现的候选，未登记",c.recordedCommit || c.commit],["出包候选 · " + history(c),c.head]])}
       <p class="sub">证据按本次比对的分支与提交记录。清单默认使用原出包设置，切换分支后可在历史中核对旧记录。</p>
       <p>独立审查记录 · ${esc(({pass:"曾通过，按原任务核对受审范围",skipped:"跳过",needs_fix:"需返修"})[c.review] || "待核对")}</p>
       <div class="warn">${list(c.issues)}</div>

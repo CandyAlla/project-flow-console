@@ -49,8 +49,10 @@ def _analysis_profile(root, profile, version):
     return profile
 
 
-def _director_snapshot(root: Path, state: dict) -> dict:
+def _director_snapshot(root: Path, state: dict, repo_root: str) -> dict:
+    from manager_delivery import attach_director_delivery
     from task_manager_analysis import director_progress
+    attach_director_delivery(root.parent.parent, state, repo_root)
     return {**state, "analysisProgress": director_progress(root, state)}
 
 
@@ -139,7 +141,8 @@ def handle(
                 raise ManagerError("请选择一个项目。")
             if path.endswith("/tasks"):
                 from manager_delivery import task_states
-                handler.send_json(task_states(runtime_base, valid_project(values[0])))
+                project_id = valid_project(values[0])
+                handler.send_json(task_states(runtime_base, project_id, project_configs[project_id].get("repoRoot", "")))
             else:
                 handler.send_json(Manager(root).state(valid_project(values[0])))
             return
@@ -160,7 +163,7 @@ def handle(
                 raise ManagerError("请选择一个项目和版本。")
             project_id = valid_project(query["projectId"][0])
             state = DirectorStore(root).state(project_id, query["version"][0])
-            handler.send_json(_director_snapshot(root, state))
+            handler.send_json(_director_snapshot(root, state, project_configs[project_id].get("repoRoot", "")))
             return
         if method == "GET" and path == API_PREFIX + "director/resolutions":
             from director_store import DirectorStore
@@ -228,7 +231,7 @@ def handle(
                     raise ManagerError("负责人应为文本。")
                 result = store.configure(project_id, version, enabled=payload.get("enabled"),
                                          auto_enroll=payload.get("autoEnroll"), owner=payload.get("owner"))
-            handler.send_json(_director_snapshot(root, result))
+            handler.send_json(_director_snapshot(root, result, project_configs[project_id].get("repoRoot", "")))
             return
         if path == API_PREFIX + "director/resolve":
             from director_store import DirectorStore

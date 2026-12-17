@@ -553,6 +553,11 @@ class VersionDispatchTests(TestCase):
         self.store.release_dependency(self.project, self.version, self.b, self.a, task_id, commit)
         self.store = DirectorStore(self.store.manager.root)
 
+        # The real handoff revalidates the implementation, including the
+        # post-commit case list. A scoped release cannot waive that gate.
+        self.assertFalse(self.tick()[self.b]["started"])
+        predecessor["execution"]["result"] = {"manual_cases": [{"title": "设备用例", "required": True}]}
+
         for value in [{"committed": False}, {"commitId": "f" * 40}]:
             with self.subTest(changed=value), patch.dict(predecessor["git"], value):
                 self.assertFalse(self.tick()[self.b]["started"])

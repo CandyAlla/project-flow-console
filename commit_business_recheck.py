@@ -5,6 +5,7 @@ pass or review is rebound to a new revision, and this workflow never grants acce
 """
 from __future__ import annotations
 
+from contextlib import nullcontext
 import copy
 import hashlib
 import json
@@ -18,6 +19,8 @@ import commit_merge_context
 import commit_repair_scope
 import evidence_reuse
 import external_chain_review
+import handoff_review
+import review_evidence_dispatch
 import task_rules
 import verification_results
 
@@ -97,6 +100,12 @@ def matched_signature(task):
     expected_signature = record.get("registeredSignature") if registered else record.get("resultSignature")
     observed = signature(task)
     device = record.get("deviceAcceptanceTransition") or {}
+    manual = record.get("manualAcceptanceTransition") or {}
+    if (record.get("mode") == "handoff" and manual and expected_signature
+            and task.get("stage") in {"bugfix", "knowledge"} and (task.get("verification") or {}).get("approved")
+            and (task.get("git") or {}).get("committed") and manual.get("commitId") == task["git"].get("commitId")
+            and manual.get("origin") == expected_signature and manual.get("signature") == signature({**task, "stage": "bugfix"})):
+        return expected_signature
     # Moving from the accepted delivery to knowledge capture changes no review input.
     if (task.get("stage") == "knowledge" and (task.get("verification") or {}).get("approved")
             and (task.get("verification") or {}).get("source") == "device_acceptance"):
@@ -116,7 +125,10 @@ def current(c, task):
         return False
     registered = registered_chain(task, record)
     try:
-        if record.get("externalChain"):
+        if record.get("mode") == "handoff":
+            if not handoff_review.registered(c, task, record):
+                return False
+        elif record.get("externalChain"):
             if external_chain_review.inspect(c, task, record["externalOrigin"], registered=registered) != record["externalChain"]:
                 return False
             external_chain_review.validate_review(c, task, record)
@@ -190,7 +202,7 @@ def _targets(task):
             if item.get("phase") == "implementation" and item.get("required") is True]
 
 
-def _allowed(c, task, *, running=False, working=False):
+def _allowed(c, task, *, running=False, working=False, handoff=None):
     c.ensure_task_open(task)
     # A confirmed task can receive later commits before manual acceptance.
     # Refresh its read-only evidence without reopening implementation, changing
@@ -200,13 +212,15 @@ def _allowed(c, task, *, running=False, working=False):
                         and (task.get("git") or {}).get("committed") is True
                         and bool((task.get("git") or {}).get("commitId"))
                         and (task.get("bugfix") or {}).get("status") not in {"running", "review"})
-    if not committed_review:
+    if handoff:
+        handoff_review.require_scope(c, task, handoff, running=running)
+    elif not committed_review:
         c.ensure_flow_action_allowed(task, "commit/confirm-manual")
     if task.get("archivedAt") or task.get("activeJob") not in ({None, JOB} if running else {None}):
         raise c.WorkflowError("任务正在执行或已归档，不能启动业务复核。")
     if c.checkout_execution_owner(task):
         raise c.WorkflowError("同一个 Worktree 正在执行或操作 Git，请等待完成后再核实。")
-    if (task.get("execution") or {}).get("status") != "complete":
+    if not handoff and (task.get("execution") or {}).get("status") != "complete":
         raise c.WorkflowError("请先完成实施，再核实当前提交的业务检查与 Review。")
     c.require_plan_unblocked(task)
     errors = task_rules.validate_binding(task)
@@ -214,19 +228,23 @@ def _allowed(c, task, *, running=False, working=False):
         raise c.WorkflowError("当前任务缺少已确认的业务检查规则，不能启动提交阶段业务复核。")
     root = Path(task["worktree"]["path"])
     status = c.git_status(root)
-    if status["entries"] and not working:
+    if (status["entries"] and not working and not (
+            handoff and handoff.get("retainedPlan")
+            and handoff["retainedPlan"] == handoff_review.retained_plan(task, root.resolve(), status["entries"]))):
         raise c.WorkflowError("当前 Worktree 仍有未提交改动，请先处理后再核实已提交版本。")
     if c.unfinished_git_operation(root):
         raise c.WorkflowError("存在未完成的 Git 操作，不能核实已提交版本。")
     return status
 
 
-def start(c, task_id, payload, *, working=False):
+def start(c, task_id, payload, *, working=False, handoff=None):
     # Queue registration and the receipt are one task-lock operation. Nothing
     # touches Git; launch_job reserves this checkout against other workers.
     with c.LOCK:
-        task = c.get_task_copy(task_id)
-        status = _allowed(c, task, working=working)
+        task = c.get_task_state_copy(task_id) if handoff else c.get_task_copy(task_id)
+        if handoff and payload.get("preview") != handoff_review._preview_id(task, handoff):
+            raise c.WorkflowError("已有新的补审记录，请刷新后重新确认。")
+        status = _allowed(c, task, working=working, handoff=handoff)
         if (status["digest"] != str(payload.get("digest") or "")
                 or payload.get("head") and status["head"] != payload["head"]):
             raise c.WorkflowError("Git 状态已变化，请刷新后重新核实业务检查。")
@@ -260,6 +278,11 @@ def start(c, task_id, payload, *, working=False):
             record["provenanceSource"] = provenance
         if external_origin:
             record.update(externalChain=chain, externalOrigin=external_origin)
+        if handoff:
+            previous = (task["execution"].get("lastCodexRun") or {})
+            record.update(mode="handoff", externalChain=handoff,
+                          priorTransport={k: previous.get(k) for k in ("runId", "threadId")},
+                          summary="已确认已有提交范围，等待只读检查与独立补审。")
         if working:
             record.update({"mode": "working_tree", "repairScope": repair,
                            "summary": "等待检查所选工作区修复；通过后才能 Stage/Commit，未执行 Git 写入。"})
@@ -285,6 +308,11 @@ def start(c, task_id, payload, *, working=False):
             if finding not in findings:
                 findings.append(finding)
         record["previousReviewFindings"] = [] if previous_record.get("status") == "complete" else copy.deepcopy(findings)
+        if handoff:
+            execution = task["execution"]
+            for finding in (execution.get("review") or execution.get("previousReview") or {}).get("findings") or []:
+                if finding not in record["previousReviewFindings"]:
+                    record["previousReviewFindings"].append(copy.deepcopy(finding))
         with c.mutate_task(task_id) as live:
             previous = state(live)
             if previous:
@@ -305,8 +333,15 @@ def _guard(c, task_id, run_id):
     if (record.get("runId") != run_id or record.get("status") not in ACTIVE
             or task_id in c.CANCEL_REQUESTED or c.SERVER_SHUTTING_DOWN.is_set()):
         raise c.WorkflowError("业务复核已停止或被替换，未采用本轮报告。")
-    _allowed(c, task, running=True, working=record.get("mode") == "working_tree")
-    if record.get("externalChain") and external_chain_review.inspect(c, task, record["externalOrigin"]) != record["externalChain"]:
+    handoff = record.get("mode") == "handoff"
+    if handoff:
+        task = c.get_task_state_copy(task_id)
+        record = state(task)
+        if record.get("runId") != run_id or record.get("status") not in ACTIVE:
+            raise c.WorkflowError("本次补审已停止或被替换。")
+    _allowed(c, task, running=True, working=record.get("mode") == "working_tree",
+             handoff=record["externalChain"] if handoff else None)
+    if not handoff and record.get("externalChain") and external_chain_review.inspect(c, task, record["externalOrigin"]) != record["externalChain"]:
         raise c.WorkflowError("外部提交链或审查依据已变化，未采用补审结果。")
     if record.get("mode") == "working_tree":
         commit_repair_scope.validate(c, task, record["repairScope"])
@@ -396,6 +431,13 @@ verification 仅输出下表实施必需项；acceptance 项已在原任务保�
 result 使用简短结论，evidence 保留可追溯的源码位置、实际命令结果和边界；不要重复粘贴 Plan 或历史报告长段落。
 保留原需求规定的多平台、边界、异常路径。{'必须检查当前文件和所选路径的 git diff HEAD，不能用 git show HEAD 代替尚未提交的修复。' if working else '已有提交内容需读取 git show HEAD:<path> / 当前文件，不能把空 git diff 当作检查通过。'}
 输出只包含 summary、rule_contract_digest、verification，使用给定 Schema。"""
+    if state(task).get("mode") == "handoff":
+        packet = state(task)["externalChain"]
+        prompt += ("\n逐项核实当前提交的完整实现，所有检查需给出真实调用的完整命令，不能用旧结论代替。"
+                   "独立审查项由下一轮审查员单独核实，不能替它登记结果。"
+                   "核对以下提交及原阻塞，如仍未解决须在对应检查中报告。\n" +
+                   json.dumps({"base": packet["base"], "commits": [row["sha"] for row in packet["commits"]],
+                               "blockers": packet["handoffBlockers"]}, ensure_ascii=False))
     command = [c.CODEX_BIN, "exec", "--json", "--sandbox", "read-only", "-C", str(root),
                "--output-schema", str(schema_path), "-o", str(output), prompt]
     return c.run_codex_structured(task["id"], "execution", command, root, output, "commitBusinessChecks",
@@ -439,9 +481,11 @@ def run(c, task_id, run_id):
         with c.mutate_task(task_id) as live:
             state(live).update({"status": "running", "phase": "checks", "summary": f"正在只读核实{target}的业务检查。"})
             c.add_event(live, f"开始{target}的业务复核；先核对已有检查和 Review 凭证，再补缺失或失效项。", "info")
-        reused, pending = evidence_reuse.select_checks(c, task, _targets(task), state(task)["basis"])
+        handoff = state(task).get("mode") == "handoff"
+        reused, pending = (([], handoff_review.local_targets(task)) if handoff else
+                           evidence_reuse.select_checks(c, task, _targets(task), state(task)["basis"]))
         fresh_payload = (_checks(c, task, targets=pending) if pending else {
-            "summary": "全部必需实施检查的原执行证据仍有效，本轮未重复执行。",
+            "summary": "本次必需检查均由独立审查员执行。" if handoff else "全部必需实施检查的原执行证据仍有效，本轮未重复执行。",
             "rule_contract_digest": task_rules.current_digest(task), "verification": []})
         fresh_updates = _check_output(c, task, fresh_payload, targets=pending)
         payload = copy.deepcopy(fresh_payload)
@@ -451,7 +495,7 @@ def run(c, task_id, run_id):
                 state(live)["checksReport"] = copy.deepcopy(payload)
                 state(live)["reusedChecks"] = copy.deepcopy(reused)
         task = _guard(c, task_id, run_id)
-        updates = _check_output(c, task, payload)
+        updates = _check_output(c, task, payload, targets=pending if handoff else None)
         record = state(task)
         result = copy.deepcopy(task["execution"].get("result") or {})
         context = copy.deepcopy(record["basis"])
@@ -475,6 +519,12 @@ def run(c, task_id, run_id):
         # Keep skipped results blocking even if merge retains a prior passed
         # row; source checks that were not performed cannot renew its evidence.
         blocked = _observe_maintenance(c, candidate)
+        if handoff:
+            # Wait for the independent reviewer only for exact obligations
+            # assigned to this run. Re-evaluate every blocker before adoption.
+            review_checks = record["externalChain"]["reviewChecks"]
+            assigned = {(row["check_id"], row["scope"]) for row in review_checks}
+            blocked = [row for row in blocked if (row.get("check_id"), row.get("scope")) not in assigned]
         if blocked or any(item["status"] != "passed" for item in updates):
             with c.mutate_task(task_id) as live:
                 _guard(c, task_id, run_id)
@@ -484,6 +534,8 @@ def run(c, task_id, run_id):
             return
         review_paths = (record["repairScope"]["paths"] if working else
                         task["execution"].get("taskChangedFiles") or result.get("changed_files") or [])
+        if handoff:
+            handoff_review.require_checks(c, task)
         if record.get("externalChain"):
             chain = record["externalChain"]
             prior = {finding.get("file") for finding in record.get("previousReviewFindings") or []}
@@ -496,11 +548,13 @@ def run(c, task_id, run_id):
                        f"{target}的业务检查已完成，开始新的独立 Review。")
             state(live).update({"phase": "review", "summary": summary})
             c.add_event(live, summary + "尚未确认提交或人工验收。", "info")
-        review = copy.deepcopy(cached_review["review"]) if cached_review else c.run_review(task_id, changed_files=sorted(review_paths),
-                              committed_head="" if working else record["head"], verification_result=result,
-                              working_tree_recheck=record.get("repairScope") if working else None,
-                              merge_context=record.get("mergeContext"),
-                              prior_commit_findings=record.get("previousReviewFindings"))
+        with review_evidence_dispatch.review_scope(task_id, review_checks) if handoff else nullcontext():
+            review = copy.deepcopy(cached_review["review"]) if cached_review else c.run_review(
+                task_id, changed_files=sorted(review_paths),
+                committed_head="" if working else record["head"], verification_result=result,
+                working_tree_recheck=record.get("repairScope") if working else None,
+                merge_context=record.get("mergeContext"),
+                prior_commit_findings=record.get("previousReviewFindings"))
         with c.mutate_task(task_id) as live:
             if state(live).get("runId") == run_id:
                 state(live)["review"] = copy.deepcopy(review)
@@ -521,6 +575,9 @@ def run(c, task_id, run_id):
             return
         if record.get("externalChain"):
             external_chain_review.validate_review(c, task, state(task))
+        if handoff:
+            handoff_review.finish(c, task, result, run_id)
+            return
         # The final Review is part of the maintenance receipt signature too.
         # Re-observe fixed checks for the exact result/review being adopted.
         candidate["execution"]["review"] = copy.deepcopy(review)

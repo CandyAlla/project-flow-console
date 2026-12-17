@@ -38,6 +38,37 @@ def active_versions(root: Path, project: str | None = None) -> list[tuple[str, s
         return db.execute("SELECT project_id,version FROM director_settings WHERE enabled=1 AND project_id=? ORDER BY version", (project,)).fetchall()
 
 
+def bound_predecessors(root, project, task_id, version=""):
+    """Read existing overlap receipts without creating or upgrading a manager database."""
+    database = Path(root).resolve() / "manager.sqlite3"
+    if not task_id or not manager_enabled(root) or not database.is_file():
+        return []
+    try:
+        with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True, timeout=2)) as db:
+            db.row_factory = sqlite3.Row
+            db.execute("BEGIN")
+            bound = db.execute("""SELECT r.id, json_extract(r.data, '$.version') AS version
+                FROM bindings b JOIN requirements r ON r.id=b.requirement_id AND r.project_id=b.project_id
+                WHERE b.project_id=? AND b.task_id=?""", (project, task_id)).fetchone()
+            if not bound or not bound["version"] or version and version != bound["version"]:
+                return []
+            settings = DirectorStore._settings(db, project, bound["version"])
+            if not settings["enabled"]:
+                return []
+            active = {row["bound_task"]: row for row in DirectorStore._rows(db, project, bound["version"])
+                      if row["started"] and row["bound_task"] == row["reserved_task"] and row["manual"] != 0}
+            if task_id not in active:
+                return []
+            dependencies = json.loads(active[task_id]["prerequisites"] or "[]")
+            return [(row["taskId"], row["commitId"]) for row in dependencies
+                    if isinstance(row, dict) and row.get("taskId") in active and row["taskId"] != task_id
+                    and active[row["taskId"]]["status"] in {"waiting", "running", "completed"}
+                    and isinstance(row.get("commitId"), str)]
+    except (sqlite3.DatabaseError, TypeError, KeyError, ValueError):
+        # A missing or expired receipt can never explain an unexpected commit.
+        return []
+
+
 def published_task_decisions(root, project, task_id, *, known_managed=False):
     """Read applicable answers for a currently bound, selected task without initializing a manager."""
     database = Path(root).resolve() / "manager.sqlite3"

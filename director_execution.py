@@ -69,6 +69,54 @@ def _reviewed_implementation(task):
             and not any(issue.get("status") in {"open", "actionable"} for issue in result.get("issues") or []))
 
 
+def delivery_hold(c, task, version, prerequisites=()):
+    """Read the current handoff before admitting work. This must run outside the task lock."""
+    if (task.get("stage") not in {"execute", "commit", "verify", "bugfix"} or task.get("archivedAt")
+            or task.get("activeJob") or task.get("jobState") in {"queued", "running"}
+            or (task.get("manualCompletion") or {}).get("at") or director_plan.analysis_only(task)):
+        return None
+    import delivery_status
+    repo = getattr(c, "REPO_ROOT", None) or getattr(c, "PROJECT_PROFILE", {}).get("repoRoot")
+    try:
+        view = delivery_status.for_task(task, repo, version)
+        if view["action"] == "decision":
+            if (task.get(director_decision_revision.JOB) or {}).get("deliveryHold"):
+                return "waiting", director_decision_revision.DELIVERY_WAIT
+            # The amendment path can reset the execution record. A pause or
+            # newly discovered commit must survive even an intervening vote.
+            prior = {k: value for k, value in task.items() if k != "directorDecisionPending"}
+            observed = delivery_status.for_task(prior, repo, version)
+            if observed["action"] in {"pause", "reconcile", "inspect_commit"}:
+                return "waiting", observed["next"]
+        if view["action"] == "repair_device" and device_acceptance.unresolved_device_failures(task):
+            # Keep the per-platform failure and retest instructions in director_device_wait.
+            return None
+        if (view["action"] == "preflight" and (task.get("deviceAcceptance") or {}).get("status") == "waiting_implementation"
+                and device_acceptance.platform_runs_pass(task, device_acceptance.latest_runs(task),
+                                                         c.required_manual_case_indexes(task))):
+            # All target devices already passed. The existing _acceptance path
+            # revalidates the exact run binding and every implementation gate.
+            # It cannot start a device or release an unreviewed prerequisite.
+            root = Path(task["worktree"]["path"])
+            if c.command_ok(["git", "rev-parse", "HEAD"], root) == task["git"]["commitId"]:
+                return None
+        if view["action"] == "reconcile" and prerequisites and delivery_status.eligible_upstream(task):
+            # A predecessor may have been updated in an idle successor's
+            # checkout. Validate the original receipt and its current review
+            # before asking the shared reader to compare the actual Git trees.
+            upstream = [(row["commitId"], _overlap_revision(c, row, first_dispatch=False))
+                        for row in prerequisites if isinstance(row, dict) and row.get("taskId") and row.get("commitId")]
+            if upstream:
+                view = delivery_status.for_task(task, repo, version, upstream=upstream)
+    except c.WorkflowError as exc:
+        return "blocked", str(exc)[:1000] or "交付依据待复核。"
+    except (OSError, ValueError, AttributeError, TypeError, KeyError, subprocess.SubprocessError):
+        return "blocked", "交付依据暂不可读，核对原任务和提交后再继续。"
+    if not view["hold"] or view["action"] == "decision":
+        return None
+    return ("blocked" if view["category"] == "exception" else "waiting"), view["next"]
+
+
 def overlap_commit(task):
     """A reviewed implementation can be used while its own device verification is pending."""
     if ("directorDecisionPending" in task or task.get("stage") != "verify" or not device_acceptance.pending(task)
@@ -84,7 +132,9 @@ def overlap_commit(task):
     if (not repair_finished or not isinstance(commit, str) or not re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", commit)
             or not _reviewed_implementation(task) or task_rules.review_binding(task)):
         return ""
-    if device_acceptance.unresolved_device_failures(task):
+    if ((task.get("deviceAcceptance") or {}).get("status") in {
+            "error", "failed", "interrupted", "waiting_implementation", "waiting_decision"}
+            or device_acceptance.unresolved_device_failures(task)):
         return ""
     return commit
 
@@ -165,6 +215,9 @@ def _overlap_revision(c, receipt, *, first_dispatch):
     if device_acceptance.pending(previous):
         ready = overlap_commit(previous)
         if ready:
+            hold = delivery_hold(c, previous, "")
+            if hold:
+                raise c.WorkflowError("前置需求尚有交付条件待核对，暂不能使用该提交。")
             device_acceptance.require_implementation(c, previous, for_device=True)
         else:
             reason = device_acceptance.failure_handoff(device_acceptance.unresolved_device_failures(previous))
@@ -235,6 +288,8 @@ def _dispatch_base(c, version, prerequisites, successor_id, authorized, existing
             continue
         task_id = prerequisite
         previous = c.get_task_state_copy(task_id)
+        if delivery_hold(c, previous, version):
+            raise c.WorkflowError(f"前置需求「{previous['title']}」仍有交付依据待核对。")
         if not _acceptance(c, previous):
             raise c.WorkflowError(f"等待前置需求「{previous['title']}」完成独立审查和验收。")
         delivery = previous.get("git") or {}
@@ -644,7 +699,17 @@ def _step(c, task, authorized, *, version=""):
         c.ensure_flow_action_allowed(task, "execute")
         if c.checkout_execution_owner(task):
             return "waiting", "同一工作树已有其他执行任务，等待可用。"
-        _launch(c, task, authorized, "execution", lambda: c.execution_job(task_id, ""),
+        def start_implementation():
+            # A user can commit directly while this job waits for its slot.
+            # The normal queue guard verifies saved records, not local Git.
+            queued = c.get_task_state_copy(task_id)
+            worktree = queued["worktree"]
+            expected = (queued.get("execution") or {}).get("initialCheckHead") or worktree.get("preparedCommit")
+            if expected and c.validate_existing_worktree(worktree["path"], worktree["branch"])["head"] != expected:
+                raise c.WorkflowError("排队期间任务提交已变化，请先核对已有成果，未启动实施。")
+            c.execution_job(task_id, "")
+
+        _launch(c, task, authorized, "execution", start_implementation,
                 lambda: c.prepare_execution_request(task_id, False, flow_mode="standard"))
         return "running", "已派给执行 Agent，实施后自动独立审查和返工。"
     device_stage = stage == "commit" or (stage == "bugfix" and (task.get("bugfix") or {}).get("status") == "verify")
@@ -737,6 +802,11 @@ def advance(c, requirement, task_id, *, create=False, version, prerequisites=(),
             if dispatch_commit:
                 activity["admitted"] = False
             return activity
+        hold = delivery_hold(c, task, version, prerequisites)
+        if hold:
+            # Observing an existing result is not admission. Do not rewrite
+            # its base or create a prerequisite receipt before human review.
+            return {**_view(task_id, *hold), "admitted": False}
         worktree = task.get("worktree") or {}
         bound_commit = dispatch_commit or worktree.get("dispatchCommit", "")
         needs_base = (task.get("stage") in {"discuss", "plan", "worktree", "execute"}
