@@ -28,6 +28,28 @@ class OfficePageTests(unittest.TestCase):
         for private in ("/office/../server.py", "/office/office.html", "/docs/examples/animal-office.html"):
             self.assertFalse(delivery_http.handles(private))
 
+    def test_meeting_routes_require_local_token_and_project(self):
+        import office_meeting
+        for method, action in (("GET", "list"), ("GET", "snapshot"), ("GET", "get"),
+                               ("POST", "start"), ("POST", "question"), ("POST", "revise"), ("POST", "cancel")):
+            path = "/api/office/meeting/" + action
+            self.assertTrue(delivery_http.handles(path))
+            req = Mock(path=path + "?project=p")
+            req.token_allowed.return_value = False
+            delivery_http.handle(req, method, Path("unused"), lambda: self.fail("unauthorized read"), "token")
+            self.assertEqual(req.send_error_json.call_args.args[1], 403)
+            req.token_allowed.return_value = True
+            req.read_json.return_value = {"project": "p"}
+            with patch.object(office_meeting, "request", return_value={"result": "ok"}) as call:
+                project = {"id": "p", "repoRoot": "/tmp", "name": "P"}
+                delivery_http.handle(req, method, Path("unused"), lambda: ([project], []), "token")
+                call.assert_called_once_with(Path("unused"), project, method, action, {"project": "p"}, (None, 1))
+                req.send_json.assert_called_with({"ok": True, "result": "ok"})
+                call.reset_mock()
+                delivery_http.handle(req, method, Path("unused"), lambda: ([], []), "token")
+                call.assert_not_called()
+                self.assertEqual(req.send_error_json.call_args.args[1], 400)
+
     @unittest.skipUnless(shutil.which("node"), "Node.js required for browser logic")
     def test_project_changes_filter_the_last_snapshot_and_never_dispatch_work(self):
         script = """

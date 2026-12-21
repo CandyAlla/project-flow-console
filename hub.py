@@ -766,7 +766,8 @@ class HubHandler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         try:
             if delivery_http.handles(path):
-                delivery_http.handle(self, "POST", REGISTRY.runtime_base, REGISTRY.discover, HUB_TOKEN, hub=True)
+                delivery_http.handle(self, "POST", REGISTRY.runtime_base, REGISTRY.discover, HUB_TOKEN, hub=True,
+                                     slots=(WORKERS.runtime_root / "job-slots", WORKERS.global_concurrency))
                 return
             if path.startswith("/api/task-manager/"):
                 self.handle_task_manager("POST")
@@ -834,6 +835,9 @@ class HubHandler(BaseHTTPRequestHandler):
 
 
 def sleep_prevention_required(activity: sleep_activity.RuntimeActivity) -> bool:
+    meeting = sys.modules.get("office_meeting")
+    if meeting and meeting.active():
+        return True
     analysis = sys.modules.get("task_manager_analysis")
     if analysis is not None and any(analysis.active_counts(REGISTRY.runtime_base).values()):
         return True
@@ -880,6 +884,8 @@ def main() -> int:
         director_stop.set()
         SLEEP_GUARD.close()
         director.join()
+        if "office_meeting" in sys.modules:
+            sys.modules["office_meeting"].shutdown()
         analysis = sys.modules.get("task_manager_analysis")
         if analysis is not None:
             analysis.shutdown_all()

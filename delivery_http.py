@@ -20,7 +20,7 @@ _WRITE = threading.RLock()
 
 
 def handles(path):
-    return path in ASSETS or path.startswith("/api/delivery/") or path == "/api/hub/inbox"
+    return path in ASSETS or path.startswith(("/api/delivery/", "/api/office/meeting/")) or path == "/api/hub/inbox"
 
 
 def _field(data, name):
@@ -47,7 +47,7 @@ def _visible_release(runtime, release):
                           for p in release["platforms"]]}
 
 
-def handle(handler, method, runtime, projects, token, *, hub=False):
+def handle(handler, method, runtime, projects, token, *, hub=False, slots=(None, 1)):
     parsed = urlparse(handler.path)
     path = parsed.path
     if path in ASSETS and method == "GET":
@@ -85,7 +85,11 @@ def handle(handler, method, runtime, projects, token, *, hub=False):
             raise ValueError("未找到当前项目。")
         console.project_dir(runtime, key)
         repo = project["repoRoot"]
-        if method == "GET" and path == "/api/delivery/board":
+        if path.startswith("/api/office/meeting/"):
+            import office_meeting
+            action = path.removeprefix("/api/office/meeting/")
+            result = {"ok": True, **office_meeting.request(runtime, project, method, action, data, slots)}
+        elif method == "GET" and path == "/api/delivery/board":
             result = console.board(runtime, key, repo, _field(data, "version"),
                                    show_archived=data.get("archived") == "1")
         elif method == "GET" and path == "/api/delivery/detail":

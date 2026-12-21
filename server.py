@@ -2421,6 +2421,9 @@ def task_state(task: dict[str, Any]) -> str:
 
 
 def sleep_prevention_required(activity: sleep_activity.RuntimeActivity) -> bool:
+    meeting = sys.modules.get("office_meeting")
+    if meeting and meeting.active():
+        return True
     # Runtime-only work is not always represented in task.json. Avoid holding
     # the controller lock while reading analysis or director stores.
     with LOCK:
@@ -15160,7 +15163,7 @@ class WorkflowHandler(BaseHTTPRequestHandler):
         if delivery_http.handles(path):
             delivery_http.handle(self, "POST", RUNTIME_BASE, lambda: ([
                 {**PROJECT_PROFILE, "id": PROJECT_ID, "name": PROJECT_NAME, "repoRoot": str(REPO_ROOT)}
-            ], []), SESSION_TOKEN)
+            ], []), SESSION_TOKEN, slots=(GLOBAL_SLOT_DIR, GLOBAL_CONCURRENT_JOBS if GLOBAL_SLOT_DIR else MAX_CONCURRENT_JOBS))
             return
         try:
             if path.startswith("/api/task-manager/"):
@@ -15687,6 +15690,8 @@ def main() -> int:
             CANCEL_REQUESTED.update(ACTIVE_THREADS)
         SLEEP_GUARD.close()
         director.join(timeout=3)
+        if "office_meeting" in sys.modules:
+            sys.modules["office_meeting"].shutdown()
         analysis = sys.modules.get("task_manager_analysis")
         if analysis is not None:
             analysis.shutdown_all()
