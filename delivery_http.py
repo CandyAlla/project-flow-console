@@ -10,7 +10,10 @@ import release_evidence
 import task_manager
 
 ASSETS = {"/delivery": "delivery.html", "/delivery/": "delivery.html",
-          **{"/" + name: name for name in ("delivery.js", "delivery.css", "release-evidence.js", "release-evidence.css")}}
+          "/office": "office.html", "/office/": "office.html",
+          **{"/" + name: name for name in (
+              "delivery.js", "delivery.css", "release-evidence.js", "release-evidence.css",
+              "animal-office.js", "office-art.js", "office-state.js", "office-team.js", "office-page.js", "office.css")}}
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; "
        "img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
 _WRITE = threading.RLock()

@@ -686,6 +686,7 @@
 
   async function loadHubSection(section = hubSection, { notify = false, render = true } = {}) {
     if (!hubMode || section === "projects") return;
+    const officeRead = section === "tasks" && globalThis.AnimalOffice?.beginRead(hubView === "home");
     if (render) {
       hubDataLoading = true;
       renderHubWorkspace();
@@ -695,12 +696,16 @@
       if (section === "tasks") {
         if (hubInbox) hubInbox = result;
         hubTasks = result.tasks || [];
+        if (officeRead && officeRead() && hubView === "home") {
+          globalThis.AnimalOffice.update({hub:true, projects:hubProjects, rows:result.tasks, partial:!!result.errors?.length});
+        }
         observeTaskSummaryChanges(hubTasks, { notify, projectId: "hub" });
       }
       else hubKnowledge = result.candidates || [];
       hubErrors = result.errors || hubErrors;
     } catch (error) {
       if (section === "tasks" && hubInbox) hubInbox.stale = true;
+      if (officeRead && officeRead() && hubView === "home") globalThis.AnimalOffice.fail();
       showToast(error.message, true);
     } finally {
       if (render) {
@@ -712,6 +717,7 @@
 
   function showHubHome(section = "projects") {
     if (!hubMode) return;
+    if (hubView !== "home") globalThis.AnimalOffice?.loading({hub:true, projects:hubProjects});
     cancelTaskNavigation();
     captureVisibleFields();
     saveUi();
@@ -1208,6 +1214,7 @@
 
   function setServiceState(state, message) {
     serviceState = state;
+    if (state === "disconnected" || state === "stopped") globalThis.AnimalOffice?.fail();
     serviceBadgeEl.dataset.state = state;
     serviceBadgeEl.textContent = message;
     renderServiceControls();
@@ -1844,8 +1851,19 @@
   }
 
   async function refreshTaskSummaries({ notify = false, isCurrent = () => true } = {}) {
-    const result = await api("/api/tasks");
+    const officeRead = globalThis.AnimalOffice?.beginRead(hubView === "project");
+    let result;
+    try { result = await api("/api/tasks"); }
+    catch (error) {
+      if (officeRead?.() && isCurrent()) globalThis.AnimalOffice.fail();
+      throw error;
+    }
     if (!isCurrent()) return null;
+    if (officeRead?.() && hubView === "project") {
+      globalThis.AnimalOffice.update({hub:hubMode, projectId:hubMode ? currentProjectId : health?.project?.id,
+        projects:hubMode ? hubProjects : [health?.project].filter(Boolean), rows:result.tasks,
+        partial:!!result.unreadable?.length});
+    }
     taskSummaries = result.tasks || [];
     scheduler = result.scheduler || scheduler;
     renderServiceControls();
@@ -2346,6 +2364,7 @@
       hubView = "home";
       health = { ok: true, warnings: ["Project Hub 中还没有项目。"] };
       setServiceState("ready", "Project Hub 已连接 · 等待添加项目");
+      globalThis.AnimalOffice?.update({hub:true, projects:[], rows:[]});
       render();
       schedulePoll();
       return;
@@ -8971,6 +8990,9 @@
 
   async function switchProject(projectId, taskId = "", createNew = false, requirementId = "") {
     if (!hubMode || !projectId || !hubProjects.some((project) => project.id === projectId)) return;
+    if (hubView !== "project" || currentProjectId !== projectId) {
+      globalThis.AnimalOffice?.loading({hub:true, projects:hubProjects, projectId});
+    }
     if (projectId === currentProjectId && health?.project?.id === projectId) {
       hubView = "project";
       renderProjectRail();
@@ -9050,5 +9072,17 @@
     schedulePoll();
   }
 
+  globalThis.AnimalOffice?.connect({
+    select(projectId) {
+      if (busy || !hubMode || (projectId && !hubProjects.some(p => p.id === projectId))) return false;
+      if (projectId) switchProject(projectId);
+      else showHubHome();
+    },
+    open(projectId, taskId) {
+      if (busy || (hubMode && !hubProjects.some(p => p.id === projectId))) return false;
+      if (hubMode) switchProject(projectId, taskId);
+      else switchTask(taskId);
+    }
+  });
   boot().then(setupTaskManagerNavigation);
 })();

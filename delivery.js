@@ -244,6 +244,7 @@
     token = context.token;
     project = project || context.projects[0]?.id;
     if (!context.projects.some(p => p.id === project)) throw new Error("项目不可用，请返回工作台核对本机配置。");
+    $("office").href = "/office?" + qs({project});
     $("project").innerHTML = options(context.projects.map(p => [p.id,p.name]),project);
     $("project").disabled = false;
     $("project").onchange = e => location.assign(href({project:e.target.value, version:""}));

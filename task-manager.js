@@ -563,12 +563,13 @@
         const projects = model.context.projects || [];
         const id = projects.find(project => project.id === preferredProject)?.id || model.context.projectId || projects[0]?.id;
         if (id) await selectProject(id, preferredProject === id ? focus : null);
-        else { model.loading = false; emit(); }
-      } catch (error) { model.loading = false; model.error = error.message; emit(); }
+        else { globalThis.AnimalOffice?.update({projects:[],rows:[]}); model.loading = false; emit(); }
+      } catch (error) { globalThis.AnimalOffice?.fail(); model.loading = false; model.error = error.message; emit(); }
     }
     async function selectProject(projectId, focus = null) {
       if (model.busy) return;
       if (!(model.context.projects || []).some(project => project.id === projectId)) return;
+      globalThis.AnimalOffice?.loading({projects:model.context.projects, projectId});
       model.projectId = projectId;
       const generation = ++model.generation;
       model.state = normalizeState({}, projectId);
@@ -586,7 +587,9 @@
         model.loading = false; emit();
         await refreshTasks(true);
       } catch (error) {
-        if (current(projectId, generation) && sequence === model.stateSequence) { model.loading = false; model.error = error.message; emit(); }
+        if (current(projectId, generation) && sequence === model.stateSequence) {
+          globalThis.AnimalOffice?.fail(); model.loading = false; model.error = error.message; emit();
+        }
       }
     }
     async function refreshState(force = false) {
@@ -636,6 +639,8 @@
         if (local && response.projectId !== projectId) throw new Error("任务快照不属于当前项目。");
         if (!Array.isArray(response.tasks)) throw new Error("任务列表返回不完整，保留上次状态，请稍后重试。");
         model.taskSummaries = response.tasks;
+        globalThis.AnimalOffice?.update({projectId, projects:model.context.projects, rows:response.tasks,
+          partial:!!response.unreadable?.length, ttl:45000});
         const summaryMap = new Map(model.taskSummaries.map(task => [task.id, task]));
         const ids = [...new Set(model.state.requirements.filter(item => item.binding?.projectId === projectId && item.binding?.taskId).map(item => item.binding.taskId))];
         const previousEntries = model.entries;
@@ -670,6 +675,7 @@
         model.lastTaskRefresh = now();
       } catch (error) {
         if (current(projectId, generation) && sequence === model.taskSequence) {
+          globalThis.AnimalOffice?.fail();
           model.taskError = error.message;
           model.entries = new Map([...model.entries].map(([id, entry]) => [id, { ...entry, error: error.message }]));
         }
@@ -1830,6 +1836,12 @@
       await controller.refreshTasks(true);
     }
 
+    win.AnimalOffice?.connect({select(id) {
+      const select = $("project-select");
+      if (model.busy || select.disabled) return false;
+      select.value = id;
+      select.dispatchEvent(new win.Event("change"));
+    }});
     $("project-select").addEventListener("change", async event => {
       if (model.busy) { event.target.value = model.projectId; return; }
       ++previewSequence; sourcePreview = null;

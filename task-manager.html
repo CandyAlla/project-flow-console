@@ -8,6 +8,10 @@
   <title>我的版本任务 · DevConductor</title>
   <link rel="icon" type="image/svg+xml" sizes="any" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%233775e3'/%3E%3Cg fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m15 22 5 5 9-10M36 23h13M36 43h13'/%3E%3Crect x='16' y='38' width='10' height='10' rx='2'/%3E%3C/g%3E%3C/svg%3E">
   <link rel="stylesheet" href="/task-manager.css">
+  <script defer src="/office-state.js"></script>
+  <script defer src="/office-team.js"></script>
+  <script defer src="/office-art.js"></script>
+  <script defer src="/animal-office.js"></script>
   <script defer src="/task-manager.js"></script>
 </head>
 <body>
@@ -16,7 +20,7 @@
     <label class="project-control"><span class="sr-only">项目</span><select id="project-select" disabled><option>正在加载项目…</option></select></label>
     <div class="people-controls"><label class="person-control"><span id="person-label">人员</span><select id="person-select" aria-labelledby="person-label" disabled><option value="张岚" selected>张岚</option></select></label><button id="add-person" class="quiet small" type="button" aria-haspopup="dialog" aria-controls="person-dialog" disabled>＋ 添加人员</button></div>
     <label class="search-control"><span aria-hidden="true">⌕</span><span class="sr-only">搜索当前版本需求</span><input id="search" type="search" placeholder="搜索当前版本的需求" autocomplete="off"></label>
-    <div class="top-actions"><a class="button-link quiet" href="/settings" target="_blank" rel="noopener">全局设置</a><button id="source-settings" type="button">飞书来源</button><button id="refresh-sources" class="primary" type="button" disabled>一键更新飞书需求</button></div>
+    <div class="top-actions"><button id="office-launcher" type="button" class="quiet" hidden>动物办公室</button><a class="button-link quiet" href="/settings" target="_blank" rel="noopener">全局设置</a><button id="source-settings" type="button">飞书来源</button><button id="refresh-sources" class="primary" type="button" disabled>一键更新飞书需求</button></div>
   </header>
   <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
   <div class="workspace" id="workspace">

@@ -117,16 +117,19 @@
     }
 
     .topbar {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 24px;
-      padding: 34px 0 26px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 10px 24px;
+      padding: 20px 0 14px;
     }
 
     .brand-heading { display: flex; align-items: flex-start; gap: 14px; min-width: 0; }
     .brand-mark { flex: 0 0 auto; width: 56px; height: 56px; object-fit: contain; border-radius: 16px; filter: drop-shadow(0 5px 10px rgb(65 100 216 / 14%)); }
     .brand-heading-copy { min-width: 0; }
+    .brand-heading .eyebrow { margin-bottom: 2px; }
+    .brand-heading .lede { margin-top: 5px; }
+    #office-header { grid-column: 1; min-width: 0; margin-left: 70px; }
 
     .eyebrow {
       margin: 0 0 6px;
@@ -162,6 +165,8 @@
     .prototype-badge::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #c27818; }
 
     .service-controls {
+      grid-column: 2;
+      grid-row: 1 / span 2;
       display: flex;
       flex: 0 0 auto;
       flex-direction: column;
@@ -170,6 +175,8 @@
     }
 
     .service-controls .prototype-badge { justify-content: center; }
+    .service-links { display: flex; gap: 6px; }
+    .service-links > * { flex: 1 0 auto; justify-content: center; }
     .stop-service-button { width: 100%; }
 
     .app-shell {
@@ -1775,13 +1782,14 @@
     }
 
     @media (max-width: 1120px) {
+      #office-header { margin-left: 0; }
       .verification-case-layout { grid-template-columns: 1fr; }
       .manual-case-nav { position: static; grid-row: 1; max-height: none; }
       .manual-case-nav-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); max-height: 240px; }
     }
 
     @media (max-width: 760px) {
-      .topbar { flex-direction: column; padding-top: 26px; }
+      .topbar { display: flex; flex-direction: column; align-items: stretch; padding-top: 20px; }
       .service-controls { width: 100%; }
       .app-shell, .app-shell.verification-layout-active { grid-template-columns: minmax(0, 1fr); gap: 18px; padding-top: 20px; }
       .app-shell.hub-enabled,
@@ -1858,6 +1866,7 @@
     }
 
     @media print {
+      #office-header { display: none; }
       html, body { background: #fff; }
       .topbar, .app-shell, footer { width: 100%; }
       .app-shell { display: block; padding-top: 24px; }
@@ -1894,8 +1903,12 @@
           <p class="lede">查看需要你决定的问题，跟踪开发、审查与版本验收。Codex App 人工聊天与后台执行会话相互独立。</p>
         </div>
       </div>
+      <div id="office-header"></div>
       <div class="service-controls">
-        <a class="app-link-button small" href="/settings" target="_blank" rel="noopener">全局设置</a>
+        <div class="service-links">
+          <button class="small" id="office-launcher" type="button" hidden>动物办公室</button>
+          <a class="app-link-button small" href="/settings" target="_blank" rel="noopener">全局设置</a>
+        </div>
         <span class="prototype-badge" id="serviceBadge" data-state="connecting" role="status">正在连接本地服务</span>
         <button class="small" id="repairCodexButton" type="button" disabled>修复 Codex 连接</button>
         <button class="small danger stop-service-button" id="stopServiceButton" type="button" disabled>停止本地服务</button>
@@ -2109,6 +2122,10 @@
 
   <div class="toast" id="toast" role="status" hidden></div>
 
+  <script src="/office-state.js"></script>
+  <script src="/office-team.js"></script>
+  <script src="/office-art.js"></script>
+  <script src="/animal-office.js"></script>
   <script src="app.js"></script>
   <script>
     (() => {
