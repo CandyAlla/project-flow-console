@@ -98,7 +98,11 @@
         <div class="scene" id="scene">
           <canvas id="room" aria-hidden="true"></canvas>
           <div id="clock"><canvas id="sky" aria-hidden="true"></canvas><time id="time"></time></div>
-          <button id="meet"></button>
+          <button id="meet" aria-controls="meeting-menu" aria-expanded="false"></button>
+          <div id="meeting-menu" hidden>
+            <a id="standard-meeting" href="/office/meeting" target="_blank" rel="noopener">标准例会 ↗<small>讨论版本进度，生成纪要</small></a>
+            <button id="standup">快速播报<small>只看工位状态，不调用 AI</small></button>
+          </div>
           <div id="stations" role="group" aria-label="选择伙伴"></div>
           <div id="bubble" hidden></div>
         </div>
@@ -211,6 +215,7 @@
     room=variant?variant%3:theme;
     art.icon($("projectIcon"),theme===2&&id?"folder":["paw","bus","fox"][theme],{});
     $("expand").href=id?"/office?"+new URLSearchParams({project:id}):"/office";
+    $("standard-meeting").href="/office/meeting"+(id?"?"+new URLSearchParams({project:id}):"");
   }
   function placeSpeech(){
     if(!bubble || !panel.clientWidth)return;
@@ -247,6 +252,7 @@
     refresh(true);say(i,speech(i),meeting?Infinity:3.2);tone([420+i*90]);
   }
   function clearScene() {
+    meetingMenu(false);
     if(tab==="mine")tab="tasks";
     meeting=transfer=reaction=null;partyAt=-99;lastRows=null;lastActivity="";
     pinned=false;focus=0;hush();controls();
@@ -594,6 +600,7 @@
     const {x,y,width}=panel.getBoundingClientRect();save({rect:{x,y,width}});
   };
   function setMode(next,first=false){
+    meetingMenu(false);
     if(meeting)endMeeting();
     hush();transfer=reaction=null;
     mode=next;
@@ -631,7 +638,12 @@
   $("hide").onclick=()=>setMode("hidden");
   $("fold").onclick=()=>setMode(collapsed);
   $("size").onclick=()=>{opened=!opened;panel.classList.toggle("large",opened);controls();fit();};
-  $("meet").onclick=()=>{meeting?endMeeting():setMeeting(true);tone([523,659]);};
+  function meetingMenu(show){
+    $("meeting-menu").hidden=!show;
+    $("meet").setAttribute("aria-expanded",String(show));
+  }
+  $("meet").onclick=()=>{meeting?endMeeting():meetingMenu($("meeting-menu").hidden);};
+  $("standup").onclick=()=>{setMeeting(true);tone([523,659]);};
   $("project").onchange=e=>{if(nav.select?.(e.target.value)===false)iconProject();};
   $("feed").onclick=()=>{play("eat");schedule();};
   $("pat").onclick=()=>{play("love");schedule();};
@@ -644,8 +656,14 @@
     if(tab==="mine"||tab==="shop")pinned=true;
     rebuild();refresh(true);
   };
-  root.addEventListener("click",()=>{schedule();});
+  root.addEventListener("click",e=>{
+    if(!e.target.closest("#meet"))meetingMenu(false);
+    schedule();
+  });
   root.addEventListener("keydown",e=>{
+    if(e.key==="Escape"&&!$("meeting-menu").hidden){
+      e.stopPropagation();meetingMenu(false);$("meet").focus();return;
+    }
     if(e.key==="Escape"&&mode==="float"){e.stopPropagation();setMode(collapsed);}
   });
   function safe(fn){

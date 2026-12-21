@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>标准例会 · 动物办公室</title>
+  <link rel="icon" href="/assets/favicon.ico">
+  <link rel="stylesheet" href="/meeting.css">
+  <link rel="stylesheet" href="/meeting-page.css">
+  <script defer src="/office-team.js"></script>
+  <script defer src="/office-art.js"></script>
+  <script defer src="/meeting-stage.js"></script>
+  <script defer src="/meeting.js"></script>
+</head>
+<body>
+<header class="mast">
+  <div class="wrap bar">
+    <div class="logo"><canvas id="logo" aria-hidden="true"></canvas><div><small>DEVCONDUCTOR</small>动物办公室</div></div>
+    <div class="product"><canvas id="bus" aria-hidden="true"></canvas><span id="projectName"></span><span id="version"></span></div>
+    <nav aria-label="例会视图">
+      <button id="showRoom" data-icon="chat" aria-pressed="true">会议现场</button>
+      <button id="showReport" data-icon="report" aria-pressed="false">会议纪要</button>
+    </nav>
+    <button id="reset" class="btn clear" data-icon="log" aria-label="会议列表" title="会议列表">会议列表</button>
+  </div>
+</header>
+<main class="wrap">
+  <div class="headline">
+    <div>
+      <div class="kicker" id="kicker"><b>标准例会</b></div>
+      <h1 id="headline" tabindex="-1">正在准备会议资料…</h1>
+    </div>
+    <div id="roomActions" class="row" hidden>
+      <button class="btn clear" id="cancel" data-icon="close" hidden>停止例会</button>
+      <button class="btn clear" id="sources" data-icon="stack">会议资料</button>
+      <button class="btn yellow" id="skip" data-icon="report">直接看纪要</button>
+    </div>
+    <div id="reportActions" class="row" hidden>
+      <button class="btn clear" id="back" data-icon="back">回到现场</button>
+      <button class="btn clear" id="print" data-icon="print">打印</button>
+      <button class="btn yellow" id="export" data-icon="download">保存 HTML</button>
+    </div>
+  </div>
+  <section id="setup" aria-label="会议列表"></section>
+  <section id="meeting" aria-label="会议现场" hidden>
+    <div id="phaseNav" class="phases" role="group" aria-label="跳到会议阶段"></div>
+    <div class="bodygrid">
+      <section class="stage frame" aria-label="例会回放">
+        <div id="scene">
+          <canvas id="room" aria-label="糯米、豆包、栗子、团子和阿策在办公室围桌开会"></canvas>
+          <div id="seats"></div>
+          <div id="speech" aria-hidden="true"></div>
+          <button id="animation" class="tiny" aria-label="关闭场景动画"></button>
+        </div>
+        <div class="deck">
+          <div class="transport">
+            <button class="tiny" id="prev" data-icon="prev" aria-label="上一条发言" title="上一条发言"></button>
+            <button id="play" class="btn mint"></button>
+            <button class="tiny" id="next" data-icon="next" aria-label="下一条发言" title="下一条发言"></button>
+            <button id="rate" title="切换播放速度" aria-label="切换播放速度">1×</button>
+          </div>
+          <input type="range" id="seek" min="1" value="1" aria-label="跳转到指定发言">
+          <span id="position"></span>
+          <button id="interject" class="btn yellow" data-icon="hand">我来插话</button>
+        </div>
+        <div role="status" id="liveState" hidden></div>
+        <div class="record-head"><h2>发言记录</h2><span id="topic"></span><button id="transcript" class="textbtn" data-icon="log">完整记录</button></div>
+        <div id="feed" tabindex="0" aria-live="polite" aria-relevant="additions" aria-label="当前及之前的发言"></div>
+        <button id="follow" class="btn mint" hidden>回到当前发言</button>
+      </section>
+      <aside id="board" class="frame" aria-label="会议白板">
+        <div class="boardhead"><h2><span data-icon="pin"></span>会议白板</h2><span id="boardBadge"></span></div>
+        <div class="progress" id="progress"></div>
+        <div class="notes"><h3>讨论要点</h3><div id="pins"></div></div>
+        <div class="pick"><h3>等你拍板 <span id="pending"></span></h3><div id="choices"></div></div>
+      </aside>
+    </div>
+  </section>
+  <article id="report" hidden></article>
+  <footer><span data-icon="info"></span><span>例会使用开会时的版本快照。AI 生成的建议需核实，会议不会修改任务或派单。</span></footer>
+</main>
+<dialog id="modal" aria-labelledby="modalTitle">
+  <div class="modalhead"><h2 id="modalTitle"></h2><button id="dismiss" class="tiny" data-icon="close" aria-label="关闭"></button></div>
+  <div id="content"></div>
+</dialog>
+<div role="status" id="toast" hidden></div>
+</body>
+</html>

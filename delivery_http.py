@@ -11,7 +11,9 @@ import task_manager
 
 ASSETS = {"/delivery": "delivery.html", "/delivery/": "delivery.html",
           "/office": "office.html", "/office/": "office.html",
+          "/office/meeting": "meeting.html", "/office/meeting/": "meeting.html",
           **{"/" + name: name for name in (
+              "meeting.js", "meeting-stage.js", "meeting.css", "meeting-page.css",
               "delivery.js", "delivery.css", "release-evidence.js", "release-evidence.css",
               "animal-office.js", "office-art.js", "office-state.js", "office-team.js", "office-page.js", "office.css")}}
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; "

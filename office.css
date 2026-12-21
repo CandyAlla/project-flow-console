@@ -123,6 +123,12 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 #clock { left: 13px; font-family: ui-monospace, monospace; font-size: 15px; letter-spacing: .4px }
 #sky { width: 22px; height: 22px }
 #meet { right: 13px; background: var(--gold) }
+#meeting-menu { position:absolute; z-index:8; top:48px; right:12px; width:198px; padding:5px; background:var(--paper); border:2px solid var(--ink); border-radius:14px; box-shadow:0 3px var(--ink) }
+#meeting-menu > * { display:block; width:100%; padding:8px; text-align:left; font-size:14px; font-weight:800; border-radius:9px }
+#meeting-menu a { background:var(--gold) }
+#meeting-menu small { display:block; font-size:12px; font-weight:500 }
+#meeting-menu > *:hover { background:var(--green) }
+@container (max-width:540px) { #meeting-menu { top:32px; right:5px } }
 #meet:hover, .care button:hover { filter: brightness(1.06) saturate(1.3) }
 .station { position: absolute; top: 32%; bottom: 4%; width: 17.4%; transform: translateX(-50%); border-radius: 12px }
 .meeting .station { width: 15.5% }

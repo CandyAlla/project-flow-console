@@ -14,14 +14,15 @@ class OfficePageTests(unittest.TestCase):
     def test_assets_available_on_both_servers_without_loading_any_projects(self):
         for handler in (hub.HubHandler, server.WorkflowHandler):
             for asset in ("office", "office/", "office-state.js", "office-team.js", "office-art.js",
-                          "animal-office.js", "office-page.js", "office.css"):
+                          "animal-office.js", "office-page.js", "office.css", "office/meeting", "office/meeting/",
+                          "meeting.js", "meeting-stage.js", "meeting.css", "meeting-page.css"):
                 request = Mock(path="/" + asset)
                 with self.subTest(service=handler.__name__, path=asset), patch.object(hub, "REGISTRY") as registry:
                     handler.do_GET(request)
                     request.serve_file.assert_called_once()
                     path, policy = request.serve_file.call_args.args
                     self.assertTrue(path.is_file())
-                    expected = {"office": "office.html"}
+                    expected = {"office": "office.html", "office/meeting": "meeting.html"}
                     self.assertEqual(expected.get(asset.rstrip("/"), asset), path.name)
                     self.assertIn("script-src 'self'", policy)
                     registry.discover.assert_not_called()
