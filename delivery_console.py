@@ -17,6 +17,7 @@ import device_acceptance
 import director_scheduler
 import task_manager
 import task_queue
+import task_usage
 
 ID = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,150}")
 SHA = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})")
@@ -63,16 +64,53 @@ def base_version(task):
     return re.sub(r"_(android|ios)$", "", match[1]) if match else str(task.get("version") or "")
 
 
+def activity_summary(task, queue, *, full_completion=False):
+    """Shared task-list facts. These are observations, never workflow approvals."""
+    def section(value):
+        return value if isinstance(value, dict) else {}
+
+    def text(value):
+        return value if isinstance(value, str) else ""
+
+    execution = section(task.get("execution"))
+    review = section(execution.get("review"))
+    verdict = text(review.get("verdict"))
+    approved = section(task.get("verification")).get("approved") is True
+    completion = section(task.get("manualCompletion"))
+    at = text(completion.get("at")).strip()
+    if queue == "archived":
+        # The archive flag masks the original bucket. Archiving alone earns no completion.
+        queue = task_queue.queue_state({**task, "archivedAt": ""})
+    return {
+        "executionPhase": text(execution.get("phase")),
+        "automaticRecoveryStatus": text(section(execution.get("automaticRecovery")).get("status")),
+        "reviewVerdict": verdict,
+        "verificationApproved": approved,
+        "deviceAcceptanceStatus": text(section(task.get("deviceAcceptance")).get("status")),
+        "workflowMode": text(section(task.get("intake")).get("workflowMode")),
+        "manualCompletion": copy.deepcopy(completion) if full_completion else ({"at": at} if at else {}),
+        "office": {
+            **task_usage.observed_totals(task),
+            "finished": queue == "done",
+            "reviewed": verdict == "pass" and not (review.get("findings") or execution.get("reviewBindingErrors")
+                                                    or execution.get("pendingReviewChecks")),
+            "verified": approved,
+            "directed": bool(text(task.get("directorRequirementId")).strip()),
+        },
+    }
+
+
 @lru_cache(maxsize=2048)
 def _summary(path, stamp):
     # Cache compact immutable-by-convention projections, never raw prompts, logs or checkout data.
     task = read_task(path)
     approval = delivery_handoff.approval_status(None, task) == "ready"
     decision = delivery_handoff.pending_decision(task, approval_ready=approval)
-    return ({key: task.get(key) or "" for key in ("id", "title", "stage", "archivedAt", "updatedAt",
-                                                       "createdAt", "activeJob", "jobState")},
-            delivery_status.snapshot(task, decision=decision),
-            decision, base_version(task), _grouping(task, decision),
+    facts = delivery_status.snapshot(task, decision=decision)
+    row = {key: task.get(key) or "" for key in ("id", "title", "stage", "archivedAt", "updatedAt",
+                                                "createdAt", "activeJob", "jobState")}
+    row.update(activity_summary(task, facts["queue"]))
+    return (row, facts, decision, base_version(task), _grouping(task, decision),
             sum(1 for item in (task.get("knowledge") or {}).get("candidates") or []
                 if isinstance(item, dict) and item.get("status") == "pending"))
 

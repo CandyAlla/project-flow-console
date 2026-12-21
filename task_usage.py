@@ -34,6 +34,13 @@ def set_execution_limits(task: dict, limits: dict) -> None:
     task["executionBudget"] = dict(limits)
 
 
+def _active_call_ms(row):
+    timing = row.get("timing")
+    net = timing.get("netSegments") if isinstance(timing, dict) else None
+    ms = net.get("active_call_ms") if isinstance(net, dict) else None
+    return ms if type(ms) is int and ms >= 0 else None
+
+
 def execution_budget(task: dict) -> dict:
     """Count distinct controller attempts, even if no token receipt was returned.
 
@@ -55,10 +62,8 @@ def execution_budget(task: dict) -> dict:
         rechecks += stage == "blocker-recheck"
         failed += row.get("status") in ("failed", "error", "interrupted", "cancelled")
         timeouts += (row.get("transportCode") == "timeout" or "分钟绝对上限" in str(row.get("error") or ""))
-        timing = row.get("timing")
-        net = timing.get("netSegments") if isinstance(timing, dict) else None
-        ms = net.get("active_call_ms") if isinstance(net, dict) else None
-        if type(ms) is int and ms >= 0:
+        ms = _active_call_ms(row)
+        if ms is not None:
             active_ms += ms
         else:
             missing += 1
@@ -128,6 +133,35 @@ def _tokens(value: Any, *, camel: bool = False) -> dict:
     if values.get("cached_input_tokens", 0) > values.get("input_tokens", 0):
         values.pop("cached_input_tokens", None)
     return values
+
+
+def observed_totals(task: dict) -> dict:
+    """Read the two task counters in one pass, without computing stages or budgets."""
+    usage = task.get("knowledgeUsage")
+    runs = usage.get("runs") if isinstance(usage, dict) else None
+    seen = set()
+    tokens = active_ms = None
+    missing_timing = 0
+    partial = False
+    for run in runs if isinstance(runs, list) else ():
+        key = run.get("id") if isinstance(run, dict) else None
+        if not isinstance(key, str) or not key or key in seen:
+            continue
+        seen.add(key)
+        ms = _active_call_ms(run)
+        if ms is None:
+            missing_timing += 1
+        else:
+            active_ms = (active_ms or 0) + ms
+        values = _tokens(run.get("reportedTokens"))
+        if "input_tokens" in values or "output_tokens" in values:
+            tokens = (tokens or 0) + values.get("input_tokens", 0) + values.get("output_tokens", 0)
+        receipt = run.get("tokenUsageReceipt")
+        if ("input_tokens" not in values or "output_tokens" not in values
+                or isinstance(receipt, dict) and receipt.get("partial")):
+            partial = True
+    return {"reportedTokens": tokens, "coverage": "missing" if tokens is None else "partial" if partial else "complete",
+            "activeMs": active_ms, "missingTiming": missing_timing}
 
 
 def bind_run(task: dict, run_id: str, thread_id: str, *, new_thread: bool = False) -> None:

@@ -27,7 +27,7 @@ def _digest(value):
 @lru_cache(maxsize=2048)
 def _task_state(path, stamp):
     """Only cache the small persisted inputs. Worktree tips can change independently."""
-    from delivery_console import read_task
+    from delivery_console import activity_summary, read_task
     from delivery_status import snapshot
     task = read_task(path)
     plan = task.get("plan") or {}
@@ -37,9 +37,12 @@ def _task_state(path, stamp):
     def first(items):
         return [str(items[0])[:500]] if isinstance(items, list) and items else []
 
-    return snapshot(task), {
+    facts = snapshot(task)
+    return facts, {
         **{key: task.get(key) for key in ("id", "stage", "title", "archivedAt", "updatedAt", "activeJob", "jobState",
                                          "acceptanceMode", "acceptancePlatforms")},
+        **activity_summary(task, facts["queue"]),
+        "queueState": facts["queue"],
         "execution": {"status": execution.get("status"), "phase": execution.get("phase"),
                       "error": str(execution.get("error") or "")[:500],
                       "result": {"summary": str((execution.get("result") or {}).get("summary") or "")[:500]}},

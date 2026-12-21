@@ -2572,6 +2572,8 @@ def return_plan_to_discussion(task_id: str) -> dict[str, Any]:
 
 
 def _summary_inputs(task: dict[str, Any]) -> tuple[dict, dict]:
+    from delivery_console import activity_summary
+
     worktree = task.get("worktree", {})
     memory = task.get("agentMemory") or build_agent_memory(task)
     sessions = memory.get("sessions") or {}
@@ -2581,6 +2583,8 @@ def _summary_inputs(task: dict[str, Any]) -> tuple[dict, dict]:
     timing = task.get("runtimeObservability") or {}
     state = task_state(task)
     approval_ready = delivery_handoff.approval_status(DEVICE_CONTROLLER, task) == "ready"
+    decision = delivery_handoff.pending_decision(task, approval_ready=approval_ready)
+    facts = delivery_status.snapshot(task, decision=decision, state=state)
     row = {
         "id": task.get("id", ""),
         "title": task.get("title", "未命名需求"),
@@ -2593,20 +2597,17 @@ def _summary_inputs(task: dict[str, Any]) -> tuple[dict, dict]:
         "runtimeObservability": {key: copy.deepcopy(timing[key]) for key in ("active", "wait") if key in timing},
         "handoffSchedule": dict(task.get("handoffSchedule") or {}),
         "awaitingPlanApproval": approval_ready,
-        "pendingDecision": delivery_handoff.pending_decision(task, approval_ready=approval_ready),
-        "executionPhase": (task.get("execution") or {}).get("phase", ""),
-        "automaticRecoveryStatus": ((task.get("execution") or {}).get("automaticRecovery") or {}).get("status", ""),
-        "reviewVerdict": review.get("verdict", ""),
+        "pendingDecision": decision,
+        **activity_summary(task, facts["queue"], full_completion=True),
         "reviewFindingCount": len(review.get("findings") or []),
         "reviewRepairAttempts": int(automatic.get("repairs") or 0) if automatic.get("repairKind") == "review" else 0,
         "automaticReviewRecoveryEligible": automatic_review_recovery_eligible(task),
         "sourceReadStatus": (task.get("sourceRead") or {}).get("status", ""),
         "state": state,
-        "queueState": task_queue.queue_state(task, state),
+        "queueState": facts["queue"],
         "executionStatus": execution.get("status", ""),
         "bugfixStatus": (task.get("bugfix") or {}).get("status", ""),
         "hasExecutionBlockers": task_queue.has_execution_blockers(task),
-        "manualCompletion": copy.deepcopy(task.get("manualCompletion")) if isinstance(task.get("manualCompletion"), dict) else {},
         "archivedAt": task.get("archivedAt", ""),
         "worktree": {
             "name": worktree.get("name", ""),
@@ -2616,15 +2617,12 @@ def _summary_inputs(task: dict[str, Any]) -> tuple[dict, dict]:
         },
         "committed": bool(task.get("git", {}).get("committed")),
         "acceptanceMode": task.get("acceptanceMode", device_acceptance.MANUAL),
-        "verificationApproved": (task.get("verification") or {}).get("approved") is True,
-        "deviceAcceptanceStatus": (task.get("deviceAcceptance") or {}).get("status", ""),
         "knowledge": {
             "status": task.get("knowledge", {}).get("status", "idle"),
             "pending": sum(1 for item in task.get("knowledge", {}).get("candidates", []) if isinstance(item, dict) and item.get("status") == "pending"),
             "approved": sum(1 for item in task.get("knowledge", {}).get("candidates", []) if isinstance(item, dict) and item.get("status") == "approved"),
         },
         "intakeMode": task.get("intake", {}).get("mode", "new"),
-        "workflowMode": (task.get("intake") or {}).get("workflowMode", ""),
         "nextActionView": workflow_decision.decide(task),
         "appLinked": bool(task.get("codexApp", {}).get("threadId")),
         "agent": {
@@ -2634,7 +2632,7 @@ def _summary_inputs(task: dict[str, Any]) -> tuple[dict, dict]:
             "sessionCount": sum(1 for value in sessions.values() if value),
         },
     }
-    return row, delivery_status.snapshot(task, decision=row["pendingDecision"], state=state)
+    return row, facts
 
 
 def task_summary(task: dict[str, Any]) -> dict[str, Any]:
