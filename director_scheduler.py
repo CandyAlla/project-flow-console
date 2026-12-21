@@ -16,7 +16,7 @@ import director_decision_revision
 import director_handoff
 import manager_delivery
 from director_decisions import answered_dependency, covers_finding
-from director_execution import ARCHIVED_DECISION_CHANGE, delivery_hold, overlap_commit
+from director_execution import ARCHIVED_DECISION_CHANGE, DISCUSSION_RULE_REVIEW, delivery_hold, overlap_commit
 from task_manager import Manager, ManagerError, manager_root
 
 
@@ -195,6 +195,10 @@ def _overlap_wait(peer):
             return "完成人工验收。"
     if peer.get("status") == "blocked":
         # Detailed errors and question bodies belong to the original task.
+        if reason == DISCUSSION_RULE_REVIEW:
+            return "核对原规则或补充变更依据。"
+        if reason.startswith("子模块") and "准备失败" in reason:
+            return "核对子模块并重试创建工作树。"
         if reason.startswith("等待产品决定："):
             return "确认待定的产品问题。"
         if reason.startswith("方案仍有实施前阻塞："):
@@ -205,7 +209,17 @@ def _overlap_wait(peer):
     return "结束当前开发。"
 
 
-def _saved_order(key, choice, requirements, items, prerequisites, title):
+class _WaitTarget:
+    """Track the gate that actually stopped dispatch. Titles need not be unique."""
+
+    requirement_id = ""
+
+    def on(self, key, reason):
+        self.requirement_id = key
+        return reason
+
+
+def _saved_order(key, choice, requirements, items, prerequisites, title, wait):
     if choice.get("choice") == "hold":
         return "你选择了暂不派发：" + title
     order = choice.get("orderIds", [])
@@ -215,7 +229,7 @@ def _saved_order(key, choice, requirements, items, prerequisites, title):
             if other in requirements:
                 reason = _after(other, requirements, items, prerequisites, "按你选定的顺序，等待", require_code=require_code)
                 if reason:
-                    return reason
+                    return wait.on(other, reason)
     return ""
 
 
@@ -273,8 +287,9 @@ def _shared_handoff(requirement, source):
 
 
 def _conditions(key, requirements, items, report, resolutions=None, *, first_dispatch=False, overlap_commits=None,
-                publication=None):
+                publication=None, wait=None):
     """Return a hold or the prerequisite tasks and overlap commits the worker must check."""
+    wait = wait or _WaitTarget()
     if key in report.get("cycleIds", []):
         return "需求存在循环依赖，请在版本分析中核对前置关系。", []
     prerequisites = []
@@ -298,7 +313,7 @@ def _conditions(key, requirements, items, report, resolutions=None, *, first_dis
                 prerequisites.append({"requirementId": other, "material": quote, "source": reference["sourceId"],
                                       "url": row.get("prdUrl", "") if reference["kind"] == "document" else ""})
                 continue
-            return f"等待「{row['title']}」的材料交接。请在前置需求或其 PRD 补齐所需正文，再重新分析版本。", []
+            return wait.on(other, f"等待「{row['title']}」的材料交接。请在前置需求或其 PRD 补齐所需正文，再重新分析版本。"), []
         peer = items.get(other, {})
         release = (items[key].get("commitReleases") or {}).get(other)
         if (release and peer.get("started") and peer.get("status") in {"waiting", "running"}
@@ -309,17 +324,17 @@ def _conditions(key, requirements, items, report, resolutions=None, *, first_dis
                     prerequisites.append(receipt)
                 continue
             if (peer.get("reason") or "").startswith("验收负责人处理仍未解决的真机失败项"):
-                return f"等待前置需求「{requirements[other]['title']}」" + _overlap_wait(peer), []
+                return wait.on(other, f"等待前置需求「{requirements[other]['title']}」" + _overlap_wait(peer)), []
         reason = _after(other, requirements, items, prerequisites, "等待前置需求", require_code=True)
         if reason:
-            return reason, []
+            return wait.on(other, reason), []
     for finding in report.get("findings", []):
         ids = finding["requirementIds"]
         if key not in ids or finding["certainty"] != "confirmed" or finding["kind"] not in {"rule_conflict", "code_overlap"}:
             continue
         choice = (resolutions or {}).get("|".join(sorted(ids))) or {}
         if choice:
-            reason = _saved_order(key, choice, requirements, items, prerequisites, finding.get("title", "需求之间有交叉"))
+            reason = _saved_order(key, choice, requirements, items, prerequisites, finding.get("title", "需求之间有交叉"), wait)
             if reason:
                 return reason, []
             if not covers_finding(choice, finding):
@@ -330,7 +345,7 @@ def _conditions(key, requirements, items, report, resolutions=None, *, first_dis
         for other in ids:
             peer = items.get(other, {})
             if other != key and peer.get("deliveryHeld") and (first_dispatch or not items[key].get("started")):
-                return f"等待涉及同一段代码的需求「{requirements[other]['title']}」" + _overlap_wait(peer), []
+                return wait.on(other, f"等待涉及同一段代码的需求「{requirements[other]['title']}」" + _overlap_wait(peer)), []
             if other != key and peer.get("started") and (first_dispatch or not items[key].get("started")):
                 task_id = peer.get("taskId")
                 commit = (overlap_commits or {}).get(task_id)
@@ -339,13 +354,13 @@ def _conditions(key, requirements, items, report, resolutions=None, *, first_dis
                     if task_id not in prerequisites and receipt not in prerequisites:
                         prerequisites.append(receipt)
                 elif peer.get("status") != "completed":
-                    return f"等待涉及同一段代码的需求「{requirements[other]['title']}」" + _overlap_wait(peer), []
+                    return wait.on(other, f"等待涉及同一段代码的需求「{requirements[other]['title']}」" + _overlap_wait(peer)), []
                 elif task_id and task_id not in prerequisites:
                     prerequisites.append(task_id)
     return "", prerequisites
 
 
-def _refresh_external_receipts(prerequisites, requirements, items):
+def _refresh_external_receipts(prerequisites, requirements, items, wait):
     current = []
     for receipt in prerequisites:
         if isinstance(receipt, dict) and "externalCommit" in receipt:
@@ -354,13 +369,13 @@ def _refresh_external_receipts(prerequisites, requirements, items):
                 return "登记外部交接提交的前置需求已移出本版本，请核对交接范围。", []
             reason = _after(key, requirements, items, current, "等待前置需求", require_code=True)
             if reason:
-                return reason, []
+                return wait.on(key, reason), []
         elif receipt not in current:
             current.append(receipt)
     return "", current
 
 
-def _predecessor_change(controller, prerequisites, bindings, items, publication):
+def _predecessor_change(controller, prerequisites, bindings, items, publication, wait):
     """A successor may be visited ahead of its predecessor in the same tick."""
     with controller.LOCK:
         for receipt in prerequisites:
@@ -371,14 +386,14 @@ def _predecessor_change(controller, prerequisites, bindings, items, publication)
             key = bindings.get(task_id) or task.get("directorRequirementId")
             label = task.get("title") or "前置任务"
             if items.get(key, {}).get("deliveryHeld"):
-                return f"前置需求「{label}」仍需核对当前交付依据。"
+                return wait.on(key, f"前置需求「{label}」仍需核对当前交付依据。")
             if ((items.get(key) or {}).get("status") == "archived_unverified"
                     or task.get("archivedAt") and not (task.get("verification") or {}).get("approved")):
-                return f"前置需求「{label}」已归档，等待补齐验收依据。"
+                return wait.on(key, f"前置需求「{label}」已归档，等待补齐验收依据。")
             decisions = [row for row in publication["answers"].values() if key in row["requirementIds"]]
             if "directorDecisionPending" in task or director_decision_revision.changed(
                     task.get("directorGuidance") or {}, {"decisions": decisions}):
-                return f"前置需求「{label}」的业务决定已变更，等待按新决定复核交付。"
+                return wait.on(key, f"前置需求「{label}」的业务决定已变更，等待按新决定复核交付。")
     return ""
 
 
@@ -566,11 +581,12 @@ def dispatch_version(controller, store, manager, project, version, analysis_serv
         item = items[key]
         requirement = requirements[key]
         analysis_run_id = ""
+        wait = _WaitTarget()
         receipt = None
         if key in admissions:
             reason, prerequisites = _conditions(key, requirements, items, report, resolutions,
                                                 first_dispatch=key in unconfirmed_bindings, overlap_commits=overlap_commits,
-                                                publication=publication)
+                                                publication=publication, wait=wait)
             if planning_reason:
                 reason, analysis_run_id = planning_reason, planning_run_id
             elif not reason:
@@ -580,11 +596,11 @@ def dispatch_version(controller, store, manager, project, version, analysis_serv
             prerequisites = list(item["prerequisites"] or [])
             if key in legacy:
                 reason, prerequisites = _conditions(key, requirements, items, previous_report or {}, resolutions,
-                                                    overlap_commits=overlap_commits, publication=publication)
+                                                    overlap_commits=overlap_commits, publication=publication, wait=wait)
                 if not reason:
                     receipt = prerequisites
             elif key in in_development and (adopted_gates["dependencies"] or adopted_gates["findings"]):
-                reason, verified = _conditions(key, requirements, items, adopted_gates, resolutions, publication=publication)
+                reason, verified = _conditions(key, requirements, items, adopted_gates, resolutions, publication=publication, wait=wait)
                 for predecessor in verified:
                     if predecessor not in prerequisites:
                         prerequisites.append(predecessor)
@@ -599,13 +615,13 @@ def dispatch_version(controller, store, manager, project, version, analysis_serv
         if not reason:
             for choice in resolutions.values():
                 if key in choice["requirementIds"]:
-                    reason = _saved_order(key, choice, requirements, items, prerequisites, requirement["title"])
+                    reason = _saved_order(key, choice, requirements, items, prerequisites, requirement["title"], wait)
                     if reason:
                         break
         if not reason and (key in admissions or key in in_development):
-            reason, prerequisites = _refresh_external_receipts(prerequisites, requirements, items)
+            reason, prerequisites = _refresh_external_receipts(prerequisites, requirements, items, wait)
             if not reason:
-                reason = _predecessor_change(controller, prerequisites, bindings, items, publication)
+                reason = _predecessor_change(controller, prerequisites, bindings, items, publication, wait)
         live_activity = None
         pending_mode = False
         delivery_notice = None
@@ -630,8 +646,13 @@ def dispatch_version(controller, store, manager, project, version, analysis_serv
             if live_activity:
                 reason, analysis_run_id = "", ""
         wait_status = hold[0] if hold else "waiting"
+        wait_for_id = wait.requirement_id
+        if (not reason or hold or shared_reason or key in admissions and planning_reason
+                or wait_for_id == key or wait_for_id not in requirements):
+            wait_for_id = ""
         if (reason and not pending_mode and delivery_notice is None and item["status"] == wait_status
-                and item["reason"] == reason and item["analysisRunId"] == analysis_run_id):
+                and item["reason"] == reason and item["analysisRunId"] == analysis_run_id
+                and item.get("waitForRequirementId", "") == wait_for_id):
             continue
         lease = store.claim(project, version, key, revisit_completed=item["status"] == "completed",
                             expected_revision=revision)
@@ -685,7 +706,8 @@ def dispatch_version(controller, store, manager, project, version, analysis_serv
             logging.exception("Director could not advance requirement %s", key)
             status, reason = "blocked", "调度未能读取执行现场，已保留任务并等待重试。"
         if store.finish(project, version, key, lease["token"], status, reason,
-                        task_id=task_id, analysis_run_id=analysis_run_id, prerequisites=receipt):
+                        task_id=task_id, analysis_run_id=analysis_run_id, prerequisites=receipt,
+                        wait_for_id=wait_for_id):
             item.update(status=status, reason=reason)
             if task_id:
                 item.update(taskId=task_id, started=True)

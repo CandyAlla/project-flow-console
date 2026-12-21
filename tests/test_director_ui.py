@@ -383,3 +383,111 @@ await element('refresh-tasks').handlers.click(); await tick();
 assert.deepEqual(analysisReads,['1']);
 assert.match(panel(), /托管已暂停/);
 """)
+
+    def test_waiting_rows_and_alert_follow_same_version_ids_across_filters_and_release(self):
+        self.js(r"""
+const now = Date.parse("2026-12-21T14:30:00+08:00");
+Date.now = () => now;
+const s = snapshots.get('1');
+s.enabled = true;
+const title = 'Paul <3+1>';
+requirements[0].title = '新用户 D0';
+requirements[1].title = title;
+requirements.push({...req('1','cooldown'), title:'激励冷却'}, {...req('1','same'), title});
+const [waiter, peer] = s.items;
+const reason = '等待涉及同一段代码的需求「'+title+'」结束当前开发。';
+Object.assign(waiter,{selected:true,status:'waiting',reason,waitForRequirementId:'other',
+    waitSince:'2026-12-21T14:01:00+08:00',updatedAt:'2026-12-21T14:25:00+08:00'});
+Object.assign(peer,{selected:true,status:'preparing',taskId:'paul/t1',reason:'澄清需求'});
+s.items.push({...waiter,requirementId:'cooldown',waitSince:'2026-12-21T06:29:30Z'},
+    {...peer,requirementId:'same',taskId:'unrelated'});
+await boot();
+assert.match(list(),/2 项直接等待此需求/);
+assert.match(list(),/已等 29 分钟/);
+assert.match(list(),/已等 不足 1 分钟/);
+assert.doesNotMatch(panel(),/前置任务需关注/);
+element('search').handlers.input({target:{value:'D0'}});
+const activeCell = () => list().split('<td class="title-cell">')[1].split('</td>')[0];
+assert.match(activeCell(), /等待涉及同一段代码的需求「Paul &lt;3\+1&gt;」结束当前开发。/);
+assert.match(activeCell(), /前置任务 · 准备执行/);
+assert.match(activeCell(), /href="\/\?project=p&amp;task=paul%2Ft1" data-open-task="paul\/t1">打开前置任务/);
+assert.doesNotMatch(list(), /<3\+1>|unrelated|激励冷却/);
+const refresh = () => element('refresh-tasks').handlers.click();
+Object.assign(peer,{status:'blocked', reason:'规则校验失败'});
+await refresh();
+assert.match(activeCell(),/前置任务 · 受阻/);
+assert.match(panel(),/Paul &lt;3\+1&gt;<\/strong> · 受阻 · 2 项直接等待，最长已等 29 分钟/);
+assert.match(panel(),/data-open-task="paul\/t1"/);
+Object.assign(peer,{status:'running',reason:''});
+Date.now = () => now+60000;
+await refresh();
+assert.match(activeCell(),/已等 30 分钟/);
+assert.match(panel(),/执行中 · 2 项直接等待，最长已等 30 分钟/);
+assert.match(panel(),/不改变派发顺序/);
+Object.assign(waiter,{status:'running'});
+s.items[2].status='queued';
+await refresh();
+assert.doesNotMatch(panel()+list(), /前置任务需关注|直接等待|打开前置任务|已等 /);
+assert.deepEqual(writes,[]);
+""")
+
+    def test_waits_suppress_unrelated_targets_and_keep_legacy_explanations(self):
+        self.js(r"""
+const s = snapshots.get('1');
+s.enabled = true;
+const [waiter,peer] = s.items;
+Object.assign(waiter,{selected:true,status:'waiting',reason:'等待前置需求「需求 other」完成验收。'});
+Object.assign(peer,{selected:true,status:'blocked',taskId:'upstream',reason:'fatal: user password=private-value'});
+await boot();
+const refresh = () => element('refresh-tasks').handlers.click();
+const first = () => list().split('<td class="title-cell">')[1].split('</td>')[0];
+assert.match(first(), /等待前置需求「需求 other」完成验收。/);
+assert.doesNotMatch(panel()+list(), /private-value|打开前置任务|前置任务需关注/);
+for(const id of ['later','first','not-here']){
+  waiter.waitForRequirementId=id;
+  await refresh();
+  assert.doesNotMatch(panel()+list(),/打开前置任务|前置任务需关注/);
+}
+Object.assign(waiter,{waitForRequirementId:'other', waitSince:'not a time'});
+Object.assign(peer,{taskId:''});
+await refresh();
+assert.match(first(),/\/manager\?project=p&amp;version=1&amp;requirement=other/);
+assert.doesNotMatch(first(),/NaN|已等 |打开前置任务/);
+s.enabled=false;
+await refresh();
+assert.doesNotMatch(panel(),/前置任务需关注/);
+s.enabled=true;
+Object.assign(waiter,{analysisRunId:'new-analysis',reason:analysisReason});
+await refresh();
+assert.match(first(), /总监 · 等待版本分析/);
+assert.match(first(), /正在核对版本需求的依赖与代码交叉/);
+assert.doesNotMatch(panel()+list(),/查看前置需求|打开前置任务|前置任务需关注/);
+Object.assign(waiter,{analysisRunId:'',reason:'核对交付',deliveryStatus:{hold:true}});
+await refresh();
+assert.doesNotMatch(panel()+list(),/查看前置需求|打开前置任务|前置任务需关注/);
+assert.deepEqual(writes,[]);
+""")
+
+    def test_external_prerequisite_and_failed_refresh_cannot_invent_active_waits(self):
+        self.js(r"""
+const s = snapshots.get('1');
+s.enabled = true;
+Object.assign(s.items[0],{selected:true,status:'waiting',reason:'等待前置需求「需求 other」的代码成果。',
+    waitForRequirementId:'other',waitSince:'2026-12-21T06:00:00Z'});
+Date.now = () => Date.parse("2026-12-21T14:08:30+08:00");
+await boot();
+assert.match(panel(),/未入队 · 1 项直接等待/);
+assert.match(list(),/查看前置需求/);
+assert.match(list(),/已等 8 分钟/);
+const refresh = () => element('refresh-tasks').handlers.click();
+readOverride = () => reply({error:'连接暂不可用'},503);
+await refresh();
+assert.match(list(),/上次队列记录/);
+assert.doesNotMatch(panel()+list(),/前置任务需关注|打开前置任务|查看前置需求|已等 8 分钟/);
+readOverride = null;
+Object.assign(s.items[1],{selected:true,status:'running',taskId:'new-task'});
+await refresh();
+assert.match(list(),/data-open-task="new-task">打开前置任务/);
+assert.doesNotMatch(panel()+list(),/前置任务需关注|上次队列记录/);
+assert.deepEqual(writes,[]);
+""")

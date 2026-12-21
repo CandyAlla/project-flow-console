@@ -409,6 +409,40 @@ class VersionDispatchTests(TestCase):
                                        "requirementIds": [self.b, self.d], "title": "相反的入组条件"})
         self.assertIn("规则有冲突", self.tick()[self.b]["reason"])
 
+    def test_wait_target_follows_actual_gate_and_release_not_the_title(self):
+        self.settings(enabled=True, autoEnroll=True, owner="我")
+        self.report.update(dependencies=[], executionBatches=[[self.a, self.b, self.c]], findings=[
+            {"kind": "code_overlap", "certainty": "confirmed", "requirementIds": [self.a, self.b]},
+        ])
+        self.outcomes[self.a] = "blocked"
+        rows = self.tick()
+        self.assertEqual([r[0] for r in self.calls], ["A", "C"])
+        self.assertEqual(rows[self.b]["waitForRequirementId"], self.a)
+        since = rows[self.b]["waitSince"]
+        self.assertTrue(since)
+        self.assertIn("解决当前阻塞", rows[self.b]["reason"])
+        self.outcomes[self.a] = "running"
+        self.store = DirectorStore(self.store.manager.root)
+        row = self.tick()[self.b]
+        self.assertEqual((row["waitForRequirementId"], row["waitSince"]), (self.a, since))
+        self.assertIn("结束当前开发", row["reason"])
+        self.outcomes[self.a] = "completed"
+        row = self.tick()[self.b]
+        self.assertTrue(row["started"])
+        self.assertEqual((row["waitForRequirementId"], row["waitSince"]), ("", ""))
+        self.assertEqual(sum(1 for name, create, _ in self.calls if name == "B" and create), 1)
+
+    def test_dependency_and_explicit_order_waits_are_superseded_by_analysis(self):
+        self.settings(enabled=True, autoEnroll=True, owner="我")
+        self.assertEqual(self.tick()[self.b]["waitForRequirementId"], self.a)
+        self.report.update(dependencies=[])
+        self.resolve([self.c, self.b], "serial", [self.c, self.b])
+        row = self.tick()[self.b]
+        self.assertEqual(row["waitForRequirementId"], self.c)
+        self.analysis.get.return_value = {"status": "analyzing", "runId": "new-analysis"}
+        row = self.tick()[self.b]
+        self.assertEqual((row["waitForRequirementId"], row["analysisRunId"]), ("", "new-analysis"))
+
     def test_overlap_wait_shows_the_peers_next_step_without_copying_task_details(self):
         requirements = {row["id"]: row for row in self.state["requirements"]}
         peer = {"started": True, "taskId": "task-a"}
@@ -419,6 +453,8 @@ class VersionDispatchTests(TestCase):
             ("waiting", "等待核对并提交当前实现，提交后按目标平台运行真机验收。", "核对并提交当前实现。"),
             ("waiting", "独立审查后等待实际人工验收记录。", "完成人工验收。"),
             ("blocked", "等待产品决定：" + detail, "确认待定的产品问题。"),
+            ("blocked", director_scheduler.DISCUSSION_RULE_REVIEW, "核对原规则或补充变更依据。"),
+            ("blocked", "子模块 工具库 准备失败。" + detail, "核对子模块并重试创建工作树。"),
             ("blocked", "方案仍有实施前阻塞：" + detail, "解决方案中的实施前阻塞。"),
             ("blocked", "缺少测试用例，请先补齐提交后的真机验收范围。", "补齐真机验收用例。"),
             ("blocked", detail, "解决当前阻塞，详情见该需求的执行记录。"),

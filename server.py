@@ -123,11 +123,13 @@ import reviewed_worktree_adoption
 import director_scope_correction
 import task_manager
 import discussion_rule_repair
+import discussion_rule_restore
 import approved_case_steps
 import approved_plan
 import plan_blueprint
 import project_skills
 from knowledge_usage_schema import schema_for_usage
+from scripts import worktree_submodules
 
 
 class _ControllerContext:
@@ -2064,6 +2066,7 @@ def feedback_attachment_paths(task_id: str, attachments: Any) -> list[Path]:
 
 
 def save_task_locked(task: dict[str, Any]) -> None:
+    task.pop("canRestoreDiscussionRules", None)
     task.pop("detailState", None)  # Transient loading status belongs to responses only.
     task.pop("userCommitOverrideView", None)
     task.pop("deliveryStatus", None)
@@ -2312,6 +2315,8 @@ def get_task_copy(task_id: str, *, observe_delivery: bool = False) -> dict[str, 
             knowledge_candidate_view(item, result, []) for item in result["knowledge"].get("candidates", [])
             if isinstance(item, dict)]
     result["detailState"] = {"status": "ready"}
+    if discussion_rule_restore.eligible(result) and not task_has_active_work(result):
+        result["canRestoreDiscussionRules"] = True
     result["pendingDecision"] = delivery_handoff.pending_decision(
         result, approval_ready=delivery_handoff.approval_status(DEVICE_CONTROLLER, result) == "ready")
     if result.get("checkTimingAmendments"):
@@ -6711,17 +6716,54 @@ def continue_discussion_job(task_id: str, answers: dict[str, str], note: str, *,
         DEVICE_CONTROLLER, task, code_context, output, prompt, basis, resume=not fresh_session)
     with mutate_task(task_id) as live:
         require_current_discussion(live, basis)
-        task_rules.update_from_discussion(live, payload, now_iso())
-        live["discussion"].update({"status": "ready", "result": payload, "threadId": thread_id, "codeContext": code_context, "error": ""})
-        if task.get("sourceRead"):
-            live["discussion"]["sourceRevision"] = task["sourceRead"].get("revision", 0)
-        if live.get("supplementalMaterials"):
-            live["discussion"]["supplementalMaterialBasis"] = supplemental_materials.basis(live)
-        live["discussion"]["evidenceReviewBasis"] = discussion_input_basis(live, code_context)
-        bind_director_local_plan(live, code_context)
-        discussion_handoffs.published(live, code_context, now_iso(), technical_dispatch)
-        blockers = workflow_gates.discussion_blocking_issues(live["discussion"])
-        add_event(live, "技术核实仍有实施前缺口，请查看核实证据与具体下一步。" if blockers else "补充讨论已返回新的口径。", "warning" if blockers else "ok")
+        publish_followup_discussion(live, payload, thread_id, code_context, technical_dispatch)
+
+
+def publish_followup_discussion(live, payload, thread_id, code_context, technical_dispatch=None):
+    """Publish a validated follow-up with the usual contract, evidence, and handoff checks."""
+    task_rules.update_from_discussion(live, payload, now_iso())
+    live["discussion"].update({"status": "ready", "result": payload, "threadId": thread_id, "codeContext": code_context, "error": ""})
+    if live.get("sourceRead"):
+        live["discussion"]["sourceRevision"] = live["sourceRead"].get("revision", 0)
+    if live.get("supplementalMaterials"):
+        live["discussion"]["supplementalMaterialBasis"] = supplemental_materials.basis(live)
+    live["discussion"]["evidenceReviewBasis"] = discussion_input_basis(live, code_context)
+    bind_director_local_plan(live, code_context)
+    discussion_handoffs.published(live, code_context, now_iso(), technical_dispatch)
+    blockers = workflow_gates.discussion_blocking_issues(live["discussion"])
+    add_event(live, "技术核实仍有实施前缺口，请查看核实证据与具体下一步。" if blockers else "补充讨论已返回新的口径。", "warning" if blockers else "ok")
+
+
+def restore_discussion_rules(task_id: str, request: dict) -> None:
+    """Use only the exact report the user reviewed. Do not start a new model turn."""
+    snapshot = get_task_state_copy(task_id)
+    ensure_flow_action_allowed(snapshot, "discussion")
+    revision, rule_ids = request.get("revision"), request.get("ruleIds")
+    payload = discussion_rule_restore.restore(DEVICE_CONTROLLER, snapshot, revision=revision, rule_ids=rule_ids)
+    context = planning_code_context(snapshot)
+    staged = copy.deepcopy(snapshot)
+    try:
+        publish_followup_discussion(staged, payload, snapshot["discussion"]["threadId"], context)
+    except ValueError as exc:
+        raise WorkflowError(str(exc)) from exc
+    recovery = staged["discussion"]["reportRecovery"]
+    recovery.update(status="validated", rejectedError=recovery["error"], error="",
+                    retainedRules={"ruleIds": rule_ids, "revision": revision, "at": now_iso()})
+    add_event(staged, "已按用户选择保留原规则并恢复讨论报告，未重新调查。保留的规则为 " + "、".join(rule_ids), "ok")
+    with LOCK:
+        live = TASKS.get(task_id)
+        if live != snapshot or task_has_active_work(live) or SERVER_SHUTTING_DOWN.is_set():
+            raise WorkflowError("讨论或任务状态已变化，请重新核对。")
+        if discussion_rule_restore.require_current(DEVICE_CONTROLLER, live, revision) != context:
+            raise WorkflowError("讨论所依据的代码已变化，请重新核对。")
+        # The normal mutate_task context edits in place before saving. Publish
+        # this multi-step change only after the full snapshot has been saved.
+        try:
+            save_task_locked(staged)
+        except OSError as exc:
+            raise WorkflowError("恢复结果未能保存，原讨论仍然有效。") from exc
+        live.clear()
+        live.update(staged)
 
 
 def plan_job(task_id: str, answers: dict[str, str], note: str) -> None:
@@ -7129,12 +7171,30 @@ def worktree_preview(task: dict[str, Any]) -> str:
         sys.executable, str(WORKTREE_SCRIPT), worktree["name"], "--repo", str(REPO_ROOT),
         "--parent", str(WORKTREES_ROOT), "--base", worktree["base"], "--dry-run",
     ]
-    if INITIALIZE_SUBMODULES:
-        command.append("--init-submodules")
     result = run_command(command, REPO_ROOT, timeout=60)
     if result.returncode != 0:
         raise WorkflowError(result.stderr or result.stdout or "Worktree dry-run 失败。")
-    return (result.stdout + "\n" + result.stderr).strip()
+    return _worktree_output(result)
+
+
+def _worktree_output(result) -> str:
+    output = (result.stdout + "\n" + result.stderr).strip()
+    if INITIALIZE_SUBMODULES:
+        # The provider only creates the parent checkout. Initialization now
+        # belongs to the controller on both the creation and the retry path.
+        output = "\n".join(line for line in output.splitlines()
+                           if not line.startswith(("Post-create: submodule initialization disabled",
+                                                   "  Submodules: not requested", "Note: no fetch,")))
+        output += "\n控制台按锁定提交递归初始化子模块，优先使用本地副本，缺失时非交互拉取。"
+    return output
+
+
+def _initialize_submodules(task, path):
+    try:
+        return worktree_submodules.initialize(REPO_ROOT, path, notify=lambda message: add_job_log(
+            task["id"], "worktree", message))
+    except worktree_submodules.PreparationError as exc:
+        raise WorkflowError(str(exc)) from exc
 
 
 def bind_plan_to_worktree(task: dict[str, Any], worktree_path: Path) -> Path:
@@ -7165,17 +7225,7 @@ def finish_existing_worktree(task: dict[str, Any], path: Path) -> str:
     require_director_checkout_base(task["worktree"], info["head"])
     if not INITIALIZE_SUBMODULES:
         return "Worktree 已存在且验证通过；Project Profile 未启用 Submodule 初始化。"
-    outputs = []
-    for command in (
-        ["git", "submodule", "sync", "--recursive"],
-        ["git", "submodule", "update", "--init", "--recursive"],
-        ["git", "submodule", "status", "--recursive"],
-    ):
-        result = run_command(command, path, timeout=900)
-        outputs.append((result.stdout + "\n" + result.stderr).strip())
-        if result.returncode != 0:
-            raise WorkflowError(result.stderr or result.stdout or "Submodule 初始化失败。")
-    return "\n".join(filter(None, outputs))
+    return _initialize_submodules(task, path)
 
 
 def worktree_job(task_id: str, *, continuation_id: str = "") -> None:
@@ -7217,9 +7267,13 @@ def _worktree_job(task_id: str, *, continuation_id: str = "") -> None:
             "--parent", str(WORKTREES_ROOT), "--base", pinned_base or worktree["base"],
         ]
         if INITIALIZE_SUBMODULES:
-            command.append("--init-submodules")
-        result = run_command(command, REPO_ROOT, timeout=900)
-        output = (result.stdout + "\n" + result.stderr).strip()
+            try:
+                result = worktree_submodules.run(command, REPO_ROOT, timeout=900)
+            except worktree_submodules.PreparationError as exc:
+                raise WorkflowError(f"{exc} 请核对已有工作树后重试。") from exc
+        else:
+            result = run_command(command, REPO_ROOT, timeout=900)
+        output = _worktree_output(result)
         if result.returncode != 0:
             with mutate_task(task_id) as live:
                 live["worktree"]["status"] = "partial" if path.exists() else "error"
@@ -7228,6 +7282,8 @@ def _worktree_job(task_id: str, *, continuation_id: str = "") -> None:
             raise WorkflowError(output or "创建 Worktree 失败。")
         if worktree.get("dispatchCommit") and validate_existing_worktree(str(path), worktree["branch"])["head"] != worktree["base"]:
             raise WorkflowError("新工作树的 HEAD 与派发时固定的提交不一致，请核对后继续。")
+        if INITIALIZE_SUBMODULES:
+            output += "\n" + _initialize_submodules(task, path)
     if pinned_base and validate_existing_worktree(str(path), worktree["branch"])["head"] != pinned_base:
         raise WorkflowError("工作树 HEAD 与已授权提交不同，已停止绑定方案。")
     direct_execution = task.get("plan", {}).get("mode") == "direct"
@@ -15052,6 +15108,11 @@ class WorkflowHandler(BaseHTTPRequestHandler):
             if path == "/api/tasks":
                 self.send_json({"ok": True, "tasks": list_task_summaries(), "scheduler": scheduler_payload()})
                 return
+            restore_rules = re.fullmatch(r"/api/tasks/([0-9a-f-]+)/discussion/restore-rules", path)
+            if restore_rules:
+                snapshot = get_task_state_copy(restore_rules.group(1))
+                self.send_json({"ok": True, "preview": discussion_rule_restore.preview(DEVICE_CONTROLLER, snapshot)})
+                return
             continuation = re.fullmatch(r"/api/tasks/([0-9a-f-]+)/manual-continuation/(draft|execute|direct)", path)
             if continuation:
                 task_id, kind = continuation.groups()
@@ -15398,6 +15459,12 @@ class WorkflowHandler(BaseHTTPRequestHandler):
             if knowledge_unpublish:
                 task_id, candidate_id = knowledge_unpublish.groups()
                 self.send_json({"ok": True, "task": unpublish_knowledge_candidate(task_id, candidate_id, payload)})
+                return
+            restore_rules = re.fullmatch(r"/api/tasks/([0-9a-f-]+)/discussion/restore-rules", path)
+            if restore_rules:
+                task_id = restore_rules.group(1)
+                restore_discussion_rules(task_id, payload)
+                self.send_json({"ok": True, "task": get_task_copy(task_id)})
                 return
             match = re.fullmatch(r"/api/tasks/([0-9a-f-]+)/(source/configure|source/import|source/retry|source/continue|discussion/retry|discussion|plan|plan/direct|plan/approve|plan/return-discussion|worktree/select-existing|worktree/base-branch|worktree|execute/accept-partial|execution/reattest-source|execute|cancel|verification|stage|commit/confirm-manual|commit|bugfix|knowledge|ask|app/open|app/disconnect|app/new)", path)
             if not match:

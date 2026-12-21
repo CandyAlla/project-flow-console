@@ -29,6 +29,7 @@ import task_usage
 
 
 ARCHIVED_DECISION_CHANGE = "业务决定已更新，原归档验收未覆盖新决定。需要继续时先恢复任务。"
+DISCUSSION_RULE_REVIEW = "本轮讨论改写了已有规则。请打开任务，选择「核对原规则」保留原文，或补充变更依据。"
 
 
 class _Paused(Exception):
@@ -426,6 +427,9 @@ def _retry_planning_format(c, task, stage, section, authorized):
         import discussion_report_controller
         blocked = discussion_report_controller.retry_block(c, task)
         if blocked:
+            import discussion_rule_restore
+            if discussion_rule_restore.eligible(task):
+                return "blocked", DISCUSSION_RULE_REVIEW
             return "blocked", blocked
     error = section.get("error") or ""
     if not (error.startswith("Codex 结构化结果校验失败；") or error == "Codex 结构化结果为空。"):

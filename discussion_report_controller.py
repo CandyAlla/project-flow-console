@@ -85,8 +85,10 @@ def _record(c, task, context, output, error, basis, *, repairable=True):
                   schema=schema, schemaHash=hashlib.sha256(json.dumps(schema, sort_keys=True).encode()).hexdigest())
     receipt = output.with_name(output.stem + ".report-rejected.json")
     receipt.parent.mkdir(parents=True, exist_ok=True)
-    receipt.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
+    receipt_text = json.dumps(record, ensure_ascii=False, indent=2)
+    receipt.write_text(receipt_text, encoding="utf-8")
     state = {"basis": record["basis"], "receiptPath": str(receipt), "outputPath": str(raw_path),
+             "receiptHash": hashlib.sha256(receipt_text.encode()).hexdigest(),
              "contentHash": record.get("contentHash"), "status": "rejected", "attempted": False,
              "error": str(error)[:2000]}
     with c.mutate_task(task["id"]) as live:
@@ -101,15 +103,20 @@ def _set_state(c, task, basis, **values):
         live["discussion"]["reportRecovery"].update(values)
 
 
-def _validate(c, task, context, payload, output, basis):
-    c.require_current_discussion(c.get_task_copy(task["id"]), basis)
+def normalize_paths(c, task, context, payload):
+    """Use the same checkout and historical references for initial and local validation."""
     worktree = task.get("worktree") or {}
     start = next((value for value in (worktree.get("dispatchCommit"), worktree.get("preparedCommit"),
                  (task.get("execution") or {}).get("initialCheckHead"), worktree.get("base"), context["head"])
                  if isinstance(value, str) and re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", value)), None)
-    payload = c.task_rules.normalize_discussion_paths(payload,
+    return c.task_rules.normalize_discussion_paths(payload,
         repository=context["cwd"] if context["mode"] == "worktree" else str(c.REPO_ROOT),
         revision=None if context["mode"] == "worktree" else context["head"], task_start=start)
+
+
+def _validate(c, task, context, payload, output, basis):
+    c.require_current_discussion(c.get_task_copy(task["id"]), basis)
+    payload = normalize_paths(c, task, context, payload)
     payload = c.prepare_discussion_result(task, context, payload, output, basis)
     # Check every contract gate before any accepted task state is changed.
     c.task_rules.update_from_discussion(copy.deepcopy(task), payload, c.now_iso())

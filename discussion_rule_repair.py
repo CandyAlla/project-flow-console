@@ -15,6 +15,11 @@ import task_rules
 
 
 _BUSINESS_FIELDS = ("statement", "applies_to", "excludes", "expected_behavior")
+RETAIN_UNSAFE = "规则包含数值、条件、否定或代码标识变化，不能按纯措辞恢复："
+NEEDS_EVIDENCE = "规则调整仍缺少可核对的依据，原规则及具体缺口已保留："
+MISSING_QUOTE = "规则调整未引用可核对的具体原文，原规则已保留："
+UNSUPPORTED_CHANGE = "所引原文未支持规则新增的数值、条件或代码标识，原规则已保留："
+RETENTION_ERRORS = (RETAIN_UNSAFE, NEEDS_EVIDENCE, MISSING_QUOTE, UNSUPPORTED_CHANGE)
 _PROTECTED = re.compile(
     r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*"
     r"|\d+(?:\.\d+)*"
@@ -176,11 +181,10 @@ def apply_repair(task: dict, payload: dict, repair: dict, evidence: dict[str, st
             raise ValueError("报告修正缺少判断说明，原规则已保留。")
         decision = item["decision"]
         if decision == "needs_evidence":
-            raise ValueError("规则调整仍缺少可核对的依据，原规则及具体缺口已保留："
-                             + identity + "；" + item["reason"].strip()[:800])
+            raise ValueError(NEEDS_EVIDENCE + identity + "；" + item["reason"].strip()[:800])
         if decision == "retain_existing":
             if not _retention_safe(original[identity], proposed[identity]):
-                raise ValueError("规则包含数值、条件、否定或代码标识变化，不能按纯措辞恢复：" + identity)
+                raise ValueError(RETAIN_UNSAFE + identity)
             replacement = copy.deepcopy(original[identity])
             result["rule_contract"]["rules"] = [replacement if rule["id"] == identity else rule
                                                  for rule in result["rule_contract"]["rules"]]
@@ -190,9 +194,9 @@ def apply_repair(task: dict, payload: dict, repair: dict, evidence: dict[str, st
             quote = item["evidence_quote"]
             if (evidence_id not in catalog or not _meaningful_quote(quote)
                     or quote not in catalog[evidence_id]):
-                raise ValueError("规则调整未引用可核对的具体原文，原规则已保留：" + identity)
+                raise ValueError(MISSING_QUOTE + identity)
             if not _evidence_supports_changes(original[identity], proposed[identity], quote):
-                raise ValueError("所引原文未支持规则新增的数值、条件或代码标识，原规则已保留：" + identity)
+                raise ValueError(UNSUPPORTED_CHANGE + identity)
             source = original[identity]["source"] + f"\n讨论报告补充原文依据 [{evidence_id}]：" + quote
             if len(source) > 4000:
                 raise ValueError("补充依据超出规则来源容量，请引用能完整支持本次变化的较短原文：" + identity)

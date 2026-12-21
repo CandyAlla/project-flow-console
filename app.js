@@ -4336,6 +4336,16 @@
       return renderProgress(section, title);
     }
     if (["error", "interrupted", "partial"].includes(section.status)) {
+      if (task.canRestoreDiscussionRules) {
+        return `<section class="section"><h3>本轮报告改写了已有规则</h3>
+          <p>报告已保留。可以逐项比较，再决定是否沿用原规则并恢复其余讨论结果。恢复只做本地校验，原有的待答问题和验收要求仍需处理。</p>
+          <button id="reviewOriginalRules" type="button" class="primary" ${busy || task.activeJob ? "disabled" : ""}>核对原规则</button>
+          <details><summary>查看拦截原因</summary><p>${escapeHTML(sectionError(section))}</p></details>
+          <details><summary>需要修改规则或补充依据</summary>
+            <div class="field"><label for="discussionNote">请说明应修改的规则和依据，提交后将继续讨论</label><textarea id="discussionNote">${escapeHTML(ui.discussionNote)}</textarea></div>
+            <button id="supplementRuleEvidence" type="button" ${busy || task.activeJob ? "disabled" : ""}>补充依据并继续讨论</button>
+          </details></section>${eventLogDetails()}`;
+      }
       return `<section class="section">${callout(`<strong>讨论阶段未完成：</strong>${escapeHTML(sectionError(section))}`, "danger")}</section><div class="actions"><div class="actions-secondary"><button id="newTaskButton" type="button">返回新建需求</button></div><div class="actions-primary"><button class="primary" id="retryDiscussion" type="button" ${busy || task.activeJob ? "disabled" : ""}>重试讨论</button></div></div>${eventLogDetails()}`;
     }
     const result = section.result || {};
@@ -7161,6 +7171,8 @@
     }));
     on("sourceReadComplete", "change", confirmSourceReadCoverage);
     on("retryDiscussion", "click", retryDiscussion);
+    on("reviewOriginalRules", "click", reviewOriginalRules);
+    on("supplementRuleEvidence", "click", supplementRuleEvidence);
     on("sendDiscussionNote", "click", () => submitDiscussion(false));
     on("verifyBlockers", "click", verifyBlockers);
     on("directExecute", "click", directExecuteAfterDiscussion);
@@ -7713,6 +7725,59 @@
       ui.discussionNote = "";
       setTask(response.task, true);
       showToast(response.task.stage === "execute" ? "已准备好简要执行说明，可以在现有项目目录中开始修改。" : "已准备好简要执行说明，请先确认用于修改的项目目录。");
+    });
+  }
+
+  function confirmOriginalRules(preview) {
+    const fields = { statement: "规则", applies_to: "适用范围", excludes: "排除范围", expected_behavior: "预期行为" };
+    const value = v => escapeHTML(Array.isArray(v) ? v.join("\n") || "无" : v);
+    const rows = preview.conflicts.map(item => `<section><h3>${escapeHTML(item.rule_id)}</h3>
+      ${Object.entries(item.fields).map(([name, change]) => `<h4>${escapeHTML(fields[name] || name)}</h4>
+      <div class="rule-comparison"><div><strong>原文 · 保留</strong><p>${value(change.old)}</p></div>
+        <div><strong>本轮改写 · 放弃</strong><p>${value(change.new)}</p></div></div>`).join("")}</section>`).join("");
+    const dialog = document.createElement("dialog");
+    dialog.className = "project-dialog rule-restore";
+    dialog.setAttribute("aria-labelledby", "restoreRulesTitle");
+    dialog.innerHTML = `<form method="dialog"><div class="project-dialog-head"><div>
+      <h2 id="restoreRulesTitle">核对 ${preview.ruleIds.length} 条规则</h2>
+      <p>确认后，这些规则全部沿用原文。其余内容按本轮报告重新校验。托管中的任务在条件满足后会自动继续。</p>
+      </div></div><div class="project-dialog-body" tabindex="0">${rows}</div>
+      <div class="project-dialog-actions"><button type="submit" value="cancel" autofocus>取消</button>
+      <button type="submit" value="retain" class="primary">保留原规则并恢复讨论</button></div></form>`;
+    return new Promise(resolve => {
+      dialog.addEventListener("close", () => {
+        dialog.remove();
+        resolve(dialog.returnValue === "retain");
+      }, { once: true });
+      document.body.append(dialog);
+      dialog.showModal();
+    });
+  }
+
+  async function reviewOriginalRules() {
+    const id = task.id, project = projectSelectionVersion, selection = taskSelectionVersion;
+    const current = () => task?.id === id && projectSelectionVersion === project && taskSelectionVersion === selection;
+    await withAction(async () => {
+      const path = `/api/tasks/${id}/discussion/restore-rules`;
+      const { preview } = await api(path);
+      if (!current() || !await confirmOriginalRules(preview) || !current()) return;
+      const result = await post(path, { revision: preview.revision, ruleIds: preview.ruleIds }, { retryToken: false });
+      if (!current()) return;
+      setTask(result.task, true);
+      showToast("已按原规则恢复讨论。请查看最新讨论结果。");
+    });
+  }
+
+  async function supplementRuleEvidence() {
+    const note = document.querySelector("#discussionNote")?.value.trim();
+    if (!note) return showToast("请先填写新的规则依据。", true);
+    const id = task.id, project = projectSelectionVersion;
+    await withAction(async () => {
+      const result = await post(`/api/tasks/${id}/discussion`, { answers: {}, note });
+      if (task?.id !== id || project !== projectSelectionVersion) return;
+      ui.discussionNote = "";
+      setTask(result.task, true);
+      showToast("补充依据已提交，正在继续讨论。");
     });
   }
 

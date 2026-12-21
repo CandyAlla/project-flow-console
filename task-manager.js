@@ -937,7 +937,87 @@
     return waitsForAnalysis(item) && item.analysisRunId && item.analysisRunId === run?.runId && ["error", "cancelled"].includes(run.status);
   }
 
-  function directorRow(requirement, entry, busy) {
+  // Queue reasons can include raw tool errors. Keep connection details off the board.
+  function directorReason(value) {
+    const message = text(value).trim();
+    if (/https?:\/\/|(?:token|password|secret|cookie|api[-_]?key|authorization|bearer|credential|令牌|密码|登录|密钥)|(?:^|\s)(?:git |fatal:|Traceback|\/Users\/|\/private\/)/i.test(message)) {
+      return "请在原任务中核对连接或执行错误。";
+    }
+    return message;
+  }
+
+  function directorState(item, snapshot) {
+    if (item.deliveryError) return ["任务状态不可读", "orange"];
+    if (item.deliveryStatus?.category === "exception") return ["受阻", "red"];
+    if (item.deliveryStatus?.hold) return ["等待核对", "orange"];
+    if (analysisStopped(item, snapshot)) return ["分析已停止", "orange"];
+    if (waitsForAnalysis(item)) {
+      if (item.analysisRunId && item.analysisRunId === snapshot.analysisProgress?.runId && snapshot.analysisProgress?.status === "waiting_materials") {
+        return ["等待恢复 PRD", "orange"];
+      }
+      return ["等待版本分析", "blue"];
+    }
+    return Object.hasOwn(DIRECTOR_STATES, item.status) ? DIRECTOR_STATES[item.status] : ["待同步", "neutral"];
+  }
+
+  function waitDuration(minutes) {
+    if (minutes < 1) return "不足 1 分钟";
+    if (minutes < 60) return minutes + " 分钟";
+    return Math.floor(minutes / 60) + " 小时" + (minutes % 60 ? " " + minutes % 60 + " 分钟" : "");
+  }
+
+  // Project the entire version before applying person/search filters. Titles are never identifiers.
+  function withDirectorWaits(entry, rows) {
+    if (!entry?.snapshot || entry.error) return entry;
+    const requirements = new Map(rows.map(({ requirement }) => [requirement.id, requirement]));
+    const waits = new Map(), affected = new Map(), now = Date.now();
+    for (const item of entry.items.values()) {
+      if (!item.selected || item.status !== "waiting" || item.deliveryError || item.deliveryStatus?.hold) continue;
+      const since = item.waitSince || item.updatedAt;
+      const elapsed = typeof since === "string" ? Math.floor((now - Date.parse(since)) / 60000) : NaN;
+      const wait = { minutes: elapsed >= 0 ? elapsed : null };
+      waits.set(item.requirementId, wait);
+      const key = item.waitForRequirementId;
+      if (!key || key === item.requirementId || waitsForAnalysis(item) || !requirements.has(key)) continue;
+      const peer = entry.items.get(key);
+      if (!peer) continue;
+      if (!affected.has(key)) {
+        const requirement = requirements.get(key);
+        const [label, tone] = peer.selected ? directorState(peer, entry.snapshot) : ["未入队", "neutral"];
+        const binding = requirement.binding;
+        const taskId = !peer.deliveryError && (!binding || (binding.projectId === entry.projectId && binding.taskId === peer.taskId)) && peer.taskId;
+        const href = taskId ? taskHref(entry.projectId, taskId) : "/manager?" + new URLSearchParams({
+          project: entry.projectId, version: entry.version, requirement: key,
+        });
+        const link = taskId ? `<a class="small-link" href="${escapeHTML(href)}" data-open-task="${escapeHTML(taskId)}">打开前置任务</a>`
+          : `<a class="small-link" href="${escapeHTML(href)}" target="_blank" rel="noopener noreferrer">查看前置需求 ↗</a>`;
+        const attention = !peer.selected || ["blocked", "archived_unverified"].includes(peer.status) ||
+          peer.deliveryError || peer.deliveryStatus?.hold || peer.deliveryStatus?.category === "mine" ||
+          tone === "red" || (waitsForAnalysis(peer) && tone === "orange");
+        affected.set(key, { title: requirement.title || "未命名需求", label, attention, link, count: 0, longest: 0 });
+      }
+      wait.peer = affected.get(key);
+      wait.peer.count++;
+      wait.peer.longest = Math.max(wait.peer.longest, wait.minutes || 0);
+    }
+    return { ...entry, waits, affected };
+  }
+
+  // This threshold is a UI reminder only. Neither time nor an alert releases dependencies.
+  const DIRECTOR_WAIT_REMINDER_MINUTES = 30;
+
+  function directorWaitAlerts(entry) {
+    if (!entry.snapshot.enabled || entry.error) return "";
+    const lines = [];
+    for (const peer of entry.affected.values()) {
+      if (!peer.attention && peer.longest < DIRECTOR_WAIT_REMINDER_MINUTES) continue;
+      const duration = peer.longest ? "，最长已等 " + waitDuration(peer.longest) : "";
+      lines.push(`<li><strong>${escapeHTML(peer.title)}</strong> · ${escapeHTML(peer.label)} · ${peer.count} 项直接等待${duration}　${peer.link}</li>`);
+    }
+    return lines.length ? `<section class="director-wait-alerts" aria-label="前置任务提醒"><strong>前置任务需关注</strong> · 前置待处理或等待满 ${DIRECTOR_WAIT_REMINDER_MINUTES} 分钟时提醒，不改变派发顺序<ul>${lines.join("")}</ul></section>` : "";
+  }
+
+  function directorRow(requirement, entry, busy, status) {
     if (!entry) return { checkbox: "", progress: "" };
     const item = entry.items.get(requirement.id);
     const pending = entry.pending?.requirementId === requirement.id;
@@ -950,19 +1030,28 @@
     if (pending) return { checkbox, progress: '<span class="row-note">正在保存队列选择…</span>' };
     const draftNote = draft === undefined ? "" : `<span class="row-note">${draft ? "待加入队列" : "待移出队列"}</span>`;
     if (!item?.selected) return { checkbox, progress: draftNote };
-    const [labelText, tone, fallback] = Object.hasOwn(DIRECTOR_STATES, item.status) ? DIRECTOR_STATES[item.status] : ["待同步", "neutral", "等待状态同步"];
     const origin = item.origin === "auto" ? '<span class="director-origin">自动入队</span>' : "";
-    let [stateLabel, stateTone] = [labelText, tone];
-    if (item.deliveryError) [stateLabel, stateTone] = ["任务状态不可读", "orange"];
-    else if (item.deliveryStatus?.category === "exception") [stateLabel, stateTone] = ["受阻", "red"];
-    else if (item.deliveryStatus?.hold) [stateLabel, stateTone] = ["等待核对", "orange"];
-    else if (analysisStopped(item, entry.snapshot)) [stateLabel, stateTone] = ["分析已停止", "orange"];
-    else if (waitsForAnalysis(item) && item.analysisRunId === entry.snapshot.analysisProgress?.runId && entry.snapshot.analysisProgress?.status === "waiting_materials") [stateLabel, stateTone] = ["等待恢复 PRD", "orange"];
-    else if (waitsForAnalysis(item)) [stateLabel, stateTone] = ["等待版本分析", "blue"];
-    const progress = `<div class="director-row-status"><span class="badge ${stateTone}">总监 · ${stateLabel}</span>${origin}${draftNote}</div>`;
-    const next = item.deliveryError || item.reason ||
+    const [stateLabel, stateTone] = directorState(item, entry.snapshot);
+    const fallback = Object.hasOwn(DIRECTOR_STATES, item.status) ? DIRECTOR_STATES[item.status][2] : "等待状态同步";
+    const next = directorReason(item.deliveryError || item.reason) ||
       (item.status === "queued" && !entry.snapshot.enabled ? "等待开启托管" : fallback);
-    return { checkbox, progress, next, record: item.queueReason };
+    const wait = entry.waits?.get(requirement.id);
+    const affected = entry.affected?.get(requirement.id);
+    const notes = [];
+    const explain = !status.handoff?.hold && (item.status === "waiting" || item.status === "blocked");
+    if (explain) notes.push(escapeHTML(next.length > 120 ? next.slice(0, 120) + "…" : next));
+    if (wait?.peer) {
+      const peer = wait.peer;
+      const name = explain && next.slice(0, 120).includes(peer.title) ? "前置任务" : "前置「" + escapeHTML(peer.title) + "」";
+      notes.push(`${name} · ${escapeHTML(peer.label)}　${peer.link}`);
+    }
+    if (affected) notes.push(`${affected.count} 项直接等待此需求`);
+    const duration = wait?.minutes != null ? `<span class="director-wait-time">已等 ${waitDuration(wait.minutes)}</span>` : "";
+    if (entry.error) notes.unshift("上次队列记录");
+    const warning = entry.snapshot.enabled && (wait?.peer?.attention || wait?.minutes >= DIRECTOR_WAIT_REMINDER_MINUTES);
+    const progress = `<div class="director-row-status"><span class="badge ${stateTone}">总监 · ${stateLabel}</span>${origin}${duration}${draftNote}
+      ${notes.map(note => `<span class="row-note ${warning ? "sync-warning" : ""}">${note}</span>`).join("")}</div>`;
+    return { checkbox, progress, next, record: directorReason(item.queueReason) };
   }
 
   function renderDirectorPanel(entry, busy) {
@@ -1041,7 +1130,7 @@
         ${metadata.length ? `<p>${metadata.join(" · ")}</p>` : ""}
         ${reading ? `<progress aria-label="PRD 处理进度" max="${run.total}" value="${run.completed}"></progress>` : ""}
         ${details.length ? `<p class="muted">${escapeHTML(details.join(" · "))}</p>` : ""}
-        ${run.error ? `<p class="inline-error">${escapeHTML(run.error)}</p>` : ""}
+        ${run.error ? `<p class="inline-error">${escapeHTML(directorReason(run.error))}</p>` : ""}
         ${["error", "cancelled"].includes(run.status) ? '<button class="quiet small" id="director-analysis-settings" type="button">打开分析设置，可重新分析</button>' : ""}</section>`;
     } else if (snapshot.enabled && selected.some(waitsForAnalysis) && !syncError && !entry.error) {
       const waiting = selected.filter(waitsForAnalysis);
@@ -1049,13 +1138,14 @@
       html = `<p class="director-policy">${legacy && analysisEntry.loading ? "正在读取本次分析进度…" : "等待本次分析的进度记录。"}${lastUpdate ? ` 上次队列更新 ${escapeHTML(formatTime(lastUpdate, true))}` : ""}</p>`;
     }
     if (syncError) html += `<p class="inline-error">分析进度同步失败 · ${escapeHTML(syncError)}</p>`;
+    html += directorWaitAlerts(entry);
     const reasons = new Map();
     for (const item of selected) {
       if (item.status !== "blocked" && item.status !== "waiting") continue;
       if (waitsForAnalysis(item) && (!snapshot.enabled || item.reason === LEGACY_ANALYSIS_REASON
           || (matched && item.analysisRunId === run.runId))) continue;
       const label = item.status === "blocked" ? "受阻" : "等待";
-      const reason = `${label} · ${item.deliveryError || item.reason || DIRECTOR_STATES[item.status][2]}`;
+      const reason = `${label} · ${directorReason(item.deliveryError || item.reason) || DIRECTOR_STATES[item.status][2]}`;
       reasons.set(reason, (reasons.get(reason) || 0) + 1);
     }
     if (reasons.size) {
@@ -1104,7 +1194,7 @@
     const queueHeader = director ? '<th class="director-select-cell" scope="col">入队</th>' : "";
     return `<div class="table-scroll"><table class="requirements-table"><thead><tr>${queueHeader}<th class="title-cell" scope="col">需求</th><th class="prd-cell" scope="col">PRD</th><th scope="col">优先级</th><th scope="col">当前进度</th>${delivery ? '<th scope="col">本地代码</th><th scope="col">验收与发布</th>' : ""}<th scope="col">下一步</th><th scope="col">操作</th></tr></thead><tbody>${rows.map(({ requirement, status }) => {
       const id = escapeHTML(requirement.id);
-      const queueRow = directorRow(requirement, director, busy);
+      const queueRow = directorRow(requirement, director, busy, status);
       const directorTask = director?.items.get(requirement.id)?.taskId;
       const taskId = !status.repair && (requirement.binding?.taskId || directorTask);
       let action;
@@ -1117,7 +1207,7 @@
       } else {
         action = `<div class="row-actions">${status.unlinked ? newTaskLink(requirement, projectId, busy, "small") : ""}<button type="button" class="quiet small" data-bind="${id}" ${busy ? "disabled" : ""}>${status.repair ? "修复关联" : "关联已有任务"}</button></div>`;
       }
-      return `<tr class="${requirement.id === selectedId ? "selected" : ""}">${queueRow.checkbox}<td class="title-cell"><button type="button" class="requirement-title" data-select="${id}">${escapeHTML(requirement.title || "未命名需求")}</button>${delivery ? '<span class="row-note">' + escapeHTML(requirement.owner || "负责人未填") + '</span>' : ""}${queueRow.progress}${status.reason ? `<span class="row-note">${escapeHTML(status.reason.slice(0, 110))}</span>` : ""}${SOURCE_LABELS[requirement.sourceState] ? `<span class="row-note sync-warning">${escapeHTML(SOURCE_LABELS[requirement.sourceState])}</span>` : ""}</td><td class="prd-cell">${prdLink(requirement) || '<span class="muted">—</span>'}</td><td><span class="priority ${/^(p0|p1|高|紧急)$/i.test(text(requirement.priority).trim()) ? "high" : ""}">${escapeHTML(requirement.priority || "—")}</span></td><td class="progress-cell">${progressCell(requirement, status, busy, delivery)}</td>${delivery ? deliveryCells(requirement) : ""}<td class="next-cell">${nextCell(status, queueRow)}</td><td class="operation-cell">${action}${deliveryActions(requirement,projectId,busy)}</td></tr>`;
+      return `<tr class="${requirement.id === selectedId ? "selected" : ""}">${queueRow.checkbox}<td class="title-cell"><button type="button" class="requirement-title" data-select="${id}">${escapeHTML(requirement.title || "未命名需求")}</button>${delivery ? '<span class="row-note">' + escapeHTML(requirement.owner || "负责人未填") + '</span>' : ""}${queueRow.progress}${status.reason ? `<span class="row-note">${escapeHTML(directorReason(status.reason).slice(0, 110))}</span>` : ""}${SOURCE_LABELS[requirement.sourceState] ? `<span class="row-note sync-warning">${escapeHTML(SOURCE_LABELS[requirement.sourceState])}</span>` : ""}</td><td class="prd-cell">${prdLink(requirement) || '<span class="muted">—</span>'}</td><td><span class="priority ${/^(p0|p1|高|紧急)$/i.test(text(requirement.priority).trim()) ? "high" : ""}">${escapeHTML(requirement.priority || "—")}</span></td><td class="progress-cell">${progressCell(requirement, status, busy, delivery)}</td>${delivery ? deliveryCells(requirement) : ""}<td class="next-cell">${nextCell(status, queueRow)}</td><td class="operation-cell">${action}${deliveryActions(requirement,projectId,busy)}</td></tr>`;
     }).join("")}</tbody></table></div>`;
   }
 
@@ -1658,10 +1748,11 @@
       const groupSelector = hasVersion
         ? `<label>版本分组 <select id="version-status" ${model.busy ? "disabled" : ""}>${versionOptions.map(([value, label]) => `<option value="${value}" ${group === value ? "selected" : ""}>${label}</option>`).join("")}</select></label>` : "";
       $("version-header").innerHTML = `<div class="version-heading"><div><p class="eyebrow">${escapeHTML(people.selected || "全部人员")} · 版本任务</p><h1>${hasRequirements || hasVersion ? escapeHTML(versionName(current.selected)) : "版本需求总览"}</h1><p>${hasRequirements ? "查看版本范围，找到下一步要处理的工作。" : "把飞书中的需求与本机执行任务关联起来。"}</p></div><div class="version-actions">${reportAction}${groupSelector}</div></div>`;
+      const queueView = withDirectorWaits(queue, current.versionRows);
       $("director-panel").hidden = !queue;
       if (queue) {
         updateMarkup("director-overview", renderDirectorPanel(queue, model.busy));
-        updateMarkup("director-activity", renderDirectorActivity(queue, analysisEntry, model.context));
+        updateMarkup("director-activity", renderDirectorActivity(queueView, analysisEntry, model.context));
       }
       $("summary").innerHTML = [["total", "全部需求", ""], ["accepted", "已验收", "accepted"], ["attention", "需要我处理", "attention"], ["unlinked", "未关联任务", "unlinked"]].map(([key, label, className]) => {
         const tag = key === "accepted" ? "button" : "div";
@@ -1695,7 +1786,7 @@
       else if (!model.state.sources.length && !hasRequirements) listMarkup = '<div class="empty-state"><span class="empty-icon" aria-hidden="true">☷</span><h2>接入你的第一份版本需求</h2><p>粘贴飞书表格链接，预览字段，再筛选你负责的需求。</p><button type="button" class="primary" data-open-source>接入飞书表格</button></div>';
       else if (people.selected && !current.rows.length) listMarkup = `<div class="empty-state"><h2>当前版本暂无 ${escapeHTML(people.selected)} 的需求</h2><p>可切换人员或版本。如果尚未导入该人员的需求，请在飞书来源中接入包含该人员的视图，或更新已有来源。</p><button type="button" data-open-source>查看飞书来源</button></div>`;
       else if (!current.visible.length) listMarkup = `<div class="empty-state"><h2>${hasRequirements ? "当前筛选下没有需求" : "还没有导入需求"}</h2><p>${hasRequirements ? "试试切换版本、清空搜索或选择“全部”。" : "检查飞书字段与负责人筛选，或处理上方待确认的来源变化。"}</p>${hasRequirements ? '<button type="button" data-clear-filter>清除搜索和进度筛选</button>' : '<button type="button" data-open-source>查看飞书来源</button>'}</div>`;
-      else listMarkup = renderRows(current.visible, model.selectedRequirement, model.projectId, model.busy, queue);
+      else listMarkup = renderRows(current.visible, model.selectedRequirement, model.projectId, model.busy, queueView);
       updateMarkup("requirement-list", listMarkup);
       const selected = model.state.requirements.find(requirement => requirement.id === model.selectedRequirement);
       $("detail-panel").hidden = !selected;

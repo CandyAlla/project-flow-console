@@ -328,6 +328,17 @@
       box-shadow: 0 24px 70px rgb(23 32 42 / 26%);
     }
     .project-dialog::backdrop { background: rgb(23 32 42 / 45%); }
+    .project-dialog.rule-restore { width: min(960px, 95vw); }
+    .rule-restore form { display: flex; flex-direction: column; max-height: 88dvh; }
+    .rule-restore .project-dialog-body { overflow-y: auto; overflow-wrap: anywhere; }
+    .rule-restore .project-dialog-actions { flex-wrap: wrap; }
+    .rule-restore section + section { margin-top: 22px; border-top: 1px solid var(--line); padding-top: 18px; }
+    .rule-restore h4 { margin: 12px 0 6px; font-weight: 500; }
+    .rule-comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .rule-comparison > div { padding: 12px; border-radius: 8px; border: 1px solid var(--line); }
+    .rule-comparison > div:first-child { background: #f0f8f5; border-color: #b4d7c8; }
+    .rule-comparison p { margin: 6px 0 0; line-height: 1.65; white-space: pre-wrap; }
+    @media (max-width: 680px) { .rule-comparison { grid-template-columns: minmax(0, 1fr); } }
     .project-dialog-head { display: flex; justify-content: space-between; gap: 18px; padding: 20px 22px 16px; border-bottom: 1px solid var(--line); }
     .project-dialog-head p { margin: 6px 0 0; color: var(--muted); font-size: .84rem; }
     .project-dialog-body { padding: 20px 22px; }

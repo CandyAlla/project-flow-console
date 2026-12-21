@@ -86,6 +86,17 @@ button.analysis-reference{min-height:24px;padding:2px 5px;font-size:12px}
 .director-select-cell input, .director-rule-toggle input { width: 16px; height: 16px; min-height: 0; padding: 0; margin: 0; accent-color: var(--blue); vertical-align: middle; }
 .director-select-cell input:enabled, .director-rule-toggle { cursor: pointer; }
 .director-row-status { margin-top: 6px; }
+.director-wait-time { margin-left: 8px; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.director-wait-alerts { margin-top: 10px; padding: 10px 14px; color: var(--orange); background: var(--orange-soft); border-radius: 8px; font-size: 12px; overflow-wrap: anywhere; }
+.director-wait-alerts ul { margin: 4px 0 0; padding: 0; list-style: none; }
+.director-wait-alerts li { margin-top: 4px; }
+.director-row-status .small-link { font-size: inherit; }
+@media (max-width: 375px) {
+  body { min-width: 0; }
+  .top-actions, .people-controls { flex-wrap: wrap; max-width: 100%; }
+  .director-panel { padding: 12px; }
+  .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .director-origin { margin-left: 5px; color: var(--muted); font-size: 11px; }
 .requirements-table .next-cell { overflow-wrap: anywhere; }
 #director-rule-dialog { width: min(440px, calc(100vw - 32px)); }

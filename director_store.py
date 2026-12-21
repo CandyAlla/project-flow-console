@@ -156,7 +156,8 @@ class DirectorStore:
                     PRIMARY KEY(project_id,version)
                 );
             """)
-            columns = {"analysis_run_id": "TEXT NOT NULL DEFAULT ''", "prerequisites": "TEXT", "commit_releases": "TEXT"}
+            columns = {"analysis_run_id": "TEXT NOT NULL DEFAULT ''", "prerequisites": "TEXT", "commit_releases": "TEXT",
+                       "wait_for_id": "TEXT NOT NULL DEFAULT ''", "wait_since": "TEXT NOT NULL DEFAULT ''"}
             def existing_columns():
                 return {row["name"] for row in db.execute("PRAGMA table_info(director_entries)")}
             if columns.keys() - existing_columns():
@@ -179,12 +180,13 @@ class DirectorStore:
                 "autoEnroll": bool(row and row["auto_enroll"]), "owner": row["owner"] if row else ""}
 
     @staticmethod
-    def _rows(db, project, version, requirement_id=None):
+    def _rows(db, project, version, requirement_id=None, *, waits=False):
         # Keep an accepted choice scoped to its original version after a source moves a need.
         sql = """
             SELECT r.id,r.source_state,json_extract(r.data,'$.owner') AS owner,p.status AS progress,
                    b.task_id AS bound_task,q.manual,q.status,q.reason,q.started,q.reserved_task,
                    q.lease,q.lease_until,q.claim_binding,q.updated_at,q.analysis_run_id,q.prerequisites,q.commit_releases
+            """ + (",q.wait_for_id,q.wait_since" if waits else "") + """
             FROM requirements r
             LEFT JOIN bindings b ON b.requirement_id=r.id
             LEFT JOIN requirement_progress p ON p.requirement_id=r.id
@@ -227,8 +229,11 @@ class DirectorStore:
             settings = self._settings(db, project, version)
             now = time.time()
             items = []
-            for row in self._rows(db, project, version):
+            for row in self._rows(db, project, version, waits=True):
                 item = self._item(row, settings, now)
+                waiting = item["status"] == "waiting"
+                item["waitForRequirementId"] = (row["wait_for_id"] or "") if waiting else ""
+                item["waitSince"] = (row["wait_since"] or item["updatedAt"]) if waiting else ""
                 if include_prerequisites:
                     item["prerequisites"] = json.loads(row["prerequisites"]) if row["prerequisites"] else None
                     if row["commit_releases"]:
@@ -293,6 +298,8 @@ class DirectorStore:
                     ON CONFLICT(requirement_id,version) DO UPDATE SET manual=excluded.manual,
                     status=CASE WHEN excluded.manual=0 THEN 'queued' ELSE status END,
                     reason=CASE WHEN excluded.manual=0 THEN '' ELSE reason END,
+                    wait_for_id=CASE WHEN excluded.manual=0 THEN '' ELSE wait_for_id END,
+                    wait_since=CASE WHEN excluded.manual=0 THEN '' ELSE wait_since END,
                     analysis_run_id=CASE WHEN excluded.manual=0 THEN '' ELSE analysis_run_id END,
                     lease=CASE WHEN excluded.manual=0 THEN '' ELSE lease END, updated_at=excluded.updated_at""",
                            (requirement_id, version, int(selected), _now()))
@@ -476,7 +483,8 @@ class DirectorStore:
             return {"token": token, "taskId": task_id, "bound": bool(row["bound_task"]), "started": bool(row["started"])}
 
     def finish(self, project: str, version: str, requirement_id: str, token: str,
-               status: str, reason: str = "", task_id: str = "", *, analysis_run_id: str = "", prerequisites=None) -> bool:
+               status: str, reason: str = "", task_id: str = "", *, analysis_run_id: str = "", prerequisites=None,
+               wait_for_id: str = "") -> bool:
         project, version = _project(project), _version(version)
         if status not in STATUSES or not token:
             raise ManagerError("总监执行状态或认领凭据无效。")
@@ -497,11 +505,20 @@ class DirectorStore:
                     db.execute("INSERT INTO bindings VALUES(?,?,?)", (requirement_id, project, task_id))
                     db.execute("""INSERT INTO revisions VALUES(?,1) ON CONFLICT(project_id) DO UPDATE SET value=value+1""", (project,))
             started = bool(task_id or row["started"])
-            changed = (status, reason, started, analysis_run_id) != (
-                row["status"], row["reason"], bool(row["started"]), row["analysis_run_id"])
+            if status != "waiting" or wait_for_id == requirement_id or analysis_run_id:
+                wait_for_id = ""
+            changed = (status, reason, started, analysis_run_id, wait_for_id) != (
+                row["status"], row["reason"], bool(row["started"]), row["analysis_run_id"], row["wait_for_id"])
             updated = _now() if changed or status in {"completed", "archived_unverified"} else row["updated_at"]
+            # Upstream status changes can change the sentence without ending the wait.
+            wait_since = ""
+            if status == "waiting":
+                continuing = (row["status"] == "waiting" and row["analysis_run_id"] == analysis_run_id
+                              and (wait_for_id and wait_for_id == row["wait_for_id"]
+                                   or not row["wait_for_id"] and row["reason"] == reason))
+                wait_since = (row["wait_since"] or row["updated_at"]) if continuing else updated
             db.execute("""UPDATE director_entries SET status=?,reason=?,started=?,lease='',lease_until=0,updated_at=?,analysis_run_id=?,
-                prerequisites=COALESCE(prerequisites,?)
+                wait_for_id=?,wait_since=?,prerequisites=COALESCE(prerequisites,?)
                 WHERE requirement_id=? AND version=?""", (status, reason, int(started), updated, analysis_run_id,
-                json.dumps(prerequisites) if task_id and prerequisites is not None else None, requirement_id, version))
+                wait_for_id, wait_since, json.dumps(prerequisites) if task_id and prerequisites is not None else None, requirement_id, version))
             return True

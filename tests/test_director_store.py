@@ -48,6 +48,34 @@ class DirectorStoreTests(unittest.TestCase):
     def enable(self):
         self.settings(enabled=True, auto_enroll=True, owner="李四")
 
+    def test_wait_clock_changes_for_distinct_peer_with_same_title_and_clears_on_deselect(self):
+        self.enable()
+        self.select(self.a, True)
+        for minute, peer in enumerate((self.b, self.c), start=1):
+            token = self.claim(self.a)["token"]
+            stamp = f"2026-12-21T00:0{minute}:00.000Z"
+            with patch("director_store._now", return_value=stamp):
+                self.assertTrue(self.store.finish(self.project, self.version, self.a, token, "waiting",
+                                                  "等待同名需求", wait_for_id=peer))
+            row = self.item(self.a)
+            self.assertEqual((row["waitForRequirementId"], row["waitSince"]), (peer, stamp))
+        self.select(self.a, False)
+        self.select(self.a, True)
+        row = self.item(self.a)
+        self.assertEqual((row["waitForRequirementId"], row["waitSince"]), ("", ""))
+
+    def test_old_queue_database_keeps_original_wait_when_upgraded(self):
+        self.enable()
+        self.assertTrue(self.finish(self.claim(self.a)["token"], "waiting"))
+        since = self.item(self.a)["updatedAt"]
+        with self.manager._connection() as db:
+            db.execute("ALTER TABLE director_entries DROP COLUMN wait_for_id")
+            db.execute("ALTER TABLE director_entries DROP COLUMN wait_since")
+            self.assertTrue(DirectorStore._rows(db, self.project, self.version).fetchone())
+        self.store = DirectorStore(self.root)
+        self.assertEqual(self.item(self.a)["waitSince"], since)
+        self.assertEqual(self.item(self.a)["waitForRequirementId"], "")
+
     def test_auto_enrollment_exact_match_manual_veto_and_new_source_rows(self):
         self.enable()
         self.assertEqual([(i["selected"], i["origin"]) for i in self.store.state(self.project, self.version)["items"]],
