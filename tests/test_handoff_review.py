@@ -218,6 +218,28 @@ class HandoffTests(unittest.TestCase):
         self.assertEqual(server.task_queue.queue_state(saved), "pendingTesting")
         self.assertTrue(server.commit_business_recheck.current(server.DEVICE_CONTROLLER, saved))
 
+    def test_multi_command_check_needs_one_matching_execution(self):
+        tid = self.seed()
+        command = "python3 Tools/verify_counter.py\npython3 Tools/verify_cases.py"
+        original = server.TASKS[tid]["execution"]["result"]["verification"]
+        next(row for row in original if row["check_id"] == "experiment.counter")["command"] = command
+
+        def checks(task_id, prompt):
+            self.assertIn("保留原换行、参数和顺序", prompt)
+            self.assertIn("一次工具调用完整执行", prompt)
+            report = self.report(task_id)
+            report["verification"][0]["command"] = command
+            return report
+
+        record = self.run_review(tid, self.preview(tid), checks=checks)
+        self.assertTrue(record.get("pendingRegistration"), record.get("error"))
+        run = record["checksRun"]
+        split = [{"command": part, "exitCode": 0} for part in command.splitlines()]
+        for receipts in (split, [{"command": command, "exitCode": 1}]):
+            with mock.patch.dict(run, commandExecutions=receipts):
+                self.assertFalse(self.preview(tid)["canRegister"])
+        self.assertTrue(self.preview(tid)["canRegister"])
+
     def test_unresolved_or_incomplete_evidence_keeps_pause_and_old_review(self):
         tid = self.seed()
         task = server.TASKS[tid]
