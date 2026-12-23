@@ -14,6 +14,8 @@ import re
 from datetime import datetime
 from pathlib import Path
 
+import approved_plan
+
 VERSION = 1
 
 
@@ -129,6 +131,87 @@ def record(execution, run_id, event, snapshot, at):
     return True
 
 
+def _bound_plan_contents(task, path):
+    """Reconstruct only the exact controller-created Plan, never arbitrary dirty input."""
+    wt = task.get("worktree") or {}
+    root, branch = wt.get("path"), wt.get("branch")
+    plan = task.get("plan") or {}
+    if (not root or not branch or wt.get("imported") or not path or not path.endswith(".md")
+            or path != (task.get("paths") or {}).get("planRelative")
+            or relative_path(plan.get("finalPath"), root) != path
+            or plan.get("finalPath") != str(Path(root) / path)):
+        return None
+    body = approved_plan.context(task).get("body")
+    marker = "<!-- requirement-flow-binding -->"
+    if not body or marker in body:
+        return None
+    try:
+        file = Path(root) / path
+        info = file.lstat()
+        if not file.is_file() or info.st_nlink != 1 or info.st_size > 4 * 1024 * 1024:
+            return None
+        raw = file.read_bytes()
+        text = raw.decode("utf-8")
+        if text.count(marker) != 1:
+            return None
+        heading = (f"{marker}\n## 控制台执行绑定\n\n- 执行目录：`{root}`\n"
+                   f"- 分支：`{branch}`\n- 绑定时间：`")
+        section = text[text.index(marker):]
+        if not section.startswith(heading):
+            return None
+        stamp, separator, _ = section[len(heading):].partition("`\n\n")
+        if not separator or len(stamp) > 40:
+            return None
+        bound = datetime.fromisoformat(stamp)
+        if bound.tzinfo is None or not any(
+                event.get("kind") == "ok" and event.get("message") == f"Worktree 已创建并绑定 Plan：{root}"
+                and datetime.fromisoformat(event["time"]) >= bound for event in task.get("events", [])):
+            return None
+        initial = body.rstrip() + "\n\n" + heading + stamp + separator
+        if not text.startswith(initial):
+            return None
+        mode = str(info.st_mode).encode("ascii")
+        return {"origin": hashlib.sha256(mode + initial.encode()).hexdigest(),
+                "fingerprint": hashlib.sha256(mode + raw).hexdigest(),
+                "notes": range(initial.count("\n") + 1, text.count("\n") + 1 + int(not text.endswith("\n")))}
+    except (ValueError, OSError, KeyError, TypeError):
+        return None
+
+
+def _bound_plan_origin(task, path):
+    return (_bound_plan_contents(task, path) or {}).get("origin")
+
+
+def bound_plan_note_lines(task, snapshot):
+    """Return the one-based notes range only for an intact, attributed binding."""
+    e = task["execution"]
+    path = (task.get("paths") or {}).get("planRelative")
+    receipt = e.get("boundPlanReceipt")
+    if (not isinstance(path, str) or not isinstance(receipt, dict) or receipt.get("path") != path
+            or not receipt.get("attemptId") or not snapshot.get(path)
+            or any(path in (e.get(key) or []) for key in
+                   ("taskChangedFiles", "taskMixedChangedFiles", "taskUnattributedChangedFiles"))):
+        return None
+    contents = _bound_plan_contents(task, path)
+    if (not contents or receipt.get("origin") != contents["origin"]
+            or receipt.get("fingerprint") != contents["fingerprint"] or snapshot[path] != contents["fingerprint"]):
+        return None
+    # The attempt ledger is bounded. New receipts retain the verified input
+    # fingerprint too, so prior rounds need not stay in the ledger forever.
+    previous = contents["origin"]
+    for row in [*e.get("implementationAttemptHistory", []), e.get("implementationAttempt") or {}]:
+        if row.get("id") == receipt["attemptId"]:
+            if (row.get("worktree") == task["worktree"]["path"] and row.get("ownershipVersion") == VERSION
+                    and row.get("status") in ("completed", "interrupted")
+                    and (row.get("beforeSnapshot") or {}).get(path) == receipt.get("beforeFingerprint", previous)
+                    and (row.get("afterSnapshot") or {}).get(path) == snapshot[path]
+                    and path in (row.get("changedFiles") or []) and path not in (row.get("unattributedChangedFiles") or [])):
+                return contents["notes"]
+            return None
+        previous = (row.get("afterSnapshot") or {}).get(path)
+    return None
+
+
 def reconcile(task, before, after, *, reported_files=None, attempt_id=None, at=""):
     execution = task.setdefault("execution", {})
     root = (task.get("worktree") or {}).get("path") or "."
@@ -150,6 +233,19 @@ def reconcile(task, before, after, *, reported_files=None, attempt_id=None, at="
     for path in actual:
         safe_before = path not in before or (path in owned and fingerprints.get(path) == before.get(path))
         has_evidence = path in declared or path in observed
+        if (path == (task.get("paths") or {}).get("planRelative") and path in before and path in after
+                and has_evidence and path not in mixed | unknown | owned):
+            prior = execution.get("boundPlanReceipt") or {}
+            origin = _bound_plan_origin(task, path)
+            if origin and (before[path] == origin if not prior else
+                           prior.get("path") == path and prior.get("origin") == origin
+                           and prior.get("fingerprint") == before[path]):
+                # Execution notes are controller artifacts, not stageable source.
+                execution["boundPlanReceipt"] = {"path": path, "origin": origin, "fingerprint": after[path],
+                                                 "beforeFingerprint": before[path],
+                                                 "attemptId": attempt_id, "at": at}
+                attributed.append(path)
+                continue
         if path not in mixed and safe_before and has_evidence:
             attributed.append(path)
             unknown.discard(path)

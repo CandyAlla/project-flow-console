@@ -31,6 +31,22 @@ def bound_required_review_check(task, row):
                 and not row.get("spec"))
 
 
+def _scoped_review_request(issue, row):
+    """A pending request may name the bound review instead of its executor."""
+    check_id = row.get("check_id")
+    if (not check_id or not issue.get("evidence") or director_check_recovery.review_prerequisite(issue)
+            or (row.get("binding") or {}).get("executor") != "independent_review"):
+        return False
+    action = issue.get("next_action") or ""
+    # Only one review focus may follow the exact, full-scope dispatch. Do
+    # not consume a second instruction, decision, or implementation step.
+    match = re.fullmatch(r"控制台接续\s*" + re.escape(check_id) +
+                         r"\s*的完整批准范围[，,]\s*核对([\w、 ]{1,96}(?:行为|顺序|路径|时序|逻辑))[。.]?", action)
+    return bool(match and not re.search(
+        r"先|再|须|需要|待|等待|授权|权限|批准|确认|产品|策划|负责人|QA|真机|设备|验收|修复|修正|返修|修改|补齐|提交|合并|跳过|暂缓|禁止",
+        match[1], re.I))
+
+
 def review_gap_issue(task, issue, row):
     """A shared ID alone cannot turn a prerequisite into a Review request."""
     if director_check_recovery.review_prerequisite(issue):
@@ -52,7 +68,8 @@ def review_gap_issue(task, issue, row):
                              if item.get("id") == issue.get("id") and item.get("finding") == issue.get("finding")]
                 if originals:
                     return all(item.get("status") == "pending_verification"
-                               and director_check_recovery.requests_review_now(item) for item in originals)
+                               and (director_check_recovery.requests_review_now(item)
+                                    or _scoped_review_request(item, row)) for item in originals)
         return False
     # Completion messages retain the ID and finding but omit the action.
     # Recover it only from the exact current structured issue, never a stale

@@ -2863,8 +2863,19 @@ def global_job_slot(task_id: str) -> Iterator[None]:
 
 
 def add_event(task: dict[str, Any], message: str, kind: str = "info") -> None:
-    task.setdefault("events", []).append({"time": now_iso(), "kind": kind, "message": safe_log(message, 1200)})
-    task["events"] = task["events"][-80:]
+    events = task.setdefault("events", [])
+    events.append({"time": now_iso(), "kind": kind, "message": safe_log(message, 1200)})
+    recent = events[-80:]
+    worktree = task.get("worktree")
+    if len(events) > 80 and isinstance(worktree, dict) and worktree.get("path") and not worktree.get("imported"):
+        # Write ownership verifies execution notes against the original binding event.
+        binding = f"Worktree 已创建并绑定 Plan：{worktree['path']}"
+        for age, event in enumerate(reversed(events)):
+            if isinstance(event, dict) and event.get("kind") == "ok" and event.get("message") == binding:
+                if age >= len(recent):
+                    recent[0] = event
+                break
+    task["events"] = recent
 
 
 def add_job_log(task_id: str, operation: str, message: str, kind: str = "info") -> None:
@@ -7365,6 +7376,8 @@ def execution_completion_instruction(task: dict[str, Any], *, acceptance_fix: bo
     continuation = (
         "已批准的连续执行：先自行处理本地可解决的实现缺陷、缺检查证据和验证器适配；"
         "不要把可执行修复标为等待用户的 open，也不要把下一步独立 Review 作为实施 blocker。"
+        "仅当实施自检已完成且没有待修问题或外部前置条件时，已有独立审查缺口沿用原 id，"
+        "next_action 仅填“安排独立审查。”，范围和依据写入 finding 和 evidence，未审查的检查仍填 skipped。"
         "无法取得且确实决定实施的外部输入才保留 open，写明已查资料与缺口；"
         "已确认安排在验收阶段的编译、设备或升级证据保持 pending_verification。"
         "本轮实施和检查完成后由控制台执行独立 Review；Review 发现继续定向返修，"
@@ -8167,11 +8180,34 @@ def automatic_review_recovery_eligible(task: dict[str, Any], *, active: bool = F
                 and review.get("verdict") == "needs_fix" and review.get("findings"))
 
 
+def review_plan_notes(task, snapshot):
+    """Check Plan findings separately from delivery files, including on explicit retry."""
+    execution = task["execution"]
+    plan_path = (task.get("paths") or {}).get("planRelative")
+    if not plan_path or not execution_continuation.enabled(execution):
+        return None
+    root = Path(task["worktree"]["path"])
+    review = review_repair_window.pending_review(execution)
+    lines = [item.get("line") for item in review.get("findings") or []
+             if isinstance(item, dict) and isinstance(item.get("file"), str)
+             and root / item["file"] == root / plan_path]
+    if not lines:
+        return None
+    notes = write_ownership.bound_plan_note_lines(task, snapshot)
+    if notes is None or any(type(line) is not int or line not in notes for line in lines):
+        raise WorkflowError("Review 涉及批准正文、绑定信息或无法核实归属的执行记录，保留发现并核对范围：" + plan_path)
+    return notes
+
+
 def review_repair_scope_problem(task: dict[str, Any]) -> str:
     """Repair concrete task findings while protecting unrelated working edits."""
     worktree = Path(task["worktree"]["path"]).resolve()
     snapshot = worktree_change_snapshot(worktree)
     owned = set(execution_delivery_paths(task, snapshot, []))
+    try:
+        notes = review_plan_notes(task, snapshot)
+    except WorkflowError as exc:
+        return str(exc)
     for finding in (task["execution"].get("review") or {}).get("findings") or []:
         if not isinstance(finding, dict) or not all(isinstance(finding.get(key), str) and finding[key].strip()
                                                  for key in ("file", "title", "detail")):
@@ -8185,6 +8221,8 @@ def review_repair_scope_problem(task: dict[str, Any]) -> str:
             relative = resolved.relative_to(worktree).as_posix()
         except ValueError:
             return "Review 涉及当前 Worktree 之外的文件，未自动扩大修改范围。"
+        if notes is not None and relative == task["paths"]["planRelative"]:
+            continue
         clean_consumer = (continuous
                           and execution_continuation.clean_review_target(DEVICE_CONTROLLER, worktree, finding["file"]))
         owned_deletion = False
@@ -9215,11 +9253,16 @@ def run_tracked_implementation(task_id, before_snapshot, prompt, *args, review_r
         if batch.get("first") or implementation_checkpoint.current(task):
             kwargs["timeout_seconds"] = kwargs.get("timeout_seconds") or ACCEPTANCE_FIX_TIMEOUT_SECONDS
     timing_basis = observed_implementation_handoff_basis(task, worktree, review_repair)
+    notes = None
     with mutate_task(task_id) as live:
         extra = {}
         if review_repair and execution_continuation.enabled(live["execution"]):
             if implementation_adoption_basis(live) != guard["basis"] or not automatic_recovery_authorized(live, active=True):
                 raise WorkflowError("定向修复的依据或执行状态已变化，未启动旧轮次。")
+            notes = review_plan_notes(live, before_snapshot)
+            if notes is not None:
+                prompt += (f"\n绑定 Plan {live['paths']['planRelative']} 仅可更正第 {notes.start} 行起的执行记录，"
+                           "保持批准正文和控制台绑定段逐字不变，保留历史失败和验收要求。请在 changed_files 中如实报告修改。\n")
             extra["reviewRepairKey"] = review_repair_window.finding_key(live)
             with contextlib.suppress(OSError, ValueError, WorkflowError, subprocess.SubprocessError):
                 basis = review_repair_basis(live, worktree)
@@ -9305,6 +9348,8 @@ def run_tracked_implementation(task_id, before_snapshot, prompt, *args, review_r
     after = capture("completed", result.get("changed_files"))
     with LOCK:
         require_current_implementation_attempt(TASKS[task_id], guard)
+        if notes is not None and write_ownership.bound_plan_note_lines(TASKS[task_id], after) is None:
+            raise WorkflowError("返修后无法核实 Plan 批准正文、绑定信息或执行记录归属，已保留改动和原发现，未采用报告。")
     return result, thread, after, guard
 
 
@@ -12325,6 +12370,18 @@ def prepare_execution_request(
         raise WorkflowError("审查方法必须是 standard 或 challenge。")
     if selected_review == "challenge" and flow_mode != "standard":
         raise WorkflowError("挑战审查需要标准流程；快速模式只记录自检 skipped。")
+    # A new retry generation normally drops repairKind. Retain the link to
+    # the previous findings only for an unchanged, review-ready repair.
+    # execution_job revalidates the live candidate before dispatch.
+    resume_review_repair = (
+        explicit_force and recheck_blockers and automatic.get("stopReason") == "no_progress"
+        and automatic.get("repairKind") == "review" and current_execution.get("phase") == "implementation"
+        and flow_mode == "standard" and not (feedback or attachments or reset_session or acceptance_fix)
+        and recovery_choice is None and connection_mode is None
+        and selected_review == current_execution.get("reviewMethod", "standard")
+        and (current_execution.get("previousReview") or {}).get("verdict") == "needs_fix"
+        and not recheck_rejections.pending_checks(current_execution)
+        and can_handoff_required_review(copy.deepcopy(current)))
     old_evidence = (current.get("execution") or {}).get("reviewEvidence") or {}
     if selected_review != "challenge" and (old_evidence.get("errors") or (old_evidence.get("raw") or {}).get("findings")):
         raise WorkflowError("已有挑战审查意见或证据缺口未关闭，请先按原方法完成复核。")
@@ -12592,6 +12649,9 @@ def prepare_execution_request(
         # A Review-only retry (including a budget top-up) completes the same
         # repair. A new implementation must never inherit its pending receipt.
         previous_state = current_execution.get("automaticRecovery") or {}
+        if resume_review_repair:
+            execution["automaticRecovery"]["repairKind"] = "review"
+            execution["queuedExecutionPhase"] = "review"
         pending = previous_state.get("pendingRepairProgress") or {}
         if (execution["queuedExecutionPhase"] == "review" and not readonly_verify
                 and pending.get("repair") == execution["automaticRecovery"].get("repairs")
@@ -14926,6 +14986,7 @@ def health_payload() -> dict[str, Any]:
         "verification": {"sources": list(VERIFICATION_SOURCES), "policy": VERIFICATION_POLICY},
         "capabilities": {"handoffReview": True, "initializeSubmodules": INITIALIZE_SUBMODULES, "executionBlockerRecheck": True,
                          "backgroundCommit": True,
+                         "boundPlanReviewRepair": callable(write_ownership.bound_plan_note_lines),
                          "scopedCheckEvidence": True, "progressBasedRecovery": True,
                          "directorCheckScopeCorrection": callable(director_scope_correction.handle),
                          "firstReviewEvidenceDispatch": callable(review_evidence_dispatch.run),

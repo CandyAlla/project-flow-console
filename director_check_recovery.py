@@ -142,9 +142,13 @@ def sole_review_check(task, rows):
                 and len(rows) == 1 and missing_check_evidence(rows[0]) and bound_review_check(task, rows[0]))
 
 
+# Re-review is a dispatch instruction for a current candidate, not a new
+# declaration of who owns a legacy check in the approved contract.
+_DISPATCH_REVIEW_NAME = r"(?:" + _REVIEW_NAME + r"|独立\s*复审)"
 _DISPATCH_REVIEW = re.compile(
     r"(?:(?:由)?(?:控制台|系统|工作流|总监)\s*)?(?:现在|立即|先|下一步)?(?:自动)?(?:安排|启动|派发|委托|接续|进行|执行|完成)"
-    r"\s*(?:一次)?(?:既定|标准)?\s*(?:" + _REVIEW_NAME + r"|independent_review\b)" +
+    r"\s*(?:一次)?(?:既定|标准)?\s*(?:" + _DISPATCH_REVIEW_NAME + r"|independent_review\b)" +
+    r"|(?:由)?(?:控制台|系统|工作流|总监)对当前候选执行" + _DISPATCH_REVIEW_NAME +
     r"|(?:start|schedule|perform|complete|run)\s+(?:an?\s+)?" + _REVIEW_NAME +
     r"|独立\s*(?:reviewer|审查者)\s*按批准范围复核(?:源码|改动|证据|选题|恢复|多版本兼容|、|和|与)+", re.I)
 _REVIEW_FOLLOWUP = re.compile(
@@ -155,12 +159,12 @@ _REVIEW_FOLLOWUP = re.compile(
     r"|无需先取得(?:编译|设备|真实包升级|、|或|和|与)+结果|也无需因此再次修改业务代码"
     r"|后续按既定验收流程验证(?:双端)?真实覆盖升级|无需再次决定平台或玩家范围"
     r"|验收执行者随后用(?:Android|iOS|与|及|和|\s)+真实旧包完成覆盖升级|留存证据"
-    r"|按(?:原|批准)(?:完整)?(?:scope|范围)(?:及|和)通过标准登记当前候选结果"
+    r"|按原检查身份登记结果|按(?:原|批准)(?:完整)?(?:scope|范围)(?:及|和)通过标准登记当前候选结果"
     r"|作者自检不替代该结果|你无需操作"
     r"|(?:device|upgrade|manual|build) (?:testing|validation|checks|evidence) "
     r"(?:remains?|is deferred) (?:for|until) post[- ]commit acceptance", re.I)
 _PREREQUISITE = re.compile(
-    r"(?:暂缓|暂不|无需|禁止|跳过)\s*" + _REVIEW_NAME
+    r"(?:暂缓|暂不|无需|禁止|跳过)\s*" + _DISPATCH_REVIEW_NAME
     + r"|(?<!无需)(?<!不必)(?<!不用)(?:必须先|需要先|仍需先|须先|先取得|等待|等候|待取得)"
     r"[^，,。；;.!?\n]{0,24}(?:产品|策划|负责人|客户|QA|权限|同意|批准|真机|设备|真实包|人工验收)"
     r"|(?:awaiting|requires first) (?:product approval|a device|permission)", re.I)
@@ -168,8 +172,8 @@ _PREREQUISITE = re.compile(
 
 def review_prerequisite(issue):
     return any(_PREREQUISITE.search(text) or re.search(
-        r"(?:产品|策划|负责人|QA|权限|真机|设备)[^。；;\n]{0,32}(?:之后|后)[^。；;\n]{0,18}" + _REVIEW_NAME
-        + r"|" + _REVIEW_NAME + r"(?:不需要|暂不|不应|不得)执行"
+        r"(?:产品|策划|负责人|QA|权限|真机|设备)[^。；;\n]{0,32}(?:之后|后)[^。；;\n]{0,18}" + _DISPATCH_REVIEW_NAME
+        + r"|" + _DISPATCH_REVIEW_NAME + r"(?:不需要|暂不|不应|不得)执行"
         r"|(?:必须先|须先|先)(?:获|获得)[^。；;\n]{0,16}(?:授权|批准|同意)", text, re.I)
         for text in (issue.get("finding") or "", issue.get("next_action") or ""))
 

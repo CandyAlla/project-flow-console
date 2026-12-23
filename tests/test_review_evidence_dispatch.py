@@ -371,10 +371,13 @@ class ReviewEvidenceTests(unittest.TestCase):
     def test_completed_repair_and_specialist_check_require_one_fresh_review(self):
         self.run_combined_repair(resume=True)
 
+    def test_explicit_stall_retry_keeps_review_obligations_for_unchanged_repair(self):
+        self.run_combined_repair(resume=True, retry=True)
+
     def test_fresh_implementation_hands_both_obligations_to_one_reviewer(self):
         self.run_combined_repair(resume=False)
 
-    def run_combined_repair(self, *, resume):
+    def run_combined_repair(self, *, resume, retry=False):
         task_id, digest, scope = self.seed_gap()
         task = server.TASKS[task_id]
         execution = task["execution"]
@@ -428,7 +431,20 @@ class ReviewEvidenceTests(unittest.TestCase):
 
         with mock.patch.object(server, "run_codex_structured", side_effect=reviewer) as reviews, \
                 mock.patch.object(server, "run_implementation", side_effect=repair) as implementations:
-            if resume:
+            if retry:
+                task["activeJob"] = None
+                execution["automaticRecovery"].update(status="waiting_for_change", stopReason="no_progress",
+                                                       noProgressRepairs=2)
+                with mock.patch.object(server, "launch_job") as queue:
+                    server.start_ordinary_execution(task_id, {"mode": "standard", "forceRecheck": True,
+                                                               "recheckBlockers": True})
+                task["activeJob"] = "execution"
+                execution["status"] = "queued"
+                self.assertTrue(server.can_handoff_required_review(copy.deepcopy(task)))
+                with mock.patch.object(server, "recheck_execution_blockers", side_effect=AssertionError("repeated")):
+                    queue.call_args.args[2]()
+                implementations.assert_not_called()
+            elif resume:
                 self.assertTrue(dispatch.run(server, task_id, execution["automaticRecovery"]["generation"]))
                 implementations.assert_not_called()
             else:

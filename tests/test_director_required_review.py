@@ -262,6 +262,41 @@ class DirectorRequiredReviewTests(unittest.TestCase):
             with self.subTest(action=action), mock.patch.dict(e["blockerRecheck"]["reportedResult"]["checks"][0], next_action=action):
                 self.assertFalse(server.workflow_review_gate.director_review_requirements(self.task, self.checks))
 
+    def test_current_candidate_recheck_handoff_preserves_original_issue_and_prerequisites(self):
+        self.seed_review_gap(executor="independent_review")
+        e = self.prepare_sole_check("actionable")
+        action = "由控制台对当前候选执行独立复审，并按原检查身份登记结果。"
+        issue = {**self.checks[0], "status": "pending_verification", "next_action": action,
+                 "finding": "已完成修复和实施自检，当前候选仍待独立复审。"}
+        e["result"]["issues"] = [issue]
+        server.reconcile_current_check_issues(self.task, e["result"])
+        blockers = [f"{issue['id']}: {issue['finding']}"]
+        pending = server.workflow_review_gate.pending_review_checks
+        self.assertEqual([row["check_id"] for row in pending(self.task, blockers)], ["storage"])
+        self.assertEqual(e["result"]["verification"][0]["status"], "skipped")
+        self.assertFalse(self.task["verification"]["approved"])
+        saved, = e["recoveryIssueHistory"][-1]["original"]["issues"]
+        scoped = "控制台接续 storage 的完整批准范围，核对两种通知顺序及保存失败后的重启行为。"
+        with mock.patch.dict(saved, next_action=scoped):
+            self.assertEqual([row["check_id"] for row in pending(self.task, blockers)], ["storage"])
+            with mock.patch.dict(saved, evidence=[]):
+                self.assertFalse(pending(self.task, blockers))
+            with mock.patch.dict(saved, status="resolved"):
+                self.assertFalse(pending(self.task, blockers))
+        for text in (scoped.replace("storage", "unrelated"), scoped.replace("完整", "部分"),
+                     scoped.replace("核对", "先修复问题，再核对"), scoped.replace("保存失败", "产品批准"),
+                     scoped.replace("重启行为", "真机验收行为"), scoped + "提前提交。"):
+            with self.subTest(action=text), mock.patch.dict(saved, next_action=text):
+                self.assertFalse(pending(self.task, blockers))
+        for text in ("先取得产品批准，再" + action, action + "仍需补测试。", action + "先取得真机结果。",
+                     action.replace("当前候选", "历史候选"), action.replace("登记结果", "登记通过")):
+            with self.subTest(action=text), mock.patch.dict(saved, next_action=text):
+                self.assertFalse(pending(self.task, blockers))
+        for finding in ("暂缓独立复审。", "必须先获得权限。", "等待真机结果。", "产品批准后再执行独立复审。"):
+            with self.subTest(finding=finding):
+                self.assertFalse(server.director_check_recovery.requests_review_now(
+                    {"next_action": action, "finding": finding}))
+
     def test_dispatch_allows_explicit_post_review_acceptance_without_consuming_it(self):
         match = server.director_check_recovery.requests_review_now
         for action in ("先安排独立审查；真机升级按原计划留在提交后验收。",
