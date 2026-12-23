@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import copy
+import hashlib
+import json
+from pathlib import Path
 import shlex
 import subprocess
 import unittest
@@ -282,6 +285,15 @@ class HandoffTests(unittest.TestCase):
 
         result = self.run_review(tid, self.preview(tid), tweak=check_refs)
         self.assertTrue(result.get("pendingRegistration"), result.get("error"))
+        chain = server.external_chain_review
+        schema = json.loads((Path(__file__).resolve().parents[1] / "schemas/review.schema.json").read_text())
+        packet = result["externalChain"]
+        rows = chain.schema(schema, packet)["properties"]["check_reviews"]
+        self.assertEqual((rows["minItems"], rows["maxItems"]), (2, 2))
+        self.assertEqual(rows["items"]["properties"]["check_id"]["enum"], ["counter.review", "experiment.counter"])
+        self.assertIn("check_reviews 只填写本轮独立审查的 2 项", chain.prompt(packet, result["runId"]))
+        self.assertEqual(chain.schema(schema, dict(packet, handoff=False))["properties"]["check_reviews"],
+                         schema["properties"]["check_reviews"])
         self.assertEqual(server.TASKS[tid]["execution"]["pendingReviewChecks"], pending)
         self.fixture.assert_post_ok(self.register(tid, self.preview(tid)))
         current = server.get_task_state_copy(tid)
@@ -465,15 +477,32 @@ class HandoffTests(unittest.TestCase):
         areas = commit["patchSegments"][path]
         self.assertGreater(len(areas), 2)
         packet = {"commits": [commit]}
+        prompt = chain.prompt(dict(packet, handoff=True, digest="fixture", originalRun="run",
+                                   base=before, head=after, reviewPaths=[path], files=[{"path": path}]), "id")
+        self.assertIn(f"共 {len(areas)} 条必读命令", prompt)
+        self.assertIn(f"{path} 共 {len(areas)} 段", prompt)
+        warning = ("git: warning: confstr() failed with code 5: couldn't get path of DARWIN_USER_TEMP_DIR; using /tmp instead\n"
+                   "git: error: couldn't create cache file '/tmp/xcrun_db-abcD1234' (errno=Operation not permitted)\n")
         reads = []
         for area in areas:
             command = chain.segment_command(after, path, area)
+            self.assertEqual(prompt.splitlines().count(command), 1)
             args = shlex.split(command)
             data = subprocess.check_output(args[:-4], cwd=self.repo)
             output = subprocess.check_output(args[-3:], cwd=self.repo, input=data).decode()
             event = {"type": "command_execution", "exit_code": 0, "command": "/bin/zsh -lc " + shlex.quote(command)}
             self.assertIsNone(chain.observed_patch(dict(event, aggregated_output=output[:-2]), packet))
-            reads.append(chain.observed_patch(dict(event, aggregated_output=output), packet))
+            clean = chain.observed_patch(dict(event, aggregated_output=output), packet)
+            combined = warning + output
+            read = chain.observed_patch(dict(event, aggregated_output=combined), packet)
+            self.assertEqual(read, dict(clean, transportSha256=hashlib.sha256(combined.encode()).hexdigest(),
+                                        transportBytes=len(combined.encode())))
+            for invalid in (warning + output[:-2], warning + "x" + output[1:], "other\n" + output,
+                            warning.splitlines(keepends=True)[0] + output, output + warning):
+                self.assertIsNone(chain.observed_patch(dict(event, aggregated_output=invalid), packet))
+            for flags in (dict(truncated=True), dict(exit_code=1)):
+                self.assertIsNone(chain.observed_patch(dict(event, aggregated_output=combined, **flags), packet))
+            reads.append(read)
         self.assertTrue(chain._patch_coverage({"externalPatchReads": reads}, packet))
         self.assertFalse(chain._patch_coverage({"externalPatchReads": [reads[0], *reads[:-1]]}, packet))
         reads[0]["outputSha256"] = reads[1]["outputSha256"]

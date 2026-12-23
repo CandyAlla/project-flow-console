@@ -19,6 +19,12 @@ import task_rules
 
 _MISSING = hashlib.sha256(b"missing").hexdigest()
 _SHA = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?\Z")
+# macOS Git can emit this pair on stderr before the patch in a read-only
+# sandbox. Codex combines both streams in aggregated_output.
+_GIT_CACHE_WARNING = re.compile(
+    rb"\Agit: warning: confstr\(\) failed with code 5: couldn't get path of DARWIN_USER_TEMP_DIR; using /tmp instead\n"
+    rb"git: error: couldn't create cache file '/tmp/xcrun_db-[A-Za-z0-9]{8}' \(errno=Operation not permitted\)\n"
+)
 
 
 def digest(value):
@@ -160,6 +166,11 @@ def schema(value, packet):
     if not packet:
         return value
     result = copy.deepcopy(value)
+    checks = packet.get("reviewChecks") if packet.get("handoff") else None
+    if checks and "check_reviews" in result["properties"]:
+        rows = result["properties"]["check_reviews"]
+        rows.update(minItems=len(checks), maxItems=len(checks))
+        rows["items"]["properties"]["check_id"]["enum"] = sorted({row["check_id"] for row in checks})
     fields = {"path": {"type": "string"}, "impact": {"type": "string"}, "evidence": {"type": "string"}}
     result["properties"]["external_chain_review"] = {
         "type": "object", "additionalProperties": False,
@@ -194,14 +205,22 @@ def prompt(packet, request_id):
             facts["unresolved"] = packet["handoffBlockers"]
             intro += ("原实施阻塞逐条填写 external_chain_review.resolutions 的 id、resolved 和本轮独立核查证据 evidence。"
                       "未解决或没有当前证据须明确行文并保持 resolved=false，不得把未做的验收写为通过。")
-        commands = []
+        commands, groups = [], []
         for row in packet["commits"]:
             segments = row.get("patchSegments") or {}
             paths = [p for p in row["reviewPaths"] if p not in segments]
-            commands.extend(inspection_command(row["sha"], paths[i:i + 4]) for i in range(0, len(paths), 4))
             for path, areas in segments.items():
+                groups.append(f"{path} 共 {len(areas)} 段")
                 commands.extend(segment_command(row["sha"], path, area) for area in areas)
-        intro += "大文件已按行拆开，须逐段完整读取；按下列命令分别调用工具，不要合并输出。"
+            commands.extend(inspection_command(row["sha"], paths[i:i + 4]) for i in range(0, len(paths), 4))
+        intro += f"共 {len(commands)} 条必读命令。每条原样单独调用工具，不能合并输出。"
+        if groups:
+            intro += "大文件按行拆开，" + "，".join(groups) + "。须逐段读完，再读其余文件。"
+        intro += "返回结论前逐条对照工具记录，补齐遗漏。直接读源码或运行测试不能替代补丁读取。"
+        if packet.get("reviewChecks"):
+            ids = [row["check_id"] for row in packet["reviewChecks"]]
+            intro += (f"check_reviews 只填写本轮独立审查的 {len(ids)} 项 {json.dumps(ids, ensure_ascii=False)}。"
+                      "逐项原样保留 scope。其他实施检查和待验设备项不要填入该数组，未验事项保留在 verification_gaps。")
     else:
         intro = ("\n多笔外部提交差异补审。控制器已逐笔核对全部路径归属、对象和模式，并逐文件对齐原审查指纹。"
                  "相同且仅触及一次的文件由该记录覆盖。")
@@ -391,12 +410,16 @@ def observed_patch(event, packet, worktree=None):
             or event.get("truncated") or event.get("output_truncated")):
         return None
     data = output.replace("\r\n", "\n").encode("utf-8", errors="surrogateescape")
-    digest = hashlib.sha256(data).hexdigest()
+    payload = _GIT_CACHE_WARNING.sub(b"", data, count=1)
+    digest = hashlib.sha256(payload).hexdigest()
     segment = _segment(event["command"], packet, digest)
     if segment:
         sha, path, lines = segment
-        return {"sha": sha, "paths": [path], "command": event["command"], "segment": lines,
-                "outputSha256": digest, "outputBytes": len(data)}
+        read = {"sha": sha, "paths": [path], "command": event["command"], "segment": lines,
+                "outputSha256": digest, "outputBytes": len(payload)}
+        if payload != data:
+            read.update(transportSha256=hashlib.sha256(data).hexdigest(), transportBytes=len(data))
+        return read
     parsed = _patch_command(event["command"], packet)
     if not parsed:
         return None
