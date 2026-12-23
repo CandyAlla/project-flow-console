@@ -5410,7 +5410,8 @@ def _run_codex_structured(
                 chain_record = commit_business_recheck.state(request_task)
                 if (chain_record.get("externalChain") and chain_record.get("status") == "running"
                         and chain_record.get("phase") == "review" and request_task.get("activeJob") == commit_business_recheck.JOB):
-                    schema = external_chain_review.schema(schema, chain_record["externalChain"])
+                    schema = external_chain_review.schema(schema, chain_record["externalChain"],
+                                                          request_id=chain_record["runId"])
                 schema = challenge_review.schema_for_review(schema, execution.get("reviewMethod") == "challenge")
                 schema = review_obligations.schema_for_review(schema,
                     execution.get("reviewObligationRequest"))

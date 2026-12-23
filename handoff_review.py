@@ -487,7 +487,7 @@ def submit(c, task_id, payload):
     import commit_business_recheck as business
     try:
         action = payload.get("action")
-        if action not in ("review", "register"):
+        if action not in ("review", "retryReview", "register"):
             raise c.WorkflowError("请选择只读补审或登记当前受审提交。")
         task = c.get_task_state_copy(task_id)
         if c.task_has_active_work(task) or c.checkout_execution_owner(task):
@@ -495,9 +495,10 @@ def submit(c, task_id, payload):
         packet = _packet(c, task)
         if payload.get("head") != packet["head"] or payload.get("digest") != _preview_id(task, packet):
             raise c.WorkflowError("提交范围或任务已变化，请刷新后重新核对。")
-        if action == "review":
+        if action in ("review", "retryReview"):
             return business.start(c, task_id, {"head": packet["head"], "digest": packet["gitDigest"],
-                                               "preview": payload["digest"]}, handoff=packet)
+                                               "preview": payload["digest"]}, handoff=packet,
+                                  retry_review=action == "retryReview")
         with c.GIT_WRITE_LOCK, c.checkout_git_operation(task_id):
             _register(c, task, packet, payload.get("reviewRunId"), payload.get("localMerge"))
         return c.get_task_snapshot(task_id)

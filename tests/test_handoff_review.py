@@ -50,7 +50,7 @@ class HandoffTests(unittest.TestCase):
         self.fixture.assert_post_ok(handler)
         return handler.send_json.call_args[0][0]["candidate"]
 
-    def run_review(self, tid, packet, *, tweak=None, checks=None):
+    def run_review(self, tid, packet, *, tweak=None, checks=None, action="review"):
         def reviewed(task_id, prompt):
             r = server.TASKS[task_id]["execution"]["commitBusinessRecheck"]
             output = self.fixture.review_result(task_id, prompt)
@@ -64,7 +64,7 @@ class HandoffTests(unittest.TestCase):
             return output
 
         with self.transport({"commitBusinessChecks": checks or self.report, "review": reviewed}) as state:
-            response = self.fixture.post(tid, "handoff-review", {"action": "review", "digest": packet["digest"],
+            response = self.fixture.post(tid, "handoff-review", {"action": action, "digest": packet["digest"],
                                                                  "head": packet["head"]})
             self.fixture.assert_post_ok(response)
             # This worker re-observes the checkout, rules and command
@@ -78,6 +78,34 @@ class HandoffTests(unittest.TestCase):
         return self.fixture.post(tid, "handoff-review", {"action": "register", "head": candidate["head"],
                                                          "digest": candidate["digest"],
                                                          "reviewRunId": candidate["reviewRunId"], **extra})
+
+    def test_retry_invalid_review_only_keeps_verified_checks_on_identical_inputs(self):
+        tid = self.seed()
+        failed = self.run_review(tid, self.preview(tid), tweak=lambda output:
+                                 output["external_chain_review"].update(request_id="wrong-id"))
+        self.assertEqual((failed["status"], failed["phase"]), ("error", "review"))
+        packet = self.preview(tid)
+        self.assertFalse(packet["canRegister"])
+        schema = server.external_chain_review.schema({"properties": {}, "required": []},
+                                                    failed["externalChain"], request_id=failed["runId"])
+        binding = schema["properties"]["external_chain_review"]["properties"]
+        self.assertEqual(binding["request_id"]["enum"], [failed["runId"]])
+        self.assertEqual(binding["digest"]["enum"], [failed["externalChain"]["digest"]])
+        for target, change in [(failed["checksRun"], {"commandExecutions": []}),
+                               (failed, {"basis": {}}), (failed, {"status": "needs_attention"}),
+                               (failed["review"], {"findings": [{"severity": "P1"}]})]:
+            with mock.patch.dict(target, change):
+                body = {"action": "retryReview", "head": packet["head"], "digest": self.preview(tid)["digest"]}
+                self.assertTrue(self.fixture.post(tid, "handoff-review", body).send_error_json.called)
+        result = self.run_review(tid, packet, action="retryReview",
+                                 checks=lambda *_: self.fail("unexpected second business run"))
+        self.assertTrue(result.get("pendingRegistration"), result.get("error"))
+        self.assertEqual(result["retryOf"], failed["runId"])
+        self.assertEqual(result["checksRun"], failed["checksRun"])
+        self.assertNotEqual(result["runId"], failed["runId"])
+        self.assertNotEqual(result["reviewRun"]["threadId"], failed["reviewRun"]["threadId"])
+        self.fixture.assert_post_ok(self.register(tid, self.preview(tid)))
+        self.assertFalse(server.TASKS[tid]["verification"]["approved"])
 
     def exercise(self, registered):
         tid = self.seed(registered=registered)

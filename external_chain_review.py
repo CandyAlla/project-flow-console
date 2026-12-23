@@ -162,7 +162,7 @@ def inspect(c, task, source=None, *, registered=False, preview=False):
     return {**packet, "digest": digest(packet)}
 
 
-def schema(value, packet):
+def schema(value, packet, *, request_id=None):
     if not packet:
         return value
     result = copy.deepcopy(value)
@@ -178,6 +178,10 @@ def schema(value, packet):
                        "impacts": {"type": "array", "items": {"type": "object", "additionalProperties": False,
                                                                "properties": fields, "required": list(fields)}}},
         "required": ["digest", "request_id", "chain_impact", "impacts"]}
+    if request_id:
+        binding = result["properties"]["external_chain_review"]["properties"]
+        binding["request_id"]["enum"] = [request_id]
+        binding["digest"]["enum"] = [packet["digest"]]
     if packet.get("handoffBlockers"):
         closure = {"id": {"type": "string"}, "resolved": {"type": "boolean"}, "evidence": {"type": "string"}}
         review = result["properties"]["external_chain_review"]

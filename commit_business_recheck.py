@@ -237,7 +237,27 @@ def _allowed(c, task, *, running=False, working=False, handoff=None):
     return status
 
 
-def start(c, task_id, payload, *, working=False, handoff=None):
+def _retry_review(c, task, record):
+    """Carry only the successful check transport across an interrupted review.
+
+    The preview pins the previous attempt. Re-read its artifact and keep its
+    run ID and time, even though the reviewer gets a new request and thread.
+    """
+    prior = state(task)
+    if (record.get("mode") != "handoff" or prior.get("mode") != "handoff"
+            or prior.get("status") != "error" or prior.get("phase") != "review"
+            or not prior.get("runId") or not prior.get("checksRun")
+            or prior.get("previousFailures") or prior.get("previousReviewFindings")
+            or (prior.get("review") or {}).get("findings")
+            or any(prior.get(key) != record[key] for key in
+                   ("head", "basis", "mergeContext", "sourceSignature", "externalChain"))):
+        raise c.WorkflowError("上轮检查依据已变化或仍有未核实项，请重新执行完整补审。")
+    handoff_review.require_checks(c, task)
+    record.update(checksRun=copy.deepcopy(prior["checksRun"]), checksReport=copy.deepcopy(prior["checksReport"]),
+                  retryOf=prior["runId"], summary="已核实同一版本的原始检查回执，等待全新独立补审。")
+
+
+def start(c, task_id, payload, *, working=False, handoff=None, retry_review=False):
     # Queue registration and the receipt are one task-lock operation. Nothing
     # touches Git; launch_job reserves this checkout against other workers.
     with c.LOCK:
@@ -287,6 +307,8 @@ def start(c, task_id, payload, *, working=False, handoff=None):
             record.update({"mode": "working_tree", "repairScope": repair,
                            "summary": "等待检查所选工作区修复；通过后才能 Stage/Commit，未执行 Git 写入。"})
         previous_record = state(task)
+        if retry_review:
+            _retry_review(c, task, record)
         if previous_record.get("checksEvidence"):
             record["checksEvidence"] = copy.deepcopy(previous_record["checksEvidence"])
         report = previous_record.get("checksReport") or {}
@@ -489,9 +511,14 @@ def run(c, task_id, run_id):
         handoff = state(task).get("mode") == "handoff"
         reused, pending = (([], handoff_review.local_targets(task)) if handoff else
                            evidence_reuse.select_checks(c, task, _targets(task), state(task)["basis"]))
-        fresh_payload = (_checks(c, task, targets=pending) if pending else {
-            "summary": "本次必需检查均由独立审查员执行。" if handoff else "全部必需实施检查的原执行证据仍有效，本轮未重复执行。",
-            "rule_contract_digest": task_rules.current_digest(task), "verification": []})
+        retry_review = handoff and state(task).get("retryOf")
+        if retry_review:
+            handoff_review.require_checks(c, task)
+            fresh_payload = state(task)["checksReport"]
+        else:
+            fresh_payload = (_checks(c, task, targets=pending) if pending else {
+                "summary": "本次必需检查均由独立审查员执行。" if handoff else "全部必需实施检查的原执行证据仍有效，本轮未重复执行。",
+                "rule_contract_digest": task_rules.current_digest(task), "verification": []})
         fresh_updates = _check_output(c, task, fresh_payload, targets=pending)
         payload = copy.deepcopy(fresh_payload)
         payload["verification"].extend(copy.deepcopy(reused))
@@ -505,7 +532,7 @@ def run(c, task_id, run_id):
         result = copy.deepcopy(task["execution"].get("result") or {})
         context = copy.deepcopy(record["basis"])
         context.update({"run_id": (record.get("checksRun") or {}).get("runId") or run_id,
-                        "recorded_at": c.now_iso()})
+                        "recorded_at": record["checksRun"]["finishedAt"] if retry_review else c.now_iso()})
         result["verification"], result["verification_history"] = verification_results.merge_verification(
             result.get("verification"), fresh_updates, context=context, history=result.get("verification_history"))
         result["verification"], result["verification_history"] = evidence_reuse.merge_reused(
