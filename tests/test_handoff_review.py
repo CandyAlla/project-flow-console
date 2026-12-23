@@ -165,6 +165,59 @@ class HandoffTests(unittest.TestCase):
         with self.assertRaises(server.WorkflowError):
             server.handoff_review.preview(server.DEVICE_CONTROLLER, tid)
 
+    def test_manual_handoff_records_only_the_target_branch_merge_of_the_reviewed_head(self):
+        tid = self.seed()
+        task = server.TASKS[tid]
+        task.update(stage="verify", acceptanceMode=server.device_acceptance.MANUAL)
+        cases = copy.deepcopy(task["execution"]["result"]["manual_cases"])
+        packet = self.preview(tid)
+        head = packet["head"]
+
+        def target_git(*args):
+            return server.command_ok(["git", *args], self.fixture.root / "repo")
+
+        def merge(commit, message):
+            target_git("merge", "--no-ff", "-m", message, commit)
+            return target_git("rev-parse", "HEAD")
+
+        # Both branches merge the task. The staging merge is reachable from main
+        # only via a second parent, so an ancestry check alone would accept it.
+        target_git("switch", "-c", "staging")
+        staging = merge(head, "Merge task into staging")
+        target_git("switch", "main")
+        earlier = merge(head + "^", "Merge earlier task revision")
+        merged = merge(head, "Merge final task revision")
+        merge("staging", "Bring staging history into main")
+
+        reviewed = self.run_review(tid, packet)
+        self.assertTrue(reviewed.get("pendingRegistration"), reviewed.get("error"))
+        preview = self.preview(tid)
+        self.assertTrue(preview["canRegister"])
+        before = server.get_task_state_copy(tid)
+        for branch, commit in (("staging", merged), ("main", staging), ("main", earlier)):
+            with self.subTest(branch=branch, commit=commit):
+                refused = self.register(tid, preview, localMerge={"branch": branch, "commitId": commit})
+                self.assertTrue(refused.send_error_json.called)
+                self.assertEqual(server.get_task_state_copy(tid), before)
+
+        self.fixture.assert_post_ok(self.register(tid, preview, localMerge={"branch": "main", "commitId": merged}))
+        saved = server.get_task_state_copy(tid)
+        receipt = saved["execution"]["commitBusinessRecheck"]["localMerge"]
+        self.assertEqual(receipt["branch"], "main")
+        self.assertEqual(receipt["commitId"], merged)
+        self.assertEqual(receipt["taskCommitId"], head)
+        self.assertEqual(receipt["firstParent"], earlier)
+        self.assertTrue(any(merged in row["message"] and "main" in row["message"] for row in saved["events"]))
+        self.assertEqual(saved["git"]["commitId"], head)
+        self.assertEqual(saved["git"]["commitSource"], "manual")
+        self.assertEqual(saved["stage"], "verify")
+        self.assertEqual(saved["acceptanceMode"], server.device_acceptance.MANUAL)
+        self.assertEqual(saved["execution"]["result"]["manual_cases"], cases)
+        self.assertFalse(saved["verification"]["approved"])
+        self.assertFalse(any(saved["verification"]["checks"]))
+        self.assertEqual(server.task_queue.queue_state(saved), "pendingTesting")
+        self.assertTrue(server.commit_business_recheck.current(server.DEVICE_CONTROLLER, saved))
+
     def test_unresolved_or_incomplete_evidence_keeps_pause_and_old_review(self):
         tid = self.seed()
         task = server.TASKS[tid]

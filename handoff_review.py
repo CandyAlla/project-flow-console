@@ -411,7 +411,29 @@ def preview(c, task_id):
         raise c.WorkflowError("无法核实当前提交范围，请检查原任务工作树、基线和审查记录。") from exc
 
 
-def _register(c, task, packet, review_run_id):
+def _local_merge(c, root, task_head, supplied):
+    """Record a direct merge into a local branch without changing the reviewed checkout."""
+    if not isinstance(supplied, dict) or set(supplied) != {"branch", "commitId"}:
+        raise c.WorkflowError("请提供本地目标分支和合并提交的完整 SHA。")
+    branch, merge = supplied["branch"], supplied["commitId"]
+    if (not isinstance(branch, str) or not branch or len(branch) > 255 or not branch.isprintable()
+            or not isinstance(merge, str) or not chain._SHA.fullmatch(merge)):
+        raise c.WorkflowError("本地目标分支或合并提交格式无效。")
+    ref = "refs/heads/" + branch
+    external._git(root, "check-ref-format", ref)
+    tip = external._git(root, "show-ref", "--verify", "--hash", ref).decode().strip()
+    parents = external._git(root, "rev-list", "--parents", "-1", merge).decode().split()
+    if len(parents) != 3 or parents[0] != merge or parents[2] != task_head:
+        raise c.WorkflowError("合并提交的第二父提交必须是本次补审的任务提交。")
+    # Being reachable through another merged branch would not establish the named target.
+    if tip != merge and merge not in external._git(
+            root, "rev-list", "--first-parent", tip, "^" + parents[1]).decode().splitlines():
+        raise c.WorkflowError("目标分支的第一父提交历史中未找到该合并。")
+    return {"branch": branch, "commitId": merge, "firstParent": parents[1],
+            "taskCommitId": task_head, "observedHead": tip, "recordedAt": c.now_iso()}
+
+
+def _register(c, task, packet, review_run_id, local_merge=None):
     import commit_business_recheck as business
     record = business.state(task)
     if (not review_run_id or not _matching(c, task, packet) or record["reviewRun"]["runId"] != review_run_id):
@@ -449,10 +471,16 @@ def _register(c, task, packet, review_run_id):
         if (live != task or c.SERVER_SHUTTING_DOWN.is_set() or task["id"] in c.CANCEL_REQUESTED
                 or _packet(c, live) != packet or not _matching(c, live, packet)):
             raise c.WorkflowError("核对期间任务或工作树已变化，未登记。")
+        if local_merge is not None:
+            receipt["localMerge"] = _local_merge(c, root, packet["head"], local_merge)
         for key in ("stage", "maxStageIndex", "git", "verification", "deviceAcceptance", "execution"):
             if key in candidate:
                 live[key] = candidate[key]
         c.add_event(live, receipt["summary"] + " " + packet["head"][:12], "ok")
+        if local_merge is not None:
+            merge = receipt["localMerge"]
+            c.add_event(live, f"已核实任务提交 {packet['head']} 合入本地 {merge['branch']}，"
+                        f"合并提交 {merge['commitId']}。验收仍待完成。", "ok")
 
 
 def submit(c, task_id, payload):
@@ -471,7 +499,7 @@ def submit(c, task_id, payload):
             return business.start(c, task_id, {"head": packet["head"], "digest": packet["gitDigest"],
                                                "preview": payload["digest"]}, handoff=packet)
         with c.GIT_WRITE_LOCK, c.checkout_git_operation(task_id):
-            _register(c, task, packet, payload.get("reviewRunId"))
+            _register(c, task, packet, payload.get("reviewRunId"), payload.get("localMerge"))
         return c.get_task_snapshot(task_id)
     except (KeyError, ValueError, OSError, subprocess.SubprocessError) as exc:
         raise c.WorkflowError("已有提交的范围或证据无法核实，请刷新后重新核对。") from exc
