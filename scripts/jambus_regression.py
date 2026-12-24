@@ -44,6 +44,9 @@ FILES = {
     "helper": B + "Helpers/AdsHelper.cs",
     "base": ADS + "BaseAdapter/BaseAd.cs",
     "reward": ADS + "StrategyAdMobAdapter/StrategyAdmobReward.cs",
+    "max_reward": ADS + "StrategyMaxAdapter/StrategyMaxReward.cs",
+    "prefs": "Assets/UDFramework/Scripts/Utilities/CPlayerPrefs.cs",
+    "reward_plan": "Doc/plans/active/2026-12-22-reward-interstitial-cooldown.md",
     "replacement": ADS + "StrategyAdMobAdapter/StrategyAdmobInterstitial.cs",
     "paul_check": CHECK + "check_android_paul.py",
     "boundary_check": CHECK + "check_d0_interstitial.py",
@@ -55,6 +58,7 @@ PAUL = INSTALL + "time keys settings android paul paul_check"
 BOUNDARY = "panel home policy d0 transition shared save boundary_check"
 D0 = INSTALL + "shared d0"
 REWARD = "clock life cooldown helper base reward replacement transition shared reward_check"
+RESTART = "life clock cooldown helper base transition reward max_reward prefs shared reward_check reward_plan"
 
 
 class Unsupported(ValueError):
@@ -120,7 +124,7 @@ def checked_shape(name, *bodies):
         raise Unsupported(name + " source model needs review")
 
 
-def install(s, key):
+def install(s, key, *, archive=False):
     require(s["startup"], "ABTestMgr.CaptureInstallEligibility();AppVersionMgr.S.Init();")
     require(s["app"], "AppVersionMgr.S.InitAbTest();")
     require(method(s["version"], "InitAbTest"), "ABTestMgr.S.GroupAllUserABTest();")
@@ -129,17 +133,21 @@ def install(s, key):
     require(method(s["entry"], "GroupAllUserABTest"), event + "_Event();")
     require(s["catalog"], "NewUserSplit(ABTestMgr." + event + ",")
     require(s["eligibility"], "readGroup(config.dataName)>=0)returnfalse;")
-    require(method(s["assign"], "TryAssign"), "ABTestAssignment.IsEligible(",
-            "SetAbTestGroup(config.dataName,group);", "EventReportMgr.S.ReportEvent(config.reportNames[index],")
+    assign = method(s["assign"], "TryAssign")
+    require(assign, "ABTestAssignment.IsEligible(", "SetAbTestGroup(config.dataName,group);",
+            "EventReportMgr.S.ReportEvent(config.reportNames[index]")
+    field(assign, r'EventReportMgr\.S\.ReportEvent\(config\.reportNames\[index\](,CaptureExposureArgs\(\))?\);')
     require(s["save"], "SaveFieldToMMKV(field,value);", "LoadFieldFromMMKV(GetKey(field),missing)")
-    require(s["ab_check"], "def audit(")
+    if not archive:
+        require(s["ab_check"], "def audit(")
 
 
-def paul_source(s):
-    install(s, "Paul")
+def paul_source(s, *, archive=False):
+    install(s, "Paul", archive=archive)
     require(s["keys"], 'conststringKEY_GAME_APP_INSTALL_DATE="game_app_install_date";')
     require(s["settings"], 'staticstringGameAppInstallDateKey="game_app_install_date";')
-    require(s["paul_check"], "def first_open_samples(", "CanStampInstallVersion", "interrupted")
+    if not archive:  # The sealed P36 packet contains game source, no Python checks.
+        require(s["paul_check"], "def first_open_samples(", "CanStampInstallVersion", "interrupted")
     require(s["bridge"], "RememberPaulEligibility()=>RememberPaulEligibility();")
     require(s["paul"], "SaveExperimentField(nameof(PaulEligibleAtInstall),true,false);",
             "PaulEligibleAtInstall=true;", "SaveExperimentField(nameof(PaulTestGroup),value,-1);")
@@ -180,6 +188,7 @@ def paul_run(f, x):
     else:
         store["deferred"] = 3
     store["date"] = 1
+    today = 1 + x.get("daysUntilRelaunch", 1)
     if x["cut"] != "after_date":
         store["installed"] = 3
     if x["cut"] == "before_draw" and "deferred" not in store:
@@ -193,14 +202,14 @@ def paul_run(f, x):
         if not previous:
             store.setdefault("installed", x["version"])
             if f["date_on_first"] == "overwrite":
-                store["date"] = 2
+                store["date"] = today
         store["version"] = x["version"]
         if (f["read_receipt"] and store.pop("receipt", False)) or store.pop("deferred", 0):
             store["eligible"] = True
         if store.get("eligible") and "group" not in store:
             count += 1
             store["group"] = x["draw"] if launch == 1 else 3 - x["draw"]
-    return {"first": first, "upgrade": upgrade, "install_day": store["date"], "age_days": 2 - store["date"],
+    return {"first": first, "upgrade": upgrade, "install_day": store["date"], "age_days": today - store["date"],
             "installed_version": store.get("installed"), "group": store.get("group"), "exposures": count}
 
 
@@ -381,6 +390,119 @@ def reward_samples():
                            {"remaining_ms": remaining, "suppressed": remaining > 0})
 
 
+# Separate policy inputs from the code under test. Do not infer what *should*
+# survive a restart from whether the current implementation writes a key.
+RESTART_RULES = {
+    "a0d203713318d9e693fec0fa08768829d596e352ccfb41ba4432f7efdfc42651": "carry",  # 30788764
+    "6a679d08a127fa1b03d4596017f1ad49be0131dd8025b1a0dba505088175df94": "carry",  # 3ef11dca
+    "79895d1756f6ac209892dcb15cf5d9f06916c8a67243cefae35deecf5be180ea": "clear",  # 6c1c26fd
+}
+RESTART_SHAPES = {
+    "06890c2fa68e0a0ef5b7f6a50244cfd9d95cff25e86ea76fef99f998fdc89284",  # R19
+    "169f5509d351dfada83cddc65011348b89dc37d1a85dfb434b66b67cd2a85cad",  # 30788764
+    "97a0b072d1c401d3853244d691fdd249785dcd57bf4edf568130c495f63b4286",  # 3ef11dca
+    "3ab76c799f47d4e44f4640fd6a079e4dcefe2f45313c695ad58a86897c9633cc",  # 6c1c26fd
+}
+
+
+def restart_source(s, *, archive=False):
+    if archive:
+        # R19 predates the change to a per-process window. Its known failure
+        # and the independently dated plan both specify carry-over.
+        rule = "carry"
+    else:
+        rule = RESTART_RULES.get(digest(s["reward_plan"].encode()))
+        if not rule:
+            raise Unsupported("unrecognized restart requirement")
+        require(s["reward_plan"], "重新启动就清零" if rule == "clear" else "重开接着算")
+        require(s["reward_check"], "def program(", "90.002")
+        require(s["reward_check"], "zero on relaunch" if rule == "clear" else "60 + 1e-9")
+    require(s["clock"], "returnClock.Elapsed.TotalSeconds;", "if(running)Clock.Start();elseClock.Stop();")
+    life, cooldown = s["life"], s["cooldown"]
+    require(method(life, "StartClock"), "RewardCooldown=newRewardInterstitialCooldown();",
+            "AdForegroundClock.Reset();", "Application.focusChanged+=OnFocus;")
+    require(method(life, "OnFocus"), "s_Focused=focused;AdForegroundClock.SetRunning(!s_Paused&&s_Focused);")
+    require(s["reward"], "ad.OnAdFullScreenContentClosed+=()=>{", "QueueAdMobTerminal(receipt,false,()=>")
+    require(method(s["max_reward"], "OnRewardedHiddenEvent"), "QueueMaxClose(adInfo?.DisplayIdentifier,",
+            "CompleteFullScreen(")
+    for name in ("QueueAdMobTerminal", "QueueMaxClose"):
+        require(method(s["base"], name), "receipt.NativeClosedForegroundSeconds=AdForegroundClock.ReadSeconds();",
+                "m_CallbackThread.RunOnUnityThread(")
+    require(method(s["helper"], "HandleAdClose"), "RecordRewardCooldown(ad);")
+    require(method(s["helper"], "RecordRewardCooldown"), "receipt.NativeClosedForegroundSeconds??",
+            "if(receipt.Displayed)ApplyRewardCooldown(receipt,clock,closedAt);")
+    require(method(s["helper"], "ApplyRewardCooldown"), "clock.Restart(closedAt,JamAdProtection.ForegroundSeconds);")
+    require(method(s["helper"], "TrySuppressInterstitialAfterReward"), "RewardCooldown.Remaining(",
+            "if(remaining<=0d||!ABTestMgr.S.IsRewardCooldownEnabled())returnfalse;", "returntrue;")
+    require(s["transition"], "if(TrySuppressInterstitialAfterReward(type))", "returnfalse;",
+            "returnTryShowResultInterstitial(")
+    require(method(cooldown, "Restart"), "doubledeadline=closedAt+Duration;", "m_Deadline=deadline;")
+    duration = int(field(cooldown, r'constdoubleDuration=(\d+)d;'))
+    clamp = "Remaining(doubleforeground)=>Math.Min(Duration," in cooldown
+    persist = "RewardCooldown.Restore();" in method(life, "Restore")
+    tolerance = 0.0
+    if persist:
+        require(method(cooldown, "Restart"), "Checkpoint(foreground,true);")
+        require(method(cooldown, "Checkpoint"), "doubleremaining=Remaining(foreground);",
+                "CPlayerPrefs.SetDouble(RemainingKey,remaining);")
+        require(s["prefs"], "MMKV.SaveDouble(key,value);", "returnMMKV.GetDouble(key,defaultValue);")
+        restore = method(cooldown, "Restore")
+        require(restore, "CPlayerPrefs.GetDouble(RemainingKey,-1d)", "saved>=0d&&saved<=Duration")
+        if "Duration+RestoreToleranceSeconds" in restore:
+            tolerance = float(field(cooldown, r'constdoubleRestoreToleranceSeconds=([\de.-]+)d;'))
+            require(restore, "m_Deadline=Math.Min(saved,Duration);")
+    enable = method(s["shared"], "IsRewardCooldownEnabled")
+    require(enable, "GetTestGroupValue(TEST_SandBus_RV_Cold)==ABTestCatalog.RewardCooldownNew;")
+    parts = [s[k] for k in "life clock cooldown helper base transition reward max_reward prefs".split()]
+    shape = digest("\n".join(parts + [enable]).encode())
+    if shape not in RESTART_SHAPES:
+        raise Unsupported("restart source model needs review")
+    return {"rule": rule, "persists": persist, "duration": duration, "clamps": clamp,
+            "tolerance": tolerance, "shape": shape}
+
+
+def restart_samples(rule=None):
+    # Two independent branches after the same close: resume in-process, or
+    # terminate immediately and query a freshly started process.
+    for provider in ("Android AdMob", "iOS MAX"):
+        for at in (37.0, 37.4, 90.001, 90.002, 100.0000003):
+            yield ({"sdk": provider, "lostFocusAt": at, "closedWhileUnfocused": True},
+                   {"sameProcessSuppressed": [True, True, True, False],
+                    "restored": 60 if rule == "carry" else 0 if rule == "clear" else None,
+                    "restartSuppressed": [True, True, True, False] if rule == "carry" else
+                                         [False]*4 if rule == "clear" else None})
+    # Read old saves separately from new writes; 30788764's independent
+    # migration controls include the tolerance limit and a value just above it.
+    for saved, carried in ((-1e-12, 0), (0, 0), (40, 40), (60, 60), (60.000000000000014, 60),
+                           (60 + 1e-9, 60), (60 + 1.01e-9, 0), (61, 0)):
+        yield ({"legacySeconds": saved}, {"restored": carried if rule == "carry" else 0 if rule == "clear" else None})
+
+
+def restart_run(f, x, *, trace=None):
+    # Preserve the actual binary64 operations. Replacing (t + 60) - t with
+    # 60 would erase exactly the legacy failure being checked.
+    queries = (0, 5, 59.999, 60)
+    duration = f["duration"]
+    if "legacySeconds" in x:
+        saved = x["legacySeconds"]
+        same = None
+    else:
+        foreground = x["lostFocusAt"]
+        deadline = foreground + duration
+        same = [deadline - (foreground + t) > 0 for t in queries]
+        balance = max(0, deadline - foreground)
+        saved = (min(duration, balance) if f["clamps"] else balance) if f["persists"] else None
+        if trace is not None:
+            trace.update(rawSeconds=balance, savedSeconds=saved)
+    restored = 0
+    if f["persists"] and saved is not None and 0 <= saved <= duration + f["tolerance"]:
+        restored = min(saved, duration) if f["tolerance"] else saved
+    result = {"restored": restored}
+    if same is not None:
+        result.update(sameProcessSuppressed=same, restartSuppressed=[restored > t for t in queries])
+    return result
+
+
 CASES = (
     ("P10.0", PAUL, paul_source, lambda: paul_samples(False), paul_run),
     ("P36.0", PAUL, paul_source, lambda: paul_samples(True), paul_run),
@@ -388,6 +510,7 @@ CASES = (
     ("D11.1", BOUNDARY, boundary_source, lambda: boundary_samples(True), boundary_run),
     ("D18.0", D0, d0_source, d0_samples, d0_run),
     ("R10.1", REWARD, reward_source, reward_samples, reward_run),
+    ("R19.0", RESTART, restart_source, restart_samples, restart_run),
 )
 
 # Normalized method slices reviewed against JamBus f655a8ed. Recheck the
@@ -422,9 +545,7 @@ def evaluate(worktree):
     cases = []
     for label, keys, project, samples, run in CASES:
         files = sorted(FILES[key] for key in keys.split())
-        case = {"id": label, "files": files, "status": "unknown",
-                "samples": [{"input": x, "expected": expected, "actual": None, "status": "unknown"}
-                            for x, expected in samples()]}
+        case = {"id": label, "files": files, "status": "unknown"}
         missing = {FILES[k]: problems[k] for k in keys.split() if k in problems}
         if missing:
             case["unavailable"] = missing
@@ -433,11 +554,18 @@ def evaluate(worktree):
                 case["facts"] = project(text)
             except ValueError as exc:
                 case["reason"] = str(exc)
-            else:
-                for sample in case["samples"]:
-                    sample["actual"] = run(case["facts"], sample["input"])
-                    sample["status"] = "passed" if sample["actual"] == sample["expected"] else "failed"
-                case["status"] = "failed" if any(row["status"] == "failed" for row in case["samples"]) else "passed"
+        if label == "R19.0":
+            case["querySeconds"] = [0, 5, 59.999, 60]
+            inputs = samples(case.get("facts", {}).get("rule"))
+        else:
+            inputs = samples()
+        case["samples"] = [{"input": x, "expected": expected, "actual": None, "status": "unknown"}
+                           for x, expected in inputs]
+        if "facts" in case:
+            for sample in case["samples"]:
+                sample["actual"] = run(case["facts"], sample["input"])
+                sample["status"] = "passed" if sample["actual"] == sample["expected"] else "failed"
+            case["status"] = "failed" if any(row["status"] == "failed" for row in case["samples"]) else "passed"
         cases.append(case)
     ids = {state: [c["id"] for c in cases if c["status"] == state] for state in ("failed", "unknown", "passed")}
     return {"scope": "JamBus static source model only. No Unity, SDK, device or release authorization.",
