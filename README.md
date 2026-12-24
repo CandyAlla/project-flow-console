@@ -47,6 +47,20 @@ python3 -B scripts/jambus_regression.py --worktree "<JamBus 工作树>"
 - 任务目录的 `.candidate-snapshots` 记录实施前后、审核和复核前可取得的版本。未变文件依赖原 Git 提交仍可读，变动和已声明依赖按内容存储。输入漂移、敏感内容、不可安全读取或超过采集上限时标为未知。快照包含项目内容，请留在本机任务目录。
 - JamBus 在审核前自动对快照做六项静态回归，结果保存在同目录的 `jambus-regression-<调用ID>.json`。覆盖首装分组、隔日升级、跨日保存、首页补写、首装双写失败和激励关闭延迟。单独检查的退出码 0 表示模型样例通过，1 表示存在失败，2 表示无明确失败但有未知项。源码结构变化时须复核模型。报告仅供排查，不执行候选脚本、Unity 或设备测试，不参与放行。
 
+### 第三批 · 历史回放与旁路核验
+
+CLI 和 App Server 在原流程之外记录本轮事件。**任务推进、复核拒收、人工验收、提交及放行仍只由原控制器决定。** 旁路不调用模型、不执行历史命令、不改任务状态、不发通知，也不派发或恢复作业。无需迁移旧任务。项目服务下次正常启动后默认采集新调用，启动前设置 `PROJECT_FLOW_SHADOW=0` 可关闭采集。
+
+```sh
+python3 -B scripts/shadow_replay.py replay --report /tmp/jambus-shadow-replay.json
+python3 -B scripts/shadow_replay.py inspect --tasks .runtime/jambus/tasks
+```
+
+- `replay` 只读本机 `Diagnostics/WeeklyCallStudy-20261223`、同批的 `WeeklyReplay`、`WeeklyCounterfactual` 和 JamBus 任务目录。可用 `--study`、`--tasks` 指定对应目录。历史资料未随代码分发，缺少源清单或校验失败时停止。正序、逆序、乱序重复分别重建临时 SQLite 日志，逐轮比对命令两端、回执、检查点、发现、处理记录和拒收。运行完删除临时库。`--report` 仅新建脱敏 JSON 文件。
+- 每个任务的 `.shadow-verification/evidence.sqlite3` 单独记录命令、输出、文件和上下文的摘要，保留冲突版本。每次核验固定一个日志前缀，按任务轮转，共用运行目录中的 4 个只读核验槽。结果只对该前缀有效。迟到事件使旧结果失效，下次新调用可重新核验未完成的诊断。故障或缺件保留为待核，不改原有执行行为。
+- `inspect` 对照原计时、任务状态、拒收记录与本地回执。退出码 1 表示冲突、采集丢失或日志异常，2 表示无样本、待核或证据不全。历史回放退出码 0 只代表留存的样本在三次重放中一致且负例被识别。查看 `archivedDifferences` 了解与旧汇总的不同，`observed` 是有取消和拒收记录修正的回执结论。两种模式都没有放行权限。
+- `queueMs`、`readVerifyMs` 与 `verifyMs` 是诊断开销。离线分组并发会同时读取最多四条任务的日志。`replyToRunnerReturnMs` 仅计最后回复到调用返回。真实收尾耗时、持久化及下一轮启动须用前述计时分别核对，不能用离线速度代替。没有来源总数时，不推断源头一定没有漏发。
+
 ## 界面预览
 
 ### 从需求输入开始

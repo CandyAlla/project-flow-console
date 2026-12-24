@@ -92,6 +92,7 @@ import check_results
 import execution_transport
 import execution_checkpoint
 import run_observation
+import shadow_observation as shadow
 import candidate_observation
 import read_only_report_controller
 import write_ownership
@@ -1374,8 +1375,10 @@ def knowledge_run_status(task_id: str, run_id: str, status: str, **metadata: Any
         run_observation.terminal(run_id, status)
         with mutate_task(task_id) as task:
             knowledge_usage.mark_run(task, run_id, status, **metadata)
-            execution_checkpoint.finish(task.setdefault("execution", {}), run_id, status, now_iso(),
-                                        reason=metadata.get("error", ""))
+            if execution_checkpoint.finish(task.setdefault("execution", {}), run_id, status, now_iso(),
+                                           reason=metadata.get("error", "")):
+                run_observation.capture_checkpoint(run_id, task["execution"])
+        run_observation.persisted(run_id, status)
 
 
 def knowledge_run_call_finished(task_id: str, run_id: str) -> None:
@@ -1442,7 +1445,9 @@ def knowledge_run_output(task_id: str, run_id: str, payload: dict[str, Any], cwd
     with mutate_task(task_id) as task:
         knowledge_usage.mark_run(task, run_id, "completed")
         knowledge_usage.apply_output(task, run_id, payload, cwd, stage)
-        execution_checkpoint.finish(task.setdefault("execution", {}), run_id, "completed", now_iso())
+        if execution_checkpoint.finish(task.setdefault("execution", {}), run_id, "completed", now_iso()):
+            run_observation.capture_checkpoint(run_id, task["execution"])
+    run_observation.persisted(run_id, "completed")
 
 
 def observe_knowledge_source(memory_id: str, memory: dict[str, Any]) -> None:
@@ -5377,6 +5382,9 @@ def consume_runner_event(task_id, operation, session_slot, run_id, event, cwd, *
         source = _tool_source_at_receipt(task_id, run_id, event)
         basis = execution_checkpoint.event_basis(DEVICE_CONTROLLER, task_id, run_id, event, cwd)
         snapshot = _write_observation(event, cwd) if session_slot == "execution" else None
+    if not app and event.get("type") == "thread.started" and event.get("thread_id"):
+        run_observation.shadow_event(shadow.identity, run_id, event["thread_id"])
+    run_observation.shadow_event(shadow.event, run_id, event, basis, snapshot)
     changed = False
 
     def log(*args):
@@ -5585,7 +5593,7 @@ def _run_codex_structured(
     if not CODEX_BIN:
         raise WorkflowError(CODEX_MISSING_MESSAGE)
     usage_trace["id"] = knowledge_run_start(task_id, usage_stage, command[-1], "cli", cwd)
-    run_observation.bind(task_dir(task_id), usage_trace["id"], usage_stage, request_task)
+    run_observation.bind(task_dir(task_id), usage_trace["id"], usage_stage, request_task, project=PROJECT_ID)
     candidate_observation.observe(task_dir(task_id), PROJECT_ID, cwd, usage_trace["id"], session_slot, "before", request_task)
     execution_checkpoint.controller_start(DEVICE_CONTROLLER, task_id, usage_trace["id"], checkpoint_state)
     if session_slot == "execution":
@@ -5713,7 +5721,7 @@ def _run_codex_structured(
     code = process.wait()
     monitor_done.set()
     run_observation.point("processExited")
-    run_observation.output_file(output_path)
+    run_observation.output_file(output_path, exit_code=code, thread_id=thread_id)
     knowledge_run_call_finished(task_id, usage_trace["id"])
     if timeout_thread:
         timeout_thread.join(timeout=1)
@@ -5790,6 +5798,7 @@ def _run_codex_structured(
         )
 
     candidates: list[tuple[str, str]] = []
+    receipt_path = output_path
     if output_path.exists():
         try:
             file_content = output_path.read_bytes().decode("utf-8")
@@ -5804,12 +5813,15 @@ def _run_codex_structured(
             # that actual text before validation, including rejected output.
             message_path = output_path if not output_path.exists() else output_path.with_name(output_path.stem + ".message.txt")
             message_path.write_text(last_agent_message, encoding="utf-8")
+            if len(candidates) == 1:
+                receipt_path = message_path
             if session_slot in {"execution", "review", "blockerRecheck"}:
                 with mutate_task(task_id) as live:
                     run = ((live["execution"].get("blockerRecheck") or {}).get("run")
                            if session_slot == "blockerRecheck" else live["execution"].get("lastCodexRun")) or {}
                     if run.get("runId") == usage_trace["id"]:
                         run["messagePath"] = str(message_path)
+    run_observation.emit_output(receipt_path)
     if not candidates:
         raise invalid_result("Codex 结构化结果为空。", structured=True)
 
@@ -5989,7 +6001,7 @@ def run_app_server_structured(
         for image_path in feedback_attachment_paths(task_id, attachments):
             inputs.append({"type": "localImage", "path": str(image_path)})
         usage_run_id = knowledge_run_start(task_id, usage_stage, prompt, "app-server", cwd)
-        run_observation.bind(task_dir(task_id), usage_run_id, usage_stage, request_task)
+        run_observation.bind(task_dir(task_id), usage_run_id, usage_stage, request_task, project=PROJECT_ID)
         candidate_observation.observe(task_dir(task_id), PROJECT_ID, cwd, usage_run_id, session_slot, "before", request_task)
         execution_checkpoint.controller_start(DEVICE_CONTROLLER, task_id, usage_run_id, checkpoint_state)
         if session_slot == "execution":
@@ -6027,6 +6039,7 @@ def run_app_server_structured(
         turn_id = str(turn.get("id") or "")
         if not turn_id:
             raise WorkflowError("Codex App Server 未返回 Turn ID。")
+        run_observation.shadow_event(shadow.identity, usage_run_id, thread_id, turn_id)
         knowledge_run_status(task_id, usage_run_id, "submitted", threadId=thread_id, turnId=turn_id)
         with mutate_task(task_id) as live:
             task_usage.bind_run(live, usage_run_id, thread_id,
@@ -6094,7 +6107,8 @@ def run_app_server_structured(
         knowledge_run_call_finished(task_id, usage_run_id)
         output_path.parent.mkdir(parents=True, exist_ok=True)
         output_path.write_text(last_agent_message, encoding="utf-8")
-        run_observation.output_file(output_path)
+        run_observation.output_file(output_path, turn_status=completed.get("status"), thread_id=thread_id, turn_id=turn_id)
+        run_observation.emit_output()
         if session_slot == "execution":
             candidate_observation.observe(task_dir(task_id), PROJECT_ID, cwd, usage_run_id, session_slot, "after", request_task)
         with mutate_task(task_id) as live:
@@ -10751,8 +10765,11 @@ def _recheck_execution_blockers_once(task_id: str, feedback: str, *, entry_guard
     requirement_before = commit_business_recheck.requirement_revision(DEVICE_CONTROLLER, recheck_task)
     result_before = execution_result_fingerprint(recheck_task)
     raw_report = None
+    rejected_run = None
 
-    def retain_rejection(exc, *, supplementary=False):
+    def retain_rejection(exc, *, supplementary=False, after_unlock=None):
+        nonlocal rejected_run
+        observation = None
         kind = ("structured_output" if isinstance(exc, ExecutionServiceError) and exc.code == "structured_output"
                 else getattr(exc, "kind", "report_invalid" if raw_report is not None else "execution_interrupted"))
         current_basis = getattr(exc, "current_basis", {})
@@ -10771,6 +10788,15 @@ def _recheck_execution_blockers_once(task_id: str, feedback: str, *, entry_guard
                     else model_blockers)
                 recheck_rejections.save(live["execution"], observation, raw_report)
                 current_recheck.update({"status": "error", "error": safe_log(exc, 2000)})
+        run = (observation or {}).get("run")
+        run_id = run.get("runId") if isinstance(run, dict) else None
+        if run_id and run_id != rejected_run:
+            rejected_run = run_id
+            args = (shadow.disposition, task_dir(task_id), run_id, "rejected")
+            if after_unlock is None:
+                run_observation.notify_shadow(*args)
+            else:
+                after_unlock.callback(run_observation.notify_shadow, *args)
 
     def require_current_recheck_evidence(live):
         current = execution_recheck_context(live, git_status(worktree))
@@ -10858,7 +10884,7 @@ def _recheck_execution_blockers_once(task_id: str, feedback: str, *, entry_guard
     elif reused_issues:
         result["checks"] = blocker_recovery.merge_recheck_checks(
             [item["issue"] for item in reused_issues.values()], result["checks"])
-    with mutate_task(task_id) as live:
+    with contextlib.ExitStack() as after_unlock, mutate_task(task_id) as live:
         try:
             current_context = require_current_recheck_evidence(live)
             c210_input = context.get("baseline_c210_compound_assessment")
@@ -10866,7 +10892,7 @@ def _recheck_execution_blockers_once(task_id: str, feedback: str, *, entry_guard
                 raise RecheckContextChanged("只读复核期间 C210 复合检查依据已变化，旧报告已保留，需重新核实。",
                                             kind="input_changed", current_basis=current_context)
         except RecheckContextChanged as exc:
-            retain_rejection(exc)
+            retain_rejection(exc, after_unlock=after_unlock)
             raise
         live["execution"]["blockerRecheck"]["reportedResult"] = reported_result
         if result.get("verification"):

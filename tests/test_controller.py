@@ -96,6 +96,9 @@ class ControllerTests(unittest.TestCase):
                 os.environ.pop(key, None)
             else:
                 os.environ[key] = value
+        # A completed runner may still have a read-only shadow check writing
+        # its diagnostic result. Keep the isolated fixture alive until it exits.
+        self.assertTrue(server.shadow.drain(), "pending shadow diagnostics")
         self.temp.cleanup()
 
     def seed_task(self) -> str:

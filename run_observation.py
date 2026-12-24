@@ -14,8 +14,24 @@ import re
 import statistics
 import time
 
+import shadow_observation as shadow
+
 _active = contextvars.ContextVar("runner_observer", default=None)
 _job = contextvars.ContextVar("job_observer", default=None)
+
+
+def notify_shadow(callback, *args, **kwargs):
+    """A diagnostic failure must never replace the runner's result or error."""
+    try:
+        callback(*args, **kwargs)
+    except Exception:
+        pass
+
+
+def shadow_event(callback, run_id, *args):
+    trace = _active.get()
+    if trace and run_id and trace.shadow_id == run_id:
+        notify_shadow(callback, trace.directory, run_id, *args)
 
 
 def _ms(ns):
@@ -58,6 +74,10 @@ class Trace:
         self.directory = None
         self.reply_ns = None
         self.edge = None
+        self.shadow_id = None
+        self.receipt = None
+        self.persisted = None
+        self.checkpoint = None
         self.data = {"v": 1, "kind": "run", "transport": transport, "startUnixMs": time.time_ns() // 1000000,
                      "events": 0, "spans": {}, "points": {}, "snapshots": {}}
 
@@ -80,9 +100,25 @@ class Trace:
             if name == "eventSave":
                 self.edge = None
 
+    def emit_output(self, path=None):
+        if self.receipt is not None:
+            original, metadata = self.receipt
+            self.receipt = None
+            notify_shadow(shadow.output, self.directory, self.shadow_id, path or original, **metadata)
+
     def close(self, outcome):
         if self.directory is None:
             return
+        # CLI may save completion twice, or fail after saving an initial result.
+        # Emit once, after persistence. An unwind without a saved terminal state
+        # is never evidence that the controller accepted the result.
+        if self.shadow_id:
+            self.emit_output()
+            status = self.persisted or "interrupted"
+            if status == "completed" and outcome != "returned":
+                status = "interrupted"
+            notify_shadow(shadow.finish, self.directory, self.shadow_id, status,
+                          checkpoint=self.checkpoint if self.persisted else None)
         self.point("runnerReturned")
         points = self.data["points"]
         self.data.update(outcome=outcome, localTailMs=None)
@@ -105,6 +141,8 @@ def monitored(transport):
             try:
                 value = fn(*args, **kwargs)
                 outcome = "returned"
+                if trace.shadow_id and isinstance(value, tuple) and value and isinstance(value[0], dict):
+                    notify_shadow(shadow.validated, trace.directory, trace.shadow_id, value[0])
                 return value
             finally:
                 _active.reset(token)
@@ -113,7 +151,7 @@ def monitored(transport):
     return decorate
 
 
-def bind(directory, run_id, stage, task):
+def bind(directory, run_id, stage, task, *, project=None):
     trace = _active.get()
     if trace is None:
         return
@@ -125,8 +163,35 @@ def bind(directory, run_id, stage, task):
                       queueMs=None if job.get("last") else (active.get("segments") or {}).get("queue_wait_ms"),
                       providerEndUnixMs=None)
     trace.point("admitted")
+    trace.data["shadowExpected"] = bool(project and task.get("id") and run_id
+                                        and os.environ.get("PROJECT_FLOW_SHADOW", "1") != "0")
     _write(directory, {k: trace.data[k] for k in ("v", "runId", "jobId", "transport", "startUnixMs")} |
-           {"kind": "admitted"})
+           {"kind": "admitted", "shadowExpected": trace.data["shadowExpected"]})
+    if trace.data["shadowExpected"]:
+        trace.shadow_id = run_id
+        notify_shadow(shadow.begin, directory, project, task["id"], run_id, trace.data["jobId"],
+                      trace.data["transport"], stage)
+
+
+def capture_checkpoint(run_id, execution):
+    """Copy only immutable command fields while the controller owns its lock."""
+    trace = _active.get()
+    if trace is None or trace.shadow_id != run_id:
+        return
+    try:
+        row = next(item for item in execution["runCheckpoints"].values() if item.get("runId") == run_id)
+        record = {k: row[k] for k in ("version", "runId", "stage", "status", "omittedCommands") if k in row}
+        keys = ("runId", "eventId", "command", "exitCode", "outputDigest", "freshness")
+        record["commands"] = [{k: item[k] for k in keys if k in item} for item in row["commands"]]
+        trace.checkpoint = record
+    except (KeyError, TypeError, AttributeError, StopIteration):
+        trace.checkpoint = None
+
+
+def persisted(run_id, status):
+    trace = _active.get()
+    if trace and trace.shadow_id == run_id and status in {"completed", "cancelled", "failed", "interrupted"}:
+        trace.persisted = status
 
 
 def terminal(run_id, status):
@@ -141,14 +206,22 @@ def point(name):
         trace.point(name)
 
 
-def output_file(path):
+def output_file(path, **receipt):
     trace = _active.get()
     if trace:
+        if receipt and trace.shadow_id:
+            trace.receipt = path, receipt
         try:
             trace.data["outputMtimeUnixMs"] = path.stat().st_mtime_ns // 1000000
         except OSError:
             trace.data["outputMtimeUnixMs"] = None
         trace.point("outputObserved")
+
+
+def emit_output(path=None):
+    trace = _active.get()
+    if trace:
+        trace.emit_output(path)
 
 
 def snapshot(phase, result):
