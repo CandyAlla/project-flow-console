@@ -159,6 +159,27 @@ def _exact_scoped_check_finding(finding: str, row: dict[str, Any]) -> bool:
     return False
 
 
+class RowIndex:
+    """Private copy of one observed ledger for repeated lookups in one decision.
+
+    A refreshed ledger must get a new index. Never attach this object to the
+    task or reuse it across observations, even if the code digest is unchanged.
+    """
+
+    def __init__(self, rows):
+        self.rows = annotate_rows([row for row in rows or [] if isinstance(row, dict)])
+        self.aliases: dict[str, list[dict[str, Any]]] = {}
+        self.by_check: dict[str, list[dict[str, Any]]] = {}
+        for row in self.rows:
+            self.aliases.setdefault(row["recovery_issue_id"], []).append(row)
+            self.aliases.setdefault(_legacy_id(blocker_message(row)), []).append(row)
+            # Previous completion gates used this exact unscoped failure string.
+            if row.get("status") == "failed":
+                label = _text(row.get("check")) or _text(row.get("check_id")) or "未命名检查"
+                self.aliases.setdefault(_legacy_id("自动检查未通过：" + label), []).append(row)
+            self.by_check.setdefault(_text(row.get("check_id")), []).append(row)
+
+
 def reconcile(issues: Any, check_rows: Any, *, close_current: bool = False) -> list[dict[str, Any]]:
     """Normalize proven aliases using a freshly computed server projection.
 
@@ -167,17 +188,8 @@ def reconcile(issues: Any, check_rows: Any, *, close_current: bool = False) -> l
     Unknown/ambiguous aliases remain untouched. A current passed sibling cannot
     close an independent failed row of the same pair.
     """
-    rows = annotate_rows([row for row in check_rows or [] if isinstance(row, dict)])
-    aliases: dict[str, list[dict[str, Any]]] = {}
-    by_check: dict[str, list[dict[str, Any]]] = {}
-    for row in rows:
-        aliases.setdefault(row["recovery_issue_id"], []).append(row)
-        aliases.setdefault(_legacy_id(blocker_message(row)), []).append(row)
-        # Previous completion gates used this exact unscoped failure string.
-        if row.get("status") == "failed":
-            label = _text(row.get("check")) or _text(row.get("check_id")) or "未命名检查"
-            aliases.setdefault(_legacy_id("自动检查未通过：" + label), []).append(row)
-        by_check.setdefault(_text(row.get("check_id")), []).append(row)
+    index = check_rows if isinstance(check_rows, RowIndex) else RowIndex(check_rows)
+    rows, aliases, by_check = index.rows, index.aliases, index.by_check
     normalized: dict[str, dict[str, Any]] = {}
     ranks = {"resolved": 0, "pending_verification": 1, "actionable": 2, "open": 3}
     for original in issues or []:

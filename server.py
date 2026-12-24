@@ -7792,6 +7792,7 @@ def reconcile_current_check_issues(task: dict[str, Any], result: dict[str, Any])
     rows = (task.get("execution", {}).get("checkResults") or {}).get("items") or []
     if not rows or blocker_recovery.execution_issue_errors(result.get("issues")):
         return
+    rows = blocker_recovery.RowIndex(rows)
     before = {key: copy.deepcopy(result.get(key) or []) for key in ("issues", "blockers")}
     issues = blocker_recovery.reconcile_check_issues(before["issues"], rows, close_current=True)
     remaining = []
@@ -7855,7 +7856,7 @@ def execution_completion_blockers(task: dict[str, Any], result: dict[str, Any], 
     # Retain the first original message for display, but do not repeat the same
     # exact check obligation through result/issues/projection wrappers.
     unique, seen = [], set()
-    rows = task["execution"]["checkResults"]["items"]
+    rows = blocker_recovery.RowIndex(task["execution"]["checkResults"]["items"]) if blockers else None
     for message in compact_strings(blockers, 200, 1200):
         normalized = blocker_recovery.normalize_blockers([message], check_rows=rows)
         identity = normalized[0]["id"] if len(normalized) == 1 else message
@@ -10699,8 +10700,12 @@ def _recheck_execution_blockers_once(task_id: str, feedback: str, *, entry_guard
                     if reused_issues or all(issue.get("check") for issue in dispatch["issues"]) else None)
     prompt += "\n\n" + check_results.recovery_prompt(task, issue_ids=selected_ids)
     prompt += "\n\n" + check_results.recheck_evidence_prompt(task, issue_ids=selected_ids)
+    prompt += blocker_recovery.recheck_batch_prompt(execution, dispatch)
     prompt += historical_material
-    local_checks = [issue["check"] for issue in dispatch["issues"] if issue.get("responsibility") == "local_check"]
+    local_checks = []
+    for issue in dispatch["issues"]:
+        if issue.get("responsibility") == "local_check" and issue["check"] not in local_checks:
+            local_checks.append(issue["check"])
     if local_checks:
         prompt += ("\n本轮派给你的本地取证项如下。现在按各项批准标准运行允许的只读检查，"
                    "把实际命令和输出按完整 check_id、scope 填入 verification；可以独立完成的项目逐项返回。\n"
@@ -10873,6 +10878,7 @@ def _recheck_execution_blockers_once(task_id: str, feedback: str, *, entry_guard
             existing = live["execution"].get("result") or {}
             merged = copy.deepcopy(existing)
             old_rows = live["execution"].get("checkResults", {}).get("items") or []
+            old_index = blocker_recovery.RowIndex(old_rows)
 
             def canonicalize_old_blockers(values):
                 if not isinstance(values, list):
@@ -10880,7 +10886,7 @@ def _recheck_execution_blockers_once(task_id: str, feedback: str, *, entry_guard
                 canonical = []
                 for value in values or []:
                     old = blocker_recovery.normalize_blockers([value])
-                    observed = blocker_recovery.normalize_blockers([value], check_rows=old_rows)
+                    observed = blocker_recovery.normalize_blockers([value], check_rows=old_index)
                     if (len(old) == len(observed) == 1 and old[0]["id"] != observed[0]["id"]
                             and observed[0]["id"].startswith("check-gap-")):
                         canonical.append(observed[0]["id"] + ": " + observed[0]["finding"])
@@ -10896,7 +10902,7 @@ def _recheck_execution_blockers_once(task_id: str, feedback: str, *, entry_guard
                 "blockers": canonicalize_old_blockers(old_problems["blockers"]),
                 "issues": (copy.deepcopy(old_problems["issues"])
                            if blocker_recovery.execution_issue_errors(old_problems["issues"])
-                           else blocker_recovery.reconcile_check_issues(old_problems["issues"], old_rows)),
+                           else blocker_recovery.reconcile_check_issues(old_problems["issues"], old_index)),
             }
             # Bind a legacy failure while its old ledger row still exists.
             # A later passed row alone cannot prove that an unscoped historical
@@ -10940,8 +10946,9 @@ def _recheck_execution_blockers_once(task_id: str, feedback: str, *, entry_guard
             blocking_verification_checks(live, live["execution"].get("result") or {})
             current_rows = live["execution"]["checkResults"]["items"]
         checks = []
+        current_index = blocker_recovery.RowIndex(current_rows)
         for original in result["checks"]:
-            observed = blocker_recovery.reconcile_check_issues([original], current_rows, close_current=True)
+            observed = blocker_recovery.reconcile_check_issues([original], current_index, close_current=True)
             check = observed[0] if observed else copy.deepcopy(original)
             # A rejected closure supplies no authorized implementation fix.
             # Do not turn a missing applicability/verification observation
@@ -11134,8 +11141,9 @@ def resume_rechecked_verification(task_id: str, *, fast: bool = False) -> bool:
     gaps_by_id = {row["recovery_issue_id"]: row for row in required_gaps}
     actionable_items = [item for item in checks if item.get("status") == "actionable"]
     original_gap_items = {}
+    current_index = blocker_recovery.RowIndex(current_rows)
     for item in original_checks:
-        canonical = blocker_recovery.reconcile_check_issues([item], current_rows)
+        canonical = blocker_recovery.reconcile_check_issues([item], current_index)
         if canonical:
             original_gap_items.setdefault(canonical[0]["id"], []).append(item)
 
@@ -11192,7 +11200,7 @@ def resume_rechecked_verification(task_id: str, *, fast: bool = False) -> bool:
         + ([item for item in (execution.get("recovery") or {}).get("issues") or []
             if item.get("status") in {"open", "actionable"}] if register_required_review else [])
         + blocker_recovery.review_blockers(execution),
-        check_rows=current_rows,
+        check_rows=current_index,
     )
     if not originals or {item["id"] for item in originals} - {item["id"] for item in checks}:
         return False
@@ -11720,14 +11728,15 @@ def can_handoff_required_review(task: dict[str, Any]) -> bool:
         if recheck.get("status") in {"error", "running"}:
             originals.extend(recheck.get("blockers") or [])
     by_id = {row["recovery_issue_id"]: row for row in rows if row["route"] == "blocking"}
+    row_index = blocker_recovery.RowIndex(rows)
     for original in originals:
-        for issue in blocker_recovery.normalize_blockers([original], check_rows=rows):
+        for issue in blocker_recovery.normalize_blockers([original], check_rows=row_index):
             if issue["id"] in by_id and not workflow_review_gate.review_gap_issue(task, issue, by_id[issue["id"]]):
                 return False
     reconciled = blocker_recovery.reconcile_check_issues(
         [{**issue, "status": "actionable"}
-         for issue in blocker_recovery.normalize_blockers(originals, check_rows=rows)],
-        rows, close_current=True)
+         for issue in blocker_recovery.normalize_blockers(originals, check_rows=row_index)],
+        row_index, close_current=True)
     return not any(issue["id"] not in known and issue.get("status") != "resolved" for issue in reconciled)
 
 

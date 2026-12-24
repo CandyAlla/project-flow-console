@@ -12,9 +12,12 @@ from typing import Any
 import check_dependencies
 from codex_output import parse_structured_output
 import recheck_evidence
+import recheck_rejections
 import recovery_issue_identity
 import recovery_inputs
 import verification_results
+
+from recovery_issue_identity import RowIndex
 
 
 _RECHECK_SCHEMA = json.loads((Path(__file__).parent / "schemas/blocker-recheck-v2.schema.json").read_text(encoding="utf-8"))
@@ -572,7 +575,7 @@ def additional_claims(execution, previous):
     recorded = {item.get("canonicalIssueId", item["issueId"]): item["claimDigests"]
                 for item in [*(prior.get("issues") or []), *(prior.get("reusedIssues") or [])]
                 if isinstance(item, dict) and item.get("issueId") and isinstance(item.get("claimDigests"), list)}
-    rows = (execution.get("checkResults") or {}).get("items") or []
+    rows = RowIndex((execution.get("checkResults") or {}).get("items"))
     old = {item["id"]: item for item in normalize_blockers(previous.get("blockers"), check_rows=rows)}
     output = []
     for identity, claims in _source_claims(execution, rows).items():
@@ -629,15 +632,16 @@ def recheck_dispatch(task: dict[str, Any], context: dict[str, Any], feedback: st
     execution = task.get("execution") or {}
     review_defect_ids = {item["id"] for item in review_blockers(execution) if item["id"].startswith("review-finding-")}
     check_results = execution.get("checkResults") or {}
-    rows = recovery_issue_identity.annotate_rows(check_results.get("items") or [])
+    index = RowIndex(check_results.get("items"))
+    rows = index.rows
     # Compare incoming obligations, not the wording from a later AI report.
     # A new or changed assertion under an existing ID must never inherit an
     # older classification just because its check command stayed the same.
-    claims = _source_claims(execution, rows)
+    claims = _source_claims(execution, index)
     issues = []
     for blocker in blockers:
         identity = blocker["id"]
-        normalized = reconcile_check_issues([blocker], rows)
+        normalized = reconcile_check_issues([blocker], index)
         canonical_id = normalized[0]["id"] if normalized else identity
         matches = [row for row in rows if row["recovery_issue_id"] == canonical_id]
         issue = {"issueId": identity, "claimDigests": sorted(claims.get(canonical_id, {}))}
@@ -726,6 +730,10 @@ def reusable_recheck_issues(task, blockers, previous, dispatch, evidence_context
         if (recovery.get("status") == "validated" and recovery.get("kind") == "reportSupplement"
                 and child.get("runId") and child.get("finishedAt") and child.get("toolCompletions")):
             completed[child["runId"]] = record
+    # One receipt may cover many distinct scopes, including a supplement.
+    # Validate the full report once in this call. Still check each original
+    # row, scope, freshness and its exact occurrence count separately.
+    verified_by_report = {}
     selected = {}
     for blocker in blockers:
         identity = blocker["id"]
@@ -779,8 +787,11 @@ def reusable_recheck_issues(task, blockers, previous, dispatch, evidence_context
         report = completed.get(recorded["run_id"]) or {}
         if list(pair) not in (report.get("adoptedVerification") or {}).get("checks", []):
             continue
-        raw = report.get("reportedResult") or {}
-        verified = recheck_evidence.partition_updates(task, raw, report.get("run"))["verified"]
+        key = id(report)
+        if key not in verified_by_report:
+            raw = report.get("reportedResult") or {}
+            verified_by_report[key] = recheck_evidence.partition_updates(task, raw, report.get("run"))["verified"]
+        verified = verified_by_report[key]
         payload = {key: value for key, value in original.items() if key != "verification_context"}
         if sum(item == payload and item.get("status") == "passed" for item in verified) != 1:
             continue
@@ -917,6 +928,67 @@ def incremental_recheck_issues(task, blockers, previous, dispatch, evidence_cont
     return selected
 
 
+def recheck_batch_prompt(execution, dispatch):
+    """Cross-reference assigned issues only. No new scope or gate authority."""
+    issues = dispatch.get("issues") or []
+    if not issues:
+        return ""
+    groups = {}
+    for issue in issues:
+        check = issue.get("check") or {}
+        pair = check.get("check_id"), check.get("scope")
+        if all(isinstance(part, str) and part.strip() for part in pair):
+            group = groups.setdefault(pair, {"check_id": pair[0], "scope": pair[1], "issue_ids": []})
+            group["issue_ids"].append(issue["issueId"])
+
+    # Point to superseded failures separately from the active ledger. Do not
+    # copy historical commands, output, rejected passes or free-form errors.
+    result = execution.get("result") or {}
+    for i, archived in enumerate(result.get("verification_history") or []):
+        row = archived.get("item") if isinstance(archived, dict) else None
+        if not isinstance(row, dict) or row.get("status") != "failed":
+            continue
+        pair = row.get("check_id"), row.get("scope")
+        if all(isinstance(part, str) for part in pair) and pair in groups:
+            groups[pair].setdefault("historical_failures", []).append(i)
+    diagnostic = execution.get("recheckDiagnostics") or {}
+    rejected = {item["issueId"] for item in issues if "rejected_report_finding" in (item.get("reasons") or [])}
+    if rejected and diagnostic.get("status") == "rejected":
+        for entry in diagnostic.get("negative_findings") or []:
+            if not isinstance(entry, dict) or entry.get("status") != "failed" or not entry.get("requires_recheck"):
+                continue
+            pending = recheck_rejections.pending_checks({"recheckDiagnostics": {"negative_findings": [entry]}})
+            if not pending:
+                continue
+            issue_id = pending[0]["id"]
+            pair = entry.get("check_id"), entry.get("scope")
+            if issue_id in rejected and all(isinstance(part, str) for part in pair) and pair in groups:
+                linked = groups[pair].setdefault("rejected_ids", [])
+                if issue_id not in linked:
+                    linked.append(issue_id)
+    selected = [group for group in groups.values()
+                if len(group["issue_ids"]) > 1 or group.get("historical_failures") or group.get("rejected_ids")]
+    notes = []
+    if selected:
+        notes.append("同一检查范围的关联问题和历史失败索引（historical_failures 指 verification_history 下标）。"
+                     "请对照当前账本，一并核实原失败及共享范围内的影响。不同问题、命令和失败仍须逐项说明，"
+                     "旧失败只供定位，不能充当本轮证据。\n" + json.dumps(selected, ensure_ascii=False))
+    if diagnostic.get("status") == "rejected":
+        reason = {"source_changed": "候选代码变化", "material_changed": "原材料变化",
+                  "input_changed": "批准输入或检查记录变化", "state_changed": "任务状态变化",
+                  "structured_output": "回执结构无效", "report_invalid": "报告校验未通过",
+                  "execution_interrupted": "执行中断", "legacy_rejection": "旧回执未被采用"}.get(
+                      _text(diagnostic.get("kind")), "旧回执未被采用")
+        notes.append("最近一次拒收原因是" + reason + "。禁止采用被拒报告的通过结论。")
+        if rejected:
+            notes.append("请在本轮同时核对原阻塞和已派发的拒收线索，分别保留身份和反例。\n"
+                         + json.dumps(sorted(rejected), ensure_ascii=False))
+    notes.append("在本次批准范围和只读授权内，一次列齐各项缺口并逐项给证据。若涉及跨日或重启恢复，"
+                 "同轮对照当天与次日、失败后恢复与正常路径，说明各自实际核实到哪一步。"
+                 "不新增无关测试，不合并检查结果，未执行项仍须保留。")
+    return "\n" + "\n".join(notes) + "\n"
+
+
 def same_recheck_basis(previous: dict[str, Any], context: dict[str, Any]) -> bool:
     baseline = previous.get("baseline") or {}
     return bool(baseline.get("code_digest") and context.get("code_digest")) and all(
@@ -982,6 +1054,8 @@ def current_recheck_blockers(execution: dict[str, Any], context: dict[str, Any],
     sources += [item for item in (execution.get("result") or {}).get("issues") or []
                 if isinstance(item, dict) and item.get("status") in {"open", "actionable"}]
     sources += review_blockers(execution)
+    if check_rows is not None:
+        check_rows = RowIndex(check_rows)
     entries = {item["id"]: item for item in normalize_blockers(sources, check_rows=check_rows)}
     current = previous.get("status") == "complete" and same_recheck_basis(previous, context)
     for check in checks:

@@ -44,6 +44,17 @@ def command_text(value):
         return None
 
 
+def _command_receipts(run):
+    """Index one producer's complete commands, keeping every exit and retry."""
+    receipts = {}
+    for item in run.get('commandExecutions') or []:
+        if isinstance(item, dict) and type(item.get('exitCode')) is int:
+            command = command_text(item.get('command'))
+            if command:
+                receipts.setdefault(command, []).append(item)
+    return receipts
+
+
 def partition_updates(task, report, run):
     """Partition evidence row by row; an unusable positive cannot hide a failure.
 
@@ -55,11 +66,11 @@ def partition_updates(task, report, run):
     updates = report.get('verification') or []
     if not updates:
         return partition
-    valid_contract = not task_rules.validate_binding(task) and bool(task_rules.current_digest(task))
+    rules = task_rules.ReadSnapshot(task)
     valid_run = bool(isinstance(run, dict) and run.get('sessionSlot') == 'blockerRecheck'
                      and run.get('runId') and run.get('finishedAt') and run.get('toolCompletions'))
-    commands = [row for row in (run or {}).get('commandExecutions') or []
-                if isinstance(row, dict) and type(row.get('exitCode')) is int] if valid_run else []
+    commands = _command_receipts(run) if valid_run else {}
+    supplementary = None
     failed_pairs = {(row.get('check_id'), row.get('scope')) for row in updates
                     if isinstance(row, dict) and row.get('status') == 'failed'
                     and isinstance(row.get('check_id'), str) and isinstance(row.get('scope'), str)}
@@ -77,16 +88,17 @@ def partition_updates(task, report, run):
         if (recovery.get('status') == 'validated' and recovery.get('kind') == 'reportSupplement'
                 and original in (recovery.get('addedVerification') or [])
                 and original not in (recovery.get('originalVerification') or [])):
-            child = recovery.get('run') or {}
-            row_commands = ([item for item in child.get('commandExecutions') or []
-                             if isinstance(item, dict) and type(item.get('exitCode')) is int]
-                            if child.get('sessionSlot') == 'reportSupplement' and child.get('runId')
-                            and child.get('finishedAt') and child.get('toolCompletions') else [])
+            if supplementary is None:
+                child = recovery.get('run') or {}
+                supplementary = (_command_receipts(child)
+                                 if child.get('sessionSlot') == 'reportSupplement' and child.get('runId')
+                                 and child.get('finishedAt') and child.get('toolCompletions') else {})
+            row_commands = supplementary
         identity = row.get('check_id'), row.get('scope')
         valid_identity = all(isinstance(value, str) and value.strip() for value in identity)
-        binding = task_rules.check_binding(task, *identity) if valid_contract and valid_identity else None
+        binding = rules.check_binding(*identity) if rules.digest and valid_identity else None
         command = command_text(row.get('command'))
-        completed = [item for item in row_commands if command and command_text(item.get('command')) == command]
+        completed = row_commands.get(command, [])
         has_evidence = isinstance(row.get('evidence'), str) and bool(row['evidence'].strip())
         receipt = bool(valid_run and command and completed and has_evidence)
 

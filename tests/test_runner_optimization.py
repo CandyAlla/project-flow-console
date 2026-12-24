@@ -12,6 +12,7 @@ import candidate_observation
 import check_dependencies as dependencies
 import execution_checkpoint as checkpoint
 import run_observation as timing
+from scripts import jambus_regression
 import task_rules
 import test_app_server_output_recovery as app
 import test_check_dependencies as dependency_fixture
@@ -96,6 +97,30 @@ class DependencyTests(unittest.TestCase):
         expected = dependencies.observe(task, self.root)
         with mock.patch.object(dependencies, "MAX_FILES", 3):
             self.assertEqual(expected, dependencies.observe(task, self.root, checkpoint=True))
+
+    def test_jambus_advisory_reads_the_frozen_bytes_and_cannot_overwrite_review(self):
+        task = {"execution": {"review": {"verdict": "needs_fix"}}, "verification": {"approved": False}}
+        before = copy.deepcopy(task)
+        def evaluate(candidate):
+            (self.root / "src/logic.cs").write_text("changed while reviewing")
+            self.assertEqual((candidate / "src/logic.cs").read_text(), "original business logic\n")
+            return {"status": "failed"}
+        with tempfile.TemporaryDirectory() as temp, \
+                mock.patch.object(jambus_regression, "FILES", {"a": "src/logic.cs"}), \
+                mock.patch.object(jambus_regression, "evaluate", side_effect=evaluate) as check:
+            directory = Path(temp)
+            candidate_observation.observe(directory, "jambus", self.root, "review-1", "review", "before", task)
+            check.assert_called_once()
+            path = directory / "jambus-regression-review-1.json"
+            row = json.loads(path.read_text())
+            self.assertEqual(row["status"], "failed")
+            self.assertTrue(row["advisory"] and row["snapshotId"])
+            with mock.patch.object(candidate_observation.candidate_snapshot, "capture", side_effect=OSError):
+                candidate_observation.observe(directory, "jambus", self.root, "review-1", "review", "before", task)
+                candidate_observation.observe(directory, "jambus", self.root, "review-2", "review", "before", task)
+            self.assertEqual(json.loads(path.read_text()), row)
+            self.assertEqual(json.loads((directory / "jambus-regression-review-2.json").read_text())["status"], "unknown")
+        self.assertEqual(task, before)
 
 
 class RunnerTests(unittest.TestCase):
