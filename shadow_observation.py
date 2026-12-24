@@ -7,6 +7,7 @@ from __future__ import annotations
 import collections
 from concurrent.futures import ThreadPoolExecutor
 import contextlib
+import contextvars
 import functools
 import json
 import logging
@@ -27,6 +28,43 @@ _condition = threading.Condition()
 _pending = collections.OrderedDict()
 _running = set()
 _losses = set()
+_writer = contextvars.ContextVar("shadow_writer", default=None)
+_clock = uuid.uuid4().hex
+
+
+@contextlib.contextmanager
+def recording():
+    """Reuse one WAL connection per runner, never an uncommitted transaction."""
+    session = {}
+    token = _writer.set(session)
+    try:
+        yield
+    finally:
+        _writer.reset(token)
+        if session:
+            with contextlib.suppress(Exception):
+                session["db"].close()
+
+
+@contextlib.contextmanager
+def _journal(directory):
+    session = _writer.get()
+    if session is None:
+        with contextlib.closing(Journal(_root(directory))) as db:
+            yield db
+        return
+    if not session:
+        db = Journal(_root(directory))
+        try:
+            session.update(db=db, directory=directory, file=db.path.stat())
+        except Exception:
+            db.close()
+            raise
+    db = session["db"]
+    if (session["directory"] != directory or db.path.is_symlink() or db.path.parent.is_symlink()
+            or not os.path.samestat(session["file"], db.path.stat())):
+        raise ValueError("stale diagnostic writer")
+    yield db
 
 
 def _label(value):
@@ -101,15 +139,17 @@ def _consume(directory, run, queued):
             return
         with slot(_slots(directory)) as (index, waited):
             start = time.monotonic_ns()
+            cpu = time.thread_time_ns()
             with contextlib.closing(Journal(where, readonly=True)) as reader:
                 frozen = reader.freeze(run)
             result = verify(frozen[2])
             result.update(reader=index, slotWaitMs=round(waited, 3), queueMs=round((start-queued)/1e6, 3),
+                          verifyCpuMs=round((time.thread_time_ns()-cpu)/1e6, 3),
                           verifyMs=round((time.monotonic_ns()-start)/1e6, 3))
         # Task cleanup may have moved this directory after the read. Never
         # create a replacement database for a stale worker.
         with contextlib.closing(Journal(where, existing=True)) as writer:
-            writer.save(run, frozen, result)
+            writer.save(run, frozen, result, clock=_clock)
     except Exception as exc:
         LOG.warning("Shadow verification pending (%s)", type(exc).__name__)
     finally:
@@ -126,7 +166,7 @@ def drain(timeout=10):
 
 
 def _record(directory, run, entry, *, check=False):
-    with contextlib.closing(Journal(_root(directory))) as db:
+    with _journal(directory) as db:
         if not db.append(run, [entry]):
             return
         # Bound prefix reads on long runs. A terminal marker, or any event
@@ -147,7 +187,7 @@ def begin(directory, project, task_id, run_id, job_id, transport, stage):
 
 @_guard
 def _begin(directory, run_id, project, task_id, job_id, transport, stage):
-    with contextlib.closing(Journal(_root(directory))) as db:
+    with _journal(directory) as db:
         # Resume only pending observations, never a historical tool or a job.
         waiting = db.db.execute("""SELECT run FROM events GROUP BY run HAVING max(seq) >
             COALESCE((SELECT max(through) FROM results WHERE results.run=events.run),0)""").fetchall()
@@ -240,7 +280,7 @@ def validated(directory, run_id, payload):
 
 @_guard
 def finish(directory, run_id, status, *, decision=None, checkpoint=None):
-    with contextlib.closing(Journal(_root(directory))) as db:
+    with _journal(directory) as db:
         row = db.db.execute("SELECT body FROM events WHERE run=? AND key=? ORDER BY seq LIMIT 1",
                             (run_id, '["begin",""]')).fetchone()
     meta = json.loads(row[0]) if row else {}
@@ -262,6 +302,12 @@ def finish(directory, run_id, status, *, decision=None, checkpoint=None):
             _losses.discard(key)
     _record(directory, run_id, {"phase": "finish", "status": _label(status),
                                "scope": digest(meta), "reference": ref}, check=True)
+
+
+@_guard
+def decision(directory, run_id, saved):
+    """Record only a confirmed controller boundary. No executable payload."""
+    _record(directory, run_id, {"phase": "decision", "clock": _clock, **saved}, check=True)
 
 
 @_guard

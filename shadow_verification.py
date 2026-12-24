@@ -71,6 +71,8 @@ class Journal:
                 raise ValueError("missing diagnostic log")
             access = "ro" if readonly else "rw"
             self.db = sqlite3.connect(self.path.resolve().as_uri() + "?mode=" + access, uri=True, timeout=.25)
+            if existing and not readonly:
+                self.db.execute("PRAGMA synchronous=FULL")
             return
         os.close(_private_file(self.path))
         self.db = sqlite3.connect(str(self.path), timeout=.25)
@@ -85,6 +87,9 @@ class Journal:
                 CREATE TABLE IF NOT EXISTS results (
                     run TEXT NOT NULL, through INTEGER NOT NULL, root TEXT NOT NULL,
                     report TEXT NOT NULL, checksum TEXT NOT NULL, PRIMARY KEY(run,through));
+                CREATE TABLE IF NOT EXISTS ready_times (
+                    run TEXT NOT NULL, through INTEGER NOT NULL, stamp TEXT NOT NULL,
+                    checksum TEXT NOT NULL, PRIMARY KEY(run,through));
             """)
         except Exception:
             self.db.close()
@@ -113,15 +118,31 @@ class Journal:
             raise ValueError("journal digest mismatch")
         return rows[-1][0], digest([(seq, h) for seq, _, _, h in rows]), tuple(row[2] for row in rows)
 
-    def save(self, run, snapshot, result):
+    def save(self, run, snapshot, result, *, clock=None):
         through, root, _ = snapshot
+        started = time.monotonic_ns()
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
             if self.freeze(run)[:2] != (through, root):
                 return False
             body = encode(result)
-            self.db.execute("INSERT OR IGNORE INTO results VALUES(?,?,?,?,?)",
-                            (run, through, root, body, digest([run, through, root, body])))
+            checksum = digest([run, through, root, body])
+            inserted = self.db.execute("INSERT OR IGNORE INTO results VALUES(?,?,?,?,?)",
+                                       (run, through, root, body, checksum)).rowcount
+        # The immutable result itself is the recoverable, local-only notice.
+        # Stamp *after* its commit. A crash here leaves a readable notice with
+        # unknown timing. A retry cannot fabricate or reset the original time.
+        notice = result.get("notice")
+        if inserted and notice:
+            committed = time.monotonic_ns()
+            same_clock = clock and notice["clock"] == clock
+            stamp = encode({"readyUnixMs": time.time_ns() // 1000000,
+                            "commitMs": round((committed - started)/1e6, 3),
+                            "decisionToReadyMs": round((committed - notice["clockNs"])/1e6, 3)
+                            if same_clock and committed >= notice["clockNs"] else None})
+            with self.db:
+                self.db.execute("INSERT INTO ready_times VALUES(?,?,?,?)",
+                                (run, through, stamp, digest([checksum, stamp])))
         return True
 
     def runs(self):
@@ -135,7 +156,15 @@ class Journal:
             return None
         if row[0] != through or row[1] != root or row[3] != digest([run, through, root, row[2]]):
             raise ValueError("journal changed after verification")
-        return json.loads(row[2])
+        result = json.loads(row[2])
+        if result.get("notice"):
+            stamp = self.db.execute("SELECT stamp,checksum FROM ready_times WHERE run=? AND through=?",
+                                    (run, through)).fetchone()
+            if stamp:
+                if stamp[1] != digest([row[3], stamp[0]]):
+                    raise ValueError("notice timestamp changed")
+                result["ready"] = json.loads(stamp[0])
+        return result
 
 
 def receipt_info(path):
@@ -344,11 +373,21 @@ def verify(frozen):
         issues.add("decision_mismatch")
     if reference.get("status") and terminal != reference["status"]:
         issues.add("terminal_mismatch")
+    notice = single("decision")
+    if notice and (historical or not terminal or notice.get("terminal") != terminal
+                   or not meta.get("job") or notice.get("job") != meta["job"]
+                   or notice.get("run") != meta.get("run")
+                   or notice.get("status") not in {"next_call", "completed", "cancelled", "failed", "superseded"}
+                   or (notice.get("status") == "next_call") != bool(notice.get("next"))
+                   or notice.get("next") == meta.get("run")
+                   or not notice.get("clock") or type(notice.get("clockNs")) is not int):
+        issues.add("decision_binding_mismatch")
     if issues or gaps or observation == "unknown":
         evidence = "conflict" if issues else "incomplete"
     else:
         evidence = "consistent"
-    return {"evidence": evidence, "issues": sorted(issues), "gaps": sorted(gaps), "observed": observation,
+    return {**({"notice": dict(notice, authority="none")} if notice and not issues else {}),
+            "evidence": evidence, "issues": sorted(issues), "gaps": sorted(gaps), "observed": observation,
             "terminal": terminal, "reported": receipt.get("reported"), "receiptBytes": receipt.get("size", 0),
             "edges": len(edges), "commands": counts["commands"], "failed": counts["failed"],
             "unknownExit": counts["unknown"], "findings": len(receipt.get("findings", [])),

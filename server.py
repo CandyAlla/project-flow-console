@@ -91,6 +91,7 @@ import baseline_hrx_structure_checks
 import check_results
 import execution_transport
 import execution_checkpoint
+import event_ingress
 import run_observation
 import shadow_observation as shadow
 import candidate_observation
@@ -609,6 +610,7 @@ class AppServerClient:
         if not process or process.stdout is None:
             return
         for line in process.stdout:
+            received_ns = time.monotonic_ns()
             try:
                 message = json.loads(line)
             except json.JSONDecodeError:
@@ -625,7 +627,7 @@ class AppServerClient:
                     pending["response"] = message
                     pending["event"].set()
                 continue
-            self._dispatch_notification(message)
+            self._dispatch_notification(message, received_ns=received_ns)
         details = self.stderr_summary() or "Codex App Server 进程已退出。"
         if self.process is not process:
             return
@@ -664,7 +666,7 @@ class AppServerClient:
         except WorkflowError:
             pass
 
-    def _dispatch_notification(self, message: dict[str, Any]) -> None:
+    def _dispatch_notification(self, message: dict[str, Any], *, received_ns=None) -> None:
         params = message.get("params") if isinstance(message.get("params"), dict) else {}
         thread_id = params.get("threadId")
         if not thread_id:
@@ -675,7 +677,10 @@ class AppServerClient:
         with self._state_lock:
             listeners = list(self._listeners.get(str(thread_id), set()))
         for listener in listeners:
-            listener.put(message)
+            if received_ns is not None and isinstance(listener, run_observation.Notifications):
+                listener.put_received(message, received_ns)
+            else:
+                listener.put(message)
 
     def _fail_pending(self, message: str) -> None:
         with self._state_lock:
@@ -2169,7 +2174,7 @@ def _persist_task_files(task: dict[str, Any], *, memory_ready=False) -> None:
     with run_observation.span("persistTask"):
         temp.write_text(data, encoding="utf-8")
         temp.replace(path)
-    run_observation.point("stateSaved")
+    run_observation.state_saved(task)
 
 
 @contextlib.contextmanager
@@ -5370,14 +5375,15 @@ def _cli_message(task, operation, event, session_slot, log):
     return None
 
 
-def consume_runner_event(task_id, operation, session_slot, run_id, event, cwd, *, app=False, received_ns=None):
+def consume_runner_event(task_id, operation, session_slot, run_id, event, cwd, *, app=False, received_ns=None,
+                         queued_ns=None, queue_depth=0):
     """Observe this edge outside the lock, then persist all its effects together.
 
     Never cache an observation across events or retain a mutated task after
     unlocking. A standalone warning, failed command or cancellation still has
     its own persistence boundary. Only already-filtered app turns enter here.
     """
-    run_observation.received(event, received_ns)
+    run_observation.received(event, received_ns, queued_ns=queued_ns, queue_depth=queue_depth)
     with run_observation.span("observeEvent"):
         source = _tool_source_at_receipt(task_id, run_id, event)
         basis = execution_checkpoint.event_basis(DEVICE_CONTROLLER, task_id, run_id, event, cwd)
@@ -5605,6 +5611,7 @@ def _run_codex_structured(
         with LOCK:
             if task_id in CANCEL_REQUESTED or SERVER_SHUTTING_DOWN.is_set():
                 raise WorkflowError("用户已停止当前任务或服务正在关闭。")
+            run_observation.point("processSubmitting")
             process = subprocess.Popen(
                 command,
                 env=environment,
@@ -5621,18 +5628,24 @@ def _run_codex_structured(
     except PermissionError as exc:
         raise WorkflowError(f"Codex CLI 不可执行：{safe_log(command[0] if command else CODEX_BIN)}") from exc
     run_observation.point("processSpawned")
-    knowledge_run_status(task_id, usage_trace["id"], "started")
     timed_out = threading.Event()
     timeout_reason = {"value": ""}
     monitor_done = threading.Event()
     activity_lock = threading.Lock()
-    started_at = time.monotonic()
-    last_activity = {"value": started_at}
+    last_activity = {"value": time.monotonic()}
+
+    def note_activity():
+        if progress_timeout:
+            with activity_lock:
+                last_activity["value"] = time.monotonic()
+
+    force_timer = None
     timeout_thread: threading.Thread | None = None
     if timeout_seconds:
         hard_limit = max(timeout_seconds, hard_timeout_seconds or timeout_seconds) if progress_timeout else timeout_seconds
 
         def watch_timeout() -> None:
+            nonlocal force_timer
             while not monitor_done.wait(0.25):
                 now = time.monotonic()
                 with activity_lock:
@@ -5652,7 +5665,6 @@ def _run_codex_structured(
                 return
 
         timeout_thread = threading.Thread(target=watch_timeout, name=f"project-flow-timeout-{task_id}", daemon=True)
-        timeout_thread.start()
     stderr_lines: list[str] = []
 
     def drain_stderr() -> None:
@@ -5660,15 +5672,12 @@ def _run_codex_structured(
         for line in process.stderr:
             cleaned = safe_log(line)
             if cleaned:
-                if progress_timeout:
-                    with activity_lock:
-                        last_activity["value"] = time.monotonic()
+                note_activity()
                 stderr_lines.append(cleaned)
                 if len(stderr_lines) > 40:
                     del stderr_lines[:-40]
 
     stderr_thread = threading.Thread(target=drain_stderr, daemon=True)
-    stderr_thread.start()
     thread_id: str | None = None
     last_agent_message: str | None = None
     event_errors: list[str] = []
@@ -5678,62 +5687,71 @@ def _run_codex_structured(
     review_chain = (commit_business_recheck.state(request_task).get("externalChain")
                     if session_slot == "review" and request_task.get("activeJob") == commit_business_recheck.JOB else None)
     turn_failed = False
-    assert process.stdout is not None
-    for line in process.stdout:
-        received_ns = time.monotonic_ns()
-        if progress_timeout:
+    ingress = event_ingress.CliInput(process, note_activity, stop_codex_process)
+    try:
+        with ingress:
+            stderr_thread.start()
+            knowledge_run_status(task_id, usage_trace["id"], "started")
             with activity_lock:
-                last_activity["value"] = time.monotonic()
-        try:
-            event = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        found = consume_runner_event(task_id, operation, session_slot, usage_trace["id"], event, cwd,
-                                     received_ns=received_ns)
-        turn_failed = turn_failed or event.get("type") == "turn.failed"
-        event_error = codex_event_error(event)
-        if event_error and event_error not in event_errors:
-            event_errors.append(event_error)
-            del event_errors[:-40]
-        item = event.get("item") or {}
-        if event.get("type") == "item.completed":
-            if review_chain:
-                read = external_chain_review.observed_patch(item, review_chain, cwd)
-                if read and read not in chain_reads:
-                    chain_reads.append(read)
-            if item.get("type") in {"command_execution", "file_change", "mcp_tool_call"}:
-                tool_completions += 1
-                if (session_slot in {"blockerRecheck", "execution", "commitBusinessChecks", "reportSupplement"}
-                        and item.get("type") == "command_execution"
-                        and isinstance(item.get("command"), str) and type(item.get("exit_code")) is int):
-                    recheck_commands.append({"command": item["command"], "exitCode": item["exit_code"]})
-            elif item.get("type") == "collab_tool_call" and item.get("status") == "completed":
-                # Delegated work has its own event stream. This is only a minimum
-                # activity check, not proof that implementation or review passed.
-                tool_completions += 1
-        if event.get("type") == "item.completed" and item.get("type") == "agent_message":
-            message = item.get("text")
-            if isinstance(message, str) and message.strip():
-                last_agent_message = message
-        if found:
-            thread_id = found
-    run_observation.point("stdoutClosed")
-    code = process.wait()
-    monitor_done.set()
-    run_observation.point("processExited")
-    run_observation.output_file(output_path, exit_code=code, thread_id=thread_id)
-    knowledge_run_call_finished(task_id, usage_trace["id"])
-    if timeout_thread:
-        timeout_thread.join(timeout=1)
-    with LOCK:
-        ACTIVE_PROCESSES.pop(task_id, None)
-        was_cancelled = task_id in CANCEL_REQUESTED
-    stderr_thread.join(timeout=2)
-    if not stderr_thread.is_alive():
-        for stream in (process.stdout, process.stderr):
-            close = getattr(stream, "close", None)
-            if callable(close):
-                close()
+                started_at = last_activity["value"] = time.monotonic()
+            if timeout_thread:
+                timeout_thread.start()
+            for event, received_ns, queued_ns, depth in ingress:
+                found = consume_runner_event(task_id, operation, session_slot, usage_trace["id"], event, cwd,
+                                             received_ns=received_ns, queued_ns=queued_ns, queue_depth=depth)
+                turn_failed = turn_failed or event.get("type") == "turn.failed"
+                event_error = codex_event_error(event)
+                if event_error and event_error not in event_errors:
+                    event_errors.append(event_error)
+                    del event_errors[:-40]
+                item = event.get("item") or {}
+                if event.get("type") == "item.completed":
+                    if review_chain:
+                        read = external_chain_review.observed_patch(item, review_chain, cwd)
+                        if read and read not in chain_reads:
+                            chain_reads.append(read)
+                    if item.get("type") in {"command_execution", "file_change", "mcp_tool_call"}:
+                        tool_completions += 1
+                        if (session_slot in {"blockerRecheck", "execution", "commitBusinessChecks", "reportSupplement"}
+                                and item.get("type") == "command_execution"
+                                and isinstance(item.get("command"), str) and type(item.get("exit_code")) is int):
+                            recheck_commands.append({"command": item["command"], "exitCode": item["exit_code"]})
+                    elif item.get("type") == "collab_tool_call" and item.get("status") == "completed":
+                        # Delegated work has its own event stream. This is only a minimum
+                        # activity check, not proof that implementation or review passed.
+                        tool_completions += 1
+                if event.get("type") == "item.completed" and item.get("type") == "agent_message":
+                    message = item.get("text")
+                    if isinstance(message, str) and message.strip():
+                        last_agent_message = message
+                if found:
+                    thread_id = found
+        run_observation.point("stdoutClosed", at=ingress.closed_ns)
+        code = ingress.code
+        # Keep the original timeout boundary. Pipe EOF alone cannot finish a
+        # run that still has unprocessed events or outstanding persistence.
+        monitor_done.set()
+        run_observation.point("processExited", at=ingress.exited_ns)
+        run_observation.output_file(output_path, exit_code=code, thread_id=thread_id)
+        knowledge_run_call_finished(task_id, usage_trace["id"])
+    finally:
+        monitor_done.set()
+        if timeout_thread and timeout_thread.ident is not None:
+            timeout_thread.join(timeout=1)
+        if force_timer and force_timer.ident is not None and ingress.exited_ns is not None:
+            force_timer.cancel()
+            force_timer.join(timeout=1)
+        with LOCK:
+            if ACTIVE_PROCESSES.get(task_id) is process:
+                ACTIVE_PROCESSES.pop(task_id, None)
+            was_cancelled = task_id in CANCEL_REQUESTED
+        if stderr_thread.ident is not None:
+            stderr_thread.join(timeout=2)
+        if not stderr_thread.is_alive() and not ingress.thread.is_alive():
+            for stream in (process.stdout, process.stderr):
+                close = getattr(stream, "close", None)
+                if callable(close):
+                    close()
     if session_slot == "execution":
         candidate_observation.observe(task_dir(task_id), PROJECT_ID, cwd, usage_trace["id"], session_slot, "after", request_task)
     if report_call and isinstance(last_agent_message, str) and last_agent_message.strip():
@@ -6039,6 +6057,7 @@ def run_app_server_structured(
         turn_id = str(turn.get("id") or "")
         if not turn_id:
             raise WorkflowError("Codex App Server 未返回 Turn ID。")
+        notifications.turn = (thread_id, turn_id)
         run_observation.shadow_event(shadow.identity, usage_run_id, thread_id, turn_id)
         knowledge_run_status(task_id, usage_run_id, "submitted", threadId=thread_id, turnId=turn_id)
         with mutate_task(task_id) as live:
@@ -6089,7 +6108,8 @@ def run_app_server_structured(
                     record_app_server_event(task_id, operation, event)
                 continue
             consume_runner_event(task_id, operation, session_slot, usage_run_id, event, cwd,
-                                 app=True, received_ns=notifications.received)
+                                 app=True, received_ns=notifications.received, queued_ns=notifications.queued,
+                                 queue_depth=notifications.depth)
             if app_server_event_has_progress(event):
                 idle_deadline = min(time.monotonic() + timeout_seconds, hard_deadline)
             if event.get("method") == "item/completed":
@@ -15365,6 +15385,19 @@ class WorkflowHandler(BaseHTTPRequestHandler):
                 return
             if path == "/api/tasks":
                 self.send_json({"ok": True, "tasks": list_task_summaries(), "scheduler": scheduler_payload()})
+                return
+            timing = re.fullmatch(r"/api/tasks/([0-9a-f-]+)/performance", path)
+            if timing:
+                import run_performance
+                task_id = timing.group(1)
+                with LOCK:
+                    if task_id not in TASKS:
+                        raise WorkflowError("任务不存在或本地状态已被清理。")
+                report = run_performance.snapshot([TASK_ROOT], only=task_dir(task_id))
+                # Keep all contributors in the summary. Only return recent
+                # calls and overruns to the on-demand task panel.
+                report["calls"] = [r for r in report["calls"][:-5] if r["slow"]] + report["calls"][-5:]
+                self.send_json({"ok": True, **report})
                 return
             restore_rules = re.fullmatch(r"/api/tasks/([0-9a-f-]+)/discussion/restore-rules", path)
             if restore_rules:

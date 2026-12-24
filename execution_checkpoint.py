@@ -11,6 +11,7 @@ import hashlib
 import json
 
 import commit_business_recheck
+import event_ingress
 import recheck_evidence
 import recovery_inputs
 import task_rules
@@ -315,8 +316,23 @@ def resume_prompt(execution, stage, basis, requested):
             + json.dumps(view, ensure_ascii=False) + "\n</execution-checkpoint>\n")
 
 
-def controller_basis(c, task, cwd):
+def controller_basis(c, task, cwd, *, command_edge=False):
     """Use the same file/requirement observations as normal execution gates."""
+    def source_revision():
+        with run_observation.span("sourceFingerprint"):
+            if command_edge:
+                # A caller's projection cache must never connect distinct edges.
+                with verification_results.source_snapshot_scope():
+                    return verification_results.source_fingerprint(cwd, batch_dirty=True)
+            return verification_results.source_fingerprint(cwd)
+
+    # Only the content digest is independent of the task, Git status/plan
+    # projection and dependency declarations. Each edge waits for its own read.
+    with event_ingress.alongside(source_revision, enabled=command_edge) as revision:
+        return _observed_basis(c, task, cwd, revision)
+
+
+def _observed_basis(c, task, cwd, revision):
     with run_observation.span("gitAndPlan"):
         context = c.execution_recheck_context(task, c.git_status(cwd))
     basis = input_basis(task, context)
@@ -328,8 +344,7 @@ def controller_basis(c, task, cwd):
         if any(not isinstance(row, dict) or not row.get("dependency_revision") for row in observed.values()):
             return {}
         basis["checkInputs"] = observed
-        with run_observation.span("sourceFingerprint"):
-            basis["source_revision"] = verification_results.source_fingerprint(cwd)
+        basis["source_revision"] = revision()
         with run_observation.span("requirements"):
             basis["requirement_revision"] = commit_business_recheck.requirement_revision(c.DEVICE_CONTROLLER, task)
     return basis
@@ -369,7 +384,7 @@ def event_basis(c, task_id, run_id, event, cwd):
     if task is None:
         return None
     try:
-        return controller_basis(c, task, cwd)
+        return controller_basis(c, task, cwd, command_edge=True)
     except (OSError, KeyError, ValueError, c.WorkflowError, c.subprocess.SubprocessError):
         return None
 

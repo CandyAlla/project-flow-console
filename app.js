@@ -3626,6 +3626,70 @@
       ${rows}</details>`;
   }
 
+  function performanceDetails({ summary: s, calls }) {
+    const ms = value => Number.isFinite(value) ? (value / 1000).toFixed(2) + " 秒" : "未知";
+    const causes = {
+      ingress: "接收后等待处理", turn: "等待本轮结束", exit: "等待进程退出", output: "结果文件",
+      state: "结果核验与状态保存", runner: "执行器收尾", decision: "控制器决定与保存",
+      commit: "核验结果落盘", verify: "旁路核验", queue: "核验排队", journal: "其余日志处理",
+      pending_runner: "等待调用返回", pending_decision: "等待决定保存", pending_clock: "计时缺失",
+      pending_verification: "等待核验", pending_conflict: "证据冲突", pending_commit: "等待持久化记录",
+    };
+    const warnings = [];
+    if (s.readErrors || s.invalidTimingLines || s.lossMarkers || s.missingCalls || s.missingLogs)
+      warnings.push("部分记录缺失或无法读取");
+    if (s.evidence.conflict) warnings.push(`${s.evidence.conflict} 次证据冲突`);
+    if (s.evidence.incomplete) warnings.push(`${s.evidence.incomplete} 次证据不完整，单独保留本地计时`);
+    if (!s.calls) return [...warnings, "还没有旁路调用样本。"].join(" · ");
+    const tail = s.last100.replyToReadyMs;
+    const waiting = Object.values(s.awaiting).reduce((sum, n) => sum + n, 0);
+    const rows = [
+      `本任务 ${s.calls} 次调用 · 正常完成 ${s.completed} 次 · 计时待核 ${waiting} 次 · 超过 30 秒 ${s.slow.length} 次`,
+      `最近 ${s.last100.completed} 次完成中有 ${tail.count} 次本地收尾计时，缺少 ${tail.missing} 次`,
+      `中位数 ${ms(tail.medianMs)} · P95 ${ms(tail.p95Ms)} · 最慢 ${ms(tail.maxMs)}`,
+      `事件最长排队 ${ms(s.metricsMs.ingressQueueMax?.maxMs)} · 核验最长排队 ${ms(s.metricsMs.verificationQueue?.maxMs)}`,
+      ...warnings,
+      ...calls.slice().reverse().map(r => {
+        const total = r.ms.replyToReady == null ? (r.ms.pendingElapsed == null ? "待核" : "已等待 " + ms(r.ms.pendingElapsed)) : ms(r.ms.replyToReady);
+        const spans = { sourceFingerprint: "源码指纹", gitAndPlan: "Git 与方案", dependencies: "依赖",
+          candidateSnapshot: "候选快照", buildMemory: "记忆生成", persistMemory: "记忆保存",
+          encodeTask: "任务序列化", persistTask: "任务落盘", eventLockWait: "状态锁等待", shadowWrite: "旁路写入" };
+        const longest = Object.entries(r.tailSpansMs || {}).filter(([name, cost]) => spans[name] && cost >= 1000)
+          .sort((a, b) => b[1] - a[1])[0];
+        const cause = r.slow ? " · 超时，" + (causes[r.slow] || "待核实") +
+          (Number.isFinite(r.phasesMs[r.slow]) ? " " + ms(r.phasesMs[r.slow]) : "") +
+          (longest ? ` · 其中观测到${spans[longest[0]]} ${ms(longest[1])}` : "") : "";
+        return `${r.id.slice(0, 12)} · ${r.transport} · ${total}${cause}`;
+      }),
+      `从本地收到最终回复计至决定和旁路记录可恢复。完成调用中 ${s.missingProviderReply} 次缺少可核实的提供方回复时间。仅用于诊断。`,
+    ];
+    return rows.join("\n");
+  }
+
+  function monitorPerformance(event) {
+    const panel = event.target;
+    const id = panel.dataset?.runPerformance;
+    if (!id) return;
+    panel.performanceRequest?.abort();
+    if (!panel.open || id !== task?.id) return;
+    const project = currentProjectId;
+    const controller = panel.performanceRequest = new AbortController();
+    const live = () => !controller.signal.aborted && panel.isConnected && panel.open &&
+      id === task?.id && project === currentProjectId;
+    async function update() {
+      if (!live()) return;
+      const output = panel.querySelector("[data-performance-output]");
+      try {
+        const report = await api(`/api/tasks/${encodeURIComponent(id)}/performance`, { signal: controller.signal, cache: "no-store" });
+        if (live()) output.textContent = performanceDetails(report);
+      } catch {
+        if (live()) output.textContent = "暂时无法读取旁路统计，稍后重试。";
+      }
+      if (live()) window.setTimeout(update, 5000);
+    }
+    update();
+  }
+
   function eventLogDetails(section = null) {
     if (!task) return "";
     const sectionKey = ui.module === "ask" ? "ask"
@@ -3684,7 +3748,10 @@
     });
     const breakdown = jobRows.length || waitRows.length ? `<details><summary>查看耗时分布</summary><ul>${[...jobRows, ...waitRows].join("")}</ul><p class="hint">耗时来自控制台观测。已记录的睡眠和重连区间按并集合并扣减。调用耗时仍含工具、传输等时间。</p></details>` : "";
     const handoffs = task.handoffTimingView?.items;
-    return `${Array.isArray(handoffs) ? handoffTimingDetails(handoffs) : ""}${breakdown}<details><summary>查看真实状态记录</summary><div class="event-log">${rows}</div></details>`;
+    return `${Array.isArray(handoffs) ? handoffTimingDetails(handoffs) : ""}${breakdown}
+      <details data-run-performance="${escapeHTML(task.id)}"><summary>实时收尾耗时与超时原因</summary>
+        <p class="hint" style="white-space:pre-line" data-performance-output>正在读取旁路记录…</p>
+      </details><details><summary>查看真实状态记录</summary><div class="event-log">${rows}</div></details>`;
   }
 
   function memoryBlock(title, items) {
@@ -9165,5 +9232,6 @@
       else switchTask(taskId);
     }
   });
+  document.addEventListener("toggle", monitorPerformance, true);
   boot().then(setupTaskManagerNavigation);
 })();

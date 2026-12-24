@@ -209,6 +209,8 @@ def _live_compare(directory, run, facts, latest, task, receipts, timing):
         issues.add("capture_failed")
     if not timing or timing.get("kind") != "run":
         gaps.add("runner_timing_missing")
+    elif timing.get("replyConflict"):
+        issues.add("conflicting_reply")
     elif timing.get("omittedEdges"):
         gaps.add("timing_edges_truncated")
     else:
@@ -251,26 +253,36 @@ def _live_compare(directory, run, facts, latest, task, receipts, timing):
     return result
 
 
-def inspect(tasks):
+def inspect(tasks, *, only=None, observations=None):
+    """Read one snapshot. Optional internal observations never leave the local reporter."""
     rows, lost, errors, storage = [], 0, 0, 0
     tails, invalid, missing = [], 0, 0
-    for directory in sorted(tasks.iterdir()):
+    for directory in ([only] if only is not None else sorted(tasks.iterdir())):
         if directory.is_symlink() or not directory.is_dir():
             continue
         where = directory / ".shadow-verification"
         if where.is_symlink():
             raise ValueError("unsafe_journal_path")
-        timing = {}
+        timing, replies, duplicates = {}, {}, set()
         source = directory / "run-timing.jsonl"
         if source.is_file() and not source.is_symlink():
             with source.open(encoding="utf-8") as stream:
                 for line in stream:
                     try:
                         entry = json.loads(line)
-                        if entry.get("shadowExpected") and entry.get("runId"):
-                            timing[entry["runId"]] = entry
+                        key = entry.get("runId")
+                        if entry.get("kind") == "reply" and isinstance(key, str):
+                            replies[key] = entry.get("replyReceivedUnixMs")
+                        if entry.get("shadowExpected") and isinstance(key, str) and key:
+                            if key in timing and (timing[key].get("kind"), entry.get("kind")) != ("admitted", "run"):
+                                duplicates.add(key)
+                            timing[key] = entry
                     except (ValueError, TypeError, AttributeError):
                         invalid += 1
+        if observations is not None:
+            for key, entry in timing.items():
+                identity = digest([directory.name, key])
+                observations[identity] = (entry, None, replies.get(key), key in duplicates)
         if not where.exists():
             missing += len(timing)
             continue
@@ -278,6 +290,7 @@ def inspect(tasks):
         storage += sum(p.stat().st_size for p in where.glob("evidence.sqlite3*") if not p.is_symlink())
         if not (where / "evidence.sqlite3").exists():
             errors += 1
+            missing += len(timing)
             continue
         receipts = {digest(path.name): path for path in directory.iterdir() if not path.is_symlink()}
         state = directory / "task.json"
@@ -295,7 +308,13 @@ def inspect(tasks):
                     tail = timing.get(run, {}).get("localTailMs")
                     if latest["terminal"] == "completed" and type(tail) in (float, int) and tail >= 0:
                         tails.append(tail)
-                rows.append({"id": digest([directory.name, run]), "result": latest})
+                identity = digest([directory.name, run])
+                if observations is not None:
+                    observations[identity] = (timing.get(run, {}), latest, replies.get(run), run in duplicates)
+                if latest and "notice" in latest:
+                    latest = dict(latest, notice={k: latest["notice"].get(k)
+                                                 for k in ("status", "savedUnixMs", "replyToDecisionMs", "authority")})
+                rows.append({"id": identity, "result": latest})
     checked = [r["result"] for r in rows if r["result"]]
     summary = {"recorded": len(rows), "pending": sum(not (r["result"] or {}).get("terminal") for r in rows),
                "sample": "observations_only" if rows else "no_samples",

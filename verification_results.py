@@ -50,12 +50,50 @@ def _content_digest(content, excluded=()) -> str:
     return "content-v1:" + digest.hexdigest()
 
 
-def source_fingerprint(worktree: str | Path, exclude_paths: Any = ()) -> str:
+def source_fingerprint(worktree: str | Path, exclude_paths: Any = (), *, batch_dirty=False) -> str:
     """Hash working content without rereading unchanged indexed assets or writing Git objects."""
-    return _source_fingerprint(Path(worktree).resolve(), exclude_paths, frozenset())
+    return _source_fingerprint(Path(worktree).resolve(), exclude_paths, frozenset(), batch_dirty=batch_dirty)
 
 
-def _source_fingerprint(root: Path, exclude_paths: Any, ancestors: frozenset[Path]) -> str:
+def _dirty_batch(root, git, group, observations, content):
+    """Bind each ordered Git result back to its own regular file, including size.
+
+    Only command observations opt in. Large files and symlinks keep the old
+    path. Using argv also preserves newlines, undecodable names and leading '-'.
+    """
+    names = [os.fsdecode(path) for path, mode in group]
+    try:
+        raw = git("hash-object", "--no-filters", "--", *names)
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        if len(group) == 1:
+            raise
+        # Fall back to the original calls for a failed invocation. Keep the
+        # original lstat observations, including across the entire retry.
+        raw = b"".join(git("hash-object", "--no-filters", "--", name) for name in names)
+    results = raw.splitlines()
+    if len(results) != len(group):
+        raise ValueError("批量读取的文件摘要数量不符，无法确认当前源码。")
+    for (path, mode), oid in zip(group, results):
+        if not re.fullmatch(rb"(?:[0-9a-f]{40}|[0-9a-f]{64})", oid) or len(oid) != len(results[0]):
+            raise ValueError("批量读取的文件摘要格式无效。")
+        # hash-object prints IDs without filenames. Independently bind each
+        # returned ID to its path so reordering can't silently swap evidence.
+        if len(group) > 1:
+            size = observations[path][2]
+            fd = os.open(root / os.fsdecode(path), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            with os.fdopen(fd, "rb") as source:
+                info = os.fstat(fd)
+                if not stat.S_ISREG(info.st_mode) or info.st_ino != observations[path][0] or info.st_size != size:
+                    raise ValueError("批量读取期间文件身份发生变化。")
+                data = source.read(size + 1)
+            algorithm = hashlib.sha1 if len(oid) == 40 else hashlib.sha256
+            expected = algorithm(b"blob %d\0" % size + data).hexdigest().encode()
+            if len(data) != size or oid != expected:
+                raise ValueError("批量读取的文件摘要与实际路径或内容不符。")
+        content[path] = (mode, oid)
+
+
+def _source_fingerprint(root: Path, exclude_paths: Any, ancestors: frozenset[Path], *, batch_dirty=False) -> str:
     if root in ancestors:
         raise ValueError("源码子模块目录存在循环，不能确认当前内容。")
     ancestors = ancestors | {root}
@@ -114,7 +152,7 @@ def _source_fingerprint(root: Path, exclude_paths: Any, ancestors: frozenset[Pat
                 mode = b"120000"
                 object_id = git("hash-object", "--no-filters", "--stdin", data=os.fsencode(os.readlink(nested))).strip()
             elif (nested / ".git").exists():
-                nested_content = _source_fingerprint(nested.resolve(), (), ancestors).encode()
+                nested_content = _source_fingerprint(nested.resolve(), (), ancestors, batch_dirty=batch_dirty).encode()
                 actual_head = git("-C", str(nested), "rev-parse", "HEAD").strip()
                 object_id = b"initialized:" + actual_head + b":" + nested_content
             elif nested.exists() and (not nested.is_dir() or any(nested.iterdir())):
@@ -137,6 +175,8 @@ def _source_fingerprint(root: Path, exclude_paths: Any, ancestors: frozenset[Pat
 
     dirty, skipped = changed_paths()
     observations = {}
+    group = []
+    argv_bytes = 0
     for path in sorted(dirty):
         candidate = root / os.fsdecode(path)
         if path in skipped and not candidate.exists() and not candidate.is_symlink():
@@ -155,12 +195,23 @@ def _source_fingerprint(root: Path, exclude_paths: Any, ancestors: frozenset[Pat
             object_id = git("hash-object", "--no-filters", "--stdin", data=os.fsencode(os.readlink(candidate))).strip()
             mode = b"120000"
         elif stat.S_ISREG(before.st_mode):
-            object_id = git("hash-object", "--no-filters", "--", os.fsdecode(path)).strip()
             mode = b"100755" if before.st_mode & 0o111 else b"100644"
+            if batch_dirty and before.st_size <= 512 * 1024:
+                if group and (len(group) >= 64 or argv_bytes + len(path) + 1 > 32 * 1024):
+                    _dirty_batch(root, git, group, observations, content)
+                    group.clear()
+                    argv_bytes = 0
+                group.append((path, mode))
+                argv_bytes += len(path) + 1
+                observations[path] = (before.st_ino, before.st_mode, before.st_size, before.st_mtime_ns, before.st_ctime_ns)
+                continue
+            object_id = git("hash-object", "--no-filters", "--", os.fsdecode(path)).strip()
         else:
             raise ValueError("源码路径不是可核对的普通文件或符号链接：" + os.fsdecode(path))
         content[path] = (mode, object_id)
         observations[path] = (before.st_ino, before.st_mode, before.st_size, before.st_mtime_ns, before.st_ctime_ns)
+    if group:
+        _dirty_batch(root, git, group, observations, content)
     if git("ls-files", "--stage", "-z") != index:
         raise ValueError("源码核对期间 Git 索引发生变化，请按当前版本重新核对。")
     if changed_paths() != (dirty, skipped):
