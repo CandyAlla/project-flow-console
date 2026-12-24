@@ -19,7 +19,7 @@ class TaskSnapshotUiTests(unittest.TestCase):
             "switchTask", "cancelTaskNavigation", "taskOpenPath", "cancelTaskDetailRefresh",
             "isTaskDetailCurrent", "taskDetailNotice", "updateTaskDetailNotice",
             "scheduleTaskDetailRefresh", "refreshTaskDetails", "applyTaskDetailResult",
-            "assertTaskWriteReady", "withAction", "post", "cancelActiveJob",
+            "assertTaskWriteReady", "withAction", "post", "cancelActiveJob", "manageTask",
             "effectiveManualCases", "renderPendingTaskContent", "escapeHTML", "multilineHTML", "textItems",
             "deviceAcceptanceDraft", "deviceDiscoveryState", "bootProject", "commitOperationActive", "pollCommitOperation", "schedulePoll",
         )
@@ -69,7 +69,7 @@ const renderTaskConsole=()=>{},saveUi=()=>{};
 const captureVisibleFields=()=>{captureCount++;if(typedNote!==null)ui.verificationNote=typedNote;};
 const stageEditorFocused=()=>editorFocused;
 const render=()=>{renderCount++;updateTaskDetailNotice();scheduleTaskDetailRefresh();};
-const schedulePoll=()=>{pollCount++;};
+let schedulePoll=()=>{pollCount++;};
 const setTask=(next,followStage)=>{task=next;if(followStage){ui.module='flow';ui.viewStage=task.stage;}render();schedulePoll();};
 const showToast=(...args)=>toasts.push(args);
 const renderAcceptanceLogs=()=>'',eventLogDetails=()=>'';
@@ -179,6 +179,110 @@ assert.equal(task.stage,'execute');assert.equal(task.detailState.status,'ready')
 oldResult({task:makeTask('next','ready','verify')});await advance(0);
 assert.equal(task.stage,'execute');assert.equal(busy,false);
 assert.equal(requests.filter(x=>x.method==='POST').length,1);
+""")
+
+    def test_archive_pending_selection_cancels_only_its_check_and_ignores_late_results(self):
+        self.run_case(r"""
+let finish;
+respond=async(path,options)=>{
+ if(options.method==='POST')return {task:{id:'next',archivedAt:'now'}};
+ if(path.endsWith('/snapshot'))return {task:makeTask('next')};
+ return new Promise(resolve=>{finish=resolve;});
+};
+taskSummaries=[{id:'next',stage:'verify',verificationApproved:false}];
+await switchTask('next');await advance(180);
+const signal=requests[1].signal;
+await manageTask('next','archive');
+assert.deepEqual(requests.filter(x=>x.method==='POST').map(x=>x.path),['/api/tasks/next/archive']);
+assert.equal(signal.aborted,true);assert.equal(task,null);
+finish({task:makeTask('next','ready')});await advance(180);
+assert.equal(task,null);assert.equal(busy,false);
+""")
+
+    def test_archive_other_idle_task_preserves_background_check_and_rejects_double_click(self):
+        self.run_case(r"""
+let finish,archived;
+respond=async(path,options)=>{
+ if(options.method==='POST')return new Promise(resolve=>{archived=resolve;});
+ if(path.endsWith('/snapshot'))return {task:makeTask('current')};
+ return new Promise(resolve=>{finish=resolve;});
+};
+taskSummaries=[{id:'current',activeJob:'execution'},{id:'other'}];
+await switchTask('current');await advance(180);
+const signal=requests[1].signal;
+const saving=manageTask('other','archive');
+await manageTask('other','archive');
+assert.deepEqual(requests.filter(x=>x.method==='POST').map(x=>x.path),['/api/tasks/other/archive']);
+assert.equal(signal.aborted,false);
+finish({task:makeTask('current','ready')});await advance(0);
+archived({task:{id:'other',archivedAt:'now'}});await saving;await advance(0);
+assert.equal(task.id,'current');assert.equal(task.detailState.status,'ready');
+assert.equal(requests.length,3);assert.equal(ui.verificationNote,'saved draft');
+""")
+
+    def test_archive_exception_excludes_running_targets_and_other_writes(self):
+        self.run_case(r"""
+task=makeTask('next');
+taskSummaries=[{id:'next'},{id:'running',activeJob:'execution'}];
+await manageTask('running','archive');assert.match(toasts.at(-1)[0],/正在执行/);
+await manageTask('next','restore');await manageTask('next','reopen');
+for(const action of ['delete','restore','verification','commit','archive/extra']){
+ await assert.rejects(()=>post('/api/tasks/next/'+action),/未就绪/);
+}
+assert.equal(requests.length,0);
+assert.doesNotThrow(()=>assertTaskWriteReady('/api/projects/project/tasks/next/archive',{method:'POST'}));
+assert.throws(()=>assertTaskWriteReady('/api/tasks/next/archive',{method:'DELETE'}),/未就绪/);
+""")
+
+    def test_archive_rejection_keeps_selection_and_resumes_checks(self):
+        self.run_case(r"""
+task=makeTask('next');taskSummaries=[{id:'next'}];render();
+respond=async(path,options)=>{
+ if(options.method==='POST')throw Error('任务正在执行');
+ return {task:makeTask('next','ready')};
+};
+await manageTask('next','archive');assert.match(toasts.at(-1)[0],/正在执行/);
+await advance(180);
+assert.equal(task.id,'next');assert.equal(task.detailState.status,'ready');
+assert.equal(requests.filter(x=>x.method==='POST').length,1);
+""")
+
+    def test_archived_task_stays_removed_when_an_older_poll_finishes_last(self):
+        self.run_case(r"""
+taskSummaries=[{id:'old'}];schedulePoll=schedulePollActual;
+let finish;
+refreshTaskSummaries=async({notify,isCurrent})=>{
+ if(notify)await new Promise(resolve=>{finish=resolve;});
+ if(isCurrent())taskSummaries=[{id:'old',archivedAt:notify?'':'now'}];
+};
+respond=async()=>({task:{id:'old',archivedAt:'now'}});
+schedulePoll();await advance(3200);
+await manageTask('old','archive');
+finish();await advance(0);
+assert.equal(taskSummaries[0].archivedAt,'now');assert.equal(task,null);
+assert.deepEqual(toasts,[['任务已归档。']]);
+""")
+
+    def test_archive_response_cannot_clear_a_new_project_selection(self):
+        self.run_case(r"""
+taskSummaries=[{id:'old'}];
+let finish;
+respond=async()=>new Promise(resolve=>{finish=resolve;});
+const saving=manageTask('old','archive');
+cancelTaskNavigation();projectSelectionVersion++;currentProjectId='other';
+task=makeTask('new','ready');taskSummaries=[{id:'new'}];
+finish({task:{id:'old',archivedAt:'now'}});await saving;
+assert.equal(task.id,'new');assert.deepEqual(taskSummaries,[{id:'new'}]);assert.equal(toasts.length,0);
+""")
+
+    def test_archive_success_is_retained_when_list_refresh_fails(self):
+        self.run_case(r"""
+taskSummaries=[{id:'old'}];
+respond=async()=>({task:{id:'old',archivedAt:'now'}});
+refreshTaskSummaries=async()=>{throw Error('offline');};
+await manageTask('old','archive');
+assert.equal(task,null);assert.equal(taskSummaries[0].archivedAt,'now');
+assert.equal(requests.length,1);assert.match(toasts.at(-1)[0],/已归档.*刷新失败/);
 """)
 
     def test_background_update_follows_current_stage_but_preserves_history_view(self):

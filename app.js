@@ -1564,8 +1564,10 @@
   }
 
   function assertTaskWriteReady(path, options = {}) {
-    if (task?.detailState?.status !== "pending" || ["GET", "HEAD"].includes((options.method || "GET").toUpperCase())) return;
+    const method = (options.method || "GET").toUpperCase();
+    if (task?.detailState?.status !== "pending" || ["GET", "HEAD"].includes(method)) return;
     const suffix = path.replace(/^\/api\/projects\/[^/]+/, "/api");
+    if (method === "POST" && suffix === `/api/tasks/${task.id}/archive`) return;
     if (suffix.startsWith(`/api/tasks/${task.id}/`) && suffix !== `/api/tasks/${task.id}/cancel`) {
       throw new Error("最新检查结果尚未就绪，请等待后台核对完成后再提交。");
     }
@@ -2428,8 +2430,8 @@
     if (!token) return;
     pollTimer = window.setTimeout(async () => {
       const projectId = currentProjectId, projectVersion = projectSelectionVersion;
-      const selectionVersion = taskSelectionVersion, startingHubView = hubView;
-      const isCurrent = () => currentProjectId === projectId && projectSelectionVersion === projectVersion
+      const selectionVersion = taskSelectionVersion, startingHubView = hubView, timer = pollTimer;
+      const isCurrent = () => pollTimer === timer && currentProjectId === projectId && projectSelectionVersion === projectVersion
         && taskSelectionVersion === selectionVersion && hubView === startingHubView;
       if (busy) { schedulePoll(); return; }
       try {
@@ -7349,10 +7351,10 @@
     if (!copied) throw new Error("copy failed");
   }
 
-  async function withAction(action, allowPending = false) {
+  async function withAction(action, allowPending = false, targetTaskId = task?.id) {
     if (busy) return;
     if (!allowPending && task?.detailState?.status === "pending" && hubView === "project" && ui.module !== "knowledge-center") return showToast("最新检查结果尚未就绪，请等待后台核对完成后再提交。", true);
-    if (task?.detailState?.status === "pending") cancelTaskDetailRefresh();
+    if (task?.detailState?.status === "pending" && task.id === targetTaskId) cancelTaskDetailRefresh();
     busy = true;
     render();
     try { await action(); }
@@ -8985,9 +8987,22 @@
     saveUi();
     await withAction(async () => {
       const selected = task?.id === taskId;
+      const project = projectSelectionVersion, selection = taskSelectionVersion;
+      const isCurrent = () => project === projectSelectionVersion && selection === taskSelectionVersion;
       const result = await post(`/api/tasks/${taskId}/${action}`, {});
+      if (!isCurrent()) return;
       if (action === "delete") delete ui.taskViews?.[taskId];
-      await refreshTaskSummaries();
+      // An older poll must not put an archived card back into the queue.
+      if (action === "archive") schedulePoll();
+      let refreshError;
+      try { await refreshTaskSummaries({ isCurrent }); }
+      catch (error) {
+        if (!isCurrent()) return;
+        if (action !== "archive") throw error;
+        refreshError = error;
+        taskSummaries = taskSummaries.map(item => item.id === taskId ? { ...item, archivedAt: result.task.archivedAt } : item);
+      }
+      if (!isCurrent()) return;
       if (selected && ["restore", "reopen"].includes(action)) {
         task = result.task;
         ui.taskId = task.id;
@@ -8998,9 +9013,10 @@
         activateTaskView("__new__");
       }
       saveUi();
+      if (refreshError) return showToast(`任务已归档，列表刷新失败：${refreshError.message}`, true);
       const messages = { archive: "任务已归档。", restore: "任务已恢复到需求队列。", delete: "任务记录已移入本地回收目录。", reopen: "任务已重新打开；继续执行需单独操作。" };
       showToast(messages[action]);
-    });
+    }, action === "archive", taskId);
   }
 
   function cancelTaskNavigation() {
