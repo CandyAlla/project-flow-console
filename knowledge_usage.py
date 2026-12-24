@@ -816,7 +816,7 @@ def session_source_reads(task: dict[str, Any], run_id: str) -> dict[str, Any]:
             "countsByPath": counts, "truncated": truncated}
 
 
-def record_tool(task: dict[str, Any], run_id: str, event: dict[str, Any]) -> None:
+def record_tool(task: dict[str, Any], run_id: str, event: dict[str, Any], *, observed_source=None) -> None:
     state = _state(task)
     run = _run(state, run_id)
     if not run or not isinstance(event, dict):
@@ -845,7 +845,9 @@ def record_tool(task: dict[str, Any], run_id: str, event: dict[str, Any]) -> Non
     if any(tool["id"] == event_id for tool in run["tools"]):
         return
     code = item.get("exit_code", item.get("exitCode"))
-    snapshot = _source_snapshot(run["cwd"])
+    # When the runner sampled the event before checkpoint processing, never
+    # re-read a later worktree, including when that observation was unknown.
+    snapshot = _source_snapshot(run["cwd"]) if observed_source is None else observed_source
     run["tools"].append({"id": event_id, "kind": kind, "command": _text(item.get("command"), 16000),
                          "exitCode": code if isinstance(code, int) and not isinstance(code, bool) else None,
                          "output": _text(item.get("aggregated_output", item.get("aggregatedOutput", item.get("output"))), 4000),

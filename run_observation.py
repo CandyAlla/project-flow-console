@@ -1,0 +1,292 @@
+"""Local, non-authoritative per-call timings. Never store messages or command text."""
+from __future__ import annotations
+
+import contextlib
+import contextvars
+import functools
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import queue
+import re
+import statistics
+import time
+
+_active = contextvars.ContextVar("runner_observer", default=None)
+_job = contextvars.ContextVar("job_observer", default=None)
+
+
+def _ms(ns):
+    return round(ns / 1_000_000, 3)
+
+
+def _write(directory, record):
+    # Keep diagnostics independent of task.json. Missing telemetry is never
+    # treated as a fast call. In particular this cannot affect a runner verdict.
+    try:
+        path = Path(directory) / "run-timing.jsonl"
+        data = (json.dumps(record, ensure_ascii=True, separators=(",", ":")) + "\n").encode()
+        fd = os.open(path, os.O_APPEND | os.O_CREAT | os.O_WRONLY | os.O_NONBLOCK
+                     | getattr(os, "O_NOFOLLOW", 0), 0o600)
+        try:
+            os.write(fd, data)
+        finally:
+            os.close(fd)
+    except (OSError, ValueError, TypeError):
+        pass
+
+
+def _label(value):
+    return value if isinstance(value, str) and re.fullmatch(r"[a-zA-Z0-9_.:-]{1,96}", value) else None
+
+
+class Notifications(queue.Queue):
+    """Timestamp admission on the producer thread, before consumption can lag."""
+    def _put(self, item):
+        super()._put((time.monotonic_ns(), item))
+
+    def _get(self):
+        self.received, item = super()._get()
+        return item
+
+
+class Trace:
+    def __init__(self, transport):
+        self.start = time.monotonic_ns()
+        self.directory = None
+        self.reply_ns = None
+        self.edge = None
+        self.data = {"v": 1, "kind": "run", "transport": transport, "startUnixMs": time.time_ns() // 1000000,
+                     "events": 0, "spans": {}, "points": {}, "snapshots": {}}
+
+    def point(self, name, at=None):
+        now = at if at is not None else time.monotonic_ns()
+        self.data["points"][name] = _ms(now - self.start)
+        if name == "lastReplyReceived":
+            self.reply_ns = now
+        if name in {"turnAccepted", "processSpawned"}:
+            last_reply = (_job.get() or {}).get("reply")
+            self.data["previousReplyToLaunchMs"] = _ms(now - last_reply) if last_reply is not None else None
+
+    def sample(self, name, ns):
+        row = self.data["spans"].setdefault(name, {"count": 0, "totalMs": 0, "maxMs": 0})
+        row["count"] += 1
+        row["totalMs"] = round(row["totalMs"] + _ms(ns), 3)
+        row["maxMs"] = max(row["maxMs"], _ms(ns))
+        if self.edge is not None and name in ("observeEvent", "checkpointLockWait", "eventLockWait", "eventSave"):
+            self.edge[name + "Ms"] = _ms(ns)
+            if name == "eventSave":
+                self.edge = None
+
+    def close(self, outcome):
+        if self.directory is None:
+            return
+        self.point("runnerReturned")
+        points = self.data["points"]
+        self.data.update(outcome=outcome, localTailMs=None)
+        if "lastReplyReceived" in points:
+            self.data["localTailMs"] = round(points["runnerReturned"] - points["lastReplyReceived"], 3)
+        _write(self.directory, self.data)
+        job = _job.get()
+        if job is not None:
+            job["last"] = self.data["runId"]
+            job["reply"] = self.reply_ns
+
+
+def monitored(transport):
+    def decorate(fn):
+        @functools.wraps(fn)
+        def run(*args, **kwargs):
+            trace = Trace(transport)
+            token = _active.set(trace)
+            outcome = "error"
+            try:
+                value = fn(*args, **kwargs)
+                outcome = "returned"
+                return value
+            finally:
+                _active.reset(token)
+                trace.close(trace.data.get("terminal", outcome) if outcome == "error" else outcome)
+        return run
+    return decorate
+
+
+def bind(directory, run_id, stage, task):
+    trace = _active.get()
+    if trace is None:
+        return
+    trace.directory = directory
+    active = (task.get("runtimeObservability") or {}).get("active") or {}
+    job = _job.get() or {}
+    trace.data.update(runId=_label(run_id), stage=_label(stage), jobId=_label(active.get("id") or job.get("id")),
+                      previousRunInJob=job.get("last"),
+                      queueMs=None if job.get("last") else (active.get("segments") or {}).get("queue_wait_ms"),
+                      providerEndUnixMs=None)
+    trace.point("admitted")
+    _write(directory, {k: trace.data[k] for k in ("v", "runId", "jobId", "transport", "startUnixMs")} |
+           {"kind": "admitted"})
+
+
+def terminal(run_id, status):
+    trace = _active.get()
+    if trace and trace.data.get("runId") == run_id and status in {"cancelled", "failed", "interrupted"}:
+        trace.data["terminal"] = status
+
+
+def point(name):
+    trace = _active.get()
+    if trace:
+        trace.point(name)
+
+
+def output_file(path):
+    trace = _active.get()
+    if trace:
+        try:
+            trace.data["outputMtimeUnixMs"] = path.stat().st_mtime_ns // 1000000
+        except OSError:
+            trace.data["outputMtimeUnixMs"] = None
+        trace.point("outputObserved")
+
+
+def snapshot(phase, result):
+    trace = _active.get()
+    if trace:
+        trace.data["snapshots"][phase] = {k: _label(result.get(k))
+            for k in ("status", "snapshot_id", "content_id", "base", "reason")}
+
+
+@contextlib.contextmanager
+def span(name):
+    trace = _active.get()
+    if trace is None:
+        yield
+        return
+    start = time.monotonic_ns()
+    try:
+        yield
+    finally:
+        trace.sample(name, time.monotonic_ns() - start)
+
+
+def received(event, received_ns=None):
+    trace = _active.get()
+    if trace is None:
+        return
+    now = time.monotonic_ns()
+    if received_ns is not None:
+        trace.sample("notificationQueue" if trace.data["transport"] == "app-server" else "lineDecode", now - received_ns)
+    at = now if received_ns is None else received_ns
+    if not trace.data["events"]:
+        trace.point("firstEvent", at)
+    trace.data["events"] += 1
+    trace.point("lastEvent", at)
+    params = event.get("params") if isinstance(event.get("params"), dict) else {}
+    kind = event.get("type") or event.get("method")
+    item = event.get("item") or params.get("item") or {}
+    trace.edge = None
+    if (kind in ("item.started", "item.completed", "item/started", "item/completed")
+            and isinstance(item, dict) and item.get("type") in ("command_execution", "commandExecution")):
+        edges = trace.data.setdefault("commandEdges", [])
+        if len(edges) < 2000:
+            key = item.get("id")
+            code = item.get("exit_code", item.get("exitCode"))
+            trace.edge = {"seq": trace.data["events"], "event": kind, "receivedMs": _ms(at - trace.start),
+                          "itemDigest": hashlib.sha256(key.encode(errors="replace")).hexdigest()
+                          if isinstance(key, str) and key else None,
+                          "exitCode": code if type(code) is int else None}
+            edges.append(trace.edge)
+        else:
+            trace.data["omittedEdges"] = trace.data.get("omittedEdges", 0) + 1
+    if (kind in ("item.completed", "item/completed") and isinstance(item, dict)
+            and item.get("type") in ("agent_message", "agentMessage")
+            and item.get("phase") != "commentary" and isinstance(item.get("text"), str) and item["text"].strip()):
+        trace.point("lastReplyReceived", at)
+    if kind in ("turn.completed", "turn/completed", "turn.failed"):
+        trace.point("turnEndReceived", at)
+        # Only trust explicitly labelled millisecond timestamps. Local pipe
+        # receipt and file mtime must not stand in for a provider-side clock.
+        turn = params.get("turn") if isinstance(params.get("turn"), dict) else {}
+        end = turn.get("completedAtMs", event.get("completed_at_ms"))
+        if type(end) is int and 10**12 <= end < 10**13:
+            trace.data["providerEndUnixMs"] = end
+
+
+@contextlib.contextmanager
+def job(directory, identity):
+    token = _job.set({"id": identity, "directory": directory, "last": None})
+    try:
+        yield
+    finally:
+        _job.reset(token)
+
+
+def job_saved(status):
+    current = _job.get()
+    if current and current["last"]:
+        last = current.get("reply")
+        _write(current["directory"], {"v": 1, "kind": "jobSaved", "jobId": current["id"],
+               "lastRunId": current["last"], "status": status, "atUnixMs": time.time_ns() // 1000000,
+               "replyToJobSavedMs": _ms(time.monotonic_ns() - last) if last is not None else None})
+
+
+def _distribution(values):
+    samples = sorted(x for x in values if type(x) in (int, float) and math.isfinite(x) and x >= 0)
+    return {"count": len(samples), "missing": len(values) - len(samples),
+            "medianMs": statistics.median(samples) if samples else None,
+            "p95Ms": samples[math.ceil(len(samples) * .95) - 1] if samples else None,
+            "maxMs": samples[-1] if samples else None}
+
+
+def summarize(lines):
+    """Group by transport and outcome. Never convert missing data to a zero."""
+    admitted, completed, saved, groups = set(), set(), {}, {}
+    invalid = 0
+    for line in lines:
+        try:
+            row = json.loads(line)
+            if (not isinstance(row, dict) or row.get("v") != 1
+                    or not _label(row.get("lastRunId" if row.get("kind") == "jobSaved" else "runId"))):
+                raise ValueError
+            if row["kind"] == "admitted":
+                admitted.add(row["runId"])
+            elif row["kind"] == "jobSaved":
+                saved[row["lastRunId"]] = row.get("replyToJobSavedMs")
+            elif row["kind"] == "run" and isinstance(row.get("points"), dict):
+                group = (row["transport"], row["outcome"])
+                if row["runId"] in completed or not all(isinstance(x, str) for x in group):
+                    raise ValueError
+                completed.add(row["runId"])
+                groups.setdefault(group, []).append(row)
+            else:
+                raise ValueError
+        except (TypeError, KeyError, ValueError):
+            invalid += 1
+    results = []
+    followed = {r["previousRunInJob"] for rows in groups.values() for r in rows
+                if _label(r.get("previousRunInJob"))}
+    finals = {r["runId"] for rows in groups.values() for r in rows
+              if r.get("jobId") and r["runId"] not in followed}
+    for (transport, outcome), rows in sorted(groups.items()):
+        results.append({
+            "transport": transport, "outcome": outcome, "runs": len(rows),
+            "queue": _distribution([r.get("queueMs") for r in rows if not r.get("previousRunInJob")]),
+            "toReply": _distribution([r["points"].get("lastReplyReceived") for r in rows]),
+            "replyToRunnerReturn": _distribution([r.get("localTailMs") for r in rows]),
+            "previousReplyToLaunch": _distribution([r.get("previousReplyToLaunchMs") for r in rows
+                                                     if r.get("previousRunInJob")]),
+            "replyToJobSaved": _distribution([saved.get(r["runId"]) for r in rows if r["runId"] in finals]),
+            "missingProviderEnd": sum(r.get("providerEndUnixMs") is None for r in rows),
+        })
+    return {"groups": results, "unfinished": sorted(admitted - completed),
+            "unconfirmedJobSave": sorted(finals - saved.keys()), "invalidLines": invalid}
+
+
+if __name__ == "__main__":
+    import argparse
+    parser = argparse.ArgumentParser(description="Summarize one task's local runner timings.")
+    parser.add_argument("timing", type=Path, help="path to run-timing.jsonl")
+    with parser.parse_args().timing.open(encoding="utf-8") as stream:
+        print(json.dumps(summarize(stream), indent=2))

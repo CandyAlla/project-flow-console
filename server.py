@@ -91,6 +91,8 @@ import baseline_hrx_structure_checks
 import check_results
 import execution_transport
 import execution_checkpoint
+import run_observation
+import candidate_observation
 import read_only_report_controller
 import write_ownership
 import workflow_review_gate
@@ -1369,6 +1371,7 @@ def set_task_token_budget(task_id: str, payload: dict) -> dict:
 
 def knowledge_run_status(task_id: str, run_id: str, status: str, **metadata: Any) -> None:
     if run_id:
+        run_observation.terminal(run_id, status)
         with mutate_task(task_id) as task:
             knowledge_usage.mark_run(task, run_id, status, **metadata)
             execution_checkpoint.finish(task.setdefault("execution", {}), run_id, status, now_iso(),
@@ -1381,34 +1384,58 @@ def knowledge_run_call_finished(task_id: str, run_id: str) -> None:
             knowledge_usage.finish_run_call(task, run_id)
 
 
-def knowledge_run_event(task_id: str, run_id: str, event: dict[str, Any]) -> None:
+def _tool_source_at_receipt(task_id, run_id, event):
+    """Sample the original tool evidence before any slow checkpoint reads."""
+    item = write_ownership.completed_item(event)
+    if not run_id or not item or item.get("type") not in {
+            "command_execution", "commandExecution", "file_change", "fileChange", "mcp_tool_call", "mcpToolCall"}:
+        return {}
+    with _observed_lock("usageLockWait"):
+        runs = ((TASKS.get(task_id) or {}).get("knowledgeUsage") or {}).get("runs") or []
+        run = next((r for r in reversed(runs) if r.get("id") == run_id), {})
+        if not run.get("usageIds") or (item.get("id") and any(
+                row.get("id") == str(item["id"]) for row in run.get("tools", []))):
+            return {}
+        cwd = run.get("cwd")
+    if cwd:
+        with run_observation.span("toolSource"):
+            return knowledge_usage._source_snapshot(cwd)
+    return {}
+
+
+def _apply_usage_event(task, run_id, event, observed_source=None):
     if not run_id:
-        return
+        return False
     if event.get("type") in {"thread.started", "turn.completed"} or event.get("method") == "thread/tokenUsage/updated":
-        with mutate_task(task_id) as task:
-            knowledge_usage.record_cli_usage(task, run_id, event)
+        knowledge_usage.record_cli_usage(task, run_id, event)
     elif event.get("type") == "item.completed" or event.get("method") == "item/completed":
+        with run_observation.span("toolUsage"):
+            knowledge_usage.record_tool(task, run_id, event, observed_source=observed_source)
+        if task.get("directorRequirementId"):
+            import director_acceptance
+            director_acceptance.observe(task, run_id, event, policy=PROJECT_PROFILE["verification"])
+    else:
+        return False
+    return True
+
+
+def knowledge_run_event(task_id: str, run_id: str, event: dict[str, Any]) -> None:
+    if run_id:
         with mutate_task(task_id) as task:
-            knowledge_usage.record_tool(task, run_id, event)
-            if task.get("directorRequirementId"):
-                import director_acceptance
-                director_acceptance.observe(task, run_id, event, policy=PROJECT_PROFILE["verification"])
+            _apply_usage_event(task, run_id, event)
 
 
-def observe_run_connection(task_id: str, run_id: str, event: dict[str, Any]) -> None:
-    if not run_id:
-        return
+def _apply_connection_event(task, run_id, event):
     signal = knowledge_usage.run_connection_event(event)
-    if not signal:
-        return
-    with LOCK:
-        task = TASKS.get(task_id) or {}
-        runs = (task.get("knowledgeUsage") or {}).get("runs", [])
-        timing = next((run.get("timing") or {} for run in reversed(runs) if run.get("id") == run_id), {})
-        if (timing.get("state") == "active_call_ms"
-                and (signal == "stream_progress") == bool(timing.get("reconnectingAt"))):
-            knowledge_usage.record_run_connection(task, run_id, signal)
-            save_task_locked(task)
+    if not run_id or not signal:
+        return False
+    runs = (task.get("knowledgeUsage") or {}).get("runs", [])
+    timing = next((run.get("timing") or {} for run in reversed(runs) if run.get("id") == run_id), {})
+    if (timing.get("state") == "active_call_ms"
+            and (signal == "stream_progress") == bool(timing.get("reconnectingAt"))):
+        knowledge_usage.record_run_connection(task, run_id, signal)
+        return True
+    return False
 
 
 def knowledge_run_output(task_id: str, run_id: str, payload: dict[str, Any], cwd: Path, stage: str) -> None:
@@ -2065,7 +2092,19 @@ def feedback_attachment_paths(task_id: str, attachments: Any) -> list[Path]:
     return result
 
 
-def save_task_locked(task: dict[str, Any]) -> None:
+def _saved_memory_current(task):
+    ref = task.get("agentMemoryRef")
+    if not isinstance(ref, dict) or not isinstance(task.get("agentMemory"), dict) or not task["agentMemory"]:
+        return False
+    path = task_memory_file(task["id"])
+    try:
+        return (path.is_file() and str(path.resolve()) == ref.get("path")
+                and hashlib.sha256(path.read_bytes()).hexdigest() == ref.get("sha256"))
+    except OSError:
+        return False
+
+
+def save_task_locked(task: dict[str, Any], *, tool_event=False) -> None:
     task.pop("canRestoreDiscussionRules", None)
     task.pop("detailState", None)  # Transient loading status belongs to responses only.
     task.pop("userCommitOverrideView", None)
@@ -2100,18 +2139,32 @@ def save_task_locked(task: dict[str, Any]) -> None:
             knowledge_usage.observe_task_wait(task, "user_wait_ms", "discussion_answers")
         else:
             knowledge_usage.observe_task_wait(task, "")
-    task["agentMemory"] = build_agent_memory(task)
-    _persist_task_files(task)
+    # Only tool-only events qualify. They touch logs, usage, checkpoint and
+    # ownership observations, none of the inputs used by build_agent_memory.
+    if tool_event and _saved_memory_current(task):
+        task["agentMemory"]["updatedAt"] = task["agentMemoryRef"]["updatedAt"] = task["updatedAt"]
+        task["agentMemory"]["nextAction"] = next_task_action(task)
+        _persist_task_files(task, memory_ready=True)
+    else:
+        with run_observation.span("buildMemory"):
+            task["agentMemory"] = build_agent_memory(task)
+        _persist_task_files(task)
 
 
-def _persist_task_files(task: dict[str, Any]) -> None:
+def _persist_task_files(task: dict[str, Any], *, memory_ready=False) -> None:
     """Write one prepared snapshot without advancing its clock or wait history."""
-    persist_agent_memory(task)
+    if not memory_ready:
+        with run_observation.span("persistMemory"):
+            persist_agent_memory(task)
     path = task_file(task["id"])
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_suffix(".json.tmp")
-    temp.write_text(json.dumps(task, ensure_ascii=False, indent=2), encoding="utf-8")
-    temp.replace(path)
+    with run_observation.span("encodeTask"):
+        data = json.dumps(task, ensure_ascii=False, indent=2)
+    with run_observation.span("persistTask"):
+        temp.write_text(data, encoding="utf-8")
+        temp.replace(path)
+    run_observation.point("stateSaved")
 
 
 @contextlib.contextmanager
@@ -2135,6 +2188,30 @@ def get_task_state_copy(task_id: str) -> dict[str, Any]:
         if not task:
             raise WorkflowError("任务不存在或本地状态已被清理。")
         return copy.deepcopy(task)
+
+
+@contextlib.contextmanager
+def _observed_lock(name):
+    with run_observation.span(name):
+        LOCK.acquire()
+    try:
+        yield
+    finally:
+        LOCK.release()
+
+
+def checkpoint_inputs(task_id: str, run_id: str):
+    """Exclude the growing receipt history when sampling a new command."""
+    with _observed_lock("checkpointLockWait"):
+        task = TASKS.get(task_id)
+        if not task:
+            raise WorkflowError("任务不存在或本地状态已被清理。")
+        execution = task.get("execution") or {}
+        if not execution_checkpoint.running(execution, run_id):
+            return None
+        inputs = {key: value for key, value in execution.items()
+                  if key not in {"runCheckpoints", "runCheckpointHistory"}}
+        return copy.deepcopy({**task, "execution": inputs})
 
 
 def _with_delivery(row, status):
@@ -2880,15 +2957,19 @@ def add_event(task: dict[str, Any], message: str, kind: str = "info") -> None:
 
 def add_job_log(task_id: str, operation: str, message: str, kind: str = "info") -> None:
     with mutate_task(task_id) as task:
-        if operation == "execution" and task.get("activeJob") == director_decision_revision.JOB:
-            operation = director_decision_revision.JOB
-        if operation == "sourceRead" and kind == "error":
-            _, message = source_reading.classify_error(message, reader=(task.get("source") or {}).get("reader"))
-        target = task.get(operation)
-        if not isinstance(target, dict):
-            target = task.setdefault("runtime", {})
-        target.setdefault("logs", []).append({"time": now_iso(), "kind": kind, "message": safe_log(message, 1200)})
-        target["logs"] = target["logs"][-160:]
+        _append_job_log(task, operation, message, kind)
+
+
+def _append_job_log(task, operation, message, kind="info"):
+    if operation == "execution" and task.get("activeJob") == director_decision_revision.JOB:
+        operation = director_decision_revision.JOB
+    if operation == "sourceRead" and kind == "error":
+        _, message = source_reading.classify_error(message, reader=(task.get("source") or {}).get("reader"))
+    target = task.get(operation)
+    if not isinstance(target, dict):
+        target = task.setdefault("runtime", {})
+    target.setdefault("logs", []).append({"time": now_iso(), "kind": kind, "message": safe_log(message, 1200)})
+    target["logs"] = target["logs"][-160:]
 
 
 def reconcile_completed_execution_stage(task: dict[str, Any]) -> bool:
@@ -4231,7 +4312,7 @@ def write_run_start(task_id, run_id, cwd):
         write_ownership.start(task.setdefault("execution", {}), run_id, cwd, now_iso())
 
 
-def write_run_event(task_id, run_id, event, cwd):
+def _write_observation(event, cwd):
     item = write_ownership.completed_item(event)
     if item is None:
         return
@@ -4239,20 +4320,30 @@ def write_run_event(task_id, run_id, event, cwd):
     # Plain shell completion does not establish a path; completed reports may
     # declare shell-written paths later, after structural validation.
     try:
-        snapshot = worktree_change_snapshot(cwd) if write_ownership.write_paths(event, cwd) else {}
+        return worktree_change_snapshot(cwd) if write_ownership.write_paths(event, cwd) else {}
     except (OSError, WorkflowError):
         # Losing an observation must never kill or silently orphan the writer.
         return
-    with mutate_task(task_id) as task:
-        execution = task.setdefault("execution", {})
-        at = now_iso()
-        write_ownership.record(execution, run_id, event, snapshot, at)
-        if (item.get("type") == "command_execution" and (execution.get("implementationAttempt") or {}).get("reviewRepairKey")
-                and review_repair_window.matching_checks(execution, item.get("command"))):
-            with contextlib.suppress(OSError, ValueError, WorkflowError, subprocess.SubprocessError):
-                basis = review_repair_basis(task, cwd)
-                if basis:
-                    review_repair_window.command_receipt(execution, run_id, item, basis, at)
+
+
+def write_run_event(task_id, run_id, event, cwd):
+    snapshot = _write_observation(event, cwd)
+    if snapshot is not None:
+        with mutate_task(task_id) as task:
+            _apply_write_event(task, run_id, event, cwd, snapshot)
+
+
+def _apply_write_event(task, run_id, event, cwd, snapshot):
+    item = write_ownership.completed_item(event)
+    execution = task.setdefault("execution", {})
+    at = now_iso()
+    write_ownership.record(execution, run_id, event, snapshot, at)
+    if (item.get("type") == "command_execution" and (execution.get("implementationAttempt") or {}).get("reviewRepairKey")
+            and review_repair_window.matching_checks(execution, item.get("command"))):
+        with contextlib.suppress(OSError, ValueError, WorkflowError, subprocess.SubprocessError):
+            basis = review_repair_basis(task, cwd)
+            if basis:
+                review_repair_window.command_receipt(execution, run_id, item, basis, at)
 
 
 def repair_legacy_write_ownership(task, directory):
@@ -5232,42 +5323,91 @@ def codex_event_error(event: dict[str, Any]) -> str:
 
 
 def record_codex_event(task_id: str, operation: str, event: dict[str, Any], session_slot: str | None = None) -> str | None:
+    with mutate_task(task_id) as task:
+        return _cli_message(task, operation, event, session_slot, _append_job_log)
+
+
+def _cli_message(task, operation, event, session_slot, log):
     event_type = event.get("type", "")
     if event_type == "thread.started":
         thread_id = event.get("thread_id")
         if thread_id and session_slot and session_slot != "ask":
-            with mutate_task(task_id) as task:
-                task.setdefault("sessions", {})[session_slot] = thread_id
-                if session_slot == "discussion":
-                    task.setdefault("discussion", {})["threadId"] = thread_id
-                elif session_slot == "execution":
-                    task.setdefault("execution", {})["threadId"] = thread_id
-                elif session_slot == "review":
-                    task.setdefault("execution", {})["reviewThreadId"] = thread_id
-                elif session_slot == "ask":
-                    task.setdefault("ask", {})["threadId"] = thread_id
-        add_job_log(task_id, operation, "Codex 会话已启动。")
+            task.setdefault("sessions", {})[session_slot] = thread_id
+            if session_slot == "discussion":
+                task.setdefault("discussion", {})["threadId"] = thread_id
+            elif session_slot == "execution":
+                task.setdefault("execution", {})["threadId"] = thread_id
+            elif session_slot == "review":
+                task.setdefault("execution", {})["reviewThreadId"] = thread_id
+            elif session_slot == "ask":
+                task.setdefault("ask", {})["threadId"] = thread_id
+        log(task, operation, "Codex 会话已启动。")
         return thread_id
     if event_type == "turn.started":
-        add_job_log(task_id, operation, "Codex 正在读取事实并处理当前阶段。")
+        log(task, operation, "Codex 正在读取事实并处理当前阶段。")
     elif event_type == "turn.completed":
         usage = event.get("usage") or {}
         tokens = usage.get("output_tokens")
-        add_job_log(task_id, operation, f"Codex 本轮完成{f'，输出 {tokens} tokens' if tokens else ''}。", "ok")
+        log(task, operation, f"Codex 本轮完成{f'，输出 {tokens} tokens' if tokens else ''}。", "ok")
     elif event_type in {"turn.failed", "error"}:
-        add_job_log(task_id, operation, codex_event_error(event) or "Codex 返回失败事件。", "error")
+        log(task, operation, codex_event_error(event) or "Codex 返回失败事件。", "error")
     elif event_type.startswith("item."):
         item = event.get("item") or {}
         item_type = item.get("type")
         if item_type == "command_execution" and event_type == "item.started":
-            add_job_log(task_id, operation, f"执行检查：{safe_log(item.get('command'), 300)}")
+            log(task, operation, f"执行检查：{safe_log(item.get('command'), 300)}")
         elif item_type == "command_execution" and event_type == "item.completed":
-            add_job_log(task_id, operation, f"检查结束，退出码 {item.get('exit_code', item.get('status', '未知'))}。")
+            log(task, operation, f"检查结束，退出码 {item.get('exit_code', item.get('status', '未知'))}。")
         elif item_type == "file_change" and event_type == "item.completed":
-            add_job_log(task_id, operation, "Codex 已应用文件改动。")
+            log(task, operation, "Codex 已应用文件改动。")
         elif item_type == "agent_message" and event_type == "item.completed":
-            add_job_log(task_id, operation, "Codex 已返回文本，等待结果校验。")
+            log(task, operation, "Codex 已返回文本，等待结果校验。")
     return None
+
+
+def consume_runner_event(task_id, operation, session_slot, run_id, event, cwd, *, app=False, received_ns=None):
+    """Observe this edge outside the lock, then persist all its effects together.
+
+    Never cache an observation across events or retain a mutated task after
+    unlocking. A standalone warning, failed command or cancellation still has
+    its own persistence boundary. Only already-filtered app turns enter here.
+    """
+    run_observation.received(event, received_ns)
+    with run_observation.span("observeEvent"):
+        source = _tool_source_at_receipt(task_id, run_id, event)
+        basis = execution_checkpoint.event_basis(DEVICE_CONTROLLER, task_id, run_id, event, cwd)
+        snapshot = _write_observation(event, cwd) if session_slot == "execution" else None
+    changed = False
+
+    def log(*args):
+        nonlocal changed
+        _append_job_log(*args)
+        changed = True
+
+    with _observed_lock("eventLockWait"):
+        task = TASKS.get(task_id)
+        if task is None:
+            raise WorkflowError("任务不存在或本地状态已被清理。")
+        try:
+            changed = _apply_connection_event(task, run_id, event)
+            changed |= _apply_usage_event(task, run_id, event, source)
+            if basis:
+                changed |= execution_checkpoint.observe(task.setdefault("execution", {}), run_id, event, basis, now_iso())
+            if snapshot is not None:
+                _apply_write_event(task, run_id, event, cwd, snapshot)
+                changed = True
+            if app:
+                _app_message(task, operation, event, log)
+            else:
+                return _cli_message(task, operation, event, session_slot, log)
+        finally:
+            if changed:
+                with run_observation.span("eventSave"):
+                    item, _ = execution_checkpoint._command_item(event)
+                    if item and item.get("id") and item.get("type") in {"command_execution", "commandExecution"}:
+                        save_task_locked(task, tool_event=True)
+                    else:
+                        save_task_locked(task)
 
 
 def structured_output_prompt(prompt: str, schema: dict[str, Any], options: dict[str, Any], *, require_tools: bool = True) -> str:
@@ -5315,6 +5455,7 @@ def approved_plan_context_prompt(task: dict[str, Any]) -> str:
         raise WorkflowError(f"无法读取可信批准 Plan 上下文：{exc}") from exc
 
 
+@run_observation.monitored("cli")
 def run_codex_structured(
     task_id: str, operation: str, command: list[str], cwd: Path, output_path: Path,
     session_slot: str | None = None, timeout_seconds: int | None = None,
@@ -5323,7 +5464,7 @@ def run_codex_structured(
     timeout_preservation_message: str = "已有结果与 Worktree 改动均已保留。",
 ) -> tuple[dict[str, Any], str | None]:
     trace: dict[str, str] = {}
-    transport_task = get_task_copy(task_id) if session_slot in {"execution", "review", "blockerRecheck"} else None
+    transport_task = get_task_state_copy(task_id) if session_slot in {"execution", "review", "blockerRecheck"} else None
     try:
         result = _run_codex_structured(
             task_id, operation, command, cwd, output_path, session_slot, timeout_seconds,
@@ -5444,6 +5585,8 @@ def _run_codex_structured(
     if not CODEX_BIN:
         raise WorkflowError(CODEX_MISSING_MESSAGE)
     usage_trace["id"] = knowledge_run_start(task_id, usage_stage, command[-1], "cli", cwd)
+    run_observation.bind(task_dir(task_id), usage_trace["id"], usage_stage, request_task)
+    candidate_observation.observe(task_dir(task_id), PROJECT_ID, cwd, usage_trace["id"], session_slot, "before", request_task)
     execution_checkpoint.controller_start(DEVICE_CONTROLLER, task_id, usage_trace["id"], checkpoint_state)
     if session_slot == "execution":
         write_run_start(task_id, usage_trace["id"], cwd)
@@ -5469,6 +5612,7 @@ def _run_codex_structured(
         raise WorkflowError(CODEX_MISSING_MESSAGE) from exc
     except PermissionError as exc:
         raise WorkflowError(f"Codex CLI 不可执行：{safe_log(command[0] if command else CODEX_BIN)}") from exc
+    run_observation.point("processSpawned")
     knowledge_run_status(task_id, usage_trace["id"], "started")
     timed_out = threading.Event()
     timeout_reason = {"value": ""}
@@ -5528,6 +5672,7 @@ def _run_codex_structured(
     turn_failed = False
     assert process.stdout is not None
     for line in process.stdout:
+        received_ns = time.monotonic_ns()
         if progress_timeout:
             with activity_lock:
                 last_activity["value"] = time.monotonic()
@@ -5535,11 +5680,8 @@ def _run_codex_structured(
             event = json.loads(line)
         except json.JSONDecodeError:
             continue
-        observe_run_connection(task_id, usage_trace["id"], event)
-        knowledge_run_event(task_id, usage_trace["id"], event)
-        execution_checkpoint.controller_event(DEVICE_CONTROLLER, task_id, usage_trace["id"], event, cwd)
-        if session_slot == "execution":
-            write_run_event(task_id, usage_trace["id"], event, cwd)
+        found = consume_runner_event(task_id, operation, session_slot, usage_trace["id"], event, cwd,
+                                     received_ns=received_ns)
         turn_failed = turn_failed or event.get("type") == "turn.failed"
         event_error = codex_event_error(event)
         if event_error and event_error not in event_errors:
@@ -5565,11 +5707,13 @@ def _run_codex_structured(
             message = item.get("text")
             if isinstance(message, str) and message.strip():
                 last_agent_message = message
-        found = record_codex_event(task_id, operation, event, session_slot)
         if found:
             thread_id = found
+    run_observation.point("stdoutClosed")
     code = process.wait()
     monitor_done.set()
+    run_observation.point("processExited")
+    run_observation.output_file(output_path)
     knowledge_run_call_finished(task_id, usage_trace["id"])
     if timeout_thread:
         timeout_thread.join(timeout=1)
@@ -5582,10 +5726,12 @@ def _run_codex_structured(
             close = getattr(stream, "close", None)
             if callable(close):
                 close()
+    if session_slot == "execution":
+        candidate_observation.observe(task_dir(task_id), PROJECT_ID, cwd, usage_trace["id"], session_slot, "after", request_task)
     if report_call and isinstance(last_agent_message, str) and last_agent_message.strip():
         message_path = output_path.with_name(output_path.stem + ".message.txt")
         message_path.write_text(last_agent_message, encoding="utf-8")
-    if was_cancelled:
+    if was_cancelled or task_id in CANCEL_REQUESTED:
         raise WorkflowError("用户已停止当前任务。")
     if timed_out.is_set():
         if timeout_reason["value"] == "hard":
@@ -5719,35 +5865,40 @@ def _run_codex_structured(
 
 
 def record_app_server_event(task_id: str, operation: str, event: dict[str, Any]) -> None:
+    with mutate_task(task_id) as task:
+        _app_message(task, operation, event, _append_job_log)
+
+
+def _app_message(task, operation, event, log):
     method = str(event.get("method") or "")
     params = event.get("params") if isinstance(event.get("params"), dict) else {}
     if method == "turn/started":
-        add_job_log(task_id, operation, "后台执行 Thread 已开始本轮处理。")
+        log(task, operation, "后台执行 Thread 已开始本轮处理。")
     elif method == "turn/completed":
         turn = params.get("turn") if isinstance(params.get("turn"), dict) else {}
         status = turn.get("status", "completed")
-        add_job_log(task_id, operation, f"后台执行 Thread 本轮结束：{status}。", "ok" if status == "completed" else "warning")
+        log(task, operation, f"后台执行 Thread 本轮结束：{status}。", "ok" if status == "completed" else "warning")
     elif method == "warning":
-        add_job_log(task_id, operation, params.get("message") or "Codex App Server 返回警告。", "warning")
+        log(task, operation, params.get("message") or "Codex App Server 返回警告。", "warning")
     elif method == "error":
         error = params.get("error") if isinstance(params.get("error"), dict) else {}
-        add_job_log(task_id, operation, error.get("message") or "Codex App Server 返回错误。", "error")
+        log(task, operation, error.get("message") or "Codex App Server 返回错误。", "error")
     elif method == "item/started":
         item = params.get("item") if isinstance(params.get("item"), dict) else {}
         item_type = item.get("type")
         if item_type == "commandExecution":
-            add_job_log(task_id, operation, f"后台执行 Thread 检查：{safe_log(item.get('command'), 300)}")
+            log(task, operation, f"后台执行 Thread 检查：{safe_log(item.get('command'), 300)}")
         elif item_type == "fileChange":
-            add_job_log(task_id, operation, "后台执行 Thread 正在应用文件改动。")
+            log(task, operation, "后台执行 Thread 正在应用文件改动。")
     elif method == "item/completed":
         item = params.get("item") if isinstance(params.get("item"), dict) else {}
         item_type = item.get("type")
         if item_type == "commandExecution":
-            add_job_log(task_id, operation, f"后台执行 Thread 检查结束，退出码 {item.get('exitCode', item.get('status', '未知'))}。")
+            log(task, operation, f"后台执行 Thread 检查结束，退出码 {item.get('exitCode', item.get('status', '未知'))}。")
         elif item_type == "fileChange":
-            add_job_log(task_id, operation, "后台执行 Thread 已完成文件改动。")
+            log(task, operation, "后台执行 Thread 已完成文件改动。")
         elif item_type == "agentMessage":
-            add_job_log(task_id, operation, "后台执行 Thread 已返回阶段消息。", "ok")
+            log(task, operation, "后台执行 Thread 已返回阶段消息。", "ok")
 
 
 def app_server_event_has_progress(event: Any) -> bool:
@@ -5757,6 +5908,7 @@ def app_server_event_has_progress(event: Any) -> bool:
     return method.startswith("item/") or method in {"turn/started", "turn/completed"}
 
 
+@run_observation.monitored("app-server")
 def run_app_server_structured(
     task_id: str,
     operation: str,
@@ -5771,7 +5923,7 @@ def run_app_server_structured(
     attachments: Any = None,
 ) -> tuple[dict[str, Any], str]:
     require_task_token_budget(task_id)
-    transport_task = get_task_copy(task_id)
+    transport_task = get_task_state_copy(task_id)
     session_slot = "review" if operation == "review" else "execution"
     if not CODEX_BIN:
         raise WorkflowError(CODEX_MISSING_MESSAGE)
@@ -5779,7 +5931,7 @@ def run_app_server_structured(
         output_schema = json.loads(schema_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         raise WorkflowError(f"无法读取结构化输出 Schema：{schema_path}") from exc
-    connection_mode = task_execution_connection(get_task_copy(task_id))
+    connection_mode = task_execution_connection(transport_task)
     try:
         options = codex_connections.background_execution_options(mode=connection_mode)
     except codex_connections.ConnectionError as exc:
@@ -5790,7 +5942,7 @@ def run_app_server_structured(
         writable_roots.append(str(DOCS_ROOT))
     client = AppServerClient(CODEX_BIN, connection_mode=connection_mode)
     thread_id = ""
-    notifications: queue.Queue[dict[str, Any]] = queue.Queue()
+    notifications = run_observation.Notifications()
     turn_id = ""
     last_agent_message = ""
     tool_completions = 0
@@ -5801,28 +5953,29 @@ def run_app_server_structured(
             if task_id in CANCEL_REQUESTED or SERVER_SHUTTING_DOWN.is_set():
                 raise WorkflowError("用户已停止当前任务或服务正在关闭。")
             ACTIVE_APP_CLIENTS[task_id] = client
-        usage_stage = knowledge_usage_stage(get_task_copy(task_id), operation, session_slot)
+        usage_stage = knowledge_usage_stage(transport_task, operation, session_slot)
         client.reasoning_stage = usage_stage
         prompt = knowledge_request_prompt(task_id, usage_stage, prompt)
-        prompt += director_guidance_prompt(get_task_state_copy(task_id), operation)
+        # Recall may have saved new usage IDs. Prepare the whole request from
+        # that fresh state, without building UI views for every schema field.
+        request_task = get_task_state_copy(task_id)
+        rules_digest = task_rules.current_digest(request_task)
+        prompt += director_guidance_prompt(request_task, operation)
         prompt += task_usage.pacing_instruction(transport_task, usage_stage)
         if operation in {"execution", "review", "blocker_recheck", "commitBusinessChecks"}:
-            prompt += "\n\n" + approved_plan_context_prompt(get_task_copy(task_id))
-        prompt += execution_transport.structured_output_retry_prompt(
-            get_task_copy(task_id), task_rules.current_digest(get_task_copy(task_id)))
-        output_schema = manual_case_output_schema(output_schema, get_task_copy(task_id))
-        output_schema = schema_for_usage(output_schema, bool(knowledge_usage.prompt_usage_ids(get_task_copy(task_id), prompt)), review=operation == "review")
-        output_schema = task_rules.schema_for_rules(output_schema, enabled=bool(get_task_copy(task_id).get("ruleContract")),
-                                                   discussion=operation == "discussion",
-                                                   digest=task_rules.current_digest(get_task_copy(task_id)))
+            prompt += "\n\n" + approved_plan_context_prompt(request_task)
+        prompt += execution_transport.structured_output_retry_prompt(request_task, rules_digest)
+        output_schema = manual_case_output_schema(output_schema, request_task)
+        output_schema = schema_for_usage(output_schema, bool(knowledge_usage.prompt_usage_ids(request_task, prompt)), review=operation == "review")
+        output_schema = task_rules.schema_for_rules(output_schema, enabled=bool(request_task.get("ruleContract")),
+                                                   discussion=operation == "discussion", digest=rules_digest)
         output_schema = collaboration_report.schema_for_report(output_schema)
         if operation == "review":
-            output_schema = challenge_review.schema_for_review(output_schema, (get_task_copy(task_id).get("execution") or {}).get("reviewMethod") == "challenge")
-            output_schema = review_obligations.schema_for_review(output_schema,
-                (get_task_copy(task_id).get("execution") or {}).get("reviewObligationRequest"))
+            execution = request_task.get("execution") or {}
+            output_schema = challenge_review.schema_for_review(output_schema, execution.get("reviewMethod") == "challenge")
+            output_schema = review_obligations.schema_for_review(output_schema, execution.get("reviewObligationRequest"))
             output_schema = workflow_review_gate.schema_for_review(output_schema, checks_pending=bool(
-                (get_task_copy(task_id).get("execution") or {}).get("pendingReviewChecks")
-                or review_evidence_dispatch.active_checks(task_id)))
+                execution.get("pendingReviewChecks") or review_evidence_dispatch.active_checks(task_id)))
         output_path.parent.mkdir(parents=True, exist_ok=True)
         schema_content = json.dumps(output_schema, ensure_ascii=False)
         output_path.with_name(output_path.stem + ".schema.json").write_text(schema_content, encoding="utf-8")
@@ -5836,6 +5989,8 @@ def run_app_server_structured(
         for image_path in feedback_attachment_paths(task_id, attachments):
             inputs.append({"type": "localImage", "path": str(image_path)})
         usage_run_id = knowledge_run_start(task_id, usage_stage, prompt, "app-server", cwd)
+        run_observation.bind(task_dir(task_id), usage_run_id, usage_stage, request_task)
+        candidate_observation.observe(task_dir(task_id), PROJECT_ID, cwd, usage_run_id, session_slot, "before", request_task)
         execution_checkpoint.controller_start(DEVICE_CONTROLLER, task_id, usage_run_id, checkpoint_state)
         if session_slot == "execution":
             write_run_start(task_id, usage_run_id, cwd)
@@ -5865,7 +6020,9 @@ def run_app_server_structured(
         with LOCK:
             if task_id in CANCEL_REQUESTED or SERVER_SHUTTING_DOWN.is_set():
                 raise WorkflowError("用户已停止当前任务或服务正在关闭。")
+        run_observation.point("turnSubmitting")
         response = client.request("turn/start", turn_params, timeout=30)
+        run_observation.point("turnAccepted")
         turn = response.get("turn") if isinstance(response.get("turn"), dict) else {}
         turn_id = str(turn.get("id") or "")
         if not turn_id:
@@ -5918,14 +6075,10 @@ def run_app_server_structured(
                 if not event_turn_id and event.get("method") in {"warning", "error"}:
                     record_app_server_event(task_id, operation, event)
                 continue
-            observe_run_connection(task_id, usage_run_id, event)
-            knowledge_run_event(task_id, usage_run_id, event)
-            execution_checkpoint.controller_event(DEVICE_CONTROLLER, task_id, usage_run_id, event, cwd)
-            if session_slot == "execution":
-                write_run_event(task_id, usage_run_id, event, cwd)
+            consume_runner_event(task_id, operation, session_slot, usage_run_id, event, cwd,
+                                 app=True, received_ns=notifications.received)
             if app_server_event_has_progress(event):
                 idle_deadline = min(time.monotonic() + timeout_seconds, hard_deadline)
-            record_app_server_event(task_id, operation, event)
             if event.get("method") == "item/completed":
                 item = params.get("item") if isinstance(params.get("item"), dict) else {}
                 if item.get("type") in {"commandExecution", "fileChange", "mcpToolCall"}:
@@ -5941,6 +6094,9 @@ def run_app_server_structured(
         knowledge_run_call_finished(task_id, usage_run_id)
         output_path.parent.mkdir(parents=True, exist_ok=True)
         output_path.write_text(last_agent_message, encoding="utf-8")
+        run_observation.output_file(output_path)
+        if session_slot == "execution":
+            candidate_observation.observe(task_dir(task_id), PROJECT_ID, cwd, usage_run_id, session_slot, "after", request_task)
         with mutate_task(task_id) as live:
             live.setdefault("execution", {})["lastCodexRun"] = {
                 "transport": "app-server", "threadId": thread_id, "turnId": turn_id, "runId": usage_run_id,
@@ -6092,6 +6248,10 @@ def launch_job(task_id: str, job_name: str, target: Callable[[], None], *, plan_
             task["discussion"]["generation"] = discussion_generation
 
     def runner() -> None:
+        with run_observation.job(task_dir(task_id), timing_job_id):
+            run_job()
+
+    def run_job() -> None:
         acquired = False
         job_result_status = "completed"
         try:
@@ -6235,6 +6395,7 @@ def launch_job(task_id: str, job_name: str, target: Callable[[], None], *, plan_
                     task["activeJob"] = None
                     task["jobState"] = "idle"
                 knowledge_usage.finish_job(task, timing_job_id, job_result_status, at=timing_finished_at, sleep_rows=sleep_rows)
+            run_observation.job_saved(job_result_status)
             with LOCK:
                 if owns_job and not (TASKS.get(task_id) or {}).get("activeJob"):
                     ACTIVE_THREADS.pop(task_id, None)

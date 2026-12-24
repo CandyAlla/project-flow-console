@@ -19,6 +19,10 @@ MAX_FILES = 10000
 MAX_BYTES = 128 * 1024 * 1024
 
 
+class _ManifestLimit(ValueError):
+    """A union may be too large even if each individual scope fits."""
+
+
 def normalize_paths(value: Any) -> list[str]:
     if not isinstance(value, list) or not value or len(value) > 128:
         raise ValueError("检查输入必须是非空且至多 128 项的仓库相对路径。")
@@ -233,7 +237,7 @@ def _working_manifest(root: Path, paths: list[str]) -> dict[str, tuple[str, str]
             raise ValueError("检查依赖含符号链接，不能确认输入范围：" + relative)
         observations[relative] = signature(before)
         if len(entries) >= MAX_FILES:
-            raise ValueError("检查依赖文件过多，无法确认当前内容。")
+            raise _ManifestLimit("检查依赖文件过多，无法确认当前内容。")
         if stat.S_ISDIR(before.st_mode):
             if (candidate / ".git").exists():
                 raise ValueError("检查依赖包含嵌套仓库或子模块，需单独核对。")
@@ -245,7 +249,7 @@ def _working_manifest(root: Path, paths: list[str]) -> dict[str, tuple[str, str]
         elif stat.S_ISREG(before.st_mode):
             total_bytes += before.st_size
             if total_bytes > MAX_BYTES:
-                raise ValueError("检查依赖内容过大，无法确认当前内容。")
+                raise _ManifestLimit("检查依赖内容过大，无法确认当前内容。")
             entries[relative] = ("100755" if before.st_mode & 0o111 else "100644",
                                  file_digest(relative, signature(before)))
         else:
@@ -345,11 +349,15 @@ def manifest(worktree: str | Path, input_paths: Any, revision: str | None = None
 
 
 def fingerprint(worktree: str | Path, input_paths: Any, revision: str | None = None) -> str:
-    payload = {"paths": normalize_paths(input_paths), "entries": manifest(worktree, input_paths, revision)}
+    return _manifest_digest(normalize_paths(input_paths), manifest(worktree, input_paths, revision))
+
+
+def _manifest_digest(paths, entries):
+    payload = {"paths": paths, "entries": entries}
     return "dependencies-v1:" + hashlib.sha256(json.dumps(payload, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
 
 
-def observe(task: dict, worktree: str | Path) -> dict[str, dict]:
+def observe(task: dict, worktree: str | Path, *, checkpoint=False) -> dict[str, dict]:
     """Return runner-owned observations for exact approved checks only."""
     import task_rules
     rules = task_rules.ReadSnapshot(task)
@@ -357,6 +365,7 @@ def observe(task: dict, worktree: str | Path) -> dict[str, dict]:
         return {}
     observations = {}
     by_paths = {}
+    grouped = {}
     for check in (task.get("ruleContract") or {}).get("checks", []):
         binding = rules.check_binding(check.get("check_id"), check.get("scope"))
         paths = declaration(binding)
@@ -364,6 +373,10 @@ def observe(task: dict, worktree: str | Path) -> dict[str, dict]:
             continue
         value = {"rule_contract_digest": binding["rule_contract_digest"],
                  "input_paths_digest": declaration_digest(paths)}
+        observations[identity(check["check_id"], check["scope"])] = value
+        if checkpoint:
+            grouped.setdefault(tuple(paths), []).append(value)
+            continue
         try:
             key = tuple(paths)
             if key not in by_paths:
@@ -371,5 +384,43 @@ def observe(task: dict, worktree: str | Path) -> dict[str, dict]:
             value["dependency_revision"] = by_paths[key]
         except ValueError as exc:
             value["error"] = str(exc)
-        observations[identity(check["check_id"], check["scope"])] = value
+    if grouped:
+        _checkpoint_revisions(grouped, worktree)
     return observations
+
+
+def _checkpoint_revisions(grouped, worktree):
+    # Only checkpoint sampling shares a traversal. Never share between two
+    # command edges, or between a checkpoint and an approval/verification gate.
+    # A parent scope cannot authorize a child's independently invalid gitlink.
+    combined = None
+    if len(grouped) > 1:
+        union = sorted({path for paths in grouped for path in paths})
+        if len(union) <= 128:
+            try:
+                candidate = manifest(worktree, union)
+                if all(mode != "160000" for mode, _ in candidate.values()):
+                    combined = candidate
+            except _ManifestLimit:
+                pass  # Preserve the original per-scope limits.
+            except ValueError as exc:
+                # An observed race must not disappear via a second, later read.
+                # No partial observation is usable at a command boundary.
+                for values in grouped.values():
+                    for value in values:
+                        value["error"] = str(exc)
+                return
+    for paths, values in grouped.items():
+        try:
+            if combined is None:
+                revision = fingerprint(worktree, list(paths))
+            else:
+                prefixes = tuple(p + "/" for p in paths)
+                subset = {name: entry for name, entry in combined.items()
+                          if name in paths or entry[0] != "missing" and name.startswith(prefixes)}
+                revision = _manifest_digest(sorted(paths), subset)
+            for value in values:
+                value["dependency_revision"] = revision
+        except ValueError as exc:
+            for value in values:
+                value["error"] = str(exc)

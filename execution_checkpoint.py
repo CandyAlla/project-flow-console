@@ -16,9 +16,11 @@ import recovery_inputs
 import task_rules
 import verification_results
 import write_ownership
+import run_observation
 
 
-VERSION = 1
+VERSION = 2
+READABLE_VERSIONS = (1, VERSION)
 STAGES = frozenset({"execution", "review", "blockerRecheck"})
 MAX_RECEIPTS = 200
 MAX_HISTORY = 6
@@ -114,8 +116,12 @@ def start(execution, run_id, stage, basis, requested, at):
 
 def _record(execution, run_id):
     return next((row for row in (execution.get("runCheckpoints") or {}).values()
-                 if isinstance(row, dict) and row.get("version") == VERSION
+                 if isinstance(row, dict) and row.get("version") in READABLE_VERSIONS
                  and row.get("runId") == run_id), None)
+
+
+def running(execution, run_id):
+    return (_record(execution, run_id) or {}).get("status") == "running"
 
 
 def _command_item(event):
@@ -190,9 +196,20 @@ def record_coverage(execution, run_id, rows, basis, at, *, receipt):
     if any(identity in existing and existing[identity]["value"] != row
            for row, identity in zip(rows, ids)):
         return False
+    # Run-local references keep the snapshot self-contained. Keep old runs in
+    # their original format. Older controllers ignore v2 on interrupted resume.
+    reference = {"receipt": receipt}
+    if record["version"] == VERSION:
+        digest = _digest(receipt)
+        receipts = record.setdefault("receipts", {})
+        if not isinstance(receipts, dict) or digest in receipts and receipts[digest] != receipt:
+            return False
+        if digest not in receipts:
+            receipts[digest] = copy.deepcopy(receipt)
+        reference = {"receiptDigest": digest}
     for row, identity in zip(rows, ids):
         existing[identity] = {"identity": identity, "value": copy.deepcopy(row), "basis": copy.deepcopy(basis),
-                              "runId": run_id, "at": at, "receipt": copy.deepcopy(receipt)}
+                              "runId": run_id, "at": at, **copy.deepcopy(reference)}
     record.update(coverage=list(existing.values()), updatedAt=at)
     return True
 
@@ -222,7 +239,7 @@ def resume_view(execution, stage, basis, requested):
     for record in reversed(candidates):
         if not isinstance(record, dict) or record.get("stage") != stage:
             continue
-        if (record.get("version") != VERSION or record.get("requestDigest") != request_digest
+        if (record.get("version") not in READABLE_VERSIONS or record.get("requestDigest") != request_digest
                 or record.get("status") not in {"running", "interrupted", "failed"}):
             break  # Never reach through a changed request or completed/cancelled attempt.
         empty["omittedHistoricalCommands"] += int(record.get("omittedCommands") or 0)
@@ -238,9 +255,27 @@ def resume_view(execution, stage, basis, requested):
                 key = (command, row["exitCode"], row.get("outputDigest"))
                 commands.setdefault(key, copy.deepcopy(row))
                 current_receipt = True
+        verified = {}
         for row in record.get("coverage") or []:
             if row.get("basis") == basis and row.get("runId") == record.get("runId"):
-                coverage.setdefault(row["identity"], copy.deepcopy(row))
+                if record["version"] == VERSION:
+                    digest = row.get("receiptDigest")
+                    receipts = record.get("receipts")
+                    if not isinstance(digest, str) or not isinstance(receipts, dict):
+                        return empty
+                    if digest not in verified:
+                        receipt = receipts.get(digest)
+                        if (not isinstance(receipt, dict) or _digest(receipt) != digest
+                                or receipt.get("runId") != record["runId"] or receipt.get("sessionSlot") != stage
+                                or not receipt.get("finishedAt") or not receipt.get("toolCompletions")):
+                            return empty
+                        verified[digest] = copy.deepcopy(receipt)
+                    row = copy.deepcopy(row)
+                    row["receipt"] = verified[digest]
+                    del row["receiptDigest"]
+                else:
+                    row = copy.deepcopy(row)
+                coverage.setdefault(row["identity"], row)
                 current_receipt = True
         if current_receipt:
             empty["sourceRunIds"].append(record["runId"])
@@ -282,17 +317,21 @@ def resume_prompt(execution, stage, basis, requested):
 
 def controller_basis(c, task, cwd):
     """Use the same file/requirement observations as normal execution gates."""
-    context = c.execution_recheck_context(task, c.git_status(cwd))
+    with run_observation.span("gitAndPlan"):
+        context = c.execution_recheck_context(task, c.git_status(cwd))
     basis = input_basis(task, context)
     if basis:
         # Complete declared inputs include ignored/new files and dependencies
         # outside a Git diff. Unknown declarations keep full-candidate freshness.
-        observed = c.check_dependencies.observe(task, cwd)
+        with run_observation.span("dependencies"):
+            observed = c.check_dependencies.observe(task, cwd, checkpoint=True)
         if any(not isinstance(row, dict) or not row.get("dependency_revision") for row in observed.values()):
             return {}
         basis["checkInputs"] = observed
-        basis["source_revision"] = verification_results.source_fingerprint(cwd)
-        basis["requirement_revision"] = commit_business_recheck.requirement_revision(c.DEVICE_CONTROLLER, task)
+        with run_observation.span("sourceFingerprint"):
+            basis["source_revision"] = verification_results.source_fingerprint(cwd)
+        with run_observation.span("requirements"):
+            basis["requirement_revision"] = commit_business_recheck.requirement_revision(c.DEVICE_CONTROLLER, task)
     return basis
 
 
@@ -320,17 +359,24 @@ def controller_start(c, task_id, run_id, state):
                      state["basis"], state["requested"], c.now_iso())
 
 
-def controller_event(c, task_id, run_id, event, cwd):
+def event_basis(c, task_id, run_id, event, cwd):
     item, _ = _command_item(event)
     if (not item or item.get("type") not in {"command_execution", "commandExecution"}
             or not isinstance(item.get("id"), str) or not item["id"]):
-        return False
-    task = c.get_task_state_copy(task_id)
-    if not _record(task.get("execution") or {}, run_id):
-        return False
+        return None
+    with run_observation.span("checkpointCopy"):
+        task = c.checkpoint_inputs(task_id, run_id)
+    if task is None:
+        return None
     try:
-        basis = controller_basis(c, task, cwd)
+        return controller_basis(c, task, cwd)
     except (OSError, KeyError, ValueError, c.WorkflowError, c.subprocess.SubprocessError):
+        return None
+
+
+def controller_event(c, task_id, run_id, event, cwd):
+    basis = event_basis(c, task_id, run_id, event, cwd)
+    if not basis:
         return False
     with c.mutate_task(task_id) as live:
         return observe(live.setdefault("execution", {}), run_id, event, basis, c.now_iso())
