@@ -253,6 +253,12 @@ def _task_guidance(key, requirements, resolutions, publication, prerequisites=()
     share = requirements[key].get("sharedDelivery") or {}
     gaps = share.get("status") == "partial" and share.get("dispatchGaps")
     if not scheduling and not decisions and not materials and not gaps:
+        requirement = requirements[key]
+        # Keep the actual assignment even without a conflict agenda or usable code citations.
+        version = requirement.get("version")
+        if (requirement.get("projectId") == "jambus" and requirement.get("id") == key
+                and isinstance(version, str) and version.strip() and version != "__unassigned__"):
+            return {"requirementId": key, "version": version}
         return {}
     related = {i for row in [*scheduling, *decisions] for i in row["requirementIds"]}
     related.update(row["requirementId"] for row in materials)

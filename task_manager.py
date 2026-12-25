@@ -102,6 +102,25 @@ def bound_task_versions(runtime_base: Path, project_id: str) -> dict[str, str]:
         raise ManagerError("无法读取任务绑定的版本。") from exc
 
 
+def bound_requirement_version(runtime_base: Path, project_id: str, task_id: str) -> dict[str, str]:
+    """Read exactly one active binding. A selected release or similar title is insufficient."""
+    root = manager_root(runtime_base)
+    database = root / "manager.sqlite3"
+    if not task_id or not enabled(root) or not database.is_file():
+        return {}
+    try:
+        with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True, timeout=2)) as db:
+            row = db.execute("""SELECT r.id, json_extract(r.data, '$.version') FROM bindings b
+                JOIN requirements r ON r.id=b.requirement_id AND r.project_id=b.project_id
+                WHERE b.project_id=? AND b.task_id=? AND r.detached=0 AND r.source_state='current'""",
+                             (_project(project_id), task_id)).fetchone()
+    except sqlite3.DatabaseError as exc:
+        raise ManagerError("无法核对任务所属的需求版本。") from exc
+    if not row or not isinstance(row[1], str) or not row[1].strip() or row[1] == "__unassigned__":
+        return {}
+    return {"requirementId": row[0], "version": row[1]}
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 

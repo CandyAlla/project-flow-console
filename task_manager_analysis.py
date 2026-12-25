@@ -237,6 +237,7 @@ def _coverage(requirements: list[dict], documents: list[dict]) -> dict:
 
 class RunContext:
     def __init__(self):
+        self.project_id = ""
         self.cancelled = threading.Event()
         self.deadline = time.monotonic() + MAX_RUN_SECONDS
         self.process: subprocess.Popen | None = None
@@ -385,16 +386,26 @@ def _read_document(url: str, context: RunContext) -> dict:
     env = os.environ.copy()
     env.update(LARKSUITE_CLI_NO_UPDATE_NOTIFIER="1", LARKSUITE_CLI_NO_SKILLS_NOTIFIER="1")
     document_deadline = time.monotonic() + 180
+    review_comments = context.project_id == "jambus"
 
     def call(args: list[str]) -> dict:
-        if (args[:2] not in (["docs", "+fetch"], ["sheets", "+csv-get"])
+        if ((args[:2] not in (["docs", "+fetch"], ["sheets", "+csv-get"])
+                and not (review_comments and lark_source.is_comment_read(args)))
                 or args.count("--as") != 1 or args[args.index("--as") + 1:args.index("--as") + 2] != ["user"]):
             raise source_reading.SourceReadError("reader_unavailable")
         remaining = document_deadline - time.monotonic()
         if remaining <= 0:
             raise source_reading.SourceReadError("read_failed：Lark CLI 读取超时。")
-        code, output, error = _run_process([executable, *args], cwd=Path(tempfile.gettempdir()), context=context,
-                                           timeout=remaining, env=env, limit=4 * 1024 * 1024)
+        try:
+            code, output, error = _run_process([executable, *args], cwd=Path(tempfile.gettempdir()), context=context,
+                                               timeout=remaining, env=env, limit=4 * 1024 * 1024)
+        except AnalysisCancelled:
+            raise
+        except AnalysisError:
+            if args[0] == "drive":
+                context.check()
+                raise source_reading.failure("read_failed") from None
+            raise
         if code:
             category, message = source_reading.classify_error((error + output).decode("utf-8", errors="replace"), reader="lark_cli")
             raise source_reading.SourceReadError(category + "：" + message)
@@ -406,7 +417,7 @@ def _read_document(url: str, context: RunContext) -> dict:
             raise source_reading.SourceReadError("document_permission_denied")
         return result
 
-    return lark_source.fetch_document(url, call)
+    return lark_source.fetch_document(url, call, review_comments=review_comments)
 
 
 def _code_reader(repo: Path, hashes: dict[str, str]) -> Callable[[str], str]:
@@ -784,6 +795,9 @@ def _run_model(requirements: list[dict], documents: list[dict], code_context: di
                    "保留标点与数字，不跨 HTML 标签拼接。没有对应原文须列为材料缺口；"
                    "missingAttachments 等元数据不是正文引文，应保留在 limitations，不填无证据的 knownFacts。\n"
                    + context.report_correction)
+    if context.project_id == "jambus":
+        import ask_first
+        prompt += "\n" + ask_first.JAMBUS_PLATFORM + "\n" + ask_first.REVIEW_REPLIES
     prompt += ("\n篇幅建议：summary 约 300 汉字；每项 review 的 summary 约 120 汉字、conditions 约 180 汉字；"
                "priority reason 约 80 汉字。同机制问题合并，finding 的解释与建议使用短段，只保留必要的短连续原文引文。"
                "这些是精简重复的建议，不得裁掉任何需求、真实缺口或有依据的重要发现，不设 findings 数量上限。")
@@ -1147,6 +1161,7 @@ class AnalysisService:
             with self._slot(context), ExitStack() as cleanup:
                 with self.lock:
                     run = copy.deepcopy(self.runs[run_id])
+                context.project_id = run["projectId"]
                 source_repo = repo = Path(run["codeContext"]["repoRoot"])
                 dispatch_commit = run["codeContext"].get("dispatchCommit")
                 self._update(run_id, status="reading", phase="checking_code")

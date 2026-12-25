@@ -7,6 +7,7 @@ import json
 import re
 from pathlib import Path
 
+import ask_first
 import codex_output
 import discussion_report_recovery as recovery
 
@@ -125,6 +126,28 @@ def _validate(c, task, context, payload, output, basis):
 
 
 def run(c, task, context, output, prompt, basis, *, resume=True):
+    """Check a suspect JamBus question once, before publishing any answer form."""
+    draft, thread = _read_report(c, task, context, output, prompt, basis, resume=resume)
+    if c.PROJECT_ID != "jambus" or not thread:
+        return draft, thread
+    candidates = ask_first.review_candidates(task, draft)
+    if not candidates:
+        return draft, thread
+    c.require_current_discussion(c.get_task_copy(task["id"]), basis)
+    c.add_job_log(task["id"], "discussion", "正在对照项目约定、原文和已有答复复核待提问题，本轮只复核一次。")
+    # Resume the model's own read-only discussion. Do not publish the draft,
+    # mutate user answers, or give a format-repair session decision authority.
+    resumed = {**task, "discussion": {**task["discussion"], "threadId": thread, "codeContext": context}}
+    revised, next_thread = _read_report(
+        c, resumed, context, c.structured_output_path(task["id"], "discussion-followup"),
+        prompt + ask_first.reread_prompt(candidates), basis, resume=True)
+    if not ask_first.keeps_open_issues(draft, revised, candidates):
+        c.add_job_log(task["id"], "discussion", "复核稿遗漏其他待决项或缺少解除阻塞的依据，保留原稿。", "warning")
+        return draft, thread
+    return revised, next_thread
+
+
+def _read_report(c, task, context, output, prompt, basis, *, resume):
     blocked = retry_block(c, task, context)
     if blocked:
         raise c.WorkflowError(blocked)

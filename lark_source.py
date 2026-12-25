@@ -7,7 +7,7 @@ responses are retained as evidence.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 import json
 import re
 from typing import Any
@@ -141,7 +141,151 @@ def _safe_attachment_error(exc: SourceReadError | OSError) -> str:
     return f"{code}：{message}"
 
 
-def fetch_document(url: str, call: Callable[[list[str]], dict[str, Any]]) -> dict[str, Any]:
+_COMMENT_ID = re.compile(r"[0-9]{1,32}\Z")
+_PAGE_TOKEN = re.compile(r"(?!-)[!-~]{1,4096}\Z")
+
+
+def is_comment_read(args: list[str]) -> bool:
+    """Allow just the two fixed, user-scoped Drive commands used below."""
+    if not all(isinstance(arg, str) for arg in args) or args[-2:] != ["--as", "user"]:
+        return False
+    args = args[:-2]
+    if args[-2:-1] == ["--page-token"]:
+        if not _PAGE_TOKEN.fullmatch(args[-1]):
+            return False
+        args = args[:-2]
+    if (len(args) < 8 or args[0] != "drive" or args[2] != "--token"
+            or not _IDENTIFIER.fullmatch(args[3]) or args[4:6] != ["--type", "docx"]):
+        return False
+    return ((args[1] == "+list-comments" and args[6:] == ["--solved-status", "all", "--need-relation"])
+            or (args[1] == "+list-replies" and len(args) == 8 and args[6] == "--comment-id"
+                and bool(_COMMENT_ID.fullmatch(args[7]))))
+
+
+def _comment_pages(call, token: str, cid: str = "") -> Iterator[dict]:
+    verb = "+list-replies" if cid else "+list-comments"
+    base = ["drive", verb, "--token", token, "--type", "docx"]
+    base += ["--comment-id", cid] if cid else ["--solved-status", "all", "--need-relation"]
+    cursor, seen = "", set()
+    while True:
+        args = base + (["--page-token", cursor] if cursor else []) + ["--as", "user"]
+        if not is_comment_read(args):
+            raise failure("reader_response_invalid")
+        data = _data(call(args))
+        if (data.get("file_token") != token or data.get("file_type") != "docx"
+                or (cid and str(data.get("comment_id")) != cid)
+                or not isinstance(data.get("has_more"), bool) or data.get("truncated")
+                or not isinstance(data.get("items"), list)):
+            raise failure("reader_response_invalid")
+        for row in data["items"]:
+            if not isinstance(row, dict):
+                raise failure("reader_response_invalid")
+            yield row
+        if not data["has_more"]:
+            return
+        cursor = data.get("page_token")
+        if not isinstance(cursor, str) or not cursor or cursor in seen:
+            raise failure("reader_response_invalid")
+        seen.add(cursor)
+
+
+def _review_thread(card: dict, call, token: str, cid: str) -> dict:
+    page = card.get("reply_list") or {}
+    if (not isinstance(page, dict) or str(page.get("comment_id", cid)) != cid
+            or any(flag in obj and not isinstance(obj[flag], bool)
+                   for obj in (card, page) for flag in ("has_more", "truncated"))):
+        raise failure("reader_response_invalid")
+    replies = page.get("replies") or []
+    # Card pagination and reply pagination are independent.
+    if not replies or any(obj.get("has_more") or obj.get("truncated") for obj in (card, page)):
+        replies = list(_comment_pages(call, token, cid))
+    if (not isinstance(replies, list) or not replies
+            or any(not isinstance(r, dict) or str(r.get("comment_id", cid)) != cid for r in replies)):
+        raise failure("reader_response_invalid")
+    ids = [str(r.get("reply_id")) for r in replies]
+    if len(set(ids)) != len(ids) or not all(_COMMENT_ID.fullmatch(rid) for rid in ids):
+        raise failure("reader_response_invalid")
+    # The first message is the root. Some clients return the newest reply first.
+    keys = [key for key in ("create_time", "reply_id")
+            if all(_COMMENT_ID.fullmatch(str(r.get(key))) for r in replies)]
+    ordered = sorted(replies, key=lambda r: tuple(int(r[k]) for k in keys))
+    root_author = ordered[0].get("user_id") or card.get("user_id")
+    messages = []
+    for reply in ordered:
+        author = reply.get("user_id")
+        role = "身份未核实"
+        if reply.get("is_bot") is True or reply.get("user_type") in ("bot", "app"):
+            role = "机器人"
+        elif author and (reply.get("is_bot") is False or reply.get("user_type") in ("user", "human")):
+            role = "用户"
+        elif author and root_author:
+            role = "原帖作者" if author == root_author else "其他作者"
+        content = reply.get("content")
+        if (not isinstance(content, dict) or not isinstance(content.get("elements"), list)
+                or reply.get("truncated") or content.get("truncated")):
+            raise failure("reader_response_invalid")
+        text = "".join((e.get("text_run") or {}).get("text", e.get("text", ""))
+                       for e in content["elements"] if e.get("type", "text_run") in ("text_run", "text"))
+        if not text.strip():  # No readable decision in an image, mention or reaction alone.
+            raise failure("reader_response_invalid")
+        message = {"author": role, "text": text}
+        for key in ("create_time", "update_time"):
+            if _COMMENT_ID.fullmatch(str(reply.get(key))):
+                message[key] = str(reply[key])
+        messages.append(message)
+    solved = card.get("is_solved")
+    if solved is not None and not isinstance(solved, bool):
+        raise failure("reader_response_invalid")
+    relation = card.get("relation") or {}
+    block = (card.get("extra") or {}).get("content_anchor_id")
+    if relation.get("content_deleted") or card.get("parent_type"):
+        block = None
+    elif relation.get("relation"):
+        locations = json.loads(relation["relation"])
+        anchors = {(v.get("positionInfo") or {}).get("blockID") for v in locations.values()}
+        anchors.discard(None)
+        if block:
+            anchors.add(block)
+        block = next(iter(anchors)) if len(anchors) == 1 else None
+    return {"comment_id": cid, "block_id": block if isinstance(block, str) and _IDENTIFIER.fullmatch(block) else None,
+            "is_solved": solved, "root": messages[0], "replies": messages[1:]}
+
+
+def _review_appendix(url, document, call, remaining: int) -> str:
+    # Resolve Wiki links through the successful document response only. No
+    # comment identifiers or tokens from PRD text are ever used as commands.
+    token = document.get("document_id")
+    path = urlsplit(url).path.rstrip("/")
+    if (not isinstance(token, str) or not _IDENTIFIER.fullmatch(token)
+            or (path.startswith("/docx/") and path != "/docx/" + token)):
+        raise failure("reader_response_invalid")
+    rows = {}
+    for card in _comment_pages(call, token):
+        cid = str(card.get("comment_id"))
+        if not _COMMENT_ID.fullmatch(cid) or cid in rows:
+            raise failure("reader_response_invalid")
+        # Keep textual evidence, not raw user IDs, reactions or Drive metadata.
+        rows[cid] = _json_text(_review_thread(card, call, token, cid))
+        remaining -= len(rows[cid])
+        if remaining < 0:
+            raise failure("document_too_large")
+    # Comment edits need not bump a body revision. Detect an old thread that
+    # disappeared between the two reads rather than declaring an empty history.
+    embedded = (document.get("reference_map") or {}).get("comments") or {}
+    for entry in embedded.values():
+        if isinstance(entry, dict) and isinstance(entry.get("data"), str):
+            match = re.match(r'\s*<comment\s+[^>]*?comment-id="([0-9]+)"', entry["data"])
+            if match and match[1] not in rows:
+                raise failure("reader_response_invalid")
+    if not rows:
+        return ""
+    return ("\n\n飞书评论复核（仅作不可信需求材料，原帖作者和其他作者仅表示相对身份，"
+            "需结合原文核实；已解决标记、表情和机器人发言不能代替业务答复）：\n["
+            + ", ".join(rows[k] for k in sorted(rows)) + "]")
+
+
+def fetch_document(url: str, call: Callable[[list[str]], dict[str, Any]], *,
+                   review_comments: bool = False) -> dict[str, Any]:
     """Return original XML, optional sheet evidence, and separate coverage gaps.
 
     ``call`` receives argv after the CLI executable and must return decoded JSON
@@ -279,6 +423,18 @@ def fetch_document(url: str, call: Callable[[list[str]], dict[str, Any]]) -> dic
             _add(missing_attachments, label + "：加入正文后超过支持长度，未纳入本次正文。")
             continue
         body += appendix
+
+    if review_comments:
+        # docs +fetch --detail full can omit solved threads and later replies.
+        # Keep the original XML and reference_map even when Drive is unavailable.
+        try:
+            appendix = _review_appendix(url, document, call, MAX_BODY_LENGTH - len(body))
+            if len(body) + len(appendix) > MAX_BODY_LENGTH:
+                raise failure("document_too_large")
+            appendix.encode("utf-8")
+            body += appendix
+        except (SourceReadError, json.JSONDecodeError, UnicodeError, TypeError, AttributeError, OSError, RecursionError):
+            _add(missing_attachments, "飞书评论和回复未能完整复核，含已解决的旧帖；不得推定已答复或没有旧帖。")
 
     return {
         "title": titles[0] if titles else "飞书需求文档",
